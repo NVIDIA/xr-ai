@@ -454,16 +454,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `opentelemetry-api>=1.45.2`
-  - `opentelemetry-sdk>=1.45.2`
-  - `pydantic>=2.14.4`
+  - `hydra-core>=1.3.7`
+  - `fsspec>=2026.6.0`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
   - `nemo_toolkit[tts]>=2.5`
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `lightning>=2.6.6` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `soundfile>=0.12`
   - `numpy>=1.24`
   - `fastapi>=0.111`
@@ -594,9 +593,8 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `opentelemetry-api>=1.45.2`
-  - `opentelemetry-sdk>=1.45.2`
-  - `pydantic>=2.14.4`
+  - `hydra-core>=1.3.7`
+  - `fsspec>=2026.6.0`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
@@ -610,7 +608,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `torch` (index: `pytorch-cu132`)
   - `nemo-toolkit[asr,cu13]` (source: `https://github.com/NVIDIA-NeMo/Speech, rev=1688cc3d6a9ade854f544987810c53f605dc86fc`)
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `lightning>=2.6.6` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `lhotse==2.0.0a6` (source: `https://files.pythonhosted.org/packages/18/ae/8ba7ee0b1db7fadf8de8f58121723a6b1ae3d88bdb0a1ffeee165b62d4ba/lhotse-2.0.0a6-py3-none-any.whl`)
 - Optional dependency groups: none
 - Commands:
@@ -622,16 +620,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `opentelemetry-api>=1.45.2`
-  - `opentelemetry-sdk>=1.45.2`
-  - `pydantic>=2.14.4`
+  - `hydra-core>=1.3.7`
+  - `fsspec>=2026.6.0`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
   - `nemo_toolkit[asr]>=2.5`
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `lightning>=2.6.6` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `python-multipart>=0.0.9`
@@ -1126,6 +1123,8 @@ Keep non-obvious fan-out in the same change:
   from `xr-ai-vllm` internals.
 - `agent-sdk/xr-ai-hub/` depends only on `pyzmq` and `msgpack`; it has no
   server-side packages.
+- `agent-sdk/xr-ai-interaction/` depends only on `pydantic`, so routing,
+  conversation, and non-voice front ends share its messages without voice media.
 - `agent-sdk/xr-ai-models/` depends only on `xr-ai-logging`, `httpx`, and
   `pyyaml`. In-tree backends use typed OpenAI-compatible HTTP rather than vendor
   SDKs, with one scoped exception: the optional `riva` extra adds
