@@ -92,18 +92,18 @@ workflow retains its separate dedicated-runner cleanup policy.
 
 ## NeMo service qualification
 
-The STT, Magpie TTS, and speaker STT projects override NeMo's Hydra and
-Lightning compatibility caps to use Hydra 1.3.7, Lightning 2.6.6, and a patched
-fsspec release. Successful lock resolution and CPU tests do not establish
-compatibility with real model checkpoints or CUDA inference. Qualify all three
-services on the intended Linux GPU before deploying this dependency stack.
+The STT, Magpie TTS, and speaker STT projects use an immutable upstream NeMo
+3.1 release-branch archive with Hydra 1.3.8, Lightning 2.6.6, and fsspec
+2026.7.0. The declared dependency ranges are supported upstream. Successful
+lock resolution and CPU tests do not establish compatibility with real model
+checkpoints or CUDA inference. Qualify all three services on the intended
+Linux GPU before deploying this dependency stack.
 
-The projects also pin compatibility source revisions of NeMo and OneLogger.
-These revisions retain OneLogger signature validation and fix the deprecated
-Neptune logger import. Use the declared sources when synchronizing; edits to an
-installed environment do not qualify a reproducible dependency stack. Refer to
-the repository
-[third-party notices](https://github.com/NVIDIA/xr-ai/blob/main/THIRD_PARTY_NOTICES.md#nemo-dependency-security-overrides)
+Default OneLogger callback registration is disabled by this NeMo revision;
+Neptune logging is unsupported. Use the declared sources when synchronizing;
+edits to an installed environment do not qualify a reproducible stack. Refer
+to the repository
+[third-party notices](https://github.com/NVIDIA/xr-ai/blob/main/THIRD_PARTY_NOTICES.md#nemo-dependency-security-refresh)
 for source revisions and license provenance.
 
 From the repository root, synchronize each isolated inference environment:
@@ -115,10 +115,10 @@ uv --config-file uv.toml sync --project services/speaker-stt
 ```
 
 Check real imports and checkpoint instantiator protection before downloading
-or loading models. The dependency gate checks that both Lightning namespaces
-reject an untrusted instantiator and still call a trusted one with
-`weights_only=True`. Then run the STT and Magpie GPU smoke tests serially on an
-idle test host:
+or loading models. The dependency gate enforces the security version floors
+and checks that both Lightning namespaces reject an untrusted instantiator
+and still call a trusted one with `weights_only=True`. Then run the STT and
+Magpie GPU smoke tests serially on an idle test host:
 
 ```bash
 bash tests/run_local_gpu_tests.sh test_gpu_nemo_dependencies.py

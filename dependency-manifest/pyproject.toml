@@ -73,7 +73,6 @@ vllm = [
 [tool.uv]
 package = false
 conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
-override-dependencies = ['hydra-core==1.3.7', 'lightning==2.6.6']
 
 [tool.uv.sources]
 "conversation-example"                    = { path = "../agent-samples/conversation-example", editable = true }
@@ -126,4 +125,3 @@ override-dependencies = ['hydra-core==1.3.7', 'lightning==2.6.6']
 "xr-ai-vad"                               = { path = "../utils/xr-ai-vad", editable = true }
 "xr-ai-vllm"                              = { path = "../utils/xr-ai-vllm", editable = true }
 "xr-ai-voicegate"                         = { path = "../utils/xr-ai-voicegate", editable = true }
-"lightning" = { "git" = "https://github.com/Lightning-AI/pytorch-lightning", "rev" = "771017e4f39b314b49abd4a1d65905c74268d248" }
