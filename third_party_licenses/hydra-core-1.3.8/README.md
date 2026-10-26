@@ -3,12 +3,12 @@ SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All 
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# hydra-core 1.3.7 license provenance
+# hydra-core 1.3.8 license provenance
 
 Unmodified license text from the SHA-256-verified upstream artifact:
 
-- Artifact: [hydra_core-1.3.7-py3-none-any.whl](https://files.pythonhosted.org/packages/25/0c/21890c10cc94da917c8e47efc1c55cd3e56a1d25ab5947bdd35abaf9fdc1/hydra_core-1.3.7-py3-none-any.whl)
-- SHA-256: `83606c4a05c770f1e026e0489875f28989829d151799eabd8cfa8cbe82164515`
+- Artifact: [hydra_core-1.3.8-py3-none-any.whl](https://files.pythonhosted.org/packages/13/69/8e5cf7ad847538fc180fbd06e8442b8bede53ee4852458a16e24231395e9/hydra_core-1.3.8-py3-none-any.whl)
+- SHA-256: `d5f184c291691cba835c7f04bc4e36270ad88b1d7e394a3712f5af084c30b394`
 
 | Copied file | SHA-256 |
 |---|---|
