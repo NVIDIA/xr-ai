@@ -54,6 +54,16 @@ _LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
+class _FlowRecord:
+    """One runner-owned execution; callbacks cannot acquire or transfer ownership."""
+
+    run_id: str | None
+    status: str = "running"
+    state: Any = None
+    task: asyncio.Task[Any] | None = None
+
+
+@dataclass(slots=True)
 class _Session:
     """Runner-owned participant state; flow internals arrive only through snapshots."""
 
@@ -64,9 +74,7 @@ class _Session:
     step_index: int = -1
     connected: bool = True
     procedure: asyncio.Task[None] | None = None
-    active_tasks: dict[str, asyncio.Task[Any]] = field(default_factory=dict)
-    flow_states: dict[str, Any] = field(default_factory=dict)
-    flow_statuses: dict[str, str] = field(default_factory=dict)
+    flows: dict[str, _FlowRecord] = field(default_factory=dict)
     advance_requested: asyncio.Event = field(default_factory=asyncio.Event)
     ready: bool = False
     skipping: bool = False
@@ -190,10 +198,10 @@ class SOPAgent(Agent):
         steps = {
             step_id: {
                 "goal": self.config.messages[step_id].format_map(settings),
-                "outcome": outcome,
+                "outcome": record.status,
                 "ready": step_id == self._step_id(session) and session.ready,
             }
-            for step_id, outcome in session.flow_statuses.items()
+            for step_id, record in session.flows.items()
             if step_id in _STEP_IDS
         }
         state = {"status": session.status, "current_step": self._step_id(session), "steps": steps}
@@ -226,7 +234,7 @@ class SOPAgent(Agent):
             action_supported = (proposal.referent is not None and proposal.supported(proposal.operation) and proposal.supported(proposal.referent))
             step_effect = (
                 operation in {"next", "skip"} and target == self._step_id(session)
-                and target in session.flow_statuses and session.status == "running"
+                and target in session.flows and session.status == "running"
                 and ((session.ready and self.config.advancement == "manual") or (operation == "skip" and not session.ready))
             )
             workflow_effect = operation in {"start", "stop", "restart"} and target == "workflow"
@@ -291,7 +299,7 @@ class SOPAgent(Agent):
             request_scope = self._sessions.get(turn.participant_id) is session and session.connected and not self._closing
         completed_target = (
             operation in {"next", "skip"} and target != self._step_id(session)
-            and session.flow_statuses.get(target) in {"completed", "skipped"}
+            and target in session.flows and session.flows[target].status in {"completed", "skipped"}
             and self._interaction_is_current(snapshot, turn.participant_id, require_revision=False)
         )
         if completed_target:
@@ -301,9 +309,9 @@ class SOPAgent(Agent):
         elif operation in {"next", "skip"}:
             if session.status != "running":
                 outcome = "workflow_not_running"
-            elif target in session.flow_statuses and target != self._step_id(session):
+            elif target in session.flows and target != self._step_id(session):
                 outcome = "referenced_step_already_finished"
-            elif target == self._step_id(session) and target in session.flow_statuses:
+            elif target == self._step_id(session) and target in session.flows:
                 if operation == "next" and not session.ready:
                     outcome = "current_step_not_confirmed"
                 elif session.ready:
@@ -348,7 +356,8 @@ class SOPAgent(Agent):
             outcome = "instrument_unit_updated"
             # Replace this check's input context, not the SOP step. Its
             # confirmation window restarts after old inference has drained.
-            current_check = session.active_tasks.get("heat_water")
+            temperature_record = session.flows.get("heat_water")
+            current_check = temperature_record.task if temperature_record is not None else None
             if current_check is not None and not current_check.done():
                 if not current_check.cancelling():
                     current_check.cancel()
@@ -405,8 +414,7 @@ class SOPAgent(Agent):
             session.run_id = None
             session.revision += 1
             session.step_index = -1
-            session.flow_states.clear()
-            session.flow_statuses.clear()
+            session.flows.clear()
             session.ready = False
             session.skipping = False
             session.advance_requested.clear()
@@ -433,7 +441,8 @@ class SOPAgent(Agent):
                 # may already enter its next step while the child drains.
                 session.advance_requested.set()
                 active_step = self._step_id(session)
-                step_task = session.active_tasks.get(active_step)
+                step_record = session.flows.get(active_step)
+                step_task = step_record.task if step_record else None
                 if step_task is not None:
                     if not step_task.cancelling():
                         step_task.cancel()
@@ -456,7 +465,7 @@ class SOPAgent(Agent):
             session.status = "failed"
             session.issue = str(error)
             if self._step_id(session) is not None:
-                session.flow_statuses[self._step_id(session)] = "failed"
+                session.flows[self._step_id(session)].status = "failed"
             if self._sessions.get(session.participant_id) is session:
                 await self._publish_context(session)
                 # A pending control reply and autonomous speech must not both
@@ -471,7 +480,7 @@ class SOPAgent(Agent):
                 if not session.native_reply_entry[1].done():
                     session.native_reply_entry[1].set_result(self.config.messages["not_running"])
                 session.native_reply_entry = None
-            owned_flow_tasks = tuple(session.active_tasks.values())
+            owned_flow_tasks = tuple(record.task for record in session.flows.values() if record.task is not None)
             for flow_task in owned_flow_tasks:
                 if not flow_task.cancelling():
                     flow_task.cancel()
@@ -479,19 +488,13 @@ class SOPAgent(Agent):
             # run. This is cleanup, not an exception-swallowing execution policy:
             # normal required work is awaited or owned by its TaskGroup.
             drain = asyncio.gather(*owned_flow_tasks, return_exceptions=True)
-            cancelled_during_cleanup = False
-            while not drain.done():
-                try:
-                    await asyncio.shield(drain)
-                except asyncio.CancelledError:
-                    cancelled_during_cleanup = True
-            drain.result()
-            for flow_id, status in tuple(session.flow_statuses.items()):
-                if status == "running":
-                    session.flow_statuses[flow_id] = "stopped"
-            session.active_tasks.clear()
-            if cancelled_during_cleanup:
-                raise asyncio.CancelledError
+            try:
+                await self._drain(drain)
+            finally:
+                for record in session.flows.values():
+                    if record.status == "running":
+                        record.status = "stopped"
+                    record.task = None
 
     async def _procedure(self, session: _Session) -> None:
         """Read the actual tea procedure front to back: ordinary Python calls and results."""
@@ -499,7 +502,7 @@ class SOPAgent(Agent):
         await self._run_step(
             session,
             0,
-            lambda: run_vision_rag_retrieval_flow(
+            lambda on_state: run_vision_rag_retrieval_flow(
                 **flow_arguments,
                 llm=self._llm,
                 retrieval=self._rag.retrieve,
@@ -514,22 +517,26 @@ class SOPAgent(Agent):
                 ),
                 max_retrieved_passages=self.config.max_retrieved_passages,
                 retrieved_text_limit=self.config.retrieved_text_limit,
-                on_state=partial(self._flow_state, session, session.run_id, "identify"),
+                on_state=on_state,
             ),
         )
 
         # Skip defaults are applied here, after preserving validated partial
         # values reported by identification. They are never flow-internal guesses.
         resolved_settings = self._resolved_settings(session)
-        await self._run_step(session, 1, lambda: self._verify(session, "fill_water", self.config.water))
+        await self._run_step(session, 1, lambda on_state: self._verify(session, self.config.water, on_state))
 
         # Only this application builds tea-specific wording. The visual function
         # receives an ordinary completed question/DecisionQuestion.
-        await self._run_step(session, 2, lambda: self._temperature_check(session, resolved_settings["temperature_c"]))
+        await self._run_step(
+            session,
+            2,
+            lambda on_state: self._temperature_check(session, resolved_settings["temperature_c"], on_state),
+        )
         steeping_confirmation = await self._run_step(
             session,
             3,
-            lambda: self._verify(session, "start_steeping", self.config.tea_bag),
+            lambda on_state: self._verify(session, self.config.tea_bag, on_state),
         )
         # Bypassing visual confirmation is a manual progression, not a request
         # to omit steeping. The independent timer starts now in both cases.
@@ -537,22 +544,22 @@ class SOPAgent(Agent):
         await self._run_step(
             session,
             4,
-            lambda: run_timer_flow(
+            lambda on_state: run_timer_flow(
                 duration_seconds=resolved_settings["duration_seconds"],
                 update_interval_seconds=self.config.timer_update_interval_seconds,
-                on_state=partial(self._flow_state, session, session.run_id, "steep_timer"),
+                on_state=on_state,
             ),
         )
         session.status = "completed"
         session.revision += 1
         await self._publish_context(session)
-        timer_message = "timer_skipped" if session.flow_statuses.get("steep_timer") == "skipped" else "timer_complete"
+        timer_message = "timer_skipped" if session.flows["steep_timer"].status == "skipped" else "timer_complete"
         await self._announce_entry(
             session, len(_STEP_IDS),
             self.config.messages[timer_message].format_map({"next_instruction": self.config.messages["complete"]}),
         )
 
-    def _temperature_check(self, session: _Session, target_celsius: float):
+    def _temperature_check(self, session: _Session, target_celsius: float, on_state):
         """Construct this execution from explicit reading/unit provenance."""
         declared_unit = session.display_unit
         replacements = {
@@ -579,10 +586,10 @@ class SOPAgent(Agent):
             decisions=self._decisions, question=instructions.question, completion=completion,
             observation_model=_TemperatureObservation, can_assess=can_assess,
             required_positives=self.config.required_positives, window_size=self.config.confirmation_window_size,
-            on_state=partial(self._flow_state, session, session.run_id, "heat_water"),
+            on_state=on_state,
         )
 
-    def _verify(self, session, flow_id, instructions):
+    def _verify(self, session, instructions, on_state):
         """Supply only this visual check's question, criteria and runtime inputs."""
         return run_visual_verification_flow(
             **self._observation_arguments(session),
@@ -591,7 +598,7 @@ class SOPAgent(Agent):
             completion=instructions.completion,
             required_positives=self.config.required_positives,
             window_size=self.config.confirmation_window_size,
-            on_state=partial(self._flow_state, session, session.run_id, flow_id),
+            on_state=on_state,
         )
 
     def _observation_arguments(self, session: _Session) -> dict[str, Any]:
@@ -615,21 +622,67 @@ class SOPAgent(Agent):
         await _frame(frame)
         return frame
 
-    async def _run_step(self, session: _Session, step_index: int, create_flow: Callable[[], Coroutine[Any, Any, Any]]):
-        """Own one lazily constructed step, including parameter-driven replacement."""
+    def _launch_flow(
+        self,
+        session: _Session,
+        flow_id: str,
+        create_flow: Callable[[Callable[[Any], Awaitable[None]]], Coroutine[Any, Any, Any]],
+        *,
+        record: _FlowRecord | None = None,
+        task_group: asyncio.TaskGroup | None = None,
+    ) -> _FlowRecord:
+        """Register an execution explicitly before its lazy factory can report state.
+
+        Required parallel work belongs to the caller's TaskGroup or must be
+        awaited by the procedure. The registry owns cleanup, not error policy.
+        """
+        if record is None:
+            previous = session.flows.get(flow_id)
+            if previous is not None and previous.task is not None and not previous.task.done():
+                raise RuntimeError("flow is still running; drain it before replacement")
+            record = _FlowRecord(session.run_id)
+            session.flows[flow_id] = record
+        elif session.flows.get(flow_id) is not record:
+            raise RuntimeError("flow ownership changed before launch")
+
+        async def execute():
+            return await create_flow(partial(self._flow_state, session, flow_id, record))
+
+        launch = task_group.create_task if task_group is not None else asyncio.create_task
+        execution = execute()
+        try:
+            record.task = launch(
+                execution,
+                name=f"sop:{session.participant_id}:{flow_id}",
+                context=nemo_relay.fork_asyncio_context(),
+            )
+        except BaseException:
+            # Task creation has not taken ownership of this wrapper coroutine.
+            execution.close()
+            record.status = "failed"
+            raise
+        return record
+
+    async def _run_step(
+        self,
+        session: _Session,
+        step_index: int,
+        create_flow: Callable[[Callable[[Any], Awaitable[None]]], Coroutine[Any, Any, Any]],
+    ):
+        """Enter one step, lazily launch it, then apply readiness/skip policy."""
         step_id = _STEP_IDS[step_index]
-        flow_task = None
+        record = _FlowRecord(session.run_id)
+        session.flows[step_id] = record
         session.step_index = step_index
         session.revision += 1
         session.ready = False
         session.skipping = False
         session.advance_requested.clear()
-        session.flow_statuses[step_id] = "running"
         try:
             await self._publish_context(session)
             settings = self._resolved_settings(session)
             instruction = self.config.messages[step_id].format_map(settings)
-            if step_index == 1 and session.flow_statuses.get("identify") == "completed":
+            if step_index == 1 and session.flows["identify"].status == "completed":
                 # One update combines resolution and next guidance; consecutive
                 # same-source updates can replace each other in the voice queue.
                 instruction = self.config.messages["identification_complete"].format_map({
@@ -638,25 +691,25 @@ class SOPAgent(Agent):
                     "duration_source": settings["sources"]["steep_duration"]["kind"],
                     "next_instruction": instruction,
                 })
-            elif step_index == 1 and session.flow_statuses.get("identify") == "skipped":
+            elif step_index == 1 and session.flows["identify"].status == "skipped":
                 instruction = self.config.messages["identification_skipped"].format_map(
                     {"next_instruction": instruction}
                 )
             elif step_index == 2:
-                water_outcome = session.flow_statuses.get("fill_water")
+                water_outcome = session.flows["fill_water"].status
                 if water_outcome in {"completed", "skipped"}:
                     message = "water_verified" if water_outcome == "completed" else "water_skipped"
                     instruction = self.config.messages[message].format_map({
                         **settings, "next_instruction": instruction,
                     })
             elif step_index == 3:
-                temperature_outcome = session.flow_statuses.get("heat_water")
+                temperature_outcome = session.flows["heat_water"].status
                 if temperature_outcome == "skipped":
                     instruction = self.config.messages["temperature_skipped"].format_map(
                         {"next_instruction": instruction}
                     )
                 elif temperature_outcome == "completed":
-                    temperature_state = session.flow_states.get("heat_water")
+                    temperature_state = session.flows["heat_water"].state
                     if temperature_state is not None:
                         assessment = self._flow_context(session, "heat_water", temperature_state).get("assessment")
                         # Announce the judge's actual completion evidence. A
@@ -669,7 +722,7 @@ class SOPAgent(Agent):
                                 "next_instruction": instruction,
                             })
             elif step_index == 4:
-                message = "tea_contact_skipped" if session.flow_statuses.get("start_steeping") == "skipped" else "tea_contact_verified"
+                message = "tea_contact_skipped" if session.flows["start_steeping"].status == "skipped" else "tea_contact_verified"
                 instruction = self.config.messages[message].format_map({"next_instruction": instruction})
             await self._announce_entry(session, step_index, instruction)
             async with _attempt(
@@ -679,31 +732,35 @@ class SOPAgent(Agent):
                 snapshot=lambda: self.context_snapshot(session.participant_id),
             ):
                 while True:
+                    if (
+                        self._sessions.get(session.participant_id) is not session
+                        or not session.connected
+                        or session.status != "running"
+                        or session.run_id != record.run_id
+                        or session.flows.get(step_id) is not record
+                        or asyncio.current_task().cancelling()
+                    ):
+                        raise asyncio.CancelledError
                     if session.skipping:
                         result = None
                         break
                     parameter_revision = session.temperature_context_revision
-                    flow_task = asyncio.create_task(
-                        create_flow(), name=f"sop:{session.participant_id}:{step_id}",
-                        context=nemo_relay.fork_asyncio_context(),
-                    )
-                    session.active_tasks[step_id] = flow_task
+                    self._launch_flow(session, step_id, create_flow, record=record)
                     try:
-                        result = await asyncio.shield(flow_task)
+                        result = await asyncio.shield(record.task)
                         break
                     except asyncio.CancelledError:
-                        owner = asyncio.current_task()
-                        if owner is not None and owner.cancelling():
+                        if asyncio.current_task().cancelling():
                             raise
                         if session.skipping:
                             result = None
                             break
                         if step_id == "heat_water" and session.temperature_context_revision != parameter_revision:
-                            session.flow_states.pop(step_id, None)
-                            session.flow_statuses[step_id] = "running"
+                            record = _FlowRecord(session.run_id)
+                            session.flows[step_id] = record
                             continue
                         raise
-                session.flow_statuses[step_id] = "skipped" if session.skipping else "completed"
+                record.status = "skipped" if session.skipping else "completed"
                 session.ready = True
                 await self._publish_context(session)
                 await _event("step.finished", skipped=session.skipping, result=result)
@@ -711,49 +768,42 @@ class SOPAgent(Agent):
                     await session.advance_requested.wait()
                 return result
         finally:
-            if flow_task is not None and not flow_task.done():
-                if not flow_task.cancelling():
-                    flow_task.cancel()
-                await self._drain(flow_task)
-            if session.active_tasks.get(step_id) is flow_task:
-                session.active_tasks.pop(step_id, None)
+            if record.task is not None and not record.task.done():
+                if not record.task.cancelling():
+                    record.task.cancel()
+                await self._drain(record.task)
+            record.task = None
 
-    async def _flow_state(self, session: _Session, run_id: str | None, flow_id: str, state: Any) -> None:
-        """Store complete labeled state only while this exact participant/run still owns it."""
-        if (
-            self._sessions.get(session.participant_id) is not session
-            or not session.connected
-            or session.run_id != run_id
-            or session.status != "running"
-        ):
+    async def _flow_state(self, session: _Session, flow_id: str, record: _FlowRecord, state: Any) -> None:
+        """Report state only for the exact execution already registered by the runner."""
+
+        def owns_execution():
+            return (
+                self._sessions.get(session.participant_id) is session
+                and session.connected
+                and session.run_id == record.run_id
+                and session.status == "running"
+                and session.flows.get(flow_id) is record
+                and record.status not in {"skipped", "stopped"}
+                and record.task is not None
+                and not record.task.done()
+                and not record.task.cancelling()
+            )
+
+        if not owns_execution():
             return
-        reporting_task = asyncio.current_task()
-        if reporting_task is None or reporting_task.cancelling():
-            return
-        owned_task = session.active_tasks.get(flow_id)
-        if owned_task is not None and owned_task is not reporting_task:
-            return
-        if session.flow_statuses.get(flow_id) in {"skipped", "stopped"}:
-            return
-        if reporting_task is not session.procedure:
-            session.active_tasks[flow_id] = reporting_task
-        session.flow_statuses[flow_id] = state.status
-        session.flow_states[flow_id] = state
+        record.status = state.status
+        record.state = state
         await _event("flow.state", flow_id=flow_id, state=state)
-        if self._sessions.get(session.participant_id) is not session or session.run_id != run_id:
+        if not owns_execution():
             return
         await self._publish_context(session)
-        if (
-            self._sessions.get(session.participant_id) is not session
-            or not session.connected
-            or session.run_id != run_id
-            or reporting_task.cancelling()
-        ):
+        if not owns_execution():
             return
         await self._runtime.publish(
             GUIDANCE_RECORD_TOPIC,
             GuidanceRecord(
-                run_id=run_id,
+                run_id=record.run_id,
                 timestamp_us=time.time_ns() // 1000,
                 event="flow.state",
                 step_id=flow_id,
@@ -775,7 +825,8 @@ class SOPAgent(Agent):
 
     def _resolved_settings(self, session: _Session) -> dict[str, Any]:
         """Use valid partial results and label only missing values as runner defaults."""
-        identification = session.flow_states.get("identify")
+        identification_record = session.flows.get("identify")
+        identification = identification_record.state if identification_record else None
         settings = (
             identification.resolved_data if isinstance(identification, VisionRAGRetrievalState) else BrewingSettings()
         )
@@ -847,23 +898,23 @@ class SOPAgent(Agent):
             "entered_step_instructions": {
                 step_id: self.config.messages[step_id].format_map(self._resolved_settings(session))
                 for step_id in _STEP_IDS
-                if step_id in session.flow_statuses
+                if step_id in session.flows
             },
-            "flow_outcomes": dict(session.flow_statuses),
+            "flow_outcomes": {flow_id: record.status for flow_id, record in session.flows.items()},
             "active_flows": {
                 flow_id: {
-                    **self._flow_context(session, flow_id, state),
-                    "sampled_at_utc": datetime.fromtimestamp(state.updated_at_us / 1_000_000, UTC).isoformat(
+                    **self._flow_context(session, flow_id, record.state),
+                    "sampled_at_utc": datetime.fromtimestamp(record.state.updated_at_us / 1_000_000, UTC).isoformat(
                         timespec="seconds"
                     ),
                 }
-                for flow_id, state in session.flow_states.items()
-                if session.flow_statuses.get(flow_id) == "running" and session.status == "running"
+                for flow_id, record in session.flows.items()
+                if record.state is not None and record.status == "running" and session.status == "running"
             },
             "completed_or_skipped_flows": {
-                flow_id: {"outcome": session.flow_statuses.get(flow_id), "state": self._flow_context(session, flow_id, state)}
-                for flow_id, state in session.flow_states.items()
-                if session.flow_statuses.get(flow_id) != "running"
+                flow_id: {"outcome": record.status, "state": self._flow_context(session, flow_id, record.state)}
+                for flow_id, record in session.flows.items()
+                if record.state is not None and record.status != "running"
             },
             "instrument_unit": {"value": session.display_unit, "source": session.display_unit_source},
             "timer_start_source": session.timer_start_source,
@@ -873,7 +924,7 @@ class SOPAgent(Agent):
         }
         # Defaults become execution settings only after identification completes or
         # is explicitly skipped. Partial model values remain in the flow state.
-        if session.flow_statuses.get("identify") in {"completed", "skipped"}:
+        if "identify" in session.flows and session.flows["identify"].status in {"completed", "skipped"}:
             snapshot["resolved_settings"] = self._resolved_settings(session)
         return snapshot
 
@@ -953,7 +1004,7 @@ class SOPAgent(Agent):
             current_step=self._step_id(session),
             step_ready=session.ready,
             advancement=self.config.advancement,
-            flow_outcomes=dict(session.flow_statuses),
+            flow_outcomes={flow_id: record.status for flow_id, record in session.flows.items()},
             instrument_unit={"value": session.display_unit, "source": session.display_unit_source},
             issue=session.issue,
         )
@@ -963,13 +1014,13 @@ class SOPAgent(Agent):
                 self._resolved_settings(session)
             )
         snapshot["active_flows"] = {
-            flow_id: self._conversation_flow_context(session, flow_id, state)
-            for flow_id, state in session.flow_states.items()
-            if session.status == "running" and session.flow_statuses.get(flow_id) == "running"
+            flow_id: self._conversation_flow_context(session, flow_id, record.state)
+            for flow_id, record in session.flows.items()
+            if record.state is not None and session.status == "running" and record.status == "running"
         }
         # Brewing values remain useful across steps; retrieved source text does
         # not. The complete provenance remains available in the run recording.
-        if session.flow_statuses.get("identify") in {"completed", "skipped"}:
+        if "identify" in session.flows and session.flows["identify"].status in {"completed", "skipped"}:
             snapshot["resolved_settings"] = self._resolved_settings(session)
             snapshot["resolved_settings"]["sources"] = {
                 name: {"kind": source["kind"]}
@@ -1038,12 +1089,13 @@ class SOPAgent(Agent):
         session.procedure = None
         if session.status == "running":
             session.status = "stopped"
-        for flow_id in session.active_tasks:
-            session.flow_statuses[flow_id] = "stopped"
-        session.active_tasks.clear()
+        for record in session.flows.values():
+            if record.task is not None:
+                record.status = "stopped"
+                record.task = None
 
     @staticmethod
-    async def _drain(task: asyncio.Task[Any]) -> None:
+    async def _drain(task: asyncio.Future[Any]) -> None:
         """Wait for child cleanup while preserving cancellation directed at this owner."""
         try:
             await asyncio.shield(task)
@@ -1070,7 +1122,7 @@ class SOPAgent(Agent):
             "run_id": session.run_id,
             "status": session.status,
             "settings": self._resolved_settings(session)
-            if session.flow_statuses.get("identify") in {"completed", "skipped"}
+            if "identify" in session.flows and session.flows["identify"].status in {"completed", "skipped"}
             else {},
             "last_step": self._step_id(session),
         }

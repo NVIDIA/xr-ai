@@ -17,7 +17,7 @@ from xr_ai_runtime import Agent, RuntimeContext, subscribe
 
 from test_tea_sop_agent import _ConversationLanguage, _runner, _until
 from tea_making_worker.application.tea_interaction import _TeaInteraction
-from tea_making_worker.application.tea_sop_agent import _InteractionProposal
+from tea_making_worker.application.tea_sop_agent import _FlowRecord, _InteractionProposal
 from tea_making_worker.application.tea_events import USER_QUERY_TOPIC
 from xr_ai_conversation import Conversation
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
@@ -88,7 +88,10 @@ async def test_completed_semantic_target_is_not_rebound_to_current_step():
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 3
-    session.flow_statuses.update(heat_water="completed", start_steeping="running")
+    session.flows.update(
+        heat_water=_FlowRecord(session.run_id, status="completed"),
+        start_steeping=_FlowRecord(session.run_id),
+    )
     snapshot = sop._interaction_snapshot("p")
     async with runtime:
         try:
@@ -98,7 +101,7 @@ async def test_completed_semantic_target_is_not_rebound_to_current_step():
                 started=AsyncMock(),
             )
             assert session.step_index == 3 and not session.skipping
-            assert session.flow_statuses["start_steeping"] == "running"
+            assert session.flows["start_steeping"].status == "running"
             assert session.last_interaction["outcome"] == "referenced_step_already_finished"
         finally:
             await sop.stop()
@@ -122,7 +125,7 @@ async def test_ambiguous_operation_or_referent_cannot_stop_the_native_workflow(o
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     started = AsyncMock()
     async with runtime:
         try:
@@ -183,13 +186,16 @@ async def test_step_and_unit_proposals_revalidate_after_started_yields():
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
 
     async def advance_during_response_claim():
         session.revision += 1
         session.step_index = 3
-        session.flow_statuses.update(heat_water="completed", start_steeping="running")
+        session.flows.update(
+            heat_water=_FlowRecord(session.run_id, status="completed"),
+            start_steeping=_FlowRecord(session.run_id),
+        )
 
     async with runtime:
         try:
@@ -211,11 +217,14 @@ async def test_whole_workflow_stop_survives_same_run_automatic_step_change():
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
     session.revision += 1
     session.step_index = 3
-    session.flow_statuses.update(heat_water="completed", start_steeping="running")
+    session.flows.update(
+        heat_water=_FlowRecord(session.run_id, status="completed"),
+        start_steeping=_FlowRecord(session.run_id),
+    )
     started = AsyncMock()
     async with runtime:
         try:
@@ -238,7 +247,7 @@ async def test_skip_does_not_claim_a_native_effect_after_the_run_has_ended(statu
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = status, "run", 2
-    session.flow_statuses["heat_water"] = status
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status=status)
     started = AsyncMock()
     async with runtime:
         try:
@@ -357,7 +366,7 @@ async def test_informational_turn_uses_fresh_context_after_autonomous_step_chang
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     language = _ConversationLanguage()
     conversation = Conversation(language, context=context, runtime=runtime, output_topic=VOICE_OUTPUT_TOPIC)
     router = AgentRouter(
@@ -372,7 +381,10 @@ async def test_informational_turn_uses_fresh_context_after_autonomous_step_chang
             await entered.wait()
             session.step_index = 3
             session.revision += 1
-            session.flow_statuses.update(heat_water="completed", start_steeping="running")
+            session.flows.update(
+                heat_water=_FlowRecord(session.run_id, status="completed"),
+                start_steeping=_FlowRecord(session.run_id),
+            )
             await sop._publish_context(session)
             release.set()
             await task
@@ -442,7 +454,7 @@ async def test_stale_instrument_declaration_cannot_overwrite_current_same_step_f
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
     session.display_unit = "celsius"
     session.display_unit_source = {"kind":"user_declared", "turn_id":"newer", "text":"It is Celsius."}
@@ -493,7 +505,7 @@ async def test_stop_and_reset_end_into_idle_after_drain_without_erasing_conversa
             finish_cleanup.set()
             await ending
             assert session.status == "idle" and session.run_id is None and session.step_index == -1
-            assert not session.active_tasks and not session.flow_states and session.procedure is None
+            assert not session.flows and session.procedure is None
             assert session.last_run["run_id"] == original_run
             assert session.last_interaction["operation"] == "stop"
             messages = "\n".join(block.text for block in context.blocks("p"))
@@ -521,7 +533,7 @@ async def test_authoritative_semantic_input_limit_is_no_effect_with_full_convers
     await sop.participant_joined("p")
     session = sop._sessions["p"]
     session.status, session.run_id, session.step_index = "running", "run", 2
-    session.flow_statuses["heat_water"] = "running"
+    session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     decisions = SimpleNamespace(decide=AsyncMock(side_effect=DecisionInputTooLargeError("native token cap")))
     language = _ConversationLanguage()
     conversation = Conversation(language, context=context, runtime=runtime, output_topic=VOICE_OUTPUT_TOPIC)
