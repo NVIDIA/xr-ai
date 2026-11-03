@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from test_tea_sop_agent import _ConversationLanguage, _runner, _until
+from test_tea_sop_agent import _ConversationLanguage, _runner, _scoped_destination, _until
 
 # The shared fixtures add the sample worker to the test import path.
 # isort: split
@@ -58,39 +58,37 @@ async def test_single_entry_applies_effect_then_uses_the_same_conversation_for_q
     decisions = _SemanticDecisions()
     language = _ConversationLanguage()
     conversation = Conversation(language, context=context, runtime=runtime, output_topic=VOICE_OUTPUT_TOPIC)
-    entry = _TeaInteraction(sop, conversation, decisions)
     router = AgentRouter(
-        {"tea": entry},
+        {"tea": _scoped_destination(sop, conversation, decisions)},
         decisions,
         default_destination="tea",
         output=AsyncMock(),
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
-        initialize_participant=sop.participant_joined,
-        cleanup_participant=sop.participant_left,
+        cleanup_participant=context.clear,
     )
     async with runtime:
         try:
             response = await router.handle(AgentTurn("p", "start", "Let's make tea."))
             await asyncio.wait_for(observed.wait(), 1)
-            assert sop.context_snapshot("p")["status"] == "running"
+            assert sop.context_snapshot()["status"] == "running"
             assert len(decisions.calls) == 2
             assert set(decisions.calls[0][1]) == {"operation"}
             assert set(decisions.calls[1][1]) == {"referent", "follow_up"}
             assert decisions.calls[1][0]["candidate_operation"]["label"] == "start"
             assert language.messages == []
             assert response.text == sop.config.messages["identify"]
-            assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "workflow_start_new_run"
+            assert sop.context_snapshot()["last_interaction"]["outcome"] == "workflow_start_new_run"
             decisions.operation, decisions.target = "none", "not_requested"
             await router.handle(AgentTurn("p", "question", "Why are we waiting?"))
             assert len(decisions.calls) == 3
             assert len(language.messages) == 1
-            assert sop.context_snapshot("p")["status"] == "running"
-            assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "no_workflow_change"
+            assert sop.context_snapshot()["status"] == "running"
+            assert sop.context_snapshot()["last_interaction"]["outcome"] == "no_workflow_change"
             assert decisions.calls[2][0]["previous_exchange"]["user"] == "Let's make tea."
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -98,8 +96,8 @@ async def test_single_entry_applies_effect_then_uses_the_same_conversation_for_q
 @pytest.mark.asyncio
 async def test_completed_semantic_target_is_not_rebound_to_current_step():
     sop, runtime, context = _runner(observer=SimpleNamespace(execute=AsyncMock(side_effect=asyncio.CancelledError)))
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 3
     session.flows.update(
         heat_water=_FlowRecord(session.run_id, status="completed"),
@@ -120,7 +118,7 @@ async def test_completed_semantic_target_is_not_rebound_to_current_step():
             assert session.flows["start_steeping"].status == "running"
             assert session.last_interaction["outcome"] == "referenced_step_already_finished"
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -141,8 +139,8 @@ def _proposal(operation, target, *, unit=None, operation_mass=1.0, target_mass=1
 @pytest.mark.parametrize("operation_mass,target_mass", [(0.32, 1.0), (1.0, 0.4), (0.5, 1.0)])
 async def test_ambiguous_operation_or_referent_cannot_stop_the_native_workflow(operation_mass, target_mass):
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     started = AsyncMock()
@@ -158,7 +156,7 @@ async def test_ambiguous_operation_or_referent_cannot_stop_the_native_workflow(o
             assert session.last_interaction["outcome"] == "no_workflow_change"
             started.assert_not_awaited()
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -179,7 +177,7 @@ async def test_cancellation_resistant_semantic_backend_cannot_commit_or_record_a
 
     decisions.decide = swallowing_decide
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
+    await sop.initialize()
     conversation = SimpleNamespace(answer=AsyncMock())
     entry = _TeaInteraction(sop, conversation, decisions)
     started = AsyncMock()
@@ -193,20 +191,20 @@ async def test_cancellation_resistant_semantic_backend_cannot_commit_or_record_a
             resume.set()
             with pytest.raises(asyncio.CancelledError):
                 await pending
-            assert sop._sessions["p"].status == "idle"
-            assert sop._sessions["p"].last_interaction is None
+            assert sop._session.status == "idle"
+            assert sop._session.last_interaction is None
             started.assert_not_awaited()
             conversation.answer.assert_not_awaited()
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
 @pytest.mark.asyncio
 async def test_step_and_unit_proposals_revalidate_after_started_yields():
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
@@ -231,15 +229,15 @@ async def test_step_and_unit_proposals_revalidate_after_started_yields():
             assert session.display_unit is None
             assert session.last_interaction["outcome"] == "referenced_step_already_finished"
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
 @pytest.mark.asyncio
 async def test_whole_workflow_stop_survives_same_run_automatic_step_change():
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
@@ -262,7 +260,7 @@ async def test_whole_workflow_stop_survives_same_run_automatic_step_change():
             assert session.last_interaction["outcome"] == "workflow_stop_applied"
             started.assert_awaited_once()
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -270,8 +268,8 @@ async def test_whole_workflow_stop_survives_same_run_automatic_step_change():
 @pytest.mark.parametrize("status", ["stopped", "completed"])
 async def test_skip_does_not_claim_a_native_effect_after_the_run_has_ended(status):
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = status, "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status=status)
     started = AsyncMock()
@@ -287,7 +285,7 @@ async def test_skip_does_not_claim_a_native_effect_after_the_run_has_ended(statu
             assert session.last_interaction["outcome"] == "workflow_not_running"
             started.assert_not_awaited()
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -333,11 +331,11 @@ async def test_runtime_start_has_one_reply_and_autonomous_identity_has_one_summa
             assert len(updates) == 1
             assert "Northwind White Tea" in updates[0] and "80" in updates[0]
             assert sop.config.messages["fill_water"] in updates[0]
-            assert sop.context_snapshot("p")["resolved_settings"]["sources"]["temperature"]["kind"] == "retrieved"
+            assert sop.context_snapshot()["resolved_settings"]["sources"]["temperature"]["kind"] == "retrieved"
             assert language.messages == []  # Native guidance does not require generated user turns.
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -387,12 +385,12 @@ async def test_mixed_control_replies_once_and_closes_its_stream(terminate):
         try:
             turn = asyncio.create_task(router.handle(AgentTurn("p", "mixed", query)))
             await asyncio.wait_for(model_started.wait(), 1)
-            assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "workflow_start_new_run"
+            assert sop.context_snapshot()["last_interaction"]["outcome"] == "workflow_start_new_run"
             if terminate == "reset":
                 decisions.operation, decisions.follow_up = "stop", "none"
                 await router.handle(AgentTurn("p", "reset", "Reset tea making."))
                 await asyncio.gather(turn, return_exceptions=True)
-                assert sop.context_snapshot("p")["status"] == "idle"
+                assert sop.context_snapshot()["status"] == "idle"
             elif terminate == "fail":
                 with pytest.raises(RuntimeError, match="model stream failed"):
                     await turn
@@ -409,7 +407,7 @@ async def test_mixed_control_replies_once_and_closes_its_stream(terminate):
             assert dialogue.count(query) == (1 if terminate == "complete" else 0)
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -437,7 +435,7 @@ async def test_unavailable_language_does_not_block_native_start_or_replay_its_ac
             response = await router.handle(AgentTurn("p", "start-no-language", "start tea making"))
             assert response.text == sop.config.messages["identify"]
             assert language.calls == 0
-            session = sop._sessions["p"]
+            session = sop._session
             assert session.status == "running" and session.run_id
             assert session.last_interaction["outcome"] == "workflow_start_new_run"
             original_run = session.run_id
@@ -447,7 +445,7 @@ async def test_unavailable_language_does_not_block_native_start_or_replay_its_ac
             router._output.assert_awaited_once()  # Existing SDK failure is only for the failed QA reply.
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -467,21 +465,20 @@ async def test_informational_turn_uses_fresh_context_after_autonomous_step_chang
 
     decisions.decide = wait_for_progress
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     language = _ConversationLanguage()
     conversation = Conversation(language, context=context, runtime=runtime, output_topic=VOICE_OUTPUT_TOPIC)
     router = AgentRouter(
-        {"tea": _TeaInteraction(sop, conversation, decisions)},
+        {"tea": _scoped_destination(sop, conversation, decisions)},
         decisions,
         default_destination="tea",
         output=AsyncMock(),
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
-        initialize_participant=sop.participant_joined,
-        cleanup_participant=sop.participant_left,
+        cleanup_participant=context.clear,
     )
     async with runtime:
         try:
@@ -503,7 +500,7 @@ async def test_informational_turn_uses_fresh_context_after_autonomous_step_chang
         finally:
             release.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -514,8 +511,8 @@ async def test_temperature_readiness_keeps_raw_unit_and_user_declaration_separat
     from tea_making_worker.application.tea_data_models import _TemperatureObservation
 
     sop, _runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.display_unit = "fahrenheit"
     arguments = {}
 
@@ -552,15 +549,15 @@ async def test_temperature_readiness_keeps_raw_unit_and_user_declaration_separat
         assert _TemperatureObservation(value=96, unit_text="°").unit is None
         assert _TemperatureObservation(value=210, unit_text="MAX").unit is None
     finally:
-        await sop.stop()
+        await sop.close()
         await context.close()
 
 
 @pytest.mark.asyncio
 async def test_stale_instrument_declaration_cannot_overwrite_current_same_step_fact():
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     snapshot = sop._interaction_snapshot("p")
@@ -580,7 +577,7 @@ async def test_stale_instrument_declaration_cannot_overwrite_current_same_step_f
             assert session.last_interaction["outcome"] == "request_became_stale"
             started.assert_not_awaited()
         finally:
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -607,7 +604,7 @@ async def test_stop_and_reset_end_into_idle_after_drain_without_erasing_conversa
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await observing.wait()
-            session = sop._sessions["p"]
+            session = sop._session
             original_run = session.run_id
             ending = asyncio.create_task(router.handle(AgentTurn("p", "end", ending_request)))
             await cleaning.wait()
@@ -628,7 +625,7 @@ async def test_stop_and_reset_end_into_idle_after_drain_without_erasing_conversa
         finally:
             finish_cleanup.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -640,22 +637,21 @@ async def test_authoritative_semantic_input_limit_is_no_effect_with_full_convers
     from xr_ai_routing import AgentExchange
 
     sop, runtime, context = _runner()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status, session.run_id, session.step_index = "running", "run", 2
     session.flows["heat_water"] = _FlowRecord(session.run_id, status="running")
     decisions = SimpleNamespace(decide=AsyncMock(side_effect=DecisionInputTooLargeError("native token cap")))
     language = _ConversationLanguage()
     conversation = Conversation(language, context=context, runtime=runtime, output_topic=VOICE_OUTPUT_TOPIC)
     router = AgentRouter(
-        {"tea": _TeaInteraction(sop, conversation, decisions)},
+        {"tea": _scoped_destination(sop, conversation, decisions)},
         decisions,
         default_destination="tea",
         output=AsyncMock(),
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
-        initialize_participant=sop.participant_joined,
-        cleanup_participant=sop.participant_left,
+        cleanup_participant=context.clear,
     )
     history = (
         AgentExchange("Remember my preferred mug.", "Your preferred mug is the blue one."),
@@ -675,6 +671,6 @@ async def test_authoritative_semantic_input_limit_is_no_effect_with_full_convers
             assert "preferred mug" not in str(decision_state)
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()

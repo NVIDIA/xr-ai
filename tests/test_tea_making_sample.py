@@ -391,7 +391,7 @@ def test_fresh_component_import_does_not_load_the_application():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_disposal", (False, True))
-async def test_application_drains_sop_work_before_closing_borrowed_services(monkeypatch, tmp_path, fail_disposal):
+async def test_application_drains_scoped_work_before_closing_borrowed_services(monkeypatch, tmp_path, fail_disposal):
     """Voice input may stop first; models/images outlive actual owned inference."""
     import asyncio
     from dataclasses import replace
@@ -452,10 +452,10 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
             super().__init__(**kwargs)
             instances.append(self)
 
-        async def participant_left(self, participant_id):
+        async def close(self):
             if fail_disposal and not finish_cleanup.is_set():
                 raise RuntimeError("scope disposal blocked")
-            await super().participant_left(participant_id)
+            await super().close()
 
         async def _procedure(self, session):
             async def infer(_on_state):
@@ -513,8 +513,8 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
             with pytest.raises(ExceptionGroup) as failure:
                 await task
             assert "scope disposal blocked" in repr(failure.value)
-            assert instances[0]._sessions["p"].procedure is not None
-            assert not instances[0]._sessions["p"].procedure.done()
+            assert instances[0]._session.procedure is not None
+            assert not instances[0]._session.procedure.done()
             assert len(images) == 1
         else:
             await asyncio.wait_for(cleanup_started.wait(), 2)
@@ -522,7 +522,7 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
         assert all(client.close_count == 0 for client in clients)
         finish_cleanup.set()
         if fail_disposal:
-            await instances[0].stop()
+            await instances[0].close()
             assert cleanup_finished.is_set()
             # Failed application cleanup intentionally retained borrowed services;
             # the test now disposes its own remaining fixture resources.
@@ -542,5 +542,5 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
             task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         for instance in instances:
-            await instance.stop()
+            await instance.close()
             await instance._context.close()

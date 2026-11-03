@@ -18,7 +18,7 @@ import nemo_relay
 import pytest
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_models import ChatResponse, ChatStreamEvent, DecisionAnswer, DecisionResponse
-from xr_ai_routing import AgentRouter, AgentTurn, RoutingAid
+from xr_ai_routing import AgentRouter, AgentTurn, ParticipantAgentFactory, RoutingAid
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
 from xr_ai_tools.current_frame import CurrentFrameTool, ImageFrame
 from xr_ai_tools.image import ImageRegistry
@@ -32,8 +32,10 @@ sys.path.insert(0, str(_SAMPLE / "worker"))
 from tea_making_worker.application.application_config import load_config  # noqa: E402
 from tea_making_worker.application.tea_events import (  # noqa: E402
     GUIDANCE_NOTICE_TOPIC,
+    GUIDANCE_RECORD_TOPIC,
     USER_QUERY_TOPIC,
     GuidanceNotice,
+    GuidanceRecord,
 )
 from tea_making_worker.application.tea_interaction import _TeaConversationLanguage, _TeaInteraction  # noqa: E402
 from tea_making_worker.application.tea_sop_agent import (  # noqa: E402
@@ -152,6 +154,7 @@ def _runner(*, config=None, observer=None, llm=None, frames=None):
     if frames is not None:
         frames.execute = acquire
     sop = SOPAgent(
+        participant_id="p",
         config=config,
         llm=llm,
         decisions=_Decisions(),
@@ -185,7 +188,33 @@ class _ConversationLanguage:
         yield ChatStreamEvent(kind="finish", finish_reason="stop")
 
 
-def _router(sop, runtime, context, conversation_language=None, **router_options):
+def _scoped_destination(template, conversation, decisions, *, instances=None):
+    async def create(participant_id):
+        if instances is None or (participant_id == template._session.participant_id and not instances):
+            sop = template
+        else:
+            sop = SOPAgent(
+                participant_id=participant_id,
+                config=template.config,
+                llm=template._llm,
+                decisions=template._decisions,
+                frames=template._frames,
+                image_query=template._image_query,
+                identification_image_query=template._identification_image_query,
+                temperature_image_query=template._temperature_image_query,
+                rag=template._rag,
+                context=template._context,
+                runtime=template._runtime,
+            )
+        await sop.initialize()
+        if instances is not None:
+            instances.append(sop)
+        return _TeaInteraction(sop, conversation, decisions)
+
+    return ParticipantAgentFactory(create=create, close=_TeaInteraction.close)
+
+
+def _router(sop, runtime, context, conversation_language=None, *, scoped_instances=None, **router_options):
     language = conversation_language or _ConversationLanguage()
     conversation = Conversation(
         _TeaConversationLanguage(language),
@@ -197,14 +226,13 @@ def _router(sop, runtime, context, conversation_language=None, **router_options)
         output_topic=VOICE_OUTPUT_TOPIC,
     )
     router = AgentRouter(
-        {"tea": _TeaInteraction(sop, conversation, sop._decisions)},
+        {"tea": _scoped_destination(sop, conversation, sop._decisions, instances=scoped_instances)},
         sop._decisions,
         default_destination="tea",
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
         output=AsyncMock(),
-        initialize_participant=sop.participant_joined,
-        cleanup_participant=sop.participant_left,
+        cleanup_participant=context.clear,
         **router_options,
     )
     runtime.register("routing", router.runtime_subscriber())
@@ -262,12 +290,12 @@ async def test_actual_python_procedure_completes_all_five_steps(value, unit_text
     router, conversation, _language = _router(sop, runtime, context)
     async with runtime:
         try:
-            await sop.participant_joined("p")
+            await sop.initialize()
             await router.handle(AgentTurn("p", "start", "start tea making"))
-            sop._sessions["p"].display_unit = declared_unit
-            assert sop.context_snapshot("p")["status"] in {"running", "completed"}
-            await _until(lambda: sop._sessions["p"].status == "completed")
-            snapshot = sop.context_snapshot("p")
+            sop._session.display_unit = declared_unit
+            assert sop.context_snapshot()["status"] in {"running", "completed"}
+            await _until(lambda: sop._session.status == "completed")
+            snapshot = sop.context_snapshot()
             assert snapshot["resolved_settings"]["temperature_c"] == 80
             assert snapshot["resolved_settings"]["sources"]["temperature"]["kind"] == "retrieved"
             assert list(snapshot["completed_or_skipped_flows"]) == [
@@ -306,7 +334,7 @@ async def test_actual_python_procedure_completes_all_five_steps(value, unit_text
             assert announcements.count(final_notice) == 1
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -341,17 +369,17 @@ async def test_flow_service_failure_announces_once_and_does_not_advance(failed_s
     async with runtime:
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
-            await _until(lambda: sop._sessions["p"].procedure.done())
-            session = sop._sessions["p"]
+            await _until(lambda: sop._session.procedure.done())
+            session = sop._session
             assert session.status == "failed"
-            assert sop.context_snapshot("p")["current_step"] == failed_step
+            assert sop.context_snapshot()["current_step"] == failed_step
             assert session.flows[failed_step].status == "failed"
             assert announcements.count(sop.config.messages["failed"]) == 1
             assert "Tea guidance is complete." not in announcements
             assert all(record._task is None for record in session.flows.values())
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -375,10 +403,10 @@ async def test_questions_reach_sdk_conversation_while_sop_runs_and_stop_is_a_con
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(water_started.wait(), 1)
-            procedure = sop._sessions["p"].procedure
+            procedure = sop._session.procedure
             response = await router.handle(AgentTurn("p", "qa", "What tea did we identify?"))
             assert "latest SOP context" in response.text
-            assert sop._sessions["p"].procedure is procedure and not procedure.done()
+            assert sop._session.procedure is procedure and not procedure.done()
             messages = "\n".join(message.content for message in language.messages[-1])
             assert "Northwind White Tea" in messages
             assert '"temperature_c": 80.0' in messages
@@ -386,11 +414,11 @@ async def test_questions_reach_sdk_conversation_while_sop_runs_and_stop_is_a_con
             assert '"kind": "retrieved"' in messages
             await router.handle(AgentTurn("p", "stop", "stop tea making"))
             assert procedure.done()
-            assert sop.context_snapshot("p")["status"] == "idle"
-            assert sop.context_snapshot("p")["active_flows"] == {}
+            assert sop.context_snapshot()["status"] == "idle"
+            assert sop.context_snapshot()["active_flows"] == {}
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -443,7 +471,7 @@ async def test_skip_retains_partial_settings_and_defaults_only_missing_fields():
                 }
             )
             await asyncio.wait_for(water_started.wait(), 1)
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert snapshot["current_step"] == "fill_water"
             assert snapshot["resolved_settings"]["temperature_c"] == 80
             assert snapshot["resolved_settings"]["duration_seconds"] == 180
@@ -452,7 +480,7 @@ async def test_skip_retains_partial_settings_and_defaults_only_missing_fields():
             assert snapshot["completed_or_skipped_flows"]["identify"]["outcome"] == "skipped"
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -465,19 +493,19 @@ async def test_manual_next_cannot_bypass_incomplete_step():
     async with runtime:
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
-            await _until(lambda: sop._sessions["p"].ready)
-            assert sop.context_snapshot("p")["current_step"] == "identify"
+            await _until(lambda: sop._session.ready)
+            assert sop.context_snapshot()["current_step"] == "identify"
             await router.handle(AgentTurn("p", "next", "next step"))
-            await _until(lambda: sop.context_snapshot("p")["current_step"] == "fill_water")
+            await _until(lambda: sop.context_snapshot()["current_step"] == "fill_water")
             # Block this step before it can become ready; a query never skips it.
-            session = sop._sessions["p"]
+            session = sop._session
             if not session.ready:
                 await router.handle(AgentTurn("p", "early-next", "next step"))
-                assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "current_step_not_confirmed"
+                assert sop.context_snapshot()["last_interaction"]["outcome"] == "current_step_not_confirmed"
             assert session.status == "running"
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -500,10 +528,10 @@ async def test_informational_negated_and_reported_controls_are_questions(query_t
         try:
             await router.handle(AgentTurn("p", "question", query_text))
             assert language.messages
-            assert sop.context_snapshot("p")["status"] == "idle"
+            assert sop.context_snapshot()["status"] == "idle"
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -516,8 +544,8 @@ async def test_scoped_parallel_flow_keeps_its_own_state_across_foreground_steps(
     async with runtime:
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
-            await _until(lambda: sop._sessions["p"].ready)
-            session = sop._sessions["p"]
+            await _until(lambda: sop._session.ready)
+            session = sop._session
             async with asyncio.TaskGroup() as tasks:
                 spanning_record = sop._launch_flow(
                     session,
@@ -529,21 +557,21 @@ async def test_scoped_parallel_flow_keeps_its_own_state_across_foreground_steps(
                     ),
                     task_group=tasks,
                 )
-                await _until(lambda: "spanning_timer" in sop.context_snapshot("p")["active_flows"])
+                await _until(lambda: "spanning_timer" in sop.context_snapshot()["active_flows"])
                 spanning_flow = spanning_record._task
                 await router.handle(AgentTurn("p", "next", "next step"))
                 await _until(
-                    lambda: sop._sessions["p"].ready and sop.context_snapshot("p")["current_step"] == "fill_water"
+                    lambda: sop._session.ready and sop.context_snapshot()["current_step"] == "fill_water"
                 )
                 await router.handle(AgentTurn("p", "next2", "next step"))
-                await _until(lambda: sop.context_snapshot("p")["current_step"] == "heat_water")
-                assert "spanning_timer" in sop.context_snapshot("p")["active_flows"]
+                await _until(lambda: sop.context_snapshot()["current_step"] == "heat_water")
+                assert "spanning_timer" in sop.context_snapshot()["active_flows"]
                 await router.handle(AgentTurn("p", "stop", "stop tea making"))
                 assert spanning_flow.done()
-            assert sop.context_snapshot("p")["active_flows"] == {}
+            assert sop.context_snapshot()["active_flows"] == {}
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -584,33 +612,33 @@ async def test_runtime_departure_drains_work_before_releasing_frames_and_readmit
         instructions=sop.config.conversation_instructions,
     )
     released_participants = []
+    scoped_instances = []
 
     async def cleanup_participant(participant_id):
-        await sop.participant_left(participant_id)
+        await context.clear(participant_id)
         frames.release(participant_id)
         released_participants.append(participant_id)
 
     router = AgentRouter(
-        {"tea": _TeaInteraction(sop, conversation, sop._decisions)},
+        {"tea": _scoped_destination(sop, conversation, sop._decisions, instances=scoped_instances)},
         sop._decisions,
         default_destination="tea",
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
         participant_joined_topic=PARTICIPANT_JOINED_TOPIC,
         participant_left_topic=PARTICIPANT_LEFT_TOPIC,
-        initialize_participant=sop.participant_joined,
         cleanup_participant=cleanup_participant,
     )
     runtime.register("routing", router.runtime_subscriber())
     async with runtime:
         try:
             await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id="p")
-            await _until(lambda: "p" in sop._sessions)
+            await _until(lambda: len(scoped_instances) == 1)
             await runtime.publish(
                 USER_QUERY_TOPIC, UserQuery(text="start tea making", timestamp_us=100), participant_id="p"
             )
             await asyncio.wait_for(inference_started.wait(), 1)
-            old_session = sop._sessions["p"]
+            old_session = sop._session
             leave_task = asyncio.create_task(
                 runtime.publish(
                     PARTICIPANT_LEFT_TOPIC,
@@ -636,9 +664,11 @@ async def test_runtime_departure_drains_work_before_releasing_frames_and_readmit
             )
             backend_released.set()
             await asyncio.wait_for(asyncio.gather(leave_task, rejoin_task), 1)
-            await _until(lambda: "p" in sop._sessions and sop._sessions["p"] is not old_session)
-            assert sop.context_snapshot("p")["status"] == "idle"
-            assert sop.context_snapshot("p")["active_flows"] == {}
+            await _until(lambda: len(scoped_instances) == 2)
+            replacement = scoped_instances[1]
+            assert replacement._session is not old_session
+            assert replacement.context_snapshot()["status"] == "idle"
+            assert replacement.context_snapshot()["active_flows"] == {}
             assert released_participants == ["p"]
             assert len(registry) == 0
             new_image = registry.put(b"new session image", owner="p")
@@ -647,7 +677,7 @@ async def test_runtime_departure_drains_work_before_releasing_frames_and_readmit
         finally:
             backend_released.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -684,13 +714,13 @@ async def test_superseding_stop_acknowledgment_does_not_abandon_committed_stop()
                 1,
             )
             assert isinstance(results[0], asyncio.CancelledError)
-            assert sop.context_snapshot("p")["status"] == "idle"
-            assert sop.context_snapshot("p")["active_flows"] == {}
+            assert sop.context_snapshot()["status"] == "idle"
+            assert sop.context_snapshot()["active_flows"] == {}
             assert language.messages
         finally:
             backend_released.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -746,18 +776,18 @@ async def test_delayed_controls_bind_step_or_run_as_appropriate(control):
             classification_released.set()
             await asyncio.wait_for(control_task, 1)
             if control == "skip":
-                assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "referenced_step_already_finished"
-                assert sop.context_snapshot("p")["current_step"] == "heat_water"
-                assert sop.context_snapshot("p")["status"] == "running"
+                assert sop.context_snapshot()["last_interaction"]["outcome"] == "referenced_step_already_finished"
+                assert sop.context_snapshot()["current_step"] == "heat_water"
+                assert sop.context_snapshot()["status"] == "running"
             else:
-                assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "workflow_stop_applied"
-                assert sop.context_snapshot("p")["status"] == "idle"
+                assert sop.context_snapshot()["last_interaction"]["outcome"] == "workflow_stop_applied"
+                assert sop.context_snapshot()["status"] == "idle"
         finally:
             water_released.set()
             heat_released.set()
             classification_released.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -806,14 +836,14 @@ async def test_sdk_conversation_receives_latest_flow_facts_without_execution_his
             assert selected.sop.water.completion.criteria["positive"] not in messages
             assert selected.sop.water.question not in messages
             # Full evidence is still available to the runner and recorder.
-            retained = sop.context_snapshot("p")["active_flows"]["fill_water"]
+            retained = sop.context_snapshot()["active_flows"]["fill_water"]
             assert len(retained["observations"]) == 2
             assert retained["positives_in_window"] == 2
             assert "truncated" not in messages.lower() or '"truncated": false' in messages
             assert len(messages.encode()) < 64000
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -847,16 +877,16 @@ async def test_skipping_unconfirmed_tea_contact_starts_a_manual_origin_timer():
                     "next_instruction": sop.config.messages["steep_timer"].format_map({"duration_seconds": 0.02}),
                 }
             )
-            await _until(lambda: sop.context_snapshot("p")["status"] == "completed")
-            snapshot = sop.context_snapshot("p")
+            await _until(lambda: sop.context_snapshot()["status"] == "completed")
+            snapshot = sop.context_snapshot()
             assert snapshot["flow_outcomes"]["start_steeping"] == "skipped"
             assert snapshot["flow_outcomes"]["steep_timer"] == "completed"
             assert snapshot["timer_start_source"] == "user_skipped_visual_check"
-            timer = sop._sessions["p"].flows["steep_timer"].state
+            timer = sop._session.flows["steep_timer"].state
             assert timer.started_at_us <= timer.updated_at_us and timer.remaining_seconds == 0
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -896,12 +926,12 @@ async def test_skip_reply_labels_bypassed_check_or_wait(step, message, monkeypat
             await asyncio.wait_for(entered.wait(), 1)
             response = await router.handle(AgentTurn("p", "skip", "skip"))
             assert response.text.startswith(sop.config.messages[message].split("{next_instruction}")[0])
-            assert sop._sessions["p"].flows[step].status == "skipped"
+            assert sop._session.flows[step].status == "skipped"
             assert "The water reads" not in response.text
             assert "timer has finished" not in response.text
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -973,7 +1003,7 @@ async def test_stopping_runner_drains_every_parallel_child_before_returning():
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(water_started.wait(), 1)
-            session = sop._sessions["p"]
+            session = sop._session
             children = [
                 sop._launch_flow(
                     session,
@@ -998,7 +1028,7 @@ async def test_stopping_runner_drains_every_parallel_child_before_returning():
         finally:
             release_children.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1019,14 +1049,14 @@ async def test_type_only_identity_labels_runner_context_without_a_missing_name()
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(water_started.wait(), 1)
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert snapshot["resolved_settings"]["tea_name"] == "white tea"
             assert snapshot["current_step"] == "fill_water"
             query = sop._rag.retrieve.execute.await_args.args[0].query
             assert query == "white tea " + sop.config.retrieval_query_suffix
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1056,7 +1086,7 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
     async with runtime:
         try:
             messages = await ask("What can you do?", "capabilities")
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert snapshot["status"] == "idle" and snapshot["active_flows"] == {}
             assert snapshot["historical_previous_run"] is None
             assert snapshot["last_interaction"]["outcome"] == "no_workflow_change"
@@ -1074,7 +1104,7 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(identification_started.wait(), 1)
             messages = await ask("What are we doing?", "identifying")
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert list(snapshot["entered_step_instructions"]) == ["identify"]
             assert "resolved_settings" not in snapshot
             assert sop.config.messages["identify"] in messages
@@ -1083,18 +1113,18 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
             release_identification.set()
             await asyncio.wait_for(water_started.wait(), 1)
             messages = await ask("What is the current step?", "water")
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert list(snapshot["entered_step_instructions"]) == ["identify", "fill_water"]
             assert snapshot["resolved_settings"]["temperature_c"] == 80
             assert "Northwind White Tea" in messages and "Fill a kettle" in messages
             assert "Heat the water" not in messages and "Steep for" not in messages
 
             await router.handle(AgentTurn("p", "stop", "stop tea making"))
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert snapshot["status"] == "idle" and snapshot["active_flows"] == {}
             await router.handle(AgentTurn("p", "reset", "reset"))
             messages = await ask("Is guidance running?", "after-reset")
-            snapshot = sop.context_snapshot("p")
+            snapshot = sop.context_snapshot()
             assert snapshot["status"] == "idle" and snapshot["active_flows"] == {}
             assert "resolved_settings" not in snapshot and "entered_step_instructions" not in snapshot
             assert snapshot["historical_previous_run"]["status"] == "stopped"
@@ -1102,7 +1132,7 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
         finally:
             release_identification.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1127,11 +1157,13 @@ async def test_consecutive_timer_questions_receive_fresh_native_samples_and_life
         ),
     )
     sop, runtime, context = _runner()
-    router, conversation, language = _router(sop, runtime, context, participant_joined_topic=PARTICIPANT_JOINED_TOPIC)
+    router, conversation, language = _router(
+        sop, runtime, context, scoped_instances=[], participant_joined_topic=PARTICIPANT_JOINED_TOPIC
+    )
     async with runtime:
         try:
-            await sop.participant_joined("p")
-            session = sop._sessions["p"]
+            await sop.initialize()
+            session = sop._session
             session.status = "running"
             session.run_id = "timer-regression"
             session.step_index = 4
@@ -1169,8 +1201,8 @@ async def test_consecutive_timer_questions_receive_fresh_native_samples_and_life
             await router.handle(AgentTurn("p", "stop-timer", "stop tea making"))
             assert timer.done()
             await router.handle(AgentTurn("p", "reset-timer", "reset"))
-            assert sop.context_snapshot("p")["active_flows"] == {}
-            assert sop.context_snapshot("p")["historical_previous_run"]["run_id"] == "timer-regression"
+            assert sop.context_snapshot()["active_flows"] == {}
+            assert sop.context_snapshot()["historical_previous_run"]["run_id"] == "timer-regression"
             await router.participant_left("p")
             await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id="p")
             await router.handle(AgentTurn("p", "fresh-session", "What can you do?"))
@@ -1178,7 +1210,7 @@ async def test_consecutive_timer_questions_receive_fresh_native_samples_and_life
             assert "103 seconds remaining" not in messages and "timer-regression" not in messages
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1193,21 +1225,21 @@ async def test_public_router_can_start_after_reset_and_after_each_completed_proc
             run_ids = []
             for number in range(3):
                 await router.handle(AgentTurn("p", f"start-{number}", "start tea making"))
-                assert sop.context_snapshot("p")["status"] in {"running", "completed"}
-                await _until(lambda: sop.context_snapshot("p")["status"] == "completed")
-                session = sop._sessions["p"]
+                assert sop.context_snapshot()["status"] in {"running", "completed"}
+                await _until(lambda: sop.context_snapshot()["status"] == "completed")
+                session = sop._session
                 run_ids.append(session.run_id)
                 await _until(lambda: session.procedure.done())
                 assert all(record._task is None for record in session.flows.values())
                 if number == 0:
                     await router.handle(AgentTurn("p", "reset-between", "reset"))
-                    assert sop.context_snapshot("p")["status"] == "idle"
-                    assert sop.context_snapshot("p")["status"] == "idle"
+                    assert sop.context_snapshot()["status"] == "idle"
+                    assert sop.context_snapshot()["status"] == "idle"
             assert len(set(run_ids)) == 3
-            assert sop.context_snapshot("p")["historical_previous_run"]["run_id"] == run_ids[-2]
+            assert sop.context_snapshot()["historical_previous_run"]["run_id"] == run_ids[-2]
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1242,8 +1274,8 @@ async def test_start_queued_during_active_reset_waits_for_old_inference_cleanup(
         try:
             await router.handle(AgentTurn("p", "start-old", "start tea making"))
             await asyncio.wait_for(first_water.wait(), 1)
-            old_run = sop._sessions["p"].run_id
-            old_procedure = sop._sessions["p"].procedure
+            old_run = sop._session.run_id
+            old_procedure = sop._session.procedure
             resetting = asyncio.create_task(router.handle(AgentTurn("p", "reset-active", "reset")))
             await asyncio.wait_for(cancellation_seen.wait(), 1)
             restarting = asyncio.create_task(router.handle(AgentTurn("p", "start-new", "start tea making")))
@@ -1251,13 +1283,13 @@ async def test_start_queued_during_active_reset_waits_for_old_inference_cleanup(
             await asyncio.gather(resetting, return_exceptions=True)
             await asyncio.wait_for(restarting, 1)
             await asyncio.wait_for(second_water.wait(), 1)
-            assert sop.context_snapshot("p")["status"] in {"running", "completed"}
-            assert old_procedure.done() and sop._sessions["p"].run_id != old_run
-            assert "A late old-run observation." not in json.dumps(sop.context_snapshot("p"))
+            assert sop.context_snapshot()["status"] in {"running", "completed"}
+            assert old_procedure.done() and sop._session.run_id != old_run
+            assert "A late old-run observation." not in json.dumps(sop.context_snapshot())
         finally:
             release_old_inference.set()
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1310,7 +1342,7 @@ async def test_unresolved_identification_keeps_state_without_unsolicited_questio
             assert pending_notices == []
             assert language.chat.await_count == 1
             sop._rag.retrieve.execute.assert_awaited_once()
-            state = sop.context_snapshot("p")
+            state = sop.context_snapshot()
             assert "resolved_settings" not in state
             assert state["active_flows"]["identify"]["visual_data"]["tea_name"] == "Moon Orchard"
             assert state["active_flows"]["identify"]["resolved_data"]["temperature"] is None
@@ -1324,7 +1356,7 @@ async def test_unresolved_identification_keeps_state_without_unsolicited_questio
             assert not [text for text in notices if text.startswith("I can read")]
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1348,18 +1380,18 @@ async def test_explicit_restart_launches_new_first_inference_while_start_keeps_a
         try:
             await router.handle(AgentTurn("p", "first", "let's make tea"))
             await _until(lambda: len(first_inferences) == 1)
-            old_run = sop._sessions["p"].run_id
-            old_procedure = sop._sessions["p"].procedure
+            old_run = sop._session.run_id
+            old_procedure = sop._session.procedure
             await router.handle(AgentTurn("p", "restart-first", "restart tea making"))
             await _until(lambda: len(first_inferences) == 2)
-            new_run = sop._sessions["p"].run_id
+            new_run = sop._session.run_id
             assert old_procedure.done() and new_run != old_run
             await router.handle(AgentTurn("p", "already-active", "let's make tea"))
-            assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "already_running"
-            assert sop._sessions["p"].run_id == new_run and len(first_inferences) == 2
+            assert sop.context_snapshot()["last_interaction"]["outcome"] == "already_running"
+            assert sop._session.run_id == new_run and len(first_inferences) == 2
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1385,8 +1417,8 @@ async def test_reset_then_no_tea_starts_without_previous_identity_settings_or_ra
         try:
             await router.handle(AgentTurn("p", "identified-run", "start tea making"))
             await asyncio.wait_for(previous_step_started.wait(), 1)
-            previous_run = sop._sessions["p"].run_id
-            previous_procedure = sop._sessions["p"].procedure
+            previous_run = sop._session.run_id
+            previous_procedure = sop._session.procedure
             sop._rag.retrieve.execute.assert_awaited_once()
             sop._llm.chat.assert_awaited_once()
 
@@ -1394,8 +1426,8 @@ async def test_reset_then_no_tea_starts_without_previous_identity_settings_or_ra
             show_tea = False
             await router.handle(AgentTurn("p", "no-tea-run", "start tea making"))
             await asyncio.wait_for(no_tea_seen.wait(), 1)
-            await _until(lambda: bool(sop.context_snapshot("p")["active_flows"]["identify"]["observations"]))
-            snapshot = sop.context_snapshot("p")
+            await _until(lambda: bool(sop.context_snapshot()["active_flows"]["identify"]["observations"]))
+            snapshot = sop.context_snapshot()
             current = snapshot["active_flows"]["identify"]
             assert snapshot["run_id"] != previous_run and previous_procedure.done()
             assert current["visual_data"] is None
@@ -1407,7 +1439,7 @@ async def test_reset_then_no_tea_starts_without_previous_identity_settings_or_ra
             assert snapshot["historical_previous_run"]["run_id"] == previous_run
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1417,8 +1449,8 @@ async def test_step_entry_failure_does_not_construct_flow(monkeypatch):
     """Failed entry side effects cannot leave an unawaited flow coroutine."""
     sop, runtime, context = _runner()
     await runtime.start()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status = "running"
     session.run_id = "entry-failure"
     factory = Mock(side_effect=AssertionError("flow must remain lazy"))
@@ -1429,7 +1461,7 @@ async def test_step_entry_failure_does_not_construct_flow(monkeypatch):
         factory.assert_not_called()
         assert session.flows["identify"]._task is None
     finally:
-        await sop.stop()
+        await sop.close()
         await runtime.stop()
         await context.close()
 
@@ -1440,8 +1472,8 @@ async def test_old_flow_callback_cannot_replace_new_execution_state():
 
     sop, runtime, context = _runner()
     await runtime.start()
-    await sop.participant_joined("p")
-    session = sop._sessions["p"]
+    await sop.initialize()
+    session = sop._session
     session.status = "running"
     session.run_id = "same-run"
     callbacks = []
@@ -1467,7 +1499,7 @@ async def test_old_flow_callback_cannot_replace_new_execution_state():
     finally:
         release_replacement.set()
         await sop._join_flow(replacement_record)
-        await sop.stop()
+        await sop.close()
         await runtime.stop()
         await context.close()
 
@@ -1501,16 +1533,16 @@ async def test_required_parallel_failure_reaches_procedure_supervisor(monkeypatc
     async with runtime:
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
-            await _until(lambda: sop._sessions["p"].status == "failed")
+            await _until(lambda: sop._session.status == "failed")
             await asyncio.wait_for(sibling_cancelled.wait(), 1)
-            await sop._sessions["p"].procedure
-            assert all(record._task is None for record in sop._sessions["p"].flows.values())
-            assert sop._sessions["p"].flows["required"].status == "failed"
-            assert sop._sessions["p"].flows["monitor"].status == "stopped"
-            assert "TaskGroup" in sop._sessions["p"].issue
+            await sop._session.procedure
+            assert all(record._task is None for record in sop._session.flows.values())
+            assert sop._session.flows["required"].status == "failed"
+            assert sop._session.flows["monitor"].status == "stopped"
+            assert "TaskGroup" in sop._session.issue
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 
@@ -1546,8 +1578,8 @@ async def test_repeated_procedure_cancellation_drains_child_cleanup(monkeypatch,
     monkeypatch.setattr(sop, "_procedure", procedure)
     async with runtime:
         try:
-            await sop.participant_joined("p")
-            session = sop._sessions["p"]
+            await sop.initialize()
+            session = sop._session
             await sop._control(session, "start")
             await asyncio.wait_for(child_started.wait(), 1)
             procedure_task = session.procedure
@@ -1565,7 +1597,7 @@ async def test_repeated_procedure_cancellation_drains_child_cleanup(monkeypatch,
             assert record._task is None
         finally:
             finish_cleanup.set()
-            await sop.stop()
+            await sop.close()
             await context.close()
 
 
@@ -1600,21 +1632,148 @@ async def test_control_during_step_entry_never_constructs_abandoned_flow(monkeyp
     monkeypatch.setattr(sop, "_procedure", procedure)
     async with runtime:
         try:
-            await sop.participant_joined("p")
-            session = sop._sessions["p"]
+            await sop.initialize()
+            session = sop._session
             await sop._control(session, "start")
             await asyncio.wait_for(entry_started.wait(), 1)
             await sop._control(session, operation)
             release_entry.set()
             if operation == "skip":
                 await asyncio.wait_for(next_started.wait(), 1)
-                assert sop._sessions["p"].flows["identify"].status == "skipped"
-                assert sop.context_snapshot("p")["current_step"] == "fill_water"
+                assert sop._session.flows["identify"].status == "skipped"
+                assert sop.context_snapshot()["current_step"] == "fill_water"
             else:
-                assert sop.context_snapshot("p")["status"] == "idle"
+                assert sop.context_snapshot()["status"] == "idle"
                 assert not next_started.is_set()
             first_factory.assert_not_called()
         finally:
             release_entry.set()
-            await sop.stop()
+            await sop.close()
+            await context.close()
+
+
+@pytest.mark.asyncio
+async def test_scoped_sop_instances_isolate_runs_and_keep_shared_clients_open(monkeypatch):
+    """Leaving one participant drains only its runner, including never-routed joins."""
+    from tea_making_worker.application.tea_events import PARTICIPANT_JOINED_TOPIC
+    from xr_ai_interaction import ParticipantJoined
+
+    template, runtime, context = _runner()
+    instances = []
+    records = []
+
+    class Capture(Agent):
+        @subscribe(GUIDANCE_RECORD_TOPIC)
+        async def record(self, message: GuidanceRecord, delivery: RuntimeContext):
+            records.append((delivery.metadata.participant_id, message.run_id))
+
+    runtime.register("scoped-records", Capture())
+    template._llm.close = AsyncMock()
+    template._decisions.close = AsyncMock()
+    template._rag.close = AsyncMock()
+    template._image_query.close = AsyncMock()
+
+    async def procedure(sop, session):
+        await sop._announce_entry(session, 0, "Start making tea.")
+        await sop._run_step(
+            session,
+            0,
+            lambda on_state: run_timer_flow(
+                duration_seconds=100,
+                update_interval_seconds=100,
+                on_state=on_state,
+            ),
+        )
+
+    monkeypatch.setattr(SOPAgent, "_procedure", procedure)
+    router, conversation, language = _router(
+        template,
+        runtime,
+        context,
+        scoped_instances=instances,
+        participant_joined_topic=PARTICIPANT_JOINED_TOPIC,
+    )
+    async with runtime:
+        try:
+            for participant in ("p", "q", "joined-only"):
+                await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id=participant)
+            await _until(lambda: len(instances) == 3)
+            first, second, joined_only = instances
+            assert len({id(instance) for instance in instances}) == 3
+            for instance in instances:
+                assert instance._llm is template._llm
+                assert instance._decisions is template._decisions
+                assert instance._frames is template._frames
+                assert instance._image_query is template._image_query
+                assert instance._rag is template._rag
+            await router.handle(AgentTurn("p", "start-p", "start tea making"))
+            await router.handle(AgentTurn("q", "start-q", "start tea making"))
+            await _until(
+                lambda: all(
+                    "identify" in instance.context_snapshot()["active_flows"] for instance in (first, second)
+                )
+            )
+            assert first._session.run_id != second._session.run_id
+            assert ("p", first._session.run_id) in records
+            assert ("q", second._session.run_id) in records
+            second_task = second._session.flows["identify"]._task
+            first_record = first._session.flows["identify"]
+            first_state = first_record.state
+            await router.participant_left("p")
+            assert not first._session.connected and first_record._task is None
+            assert not second_task.done() and second._session.connected
+            assert second.context_snapshot()["status"] == "running"
+            await router.handle(AgentTurn("q", "question-q", "What is the current step?"))
+            current_messages = "\n".join(message.content for message in language.messages[-1])
+            assert second._session.run_id in current_messages
+            assert first._session.run_id not in current_messages
+            await first._flow_state(
+                first._session, "identify", first_record, replace(first_state, remaining_seconds=1)
+            )
+            assert first_record.state is first_state
+            await router.participant_left("joined-only")
+            assert not joined_only._session.connected and joined_only._session.procedure is None
+            await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id="p")
+            await _until(lambda: len(instances) == 4)
+            replacement = instances[-1]
+            assert replacement is not first and replacement.context_snapshot()["status"] == "idle"
+            assert replacement._session.flows == {}
+            await first._flow_state(
+                first._session, "identify", first_record, replace(first_state, remaining_seconds=2)
+            )
+            assert replacement.context_snapshot()["active_flows"] == {}
+            assert not second_task.done()
+            for client in (template._llm, template._decisions, template._rag, template._image_query):
+                client.close.assert_not_called()
+        finally:
+            await router.stop()
+            await conversation.close()
+            await context.close()
+
+
+@pytest.mark.asyncio
+async def test_bound_sop_rejects_other_participants_and_cannot_reopen_after_close():
+    """The semantic entry cannot run another participant's workflow."""
+    sop, runtime, context = _runner()
+    async with runtime:
+        try:
+            await sop.initialize()
+            conversation = AsyncMock()
+            decisions = AsyncMock()
+            interaction = _TeaInteraction(sop, conversation, decisions)
+            started = AsyncMock()
+            snapshot = sop.context_snapshot()
+            await interaction.answer(AgentTurn("other", "wrong-answer", "start tea making"), started=started)
+            started.assert_not_awaited()
+            decisions.decide.assert_not_awaited()
+            conversation.answer.assert_not_awaited()
+            assert sop.context_snapshot() == snapshot
+            await interaction.close()
+            with pytest.raises(RuntimeError, match="closed SOP instance"):
+                await sop.initialize()
+            await interaction.answer(AgentTurn("p", "late", "start tea making"), started=started)
+            started.assert_not_awaited()
+            assert not sop._session.connected and sop._session.procedure is None
+        finally:
+            await sop.close()
             await context.close()

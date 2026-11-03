@@ -81,7 +81,7 @@ class _TeaInteraction:
         """Record the real semantic turn, native effects, and cancellation boundary."""
         async with _attempt(
             turn.participant_id, "interaction", request_id=turn.turn_id,
-            snapshot=lambda: self._runner.context_snapshot(turn.participant_id),
+            snapshot=lambda: self._runner.context_snapshot(),
         ):
             return await self._answer(turn, started=started)
 
@@ -188,3 +188,7 @@ class _TeaInteraction:
 
     async def release(self, _participant_id: str) -> None:
         """Releasing a turn does not stop the runner or close borrowed Conversation."""
+
+    async def close(self) -> None:
+        """Drain this participant’s runner before the application clears shared state."""
+        await self._runner.close()

@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_logging import setup_logging
 from xr_ai_models import ModelsConfig, load_models_config, make_decision, make_llm, make_tts, make_vlm
-from xr_ai_routing import AgentRouter, RoutingAid
+from xr_ai_routing import AgentRouter, ParticipantAgentFactory, RoutingAid
 from xr_ai_runtime import AgentRuntime
 from xr_ai_tools.current_frame import CurrentFrameTool
 from xr_ai_tools.image import ImageRegistry
@@ -251,37 +251,42 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                 runtime=runtime,
                 output_topic=VOICE_OUTPUT_TOPIC,
             )
-            sop = runtime.register(
-                "sop",
-                SOPAgent(
+            image_query = ImageQueryTool(images=images, vlm=vlm, system_prompt=config.current_view_prompt)
+            identification_image_query = ImageQueryTool(
+                images=images, vlm=identification_vlm, system_prompt=config.current_view_prompt
+            )
+            temperature_image_query = ImageQueryTool(
+                images=images, vlm=temperature_vlm, system_prompt=config.current_view_prompt
+            )
+
+            async def create_interaction(participant_id: str) -> _TeaInteraction:
+                sop = SOPAgent(
+                    participant_id=participant_id,
                     config=config.sop,
                     llm=llm,
                     decisions=decisions,
                     frames=frames,
-                    temperature_image_query=ImageQueryTool(
-                        images=images, vlm=temperature_vlm, system_prompt=config.current_view_prompt,
-                    ),
-                    identification_image_query=ImageQueryTool(
-                        images=images, vlm=identification_vlm, system_prompt=config.current_view_prompt,
-                    ),
-                    image_query=ImageQueryTool(
-                        images=images,
-                        vlm=vlm,
-                        system_prompt=config.current_view_prompt,
-                    ),
+                    temperature_image_query=temperature_image_query,
+                    identification_image_query=identification_image_query,
+                    image_query=image_query,
                     rag=rag,
                     context=context,
                     runtime=runtime,
-                ),
-            )
+                )
+                try:
+                    await sop.initialize()
+                except BaseException:
+                    await sop.close()
+                    raise
+                return _TeaInteraction(sop, conversation, decisions)
 
             async def cleanup_participant(participant_id: str) -> None:
-                """Drain SOP work before releasing SDK frames; the router serializes rejoins."""
-                await sop.participant_left(participant_id)
+                """Release shared participant data after scoped work has drained."""
+                await context.clear(participant_id)
                 frames.release(participant_id)
 
             router = AgentRouter(
-                {"tea": _TeaInteraction(sop, conversation, decisions)},
+                {"tea": ParticipantAgentFactory(create=create_interaction, close=_TeaInteraction.close)},
                 decisions,
                 default_destination="tea",
                 query_topic=USER_QUERY_TOPIC,
@@ -289,7 +294,6 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                 participant_joined_topic=PARTICIPANT_JOINED_TOPIC,
                 participant_left_topic=PARTICIPANT_LEFT_TOPIC,
                 interrupted_topic=INTERRUPTED_TOPIC,
-                initialize_participant=sop.participant_joined,
                 cleanup_participant=cleanup_participant,
                 set_status=transport.endpoint.set_status,
             )
@@ -307,7 +311,6 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                             await voice.run(runtime)
                         finally:
                             await router.stop()
-                            await sop.stop()
                             await conversation.close()
                             await context.close()
 

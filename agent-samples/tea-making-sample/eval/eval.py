@@ -20,7 +20,7 @@ from tea_making_worker.application.tea_sop_agent import SOP_CONTEXT_SOURCE, SOPA
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_hub import FrameUnavailable
 from xr_ai_models import load_models_config, make_decision, make_llm
-from xr_ai_routing import AgentRouter, AgentTurn, RoutingAid
+from xr_ai_routing import AgentRouter, AgentTurn, ParticipantAgentFactory, RoutingAid
 from xr_ai_runtime import AgentRuntime
 from xr_ai_tools.rag import RetrieveResult
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
@@ -101,16 +101,29 @@ async def main():
     async def control_output(_turn, _route, _text):
         """Discard router feedback; destinations publish replies to the eval runtime."""
 
-    sop = SOPAgent(
-        config=config.sop,
-        llm=llm,
-        decisions=decisions,
-        frames=SimpleNamespace(execute=no_camera),
-        image_query=SimpleNamespace(),
-        rag=SimpleNamespace(retrieve=SimpleNamespace(execute=no_passages)),
-        context=context,
-        runtime=runtime,
-    )
+    current_sop = None
+
+    async def create_interaction(participant_id):
+        nonlocal current_sop
+        sop = SOPAgent(
+            participant_id=participant_id,
+            config=config.sop,
+            llm=llm,
+            decisions=decisions,
+            frames=SimpleNamespace(execute=no_camera),
+            image_query=SimpleNamespace(),
+            rag=SimpleNamespace(retrieve=SimpleNamespace(execute=no_passages)),
+            context=context,
+            runtime=runtime,
+        )
+        try:
+            await sop.initialize()
+        except BaseException:
+            await sop.close()
+            raise
+        current_sop = sop
+        return _TeaInteraction(sop, conversation, decisions)
+
     runtime.register("sop-conversation-context", context.subscriber())
     conversation = Conversation(
         _TeaConversationLanguage(SimpleNamespace(stream_events=record_conversation_stream)),
@@ -122,14 +135,13 @@ async def main():
         output_topic=VOICE_OUTPUT_TOPIC,
     )
     router = AgentRouter(
-        {"tea": _TeaInteraction(sop, conversation, decisions)},
+        {"tea": ParticipantAgentFactory(create=create_interaction, close=_TeaInteraction.close)},
         decisions,
         default_destination="tea",
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
         output=control_output,
-        initialize_participant=sop.participant_joined,
-        cleanup_participant=sop.participant_left,
+        cleanup_participant=context.clear,
     )
     runtime.register("routing", router.runtime_subscriber())
     rows = []
@@ -138,17 +150,19 @@ async def main():
             try:
                 for index, case in enumerate(cases):
                     participant = f"eval-{index}"
+                    current_sop = None
                     try:
                         setup = case.get("setup_requests", [])
                         for setup_index, query in enumerate(setup):
                             await router.handle(AgentTurn(participant, f"setup-{index}-{setup_index}", query))
-                        setup_status = sop.context_snapshot(participant)["status"]
+                        setup_status = current_sop.context_snapshot()["status"] if current_sop is not None else "idle"
                         first_call = len(decisions.calls)
                         first_answer_request = len(conversation_requests)
                         started = time.perf_counter()
                         turn_id = f"case-{index}"
                         result = await router.handle(AgentTurn(participant, turn_id, case["query"]))
-                        snapshot = sop.context_snapshot(participant)
+                        assert current_sop is not None
+                        snapshot = current_sop.context_snapshot()
                         interaction = snapshot.get("last_interaction")
                         executed_control = None
                         if interaction and interaction["turn_id"] == turn_id:
@@ -187,7 +201,6 @@ async def main():
                         await router.participant_left(participant)
             finally:
                 await router.stop()
-                await sop.stop()
     finally:
         await conversation.close()
         await context.close()
