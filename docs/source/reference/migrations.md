@@ -17,6 +17,15 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### DGX Spark profile name
+
+The bundled DGX Spark model-server profile is now `128G_spark` (previously
+`spark`) to identify its 128 GB unified-memory requirement. Replace explicit
+`--gpu-profile spark` arguments with `--gpu-profile 128G_spark` and update
+references to `model-servers/yaml/spark.yaml` to
+`model-servers/yaml/128G_spark.yaml`. Automatic GPU detection selects the new
+name. The bundled profile does not support 64 GB configurations.
+
 ### NVIDIA vLLM container
 
 Docker-mode model services now default to `nvcr.io/nvidia/vllm:26.11-py3`
