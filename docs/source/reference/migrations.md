@@ -17,14 +17,20 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
-### DGX Spark profile name
+### GPU profile names
 
-The bundled DGX Spark model-server profile is now `128G_spark` (previously
+The bundled DGX Spark model-server profile is now `spark_128G` (previously
 `spark`) to identify its 128 GB unified-memory requirement. Replace explicit
-`--gpu-profile spark` arguments with `--gpu-profile 128G_spark` and update
+`--gpu-profile spark` arguments with `--gpu-profile spark_128G` and update
 references to `model-servers/yaml/spark.yaml` to
-`model-servers/yaml/128G_spark.yaml`. Automatic GPU detection selects the new
+`model-servers/yaml/spark_128G.yaml`. Automatic GPU detection selects the new
 name. The bundled profile does not support 64 GB configurations.
+
+The Blackwell profile is now `blackwell_96G` (previously `96G_blackwell`).
+Replace `--gpu-profile 96G_blackwell` with `--gpu-profile blackwell_96G` and
+rename references to `model-servers/yaml/96G_blackwell.yaml` to
+`model-servers/yaml/blackwell_96G.yaml`. Automatic GPU detection selects the
+new name. Model settings are unchanged for both profiles.
 
 ### NVIDIA vLLM container
 

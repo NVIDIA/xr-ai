@@ -60,7 +60,7 @@ async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tm
         return True
 
     monkeypatch.setattr(smoke.shutil, "which", lambda _name: "/usr/bin/docker")
-    monkeypatch.setattr(smoke, "detect_gpu_config", lambda: "96G_blackwell")
+    monkeypatch.setattr(smoke, "detect_gpu_config", lambda: "blackwell_96G")
     monkeypatch.setattr(smoke.asyncio, "create_subprocess_exec", launch)
     monkeypatch.setattr(smoke.asyncio, "sleep", timeout)
     monkeypatch.setattr(smoke, "stop_persistent_servers", stop)

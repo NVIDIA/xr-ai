@@ -18,9 +18,9 @@ _SERVER_YAML = _REPO_ROOT / "services" / "vlm-server" / "vlm_server.yaml"
 _SAMPLES = _REPO_ROOT / "agent-samples"
 _LOCAL_VLM_CONFIGS = (
     _SERVER_YAML,
-    profile_config("vlm_server", "96G_blackwell"),
+    profile_config("vlm_server", "blackwell_96G"),
     profile_config("vlm_server", "dual_48G_ada"),
-    profile_config("vlm_server", "128G_spark"),
+    profile_config("vlm_server", "spark_128G"),
 )
 
 
@@ -198,9 +198,9 @@ def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, tmp_path) 
 @pytest.mark.parametrize(
     ("profile", "expected_utilization", "expected_spark_uma"),
     [
-        ("96G_blackwell", "0.23", False),
+        ("blackwell_96G", "0.23", False),
         ("dual_48G_ada", "0.47", False),
-        ("128G_spark", "0.2", True),
+        ("spark_128G", "0.2", True),
     ],
 )
 def test_hardware_profiles_forward_admission_and_explicit_kv_cache(
@@ -253,13 +253,13 @@ def test_all_local_profiles_select_cosmos3_reasoner_runtime() -> None:
 
 def test_hardware_profiles_pin_reasoner_cache_with_admission_limits() -> None:
     blackwell = yaml.safe_load(
-        (profile_config("vlm_server", "96G_blackwell")).read_text()
+        (profile_config("vlm_server", "blackwell_96G")).read_text()
     )
     dual_ada = yaml.safe_load(
         (profile_config("vlm_server", "dual_48G_ada")).read_text()
     )
     spark = yaml.safe_load(
-        (profile_config("vlm_server", "128G_spark")).read_text()
+        (profile_config("vlm_server", "spark_128G")).read_text()
     )
 
     for config, expected_utilization in (
