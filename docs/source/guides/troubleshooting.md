@@ -73,8 +73,6 @@ headers.
 sudo apt install python3-dev
 ```
 
-This applies to the `agent-samples/<sample>/model-servers/yaml/spark_128G.yaml` profile.
-
 ### DGX Spark — CUDA allocation fails during a vLLM cold start
 
 **Symptom:** the sample's model-server command aborts while starting a vLLM service, often the
@@ -113,8 +111,8 @@ model being too large for the configured profile.
 **Fix:** every Docker-backed vLLM service resolves its Hugging Face snapshot
 before vLLM initializes CUDA. A missing snapshot is downloaded and synced at
 that point, so transfer, reconstruction, and dirty writeback allocations do not
-overlap the CUDA context allocation. The bundled `spark_128G` profile also enables
-`spark_uma` for each of these services: if the driver allocation still fails,
+overlap the CUDA context allocation. The bundled profile for DGX Spark also
+enables `spark_uma` for its vLLM services. If the driver allocation still fails,
 the wrapper waits for reclamation and restarts the stopped container once. Only the wrapper that launched the current
 container attempt may restart it; another wrapper that adopts the running
 container observes it without taking ownership. The retry applies only when
@@ -160,13 +158,12 @@ automatically sized KV cache. The behavior is tracked in [vLLM issue
 The model-server launcher starts these services sequentially, so concurrent
 startup is not required to trigger the page-cache accounting error.
 
-**Fix:** the bundled `spark_128G`, `dual_48G_ada`, and `blackwell_96G` profiles set
-`kv_cache_memory_bytes` explicitly for both Nemotron Omni and Cosmos instead
-of using the fractional profiler to size their caches. Keep the fixed
-allocations when copying or modifying a profile. The values are 2 GiB for
-Omni's 32,768-token hybrid Mamba/attention cache and 1.5 GiB for Cosmos's
-8,192-token cache. The Cosmos allocation supports one maximum-length request;
-its `max_num_seqs` setting retains scheduling concurrency for shorter requests.
+**Fix:** the bundled model-server profiles set `kv_cache_memory_bytes` for
+Nemotron Omni and Cosmos wherever those services are included. This bypasses
+automatic KV-cache sizing. Start with the fixed allocations in the sample
+profile and tune them for your deployment. The size of the cache, the maximum
+request length, and `max_num_seqs` together determine how many requests can
+run concurrently.
 vLLM reports the actual GPU KV-cache token capacity and maximum concurrency at
 startup. Requests beyond resident capacity can queue, preempt, or recompute.
 Increase the fixed cache when a deployment needs more resident capacity.
@@ -235,9 +232,6 @@ compilation occurs inside the container; host NVCC is not required.
 **Fix:** follow {ref}`docker-host-setup` to verify Docker access, register the
 NVIDIA runtime if needed, and check GPU access from a container. Retain the
 vLLM image pinned by the reviewed hardware profile.
-
-This applies to the
-`agent-samples/<sample>/model-servers/yaml/blackwell_96G.yaml` profile.
 
 ### GPU service aborts with `cuDNN version incompatibility`
 

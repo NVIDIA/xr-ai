@@ -60,14 +60,15 @@ async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tm
         return True
 
     monkeypatch.setattr(smoke.shutil, "which", lambda _name: "/usr/bin/docker")
-    monkeypatch.setattr(smoke, "detect_gpu_config", lambda: "blackwell_96G")
+    monkeypatch.setattr(smoke, "detect_gpu_config", lambda: "custom")
+    monkeypatch.setattr(smoke, "_embedding_config", lambda _profile: {"gpu_memory_utilization": 0.11})
     monkeypatch.setattr(smoke.asyncio, "create_subprocess_exec", launch)
     monkeypatch.setattr(smoke.asyncio, "sleep", timeout)
     monkeypatch.setattr(smoke, "stop_persistent_servers", stop)
     with pytest.raises(AssertionError if failure == "exit" else asyncio.TimeoutError):
         await smoke.test_tea_embedding_startup_and_retrieval(tmp_path)
     assert launched["vllm_backend"] == "docker"
-    assert launched["gpu_memory_utilization"] == 0.08
+    assert launched["gpu_memory_utilization"] == 0.11
     assert launched["model_cache"] == str(expected_cache)
     assert not expected_cache.is_relative_to(smoke.ROOT)
     assert events[-1] == [("embedding", launched["port"])]

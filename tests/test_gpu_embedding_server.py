@@ -20,9 +20,9 @@ import httpx
 import numpy as np
 import pytest
 import yaml
-from _helpers_model_servers import profile_config
 from rag_service import DenseIndex
 from xr_ai_launcher import GPUInventoryError, detect_gpu_config
+from xr_ai_model_server_stack._stack import _configs
 from xr_ai_models import OpenAICompatEmbedding
 from xr_ai_vllm import stop_persistent_servers
 
@@ -51,6 +51,11 @@ _TEA_INSTRUCTIONS = (
 )
 
 
+def _embedding_config(profile):
+    base = ROOT / "agent-samples/tea-making-sample/model-servers"
+    return _configs(base, ("speaker-stt", "tts", "omni", "embedding"), profile)["embedding"]
+
+
 async def test_tea_embedding_startup_and_retrieval(tmp_path):
     if shutil.which("docker") is None:
         pytest.skip("Docker not on PATH")
@@ -58,7 +63,7 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
         profile = detect_gpu_config()
     except GPUInventoryError as exc:
         pytest.skip(str(exc))
-    config = yaml.safe_load(profile_config("embedding_server", profile).read_text())
+    config = _embedding_config(profile)
     port = pick_free_port()
     # Docker ownership is discoverable even before inference binds its port.
     # A persistent pip child can outlive the wrapper and evade port-based cleanup.
