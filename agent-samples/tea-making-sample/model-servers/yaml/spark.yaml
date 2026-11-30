@@ -17,5 +17,5 @@ embedding:
   gpu_memory_utilization: 0.08
   spark_uma: true
   # NGC 26.09 had incompatible FlashAttention kernels on GB10 SM121/driver 580.
-  # Retain Triton pending NGC 26.10 preview qualification on this profile.
+  # Retain Triton on this profile with the inherited NGC 26.11 image.
   attention_backend: TRITON_ATTN
