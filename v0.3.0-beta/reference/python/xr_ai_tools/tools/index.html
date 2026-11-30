@@ -518,7 +518,8 @@
 <dd><p>Run one validated request through the shared Relay tool lifecycle.</p>
 <p>Handler exceptions propagate with their original type, instance, and
 cause. Relay records failures before propagating them; middleware can
-recover from or replace a handler failure. Cancellation propagates.</p>
+recover from or replace a handler failure. Cancellation propagates once
+the handler has finished.</p>
 </dd></dl>
 
 <dl class="py method">

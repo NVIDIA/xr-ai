@@ -595,6 +595,7 @@
 
 <span class="sig-paren">)</span><a class="headerlink" href="#xr_ai_tools.vision.ImageQueryTool" title="Link to this definition">#</a></dt>
 <dd><p>Answer a question about one caller-selected image.</p>
+<p>Cancellation waits for the model call’s cleanup before propagating.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -640,6 +641,7 @@
 
 <span class="sig-paren">)</span><a class="headerlink" href="#xr_ai_tools.vision.StreamingImageQueryTool" title="Link to this definition">#</a></dt>
 <dd><p>Stream an answer about one caller-selected image.</p>
+<p>Cancellation or explicit stream closure waits for the model stream’s cleanup.</p>
 </dd></dl>
 
 </section>

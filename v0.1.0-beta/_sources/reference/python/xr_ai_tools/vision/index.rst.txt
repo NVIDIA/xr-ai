@@ -138,6 +138,8 @@ Module Contents
 
    Answer a question about one caller-selected image.
 
+   Cancellation waits for the model call's cleanup before propagating.
+
 
 .. py:class:: MultiImageQueryTool(*, images: xr_ai_tools.image.ImageRegistry, vlm: xr_ai_models.VLMService, system_prompt: str = '')
 
@@ -158,5 +160,7 @@ Module Contents
 
 
    Stream an answer about one caller-selected image.
+
+   Cancellation or explicit stream closure waits for the model stream's cleanup.
 
 
