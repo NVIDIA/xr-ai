@@ -349,6 +349,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
   - `accelerate>=1.2.0`
+  - `einops>=0.8.1`
   - `fastapi>=0.115.0`
   - `huggingface-hub>=0.32.0`
   - `pillow>=10.0.0`
