@@ -189,3 +189,8 @@ def test_bundled_license_index_is_one_markdown_table() -> None:
     rows = section.splitlines()
     table_lines = [i for i, line in enumerate(rows) if line.startswith("|")]
     assert all(rows[i].startswith("|") for i in range(table_lines[0], table_lines[-1] + 1))
+
+
+def test_android_plugin_copyright_is_preserved() -> None:
+    path = _ROOT / "third_party_licenses/kotlin-gradle-plugin-2.4.21/META-INF/COPYRIGHT"
+    assert "Copyright 2015-2023 the original author or authors." in path.read_text()
