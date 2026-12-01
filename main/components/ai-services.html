@@ -1156,31 +1156,38 @@ flags. Docker-only lifecycle settings such as <code class="docutils literal notr
 <code class="docutils literal notranslate"><span class="pre">utils/xr-ai-vllm/</span></code>. Switching is one YAML edit:</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># vlm-server (Cosmos3)</span>
 <span class="nt">vllm_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker</span>
-<span class="nt">vllm_image</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.10.pre1-py3</span>
+<span class="nt">vllm_image</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">vllm_image:</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">nvcr.io/nvidia/vllm:26.10.pre1-py3</span></code> for all wrappers.
-The Python environments also pin vLLM 0.31.0. vLLM 0.31.0 is the upstream fixed
-release for CVE-2026-114050 and CVE-2026-114055. Keep per-request multimodal
-processor overrides disabled; server-level processor configuration remains
-available.</p>
-<p>This NVIDIA NGC preview uses CUDA 13.4 and reports vLLM
-<code class="docutils literal notranslate"><span class="pre">0.31.0+88641915</span></code> on Linux x86_64 and aarch64. The checked-in Cosmos3 and
-Nemotron model configurations select this image. Qualify the preview on the
-target GPU and model workload before deploying it. Nemotron Omni uses its
-native Mamba and causal-convolution implementations, so the shipped
+<p><code class="docutils literal notranslate"><span class="pre">vllm_image:</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">nvcr.io/nvidia/vllm:26.11-py3</span></code> for all wrappers.
+The four pip environments pin upstream vLLM 0.33.0, matching the base release
+in the NVIDIA container. The pip release requires Torch 2.14.0; NVIDIA ships
+its own Torch and CUDA builds. Validate each backend on its target GPU and
+model workload. Use Docker mode for the NVIDIA runtime.</p>
+<p>The <a class="reference external" href="https://docs.nvidia.com/deeplearning/frameworks/vllm-release-notes/rel-26-11.html">NVIDIA 26.11 release</a>
+uses CUDA 13.5 and reports vLLM <code class="docutils literal notranslate"><span class="pre">0.33.0+121396e7</span></code> on Linux x86_64 and aarch64.
+NVIDIA’s release notes identify Torch <code class="docutils literal notranslate"><span class="pre">2.15.0a0+fd23299d96</span></code>. The checked-in
+Cosmos3 and Nemotron model configurations select this image. Qualify the image
+on the target GPU and model workload before deploying it. Nemotron Omni uses
+its native Mamba and causal-convolution implementations, so the shipped
 configuration does not compile or install <code class="docutils literal notranslate"><span class="pre">mamba-ssm</span></code> or <code class="docutils literal notranslate"><span class="pre">causal-conv1d</span></code>.
-Override the image to pin another tag, an internal mirror, or a custom build.</p>
-<p>The preview tag is mutable. The observed multi-architecture manifest digest is
-<code class="docutils literal notranslate"><span class="pre">sha256:cb38bbefdbc3e9fe045f931dd72cbd58cd48985c7e09916bcc6c15c10f39b929</span></code>.
+Override the image to pin another tag, an internal mirror, or a custom build.
+Keep per-request multimodal processor overrides disabled.</p>
+<p>The tag is mutable. The observed multi-architecture manifest digest is
+<code class="docutils literal notranslate"><span class="pre">sha256:d773319054eae41f5eea626da6fd72bbdb747b39deaabcae36f62cae9453a0ae</span></code>.
 For reproducible deployments, append <code class="docutils literal notranslate"><span class="pre">&#64;sha256:&lt;digest&gt;</span></code> to the image reference
 in each service configuration and qualify that exact manifest.</p>
+<p>For Cosmos3 on SM12, digest-pinning changes the image reference used by the
+automatic attention selection. To retain the default tag’s Triton selection,
+set both <code class="docutils literal notranslate"><span class="pre">attention_backend:</span> <span class="pre">TRITON_ATTN</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mm_encoder_attn_backend:</span> <span class="pre">TRITON_ATTN</span></code> explicitly. Use the same settings when
+retaining an older pinned image that previously received the Triton default.</p>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
 <p>When upgrading an existing checkout, stop the persistent model stack before
 starting it with the new image:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers<span class="w"> </span>--stop
-docker<span class="w"> </span>pull<span class="w"> </span>nvcr.io/nvidia/vllm:26.10.pre1-py3
+docker<span class="w"> </span>pull<span class="w"> </span>nvcr.io/nvidia/vllm:26.11-py3
 </pre></div>
 </div>
 <p>The next launch recreates stale managed containers when their image or command
@@ -1237,7 +1244,7 @@ continue to use Xet when it remains enabled. These values are preserved,
 forwarded, and included in the container fingerprint, so changing one
 recreates a persistent container.</p></li>
 </ul>
-<p>The selected NGC preview reports this vLLM version in its image metadata:</p>
+<p>The selected NGC release reports this vLLM version in its image metadata:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Image</p></th>
@@ -1245,8 +1252,8 @@ recreates a persistent container.</p></li>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nvcr.io/nvidia/vllm:26.10.pre1-py3</span></code></p></td>
-<td class="text-right"><p>0.31.0+88641915</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nvcr.io/nvidia/vllm:26.11-py3</span></code></p></td>
+<td class="text-right"><p>0.33.0+121396e7</p></td>
 </tr>
 </tbody>
 </table>
@@ -1295,8 +1302,8 @@ both the decoder and vision encoder.
 Measurements on NGC 26.09 showed lower cold image latency with Triton:
 the x86 image fell back to FlashAttention-2 PTX compilation, while the ARM
 image included native Blackwell kernels. This conservative default is
-retained for the NGC 26.10 preview pending GPU qualification; those kernel
-properties and latency results have not been reverified on the preview.
+retained for NGC 26.11 pending GPU qualification; those kernel
+properties and latency results have not been reverified on NGC 26.11.
 Other GPUs, custom images, and pip mode retain vLLM’s backend selection.
 The optional <code class="docutils literal notranslate"><span class="pre">attention_backend</span></code> and <code class="docutils literal notranslate"><span class="pre">mm_encoder_attn_backend</span></code> YAML keys
 override each component independently; explicit <code class="docutils literal notranslate"><span class="pre">auto</span></code> restores vLLM’s
