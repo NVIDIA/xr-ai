@@ -207,6 +207,8 @@ class CaptureAgent(Agent):
                 return
             recording = _Recording(connection)
             connection.recording = recording
+            if quality is not None:
+                quality.begin_capture()
 
             async def start() -> None:
                 if self._closed or connection.cancelled.is_set():
@@ -258,32 +260,15 @@ class CaptureAgent(Agent):
         connection = self._connections.get(window.participant_id)
         if (not self._closed and connection is not None and connection.quality is not None
                 and not connection.cancelled.is_set()
-                and window.timestamp_us >= max(connection.joined_at_us, connection.quality.audio_track_started_us)):
+                and window.timestamp_us >= connection.joined_at_us):
             connection.quality.audio.observe(window)
 
     def on_audio_utterance(self, utterance) -> None:
         connection = self._connections.get(utterance.participant_id)
         if (not self._closed and connection is not None and connection.quality is not None
                 and not connection.cancelled.is_set()
-                and utterance.timestamp_us >= connection.joined_at_us):
-            quality = connection.quality
-            if utterance.timestamp_us < quality.audio_track_started_us:
-                # This utterance started on the previous mic but may include windows from the new one.
-                quality.audio.discard_utterance()
-            else:
-                quality.audio.finish(utterance)
-
-    async def on_quality_audio(self, chunk) -> None:
-        connection = self._connections.get(chunk.participant_id)
-        if (self._closed or connection is None or connection.quality is None or connection.cancelled.is_set()
-                or chunk.pts_us < max(connection.joined_at_us, connection.quality.audio_track_started_us)):
-            return
-        quality = connection.quality
-        track = (chunk.track_id, chunk.sample_rate, chunk.channels)
-        if quality.audio_track != track:
-            quality.audio.reset()
-            quality.audio_track = track
-            quality.audio_track_started_us = chunk.pts_us
+                and (utterance.timestamp_us is None or utterance.timestamp_us >= connection.joined_at_us)):
+            connection.quality.audio.finish(utterance)
 
     async def on_quality_frame(self, frame) -> None:
         connection = self._connections.get(frame.participant_id)

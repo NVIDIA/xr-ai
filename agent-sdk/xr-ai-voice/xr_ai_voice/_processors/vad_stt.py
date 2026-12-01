@@ -46,7 +46,7 @@ from xr_ai_models import STTService
 from xr_ai_vad import VadDetector
 from xr_ai_voicegate._phrases import STOP_RE
 
-from .._frames import ParticipantLeftFrame, _UnrecognizedSpeechFrame
+from .._frames import ParticipantLeftFrame, _TrackedInputAudioFrame, _UnrecognizedSpeechFrame
 
 
 # True means the gate matched STOP; False requests another bounded probe.
@@ -71,6 +71,10 @@ class VoiceAudioWindow:
     """Mean squared PCM amplitude normalized to digital full scale."""
     speech: bool
     """Whether Silero classified the window as speech."""
+    source: tuple[str, int, int] | None = None
+    """Track ID, original sample rate and channels of the last packet in the window."""
+    mixed_source: bool = False
+    """True if the window spans a change in microphone track or input format."""
 
 
 @dataclass(frozen=True)
@@ -79,8 +83,8 @@ class VoiceAudioUtterance:
 
     participant_id: str
     """Participant owning the completed utterance."""
-    timestamp_us: int
-    """Speech-onset Unix microseconds, identical to the resulting transcript."""
+    timestamp_us: int | None
+    """Unix microseconds of the packet crossing minimum speech duration, or None without a timestamped start."""
 
 
 @dataclass(frozen=True)
@@ -257,9 +261,9 @@ class VadSttProcessor(FrameProcessor):
         async def on_utterance(audio_bytes: bytes, sample_rate: int) -> None:
             onset_pts = self._utterance_pts.pop(pid, None)
             callback = self._vad_cfg.on_audio_utterance
-            if callback is not None and onset_pts is not None:
+            if callback is not None:
                 try:
-                    callback(VoiceAudioUtterance(pid, onset_pts // 1000))
+                    callback(VoiceAudioUtterance(pid, None if onset_pts is None else onset_pts // 1000))
                 except Exception:  # noqa: BLE001 — optional diagnostics cannot stop transcription.
                     logger.exception("VAD utterance observer failed pid={!r}", pid)
             self._probe_buffer.pop(pid, None)
@@ -309,21 +313,24 @@ class VadSttProcessor(FrameProcessor):
 
         def observe(pcm: bytes, sample_rate: int, speech: bool) -> None:
             spans = self._audio_spans[pid]
-            stamp, _, offset = spans[0]
+            stamp, _, offset, source = spans[0]
+            first_source = source
+            mixed_source = False
             pts = None if stamp is None else stamp + offset * 1_000_000_000 // sample_rate
             remaining = len(pcm) // 2
             while remaining:
-                stamp, count, offset = spans.popleft()
+                stamp, count, offset, source = spans.popleft()
+                mixed_source |= source != first_source
                 used = min(remaining, count - offset)
                 remaining -= used
                 if offset + used < count:
-                    spans.appendleft((stamp, count, offset + used))
+                    spans.appendleft((stamp, count, offset + used, source))
             if pts is not None:
                 samples = np.frombuffer(pcm, dtype="<i2").astype(np.float64) / 32768.0
                 self._vad_cfg.on_audio_window(VoiceAudioWindow(
                     participant_id=pid, timestamp_us=pts // 1000,
                     duration_s=len(samples) / sample_rate,
-                    power=float(np.mean(samples * samples)), speech=speech,
+                    power=float(np.mean(samples * samples)), speech=speech, source=source, mixed_source=mixed_source,
                 ))
 
         observer = {"on_window": observe} if self._vad_cfg.on_audio_window is not None else {}
@@ -358,7 +365,10 @@ class VadSttProcessor(FrameProcessor):
         if frame.pts is not None:
             self._last_frame_pts[pid] = frame.pts
         if self._vad_cfg.on_audio_window is not None and frame.audio:
-            self._audio_spans.setdefault(pid, deque()).append((frame.pts, len(frame.audio) // 2, 0))
+            source = None
+            if isinstance(frame, _TrackedInputAudioFrame):
+                source = (frame.track_id, *(frame.source_format or (frame.sample_rate, frame.num_channels)))
+            self._audio_spans.setdefault(pid, deque()).append((frame.pts, len(frame.audio) // 2, 0, source))
 
         await det.feed(frame.audio, frame.sample_rate)
 

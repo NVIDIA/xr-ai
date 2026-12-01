@@ -7,6 +7,7 @@ import asyncio
 import importlib.util
 import io
 import json
+import shutil
 import sys
 import threading
 import time
@@ -39,6 +40,15 @@ from procedure_capture_guide_worker.capture.capturing import _Capture  # noqa: E
 from procedure_capture_guide_worker.config import load_config  # noqa: E402
 
 _CAPTURE_WELCOME = "Say start capture to record. To finish recording, say stop capture."
+
+
+def test_worker_imports_without_sample_checkout(tmp_path, monkeypatch):
+    # The deployment installs only the worker package. Relocate it so imports
+    # cannot accidentally resolve resources relative to the source checkout.
+    shutil.copytree(_SAMPLE / "worker/procedure_capture_guide_worker", tmp_path / "installed_worker")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    app = importlib.import_module("installed_worker.app")
+    assert app.CaptureAgent and app.GuideAgent
 
 
 @pytest.mark.parametrize("session_recording", [False, True])
@@ -576,7 +586,6 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
     capture_endpoint = SimpleNamespace(
         on_participant=lambda cb: callbacks.update(participant=cb),
         on_frame=lambda cb: callbacks.update(frame=cb),
-        on_audio=lambda cb: callbacks.update(audio=cb),
         run=receive_forever,
         wait_until_running=receiving.wait,
         send_return_data=AsyncMock(side_effect=send),
@@ -655,10 +664,6 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
 
         event = joined()
         await callbacks["participant"](event)
-        await callbacks["frame"](FrameSignal(
-            slot=0, seq=1, pts_us=time.time_ns() // 1000, width=1280, height=720,
-            fmt=PixelFormat.RGB24, data_sz=1280 * 720 * 3, participant_id="user", track_id="camera",
-        ))
         # End the voice run while the participant is still connected.
         # VoiceAgent's real finally path closes only its own transport.
         await speech("Start capture.")
@@ -673,6 +678,10 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
                 if logs and "monitor_started" in logs[0].read_text():
                     break
                 await asyncio.sleep(0.001)
+        await callbacks["frame"](FrameSignal(
+            slot=0, seq=1, pts_us=time.time_ns() // 1000, width=1280, height=720,
+            fmt=PixelFormat.RGB24, data_sz=1280 * 720 * 3, participant_id="user", track_id="camera",
+        ))
         await callbacks["frame"](FrameSignal(
             slot=0, seq=2, pts_us=time.time_ns() // 1000, width=320, height=240,
             fmt=PixelFormat.RGB24, data_sz=320 * 240 * 3, participant_id="user", track_id="camera",

@@ -21,6 +21,7 @@ class _TrackedInputAudioFrame(InputAudioRawFrame):
     """Private projection of the hub's existing microphone track identity."""
 
     track_id: str
+    source_format: tuple[int, int] | None = None
 
 
 @dataclass(kw_only=True)

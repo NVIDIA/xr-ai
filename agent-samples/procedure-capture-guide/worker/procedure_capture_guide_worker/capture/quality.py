@@ -26,13 +26,13 @@ from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 from .audio_quality import AudioQuality
 
-_MESSAGES = yaml.safe_load((Path(__file__).resolve().parents[3] / "yaml/capture-messages.yaml").read_text())
+_MESSAGES = yaml.safe_load(Path(__file__).with_name("messages.yaml").read_text(encoding="utf-8"))
 
 
 class QualityConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     enabled: bool = Field(default=True, strict=True)
-    window_s: float = Field(default=5, gt=0)
+    window_s: float = Field(default=5, gt=0, le=120)
     stall_s: float = Field(default=3, gt=0)
     repeat_interval_s: float = Field(default=10, gt=0)
     poll_interval_s: float = Field(default=1, gt=0)
@@ -51,22 +51,25 @@ class QualityState:
 
     def __init__(self, config: QualityConfig, *, clock: Callable[[], float] = time.monotonic):
         self.config, self.clock = config, clock
-        self.frames: deque[float] = deque()
+        self.begin_capture()
+
+    def begin_capture(self) -> None:
+        self.baseline_fps = None
+        self.baseline_pixels = None
+        self.baseline_rates: deque[float] = deque(maxlen=3)
+        self.metrics: dict = {}
+        self._reset_track()
+
+    def _reset_track(self) -> None:
+        # Keep the full supported window at up to 240 FPS. Faster streams
+        # use the actual time covered by the most recent samples.
+        self.frames: deque[float] = deque(maxlen=28_801)
         self.track_id: str | None = None
-        self.started = clock()
+        self.started = self.clock()
         self.last_frame = None
         self.last_sequence = -1
         self.resolution = None
-        self.metrics: dict = {}
-        self.reset_baseline()
-
-    def reset_baseline(self) -> None:
-        self.baseline_fps = None
-        self.baseline_pixels = None
-        if self.last_frame is not None and self.clock() - self.last_frame < self.config.stall_s:
-            width, height = self.resolution
-            self.baseline_pixels = width * height
-        self.baseline_rates: deque[float] = deque(maxlen=3)
+        self.baseline_rates.clear()
 
     def frame(self, frame: FrameSignal) -> None:
         now = self.clock()
@@ -74,10 +77,7 @@ class QualityState:
             # Keep one stream's cadence when adjacent track callbacks overlap.
             if now - self.last_frame < self.config.stall_s:
                 return
-            self.frames.clear()
-            self.track_id = None
-            self.last_sequence = -1
-            self.reset_baseline()
+            self._reset_track()
         if frame.seq <= self.last_sequence:
             return
         if self.track_id is None:
@@ -87,6 +87,8 @@ class QualityState:
         self.frames.append(now)
         self.last_frame, self.last_sequence = now, frame.seq
         self.resolution = (frame.width, frame.height)
+        if self.baseline_pixels is None:
+            self.baseline_pixels = frame.width * frame.height
 
     def _expire_frames(self, now: float) -> None:
         cutoff = now - self.config.window_s
@@ -111,7 +113,10 @@ class QualityState:
                 conditions.add("low_frame_rate")
                 fps = 0.0
             elif now - self.started >= c.window_s:
-                fps = len(self.frames) / c.window_s
+                if len(self.frames) == self.frames.maxlen and now > self.frames[0]:
+                    fps = len(self.frames) / (now - self.frames[0])
+                else:
+                    fps = len(self.frames) / c.window_s
                 if self.baseline_fps is None and fps > 0:
                     self.baseline_rates.append(fps)
                     if len(self.baseline_rates) == 3 and min(self.baseline_rates) >= 0.8 * max(self.baseline_rates):
@@ -121,8 +126,6 @@ class QualityState:
             if now - self.last_frame < c.stall_s:
                 width, height = self.resolution
                 pixels = width * height
-                if self.baseline_pixels is None:
-                    self.baseline_pixels = pixels
                 if pixels <= self.baseline_pixels * c.resolution_drop_ratio:
                     conditions.add("low_resolution")
         self.metrics = {"received_fps": fps, "resolution": resolution, "baseline_fps": self.baseline_fps}
@@ -146,19 +149,19 @@ class QualityFeedback:
         self.config = config
         self.state = QualityState(config, clock=clock)
         self.audio = AudioQuality(config, clock=clock)
-        self.audio_track = None
-        self.audio_track_started_us = 0
         self.task: asyncio.Task | None = None
 
     def frame(self, frame: FrameSignal) -> None:
         self.state.frame(frame)
 
+    def begin_capture(self):
+        self.state.begin_capture()
+        self.audio.latest_accepted = None
+        self.audio.bad_speech_s = 0.0
+
     def start(self, publisher: AgentRuntime):
         if self.task is not None and not self.task.done():
             raise RuntimeError("previous capture quality task must be drained before restart")
-        self.state.reset_baseline()
-        self.audio.current = None
-        self.audio.bad_speech_s = 0.0
         self.task = asyncio.create_task(self._run(publisher), name=f"capture-quality:{self.pid}")
 
     def invalidate(self):

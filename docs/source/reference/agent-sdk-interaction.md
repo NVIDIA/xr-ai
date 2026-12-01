@@ -35,7 +35,7 @@ is rendered. `ResponseOutput.kind` is required:
   being spoken to and may combine several into one. `urgent=True` marks an
   update that cuts current output and plays next; only updates can be urgent.
 - `update` with `replace_pending=True` revises this producer's queued nonurgent
-  notices only if they still exist. It does not replay a notice already heard.
+  notices only if they still exist. Replacement ends when voice submits the notice text to TTS.
 - `withdraw` carries no content. It asks the consumer to drop the updates the
   producer queued for the participant that have not started playing, for
   example when a notice describes a state that has since changed. Output that is

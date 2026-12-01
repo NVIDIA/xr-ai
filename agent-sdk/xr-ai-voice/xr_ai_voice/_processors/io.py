@@ -200,7 +200,7 @@ class _VoiceIOProcessor(FrameProcessor):
         await self._start_next(participant_id)
 
     async def replace_pending_update(self, participant_id: str, text: str, *, source: str) -> None:
-        """Revise queued nonurgent output in place; already heard output stays heard."""
+        """Revise nonurgent updates still queued for submission to TTS."""
         pending = self._pending_updates.get(participant_id, ())
         kept = deque()
         replaced = False

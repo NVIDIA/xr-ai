@@ -160,8 +160,10 @@ While capture is active, a separate monitor speaks these conditions:
 
 There is no absolute minimum FPS or image dimension. A stable low-rate or
 low-resolution stream does not trigger a drop warning. The initial FPS baseline
-is the mean of three stable window estimates; resolution uses the first recent
-frame evaluated for the capture. Warnings say the frame rate or resolution pixel
+is the mean of three stable window estimates; resolution uses the first frame received after capture starts.
+Both baselines persist across camera-track replacements within the recording.
+The FPS window supports up to 120 seconds. At unusually high incoming rates,
+the most recent 28,801 frames bound the measurement history. Warnings say the frame rate or resolution pixel
 count has dropped by at least 50 percent (following the corresponding threshold if changed).
 
 No frame-rate failure is inferred before the first frame arrives. Once a stream
@@ -226,8 +228,8 @@ interval between submissions for each condition independently, defaulting to
 Detection windows and TTS playback add their normal latency. `quality.enabled:
 false` disables the setup command and monitoring; recording remains available.
 Disconnect and shutdown drain the monitor. A new recording gets fresh warning
-clocks and baselines. `quality.jsonl` records condition changes and submitted
-alerts separately from narration. Wording lives in `yaml/capture-messages.yaml`.
+clocks and video baselines. The optional `quality.jsonl` records condition changes and submitted
+alerts. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in `worker/procedure_capture_guide_worker/capture/messages.yaml`.
 
 ## Recording boundaries
 

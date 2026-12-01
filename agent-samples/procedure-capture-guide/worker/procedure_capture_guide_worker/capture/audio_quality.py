@@ -28,11 +28,13 @@ class _Estimate:
 class AudioQuality:
     def __init__(self, config, *, clock):
         self.config, self.clock = config, clock
-        self.reset()
+        self.source = None
+        self.crossed_source = False
+        self._reset_source()
 
-    def reset(self):
-        self.baseline = None
-        self.current = None
+    def _reset_source(self):
+        self.setup_snr_ratio = None
+        self.latest_accepted = None
         self.bad_speech_s = 0.0
         self.noise = deque(maxlen=2048)
         self.estimates = deque(maxlen=64)
@@ -45,15 +47,23 @@ class AudioQuality:
         self.energy = self.speech_s = 0.0
 
     def observe(self, window: VoiceAudioWindow):
+        if self.last_us is not None and window.timestamp_us < self.last_us:
+            return
+        if window.source != self.source:
+            # An utterance that crossed microphones cannot calibrate either one,
+            # even when the second microphone supplied the transcript timestamp.
+            self.crossed_source = self.crossed_source or self.start_us is not None
+            self._reset_source()
+            self.source = window.source
+        if window.mixed_source:
+            self.crossed_source |= window.speech
+            self.last_us = window.timestamp_us
+            return
         if not math.isfinite(window.power) or window.power < 0 or not 0 < window.duration_s <= 0.1:
             return
-        if self.last_us is not None:
-            if window.timestamp_us < self.last_us:
-                return
-            if window.timestamp_us - self.last_us > 1_000_000:
-                # A discontinuity invalidates the noise estimate, not the setup baseline.
-                self.noise.clear()
-                self.discard_utterance()
+        if self.last_us is not None and window.timestamp_us - self.last_us > 1_000_000:
+            self.noise.clear()
+            self.discard_utterance()
         self.last_us = window.timestamp_us
         cutoff = window.timestamp_us - int(self.config.audio_noise_window_s * 1e6)
         while self.noise and self.noise[0].timestamp_us < cutoff:
@@ -72,6 +82,10 @@ class AudioQuality:
             self.noise.append(window)
 
     def finish(self, utterance: VoiceAudioUtterance):
+        if utterance.timestamp_us is None or self.crossed_source:
+            self.crossed_source = False
+            self.discard_utterance()
+            return
         ratio = None
         if (self.speech_s >= self.config.audio_min_speech_s
                 and self.noise_power is not None and self.noise_power > 0):
@@ -86,36 +100,38 @@ class AudioQuality:
         if estimate is not None and self.clock() - estimate.received_at > self.config.audio_max_age_s:
             estimate = None
         if setup:
-            self.baseline = estimate.ratio if estimate is not None else None
+            self.setup_snr_ratio = estimate.ratio if estimate is not None else None
             self.bad_speech_s = 0.0
-        elif estimate is not None and estimate is not self.current:
-            if self.current is None or self.clock() - self.current.received_at > self.config.audio_max_age_s:
+        elif estimate is not None and estimate is not self.latest_accepted:
+            previous = self.latest_accepted
+            if previous is None or self.clock() - previous.received_at > self.config.audio_max_age_s:
                 self.bad_speech_s = 0.0
-            if (estimate.ratio is not None and self.baseline is not None
+            if (estimate.ratio is not None and self.setup_snr_ratio is not None
                     and self._below_threshold(estimate.ratio)):
                 self.bad_speech_s += estimate.speech_s
             else:
                 self.bad_speech_s = 0.0
-        self.current = estimate
+        self.latest_accepted = estimate
 
     def _below_threshold(self, ratio):
-        threshold = self.baseline * self.config.audio_snr_drop_ratio
+        threshold = self.setup_snr_ratio * self.config.audio_snr_drop_ratio
         # Window energy summation must not move an exact threshold across the boundary.
         return ratio <= threshold or math.isclose(ratio, threshold, rel_tol=1e-12)
 
     def evaluate(self):
-        estimate = self.current
+        estimate = self.latest_accepted
         fresh = estimate is not None and self.clock() - estimate.received_at <= self.config.audio_max_age_s
         ratio = estimate.ratio if fresh else None
         if ratio is None:
             self.bad_speech_s = 0.0
-        low = (ratio is not None and self.baseline is not None
+        low = (ratio is not None and self.setup_snr_ratio is not None
                and self._below_threshold(ratio)
                and self.bad_speech_s >= self.config.audio_warning_speech_s)
+        baseline = self.setup_snr_ratio
         metrics = {
             "audio_snr_db": 10 * math.log10(ratio) if ratio is not None else None,
-            "baseline_audio_snr_db": 10 * math.log10(self.baseline) if self.baseline is not None else None,
-            "audio_snr_drop_db": 10 * math.log10(self.baseline / ratio) if low else None,
-            "audio_snr_drop_percent": 100 * (1 - ratio / self.baseline) if low else None,
+            "baseline_audio_snr_db": 10 * math.log10(baseline) if baseline is not None else None,
+            "audio_snr_drop_db": 10 * math.log10(baseline / ratio) if low else None,
+            "audio_snr_drop_percent": 100 * (1 - ratio / baseline) if low else None,
         }
         return low, metrics

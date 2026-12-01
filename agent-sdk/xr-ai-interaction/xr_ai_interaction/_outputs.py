@@ -85,7 +85,7 @@ class ResponseOutputs:
         )
 
     async def replace_pending(self, participant_id: str, text: str) -> None:
-        """Revise this producer's queued nonurgent updates, without repeating heard output.
+        """Revise this producer's queued nonurgent updates until voice submits their text to TTS.
 
         :param participant_id: Participant whose queued updates are revised.
         :param text: Replacement notice; use :meth:`withdraw` to remove it entirely.

@@ -77,7 +77,6 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
             capture_backend, runtime=runtime, quality_config=config.capture.quality,
         ))
         endpoint.on_frame(capture.on_quality_frame)
-        endpoint.on_audio(capture.on_quality_audio)
         endpoint.on_participant(capture.receive)
         voice_options["participant_joined_topic"] = CAPTURE_JOINED_TOPIC
     else:

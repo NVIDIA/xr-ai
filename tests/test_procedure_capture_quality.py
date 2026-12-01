@@ -110,10 +110,11 @@ def test_track_change_and_duplicate_frames():
     scene.state.frame(frame(scene.seq))
     scene.state.frame(frame(scene.seq + 1, track="old"))
     assert len(scene.state.frames) == count
-    # A new track replaces a stopped stream and gets its own baselines.
+    # A new track replaces a stopped stream and retains the recording's baselines.
     scene.now += 3
     for _ in range(12):
-        assert not scene.second(fps=8, width=960, height=540, track="new")
+        conditions = scene.second(fps=8, width=640, height=360, track="new")
+    assert conditions == {"low_frame_rate", "low_resolution"}
     assert scene.state.track_id == "new"
     assert scene.state.metrics["received_fps"] == 8
 
@@ -324,8 +325,10 @@ async def test_quality_disabled_hides_setup_and_leaves_capture_available(demo):
     await speak(demo, "check setup")
     assert len(announcements(demo)) == 1
     await speak(demo, "start capture")
-    assert demo.capture_backend.is_capturing("user")
+    state = demo.capture_backend._sessions["user"]
     await speak(demo, "stop capture")
+    assert "quality" not in packet(state)["files"]
+    assert not (state.directory / "quality.jsonl").exists()
 
 
 def test_setup_reports_latest_received_fps_and_resolution():
@@ -616,3 +619,52 @@ async def test_stop_during_warning_recovery_withdraws_the_owned_source(monkeypat
             assert monitor.task is None
         finally:
             await monitor.stop()
+
+def test_new_capture_discards_preview_rate_and_stale_frame():
+    scene = Scene()
+    scene.state.config = QualityConfig(window_s=30)
+    for _ in range(35):
+        scene.second(fps=20)
+    scene.now += 5
+    scene.state.begin_capture()
+    assert scene.state.evaluate() == set()
+    assert scene.state.metrics["received_fps"] is None
+    for _ in range(65):
+        assert not scene.second(fps=4)
+    assert scene.state.baseline_fps == 4
+
+
+async def test_failed_quality_journal_leaves_recording_and_alerts_operational(demo, monkeypatch):
+    from procedure_capture_guide_worker.capture import capturing
+
+    append = capturing._append_jsonl
+
+    def faulty_append(path, event):
+        if path.name == "quality.jsonl":
+            raise OSError("diagnostics unavailable")
+        append(path, event)
+
+    monkeypatch.setattr(capturing, "_append_jsonl", faulty_append)
+    install_quality(demo)
+    await demo.capture.receive(joined())
+    await speak(demo, "start capture")
+    state = demo.capture_backend._sessions["user"]
+    monitor = demo.capture._connections["user"].quality
+    await resolution_drop(demo, monitor)
+    await wait_for(lambda: any("image resolution has dropped" in text for text in announcements(demo)))
+    await speak(demo, "Narration")
+    await speak(demo, "stop capture")
+    assert packet(state)["status"] == "complete"
+    assert packet(state)["counts"]["transcripts"] == 1
+    assert "quality" not in packet(state)["files"]
+
+
+def test_frame_history_is_bounded_at_high_rates():
+    with pytest.raises(ValidationError):
+        QualityConfig(window_s=86400)
+    scene = Scene()
+    scene.state.config = QualityConfig(window_s=120)
+    for _ in range(125):
+        scene.second(fps=300)
+    assert len(scene.state.frames) < 300 * 120
+    assert scene.state.baseline_fps == pytest.approx(300, rel=1e-4)

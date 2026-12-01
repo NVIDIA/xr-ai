@@ -77,6 +77,8 @@ class _Session:
     started_at_us: int
     frame_count: int = 0
     transcript_count: int = 0
+    quality_written: bool = False
+    quality_io_failed: bool = False
     narration_status: str = "pending"
     caption_count: int = 0
     last_frame_key: tuple[str, int, int] | None = None
@@ -117,6 +119,16 @@ def _append_jsonl(path: Path, payload: dict[str, Any]) -> None:
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
         stream.write("\n")
+
+
+def _append_quality(state: _Session, event: dict[str, Any]) -> None:
+    try:
+        _append_jsonl(state.directory / "quality.jsonl", event)
+    except OSError as exc:
+        state.quality_io_failed = True
+        logger.warning("Cannot save further quality diagnostics for {}: {}", state.session_id, exc)
+    else:
+        state.quality_written = True
 
 
 def _atomic_text(path: Path, text: str) -> None:
@@ -207,7 +219,6 @@ class _Capture:
                 state.status = "incomplete"
                 return
             await self._write(state, _atomic_text, state.directory / "transcript.jsonl", "")
-            await self._write(state, _atomic_text, state.directory / "quality.jsonl", "")
             async with state.lock:
                 await self._write_views(state)
             if self._stopped or (cancelled is not None and cancelled.is_set()):
@@ -267,9 +278,10 @@ class _Capture:
         if state is None:
             return
         async with state.lock:
-            if state.active:
-                await self._write(state, _append_jsonl, state.directory / "quality.jsonl",
-                                  {"timestamp_us": _now_us(), **event})
+            if state.active and not state.quality_io_failed:
+                # Keep the same cancellation/drain lifetime as packet writes, but
+                # optional telemetry must never compromise required evidence.
+                await self._write(state, _append_quality, state, {"timestamp_us": _now_us(), **event})
 
     async def finish_capture(
         self, participant_id: str, *, stop_command: dict[str, Any] | None = None,
@@ -522,7 +534,7 @@ class _Capture:
                 "transcript": "transcript.jsonl",
                 "captions": "captions.jsonl",
                 "summary": "summary.md",
-                "quality": "quality.jsonl",
+                **({"quality": "quality.jsonl"} if state.quality_written else {}),
             },
             "counts": {
                 "frames": state.frame_count,
