@@ -562,8 +562,8 @@ uv<span class="w"> </span>run<span class="w"> </span>simple_vlm_example
 <p>The first command downloads any missing weights, waits for healthy servers,
 and returns. Configure <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> first; refer to
 <a class="reference internal" href="../getting_started/credentials.html"><span class="doc">Credentials</span></a>. Automatic GPU detection selects a bundled
-profile. To choose a reviewed profile explicitly, add
-<code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">dual_48G_ada</span></code> to the model command.</p>
+profile. To choose one explicitly, pass <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> with the filename
+stem of a YAML file in the sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/</span></code> directory.</p>
 <p>Stopping or restarting the agent leaves models warm. Stop its model stack
 when finished:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>model-servers<span class="w"> </span>simple_vlm_example_model_servers<span class="w"> </span>--stop

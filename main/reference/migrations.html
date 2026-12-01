@@ -483,6 +483,20 @@ usage, configuration, clients, and services.</p>
 <p>If upgrading from an older release, first apply
 <a class="reference internal" href="migration-history/v0.3.0-beta-to-v0.4.0-beta.html"><span class="doc">Migration from v0.3.0-beta to v0.4.0-beta</span></a>. Refer to
 <a class="reference internal" href="migration-history.html"><span class="doc">Migration history</span></a> for earlier guides and apply them in release order.</p>
+<section id="gpu-profile-names">
+<h3>GPU profile names<a class="headerlink" href="#gpu-profile-names" title="Link to this heading">#</a></h3>
+<p>The bundled DGX Spark model-server profile is now <code class="docutils literal notranslate"><span class="pre">spark_128G</span></code> (previously
+<code class="docutils literal notranslate"><span class="pre">spark</span></code>) to identify its 128 GB unified-memory requirement. Replace explicit
+<code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">spark</span></code> arguments with <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">spark_128G</span></code> and update
+references to <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/spark.yaml</span></code> to
+<code class="docutils literal notranslate"><span class="pre">model-servers/yaml/spark_128G.yaml</span></code>. Automatic GPU detection selects the new
+name. The bundled profile does not support 64 GB configurations.</p>
+<p>The Blackwell profile is now <code class="docutils literal notranslate"><span class="pre">blackwell_96G</span></code> (previously <code class="docutils literal notranslate"><span class="pre">96G_blackwell</span></code>).
+Replace <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">96G_blackwell</span></code> with <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">blackwell_96G</span></code> and
+rename references to <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/96G_blackwell.yaml</span></code> to
+<code class="docutils literal notranslate"><span class="pre">model-servers/yaml/blackwell_96G.yaml</span></code>. Automatic GPU detection selects the
+new name. Model settings are unchanged for both profiles.</p>
+</section>
 <section id="nvidia-vllm-container">
 <h3>NVIDIA vLLM container<a class="headerlink" href="#nvidia-vllm-container" title="Link to this heading">#</a></h3>
 <p>Docker-mode model services now default to <code class="docutils literal notranslate"><span class="pre">nvcr.io/nvidia/vllm:26.11-py3</span></code>
@@ -627,6 +641,7 @@ and <a class="reference internal" href="agent-sdk-conversation.html"><span class
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-since-v0-4-0-beta">Changes since v0.4.0-beta</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-profile-names">GPU profile names</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#nvidia-vllm-container">NVIDIA vLLM container</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#llm-request-defaults">LLM request defaults</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#restart-pocket-tts-before-upgrading">Restart Pocket TTS before upgrading</a></li>

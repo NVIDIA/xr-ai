@@ -525,9 +525,10 @@ services it needs. The commands below start that stack, wait for healthy
 servers, and return to the same terminal. Models stay warm across agent
 restarts. Compatible independently deployed endpoints can also serve the
 sample; refer to <a class="reference internal" href="../guides/deploying-with-nim.html"><span class="doc">Deploying samples with NIM endpoints</span></a>.</p>
-<p>GPU profiles are auto-detected (<code class="docutils literal notranslate"><span class="pre">dual_48G_ada</span></code>, <code class="docutils literal notranslate"><span class="pre">spark</span></code>, <code class="docutils literal notranslate"><span class="pre">96G_blackwell</span></code>). Use
-<code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> to select an explicitly tuned sample profile. Unsupported
-hardware or failed GPU inventory stops startup; refer to
+<p>The model-server launchers detect the GPU and select a bundled profile. To
+select a profile yourself, pass <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code>, using the filename stem
+of a YAML file in the sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/</span></code> directory. Unsupported
+hardware or failed GPU inventory stops automatic selection; refer to
 <a class="reference internal" href="requirements.html"><span class="doc">Requirements</span></a> for custom profiles. First launch downloads missing weights
 and can take tens of minutes.</p>
 <p>Before switching samples, updating the checkout, or editing server settings,

@@ -481,9 +481,10 @@ inference is local or hosted.</p>
 <section id="hardware">
 <h2>Hardware<a class="headerlink" href="#hardware" title="Link to this heading">#</a></h2>
 <p>The bundled GPU profiles target two 48 GB NVIDIA Ada GPUs, a single NVIDIA RTX PRO
-6000 Blackwell workstation GPU, or an NVIDIA DGX Spark. Each topology has enough
-GPU-visible memory to run the full model stack locally. These profiles are turnkey
-presets, not a hardware allowlist: you can run on other compatible NVIDIA GPUs by
+6000 Blackwell workstation GPU, or an NVIDIA DGX Spark with 128 GB of unified
+memory. The bundled DGX Spark profile requires 128 GB and does not support
+64 GB configurations. Each listed topology has enough GPU-visible memory to
+run the full model stack locally. These profiles are turnkey presets, not a hardware allowlist: you can run on other compatible NVIDIA GPUs by
 tuning the per-server GPU-memory split. Refer to <a class="reference internal" href="#running-on-other-gpus">Running on other
 GPUs</a> below.</p>
 <p>If you prefer not to run models on local hardware, point the worker configuration
@@ -645,10 +646,7 @@ runtime, refer to <a class="reference internal" href="../guides/troubleshooting.
 </section>
 <section id="gpu-profile-prerequisites">
 <h2>GPU-profile prerequisites<a class="headerlink" href="#gpu-profile-prerequisites" title="Link to this heading">#</a></h2>
-<p>Install before <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> for these targets:</p>
-<ul class="simple">
-<li><p><strong>DGX Spark</strong> (<code class="docutils literal notranslate"><span class="pre">agent-samples/&lt;sample&gt;/model-servers/yaml/spark.yaml</span></code>): <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">python3-dev</span></code></p></li>
-</ul>
+<p>On DGX Spark, run <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">python3-dev</span></code> before <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>.</p>
 <p>All GPU profiles default to <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">docker</span></code>, so the vLLM container ships
 nvcc + FlashInfer. If you switch a profile to <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code>, refer to the
 troubleshooting guide for the host CUDA toolchain prerequisite.</p>
@@ -704,7 +702,7 @@ that pins the memory policy for each model server so the stack fits a known
 configuration:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">cuda_visible_devices</span></code> — which physical GPU each server runs on (for example,
-the <code class="docutils literal notranslate"><span class="pre">dual_48G_ada</span></code> profile places some servers on GPU <code class="docutils literal notranslate"><span class="pre">0</span></code> and others on GPU <code class="docutils literal notranslate"><span class="pre">1</span></code>).</p></li>
+a profile for two GPUs can place some servers on GPU <code class="docutils literal notranslate"><span class="pre">0</span></code> and others on GPU <code class="docutils literal notranslate"><span class="pre">1</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gpu_memory_utilization</span></code> — the fraction used to size the KV cache automatically
 when <code class="docutils literal notranslate"><span class="pre">kv_cache_memory_bytes</span></code> is absent. When explicit cache bytes are present,
 vLLM still uses the fraction for its initial free-memory admission check, but

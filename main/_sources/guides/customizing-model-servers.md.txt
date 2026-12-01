@@ -80,8 +80,8 @@ uv run simple_vlm_example
 The first command downloads any missing weights, waits for healthy servers,
 and returns. Configure `HF_TOKEN` first; refer to
 {doc}`/getting_started/credentials`. Automatic GPU detection selects a bundled
-profile. To choose a reviewed profile explicitly, add
-`--gpu-profile dual_48G_ada` to the model command.
+profile. To choose one explicitly, pass `--gpu-profile NAME` with the filename
+stem of a YAML file in the sample's `model-servers/yaml/` directory.
 
 Stopping or restarting the agent leaves models warm. Stop its model stack
 when finished:
