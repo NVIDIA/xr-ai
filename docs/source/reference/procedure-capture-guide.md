@@ -155,7 +155,8 @@ While capture is active, a separate monitor speaks these conditions:
 
 | Condition | Default detection |
 | --- | --- |
-| Low frame rate | Received FPS is at or below 50% of a stable initial rate, measured over a 5-second window; an observed stream delivering no frames for 3 seconds also triggers this warning |
+| Low frame rate | Received FPS is at or below 50% of a stable initial rate, measured over a 5-second window |
+| Video stalled | A previously observed stream delivers no frames for 3 seconds. The warning says “Video frames have stopped arriving. Check the camera connection.” |
 | Low resolution | A recent frame has a pixel count at or below 50% of the initial resolution; portrait rotation alone is not a drop |
 
 There is no absolute minimum FPS or image dimension. A stable low-rate or
@@ -167,7 +168,7 @@ the most recent 28,801 frames bound the measurement history. Warnings say the fr
 count has dropped by at least 50 percent (following the corresponding threshold if changed).
 
 No frame-rate failure is inferred before the first frame arrives. Once a stream
-has been observed, stopping it intentionally also produces a frame-rate warning
+has been observed, stopping it intentionally also produces a stall warning
 while recording. These checks measure video delivery; they do not diagnose a
 network condition.
 
@@ -175,6 +176,8 @@ Audio SNR uses the existing batch-STT Silero VAD windows, without additional
 inference or a LiveKit status message. The worker keeps bounded power summaries,
 not raw audio. Estimates finalize at the voice pipeline's actual utterance boundary,
 including its length limit, and use the resulting transcript timestamp for matching.
+If several utterances share a packet timestamp, their SNR is unavailable for setup
+and narration. A later accepted utterance with a unique match can supply a fresh estimate.
 Monitoring does not change narration timestamps. An accepted **check setup** utterance establishes the audio
 baseline from speech power and preceding non-speech power. A brief quiet pause
 before the command helps supply the noise reference. Setup replies immediately;
@@ -229,7 +232,9 @@ Detection windows and TTS playback add their normal latency. `quality.enabled:
 false` disables the setup command and monitoring; recording remains available.
 Disconnect and shutdown drain the monitor. A new recording gets fresh warning
 clocks and video baselines. The optional `quality.jsonl` records condition changes and submitted
-alerts. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in `worker/procedure_capture_guide_worker/capture/messages.yaml`.
+alerts. Use each event’s `timestamp_us` for chronology. During cancellation, a pending
+append can finish after the `monitor_stopped` line. Packet finalization waits for
+outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in `worker/procedure_capture_guide_worker/capture/messages.yaml`.
 
 ## Recording boundaries
 

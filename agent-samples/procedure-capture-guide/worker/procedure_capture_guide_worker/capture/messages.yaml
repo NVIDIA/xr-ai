@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 conditions:
+  video_stalled: Video frames have stopped arriving. Check the camera connection.
   low_frame_rate: The video frame rate has dropped by at least {drop_percent:.0f} percent from its initial value. Please move more slowly or check the connection.
   low_resolution: The image resolution has dropped by at least {drop_percent:.0f} percent in pixel count from its initial value. Hold still or move closer for small text.
   low_audio_snr: Your audio signal-to-noise ratio has dropped by at least {drop_percent:.0f} percent since setup, a decrease of {snr_drop_db:.0f} decibels. Move the microphone closer or reduce background noise.

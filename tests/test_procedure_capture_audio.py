@@ -374,3 +374,45 @@ async def test_one_vad_window_spanning_microphone_formats_is_ineligible_for_cali
     assert not scene.audio.noise
     scene.audio.observe(observed[1])
     assert list(scene.audio.noise) == [observed[1]]
+
+@pytest.mark.parametrize("setup", [True, False])
+async def test_two_utterances_in_one_packet_cannot_supply_an_accepted_snr(amplitude_vad, monkeypatch, setup):
+    import numpy as np
+    from test_voice_pipeline import _FakeStt
+    from xr_ai_voice._frames import _TrackedInputAudioFrame
+    from xr_ai_voice._processors.vad_stt import VadConfig, VadSttProcessor
+
+    scene = AudioScene(QualityConfig(audio_warning_speech_s=0.3))
+    scene.audio.accept(scene.utterance(), setup=True)
+    transcripts = []
+
+    async def accept_later(_pid, _text, timestamp_us):
+        transcripts.append(timestamp_us)
+
+    proc = VadSttProcessor(stt=_FakeStt(), vad_cfg=VadConfig(
+        stop_probe_after_s=0, on_audio_window=scene.observer, on_audio_utterance=scene.finish,
+    ), on_final_transcript=accept_later)
+    monkeypatch.setattr(proc, "push_frame", AsyncMock())
+    # Both speech starts cross min_speech in the same transport packet.
+    pcm = np.repeat(np.array([160, 1600, 160, 640, 160], dtype=np.int16),
+                    np.array([40, 20, 45, 20, 35]) * 512).tobytes()
+    frame = _TrackedInputAudioFrame(audio=pcm, sample_rate=16000, num_channels=1, track_id="mic1")
+    frame.transport_source, frame.pts = "user", round(scene.now * 1e9)
+    await proc._handle_audio(frame)
+    assert len(transcripts) == 2 and transcripts[0] == transcripts[1]
+
+    scene.audio.accept(transcripts[0], setup=setup)
+    low, metrics = scene.audio.evaluate()
+    assert metrics["audio_snr_db"] is None
+    assert not low
+    assert scene.audio.setup_snr_ratio == (None if setup else pytest.approx(100))
+
+    next_pcm = np.repeat(np.array([160, 1600, 160], dtype=np.int16),
+                         np.array([40, 20, 35]) * 512).tobytes()
+    next_frame = _TrackedInputAudioFrame(audio=next_pcm, sample_rate=16000, num_channels=1, track_id="mic1")
+    next_frame.transport_source = "user"
+    next_frame.pts = frame.pts + len(pcm) // 2 * 1_000_000_000 // 16000
+    await proc._handle_audio(next_frame)
+    assert len(transcripts) == 3 and transcripts[2] != transcripts[1]
+    scene.audio.accept(transcripts[2], setup=True)
+    assert scene.audio.setup_snr_ratio == pytest.approx(99)

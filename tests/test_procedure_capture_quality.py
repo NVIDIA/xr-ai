@@ -7,6 +7,7 @@
 import asyncio
 import json
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -50,7 +51,7 @@ class Scene:
 @pytest.mark.parametrize("values,expected", [
     ({"fps": 2}, {"low_frame_rate"}),
     ({"width": 640, "height": 360}, {"low_resolution"}),
-    ({"fps": 0}, {"low_frame_rate"}),
+    ({"fps": 0}, {"video_stalled"}),
     ({"fps": 2, "width": 320, "height": 180}, {"low_frame_rate", "low_resolution"}),
     ({"width": 720, "height": 1280}, set()),
 ])
@@ -127,16 +128,30 @@ def test_no_frames_means_unknown_not_zero_fps_or_an_alert():
     assert scene.state.setup_video(scene.now) == (None, None)
 
 
-def test_stopped_stream_is_a_rate_drop_after_the_stall_threshold():
+def test_stopped_stream_has_its_own_condition_before_an_fps_baseline():
     scene = Scene()
     scene.state.frame(frame(1))
     scene.now = 2.99
     assert not scene.state.evaluate()
     scene.now = 3
-    assert scene.state.evaluate() == {"low_frame_rate"}
+    assert scene.state.evaluate() == {"video_stalled"}
     assert scene.state.metrics["received_fps"] == 0
     assert scene.state.setup_video(scene.now) == (None, None)
     assert not scene.second()
+
+
+async def test_stall_notification_describes_observed_video_loss():
+    now = 0.0
+    publisher = SimpleNamespace(publish=AsyncMock())
+    monitor = QualityFeedback("user", SimpleNamespace(capture_quality=AsyncMock()), QualityConfig(),
+                              clock=lambda: now, sleep=AsyncMock(side_effect=asyncio.CancelledError))
+    monitor.frame(frame(1))
+    now = monitor.config.stall_s
+    monitor.start(publisher)
+    with pytest.raises(asyncio.CancelledError):
+        await monitor.task
+    warnings = [call.args[1].text for call in publisher.publish.await_args_list if call.args[1].kind == "update"]
+    assert warnings == ["Video frames have stopped arriving. Check the camera connection."]
 
 
 @pytest.mark.parametrize("value", [0, -1, float("inf"), float("nan")])
@@ -668,3 +683,39 @@ def test_frame_history_is_bounded_at_high_rates():
         scene.second(fps=300)
     assert len(scene.state.frames) < 300 * 120
     assert scene.state.baseline_fps == pytest.approx(300, rel=1e-4)
+
+async def test_packet_finalization_drains_cancelled_diagnostic_append(demo, monkeypatch):
+    from procedure_capture_guide_worker.capture import capturing
+
+    await demo.capture.receive(joined())
+    await speak(demo, "start capture")
+    backend = demo.capture_backend
+    state = backend._sessions["user"]
+    entered, release = threading.Event(), threading.Event()
+    append = capturing._append_jsonl
+
+    def delayed(path, row):
+        if path.name == "quality.jsonl" and row["kind"] == "conditions_changed":
+            entered.set()
+            assert release.wait(5)
+        append(path, row)
+
+    monkeypatch.setattr(capturing, "_append_jsonl", delayed)
+    writing = asyncio.create_task(backend.capture_quality("user", {"kind": "conditions_changed"}))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        writing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await writing
+        await backend.capture_quality("user", {"kind": "monitor_stopped"})
+        stopping = asyncio.create_task(speak(demo, "stop capture"))
+        await wait_for(lambda: not state.active)
+        assert not stopping.done()
+    finally:
+        release.set()
+    await asyncio.wait_for(stopping, 2)
+    assert packet(state)["status"] == "complete"
+    rows = [json.loads(line) for line in (state.directory / "quality.jsonl").read_text().splitlines()]
+    assert [row["kind"] for row in sorted(rows, key=lambda row: row["timestamp_us"])] == [
+        "conditions_changed", "monitor_stopped",
+    ]

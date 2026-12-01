@@ -110,7 +110,7 @@ class QualityState:
         fps = None
         if self.last_frame is not None:
             if now - self.last_frame >= c.stall_s:
-                conditions.add("low_frame_rate")
+                conditions.add("video_stalled")
                 fps = 0.0
             elif now - self.started >= c.window_s:
                 if len(self.frames) == self.frames.maxlen and now > self.frames[0]:
@@ -191,18 +191,21 @@ class QualityFeedback:
                 self.state.metrics.update(audio_metrics)
                 if audio_low:
                     conditions.add("low_audio_snr")
-                ratios = {
-                    "low_frame_rate": self.config.frame_rate_drop_ratio,
-                    "low_resolution": self.config.resolution_drop_ratio,
-                    "low_audio_snr": self.config.audio_snr_drop_ratio,
+                details = {
+                    "video_stalled": {},
+                    "low_frame_rate": {"drop_percent": 100 * (1 - self.config.frame_rate_drop_ratio)},
+                    "low_resolution": {"drop_percent": 100 * (1 - self.config.resolution_drop_ratio)},
+                    "low_audio_snr": {
+                        "drop_percent": 100 * (1 - self.config.audio_snr_drop_ratio),
+                        "snr_drop_db": audio_metrics["audio_snr_drop_db"],
+                    },
                 }
 
                 def warning(names):
                     return " ".join(
-                        _MESSAGES["conditions"][name].format(
-                            drop_percent=100 * (1 - ratios[name]),
-                            snr_drop_db=audio_metrics["audio_snr_drop_db"],
-                        ) for name in _MESSAGES["conditions"] if name in names
+                        template.format(**details[name])
+                        for name, template in _MESSAGES["conditions"].items()
+                        if name in names
                     )
 
                 if conditions != previous:

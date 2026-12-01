@@ -11,7 +11,7 @@ be interpreted as zero SNR.
 from __future__ import annotations
 
 import math
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 
 from xr_ai_voice import VoiceAudioUtterance, VoiceAudioWindow
@@ -19,7 +19,6 @@ from xr_ai_voice import VoiceAudioUtterance, VoiceAudioWindow
 
 @dataclass(frozen=True)
 class _Estimate:
-    start_us: int
     speech_s: float
     ratio: float | None
     received_at: float
@@ -28,6 +27,9 @@ class _Estimate:
 class AudioQuality:
     def __init__(self, config, *, clock):
         self.config, self.clock = config, clock
+        # Packet timestamps can repeat. Keep one entry per key so eviction
+        # cannot turn a known collision back into an apparently unique match.
+        self.estimates: OrderedDict[int, _Estimate | None] = OrderedDict()
         self.source = None
         self.crossed_source = False
         self._reset_source()
@@ -37,7 +39,8 @@ class AudioQuality:
         self.latest_accepted = None
         self.bad_speech_s = 0.0
         self.noise = deque(maxlen=2048)
-        self.estimates = deque(maxlen=64)
+        for timestamp_us in self.estimates:
+            self.estimates[timestamp_us] = None
         self.last_us = None
         self.discard_utterance()
 
@@ -82,21 +85,29 @@ class AudioQuality:
             self.noise.append(window)
 
     def finish(self, utterance: VoiceAudioUtterance):
-        if utterance.timestamp_us is None or self.crossed_source:
-            self.crossed_source = False
-            self.discard_utterance()
-            return
+        stamp = utterance.timestamp_us
+        if stamp is not None:
+            if self.crossed_source or stamp in self.estimates:
+                self.estimates[stamp] = None
+            else:
+                self.estimates[stamp] = self._estimate()
+            self.estimates.move_to_end(stamp)
+            if len(self.estimates) > 64:
+                self.estimates.popitem(last=False)
+        self.crossed_source = False
+        self.discard_utterance()
+
+    def _estimate(self):
         ratio = None
         if (self.speech_s >= self.config.audio_min_speech_s
                 and self.noise_power is not None and self.noise_power > 0):
             ratio = self.energy / self.speech_s / self.noise_power - 1
             if ratio <= 0 or not math.isfinite(ratio):
                 ratio = None
-        self.estimates.append(_Estimate(utterance.timestamp_us, self.speech_s, ratio, self.clock()))
-        self.discard_utterance()
+        return _Estimate(self.speech_s, ratio, self.clock())
 
     def accept(self, timestamp_us: int, *, setup: bool = False):
-        estimate = next((e for e in reversed(self.estimates) if e.start_us == timestamp_us), None)
+        estimate = self.estimates.get(timestamp_us)
         if estimate is not None and self.clock() - estimate.received_at > self.config.audio_max_age_s:
             estimate = None
         if setup:
