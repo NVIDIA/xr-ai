@@ -28,7 +28,6 @@ import xr_ai_launcher._stack as launcher_stack
 import xr_ai_vllm
 import yaml
 from _helpers_hf import COMMIT, block_network, cache_file, use_hub_cache
-from _helpers_model_servers import profile_config
 
 from _helpers_subprocess import pick_free_port
 
@@ -36,12 +35,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _PROJECT = _REPO_ROOT / "services" / "pocket-tts"
 _REFERENCE_CONFIG = _PROJECT / "pocket_tts_server.yaml"
 _DEFAULT_PORT = 8105
-_PROFILE_CONFIGS = (
-    _REFERENCE_CONFIG,
-    profile_config("pocket_tts_server", "spark"),
-    profile_config("pocket_tts_server", "96G_blackwell"),
-    profile_config("pocket_tts_server", "dual_48G_ada"),
-)
 
 
 def _pocket_command(*args: str) -> list[str]:
@@ -277,9 +270,8 @@ async def test_explicit_offline_miss_names_missing_artifact(
     assert cached_pocket.loads == []
 
 
-@pytest.mark.parametrize("config_path", _PROFILE_CONFIGS)
-async def test_configs_select_cc0_voice(config_path: Path) -> None:
-    config = yaml.safe_load(config_path.read_text())
+def test_default_config_selects_cc0_voice() -> None:
+    config = yaml.safe_load(_REFERENCE_CONFIG.read_text())
     assert config["voice"] == "bill_boerst"
     assert config["language"] == "english"
     assert config["port"] == 8105

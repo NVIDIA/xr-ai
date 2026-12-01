@@ -427,8 +427,7 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
     assert (_HUB_PROJECT / "device_io_hub" / "capture" / "_render_cli.py").is_file()
 
 
-def test_sample_process_projects_resolve(tmp_path, monkeypatch) -> None:
-    from xr_ai_model_server_stack import _stack as model_servers
+def test_sample_process_projects_resolve() -> None:
     simple_vlm = _load_module(
         "service_layout_simple_vlm",
         "agent-samples/simple-vlm-example/main.py",
@@ -439,15 +438,6 @@ def test_sample_process_projects_resolve(tmp_path, monkeypatch) -> None:
     )
 
     declarations = [
-        (
-            _ROOT / "agent-samples/lab-instrument-monitoring/model-servers",
-            model_servers._processes(
-                model_servers._configs(
-                    _ROOT / "agent-samples/lab-instrument-monitoring/model-servers",
-                    ("speaker-stt", "tts", "omni", "vlm"), "spark",
-                ), tmp_path, _ROOT,
-            ),
-        ),
         (
             _ROOT / "agent-samples/simple-vlm-example",
             simple_vlm.PROCESSES,

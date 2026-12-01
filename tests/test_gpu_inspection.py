@@ -38,6 +38,39 @@ def test_public_queries_normalize_failures(query, error):
     assert raised.value.__cause__ is error
 
 
+def test_inventory_records_each_gpu_capacity():
+    rows = (
+        "0, GPU-0, 00000000:01:00.0, L40S, 8.9, 46068, 45000, 1068\n"
+        "1, GPU-1, 00000000:02:00.0, L40S, 8.9, 46068, 44000, 2068"
+    )
+    with patch("xr_ai_gpu._query.subprocess.check_output", return_value=rows):
+        inventory = query_gpu_inventory()
+    assert [gpu.index for gpu in inventory] == [0, 1]
+    assert inventory[0].total_memory_gib == pytest.approx(44.988, abs=0.001)
+    assert inventory[1].free_memory_gib == pytest.approx(42.969, abs=0.001)
+
+
+@pytest.mark.parametrize("sentinel", ["[N/A]", "Not Supported", "[Not Supported]"])
+def test_unreported_inventory_memory_is_nullable(sentinel):
+    row = f"0, GPU-0, 00000000:01:00.0, GB10, 12.1, {sentinel}, {sentinel}, {sentinel}"
+    with patch("xr_ai_gpu._query.subprocess.check_output", return_value=row):
+        (gpu,) = query_gpu_inventory()
+    assert gpu.total_memory_gib is None
+    assert gpu.free_memory_gib is None
+    assert gpu.used_memory_gib is None
+
+
+@pytest.mark.parametrize("row, error", [
+    ("", "no GPUs"),
+    ("not a valid row", "unparseable"),
+    ("0, GPU-0, 00000000:01:00.0, L40S, 8.9, , , ", "unparseable"),
+])
+def test_invalid_inventory_is_rejected(row, error):
+    with patch("xr_ai_gpu._query.subprocess.check_output", return_value=row):
+        with pytest.raises(GPUInventoryError, match=error):
+            query_gpu_inventory()
+
+
 def test_pci_query_ignores_cuda_remapping_and_tolerates_bad_rows(monkeypatch):
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1,0")
     with patch("xr_ai_gpu._query.subprocess.check_output", return_value=(
