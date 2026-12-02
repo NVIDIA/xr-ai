@@ -12,10 +12,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import httpx
 import nemo_relay
 import pytest
 import yaml
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft
+from xr_ai_models import load_models_config, make_vlm
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
 from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent, WebEventsAgent
 
@@ -53,6 +55,43 @@ def test_omni_supplies_both_language_and_vision() -> None:
     assert models["vlm"]["adapter"]["reasoning_field"] == "reasoning_content"
     assert all(("deployment" not in model for model in models.values()))
     assert "cosmos" not in json.dumps(models).lower()
+
+
+@pytest.mark.asyncio
+async def test_shipped_structured_readers_send_schema_to_omni(monkeypatch) -> None:
+    from tea_making_worker.application.tea_application import _structured_reader_models_config
+    from tea_making_worker.application.tea_data_models import TeaIdentity, _TemperatureObservation
+
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]},
+        )
+
+    client = httpx.AsyncClient
+
+    def make_client(**kwargs):
+        return client(transport=httpx.MockTransport(handle), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", make_client)
+    models = load_models_config(_SAMPLE / "yaml/models.local.json")
+    for name, observation in (("identification", TeaIdentity), ("temperature", _TemperatureObservation)):
+        reader = make_vlm(_structured_reader_models_config(models, name, observation), name)
+        try:
+            await reader.ask_image("data:image/jpeg;base64,AA==", "Read the display.")
+        finally:
+            await reader.close()
+        request = requests[-1]
+        assert str(request.url) == "http://localhost:8108/v1/chat/completions"
+        payload = json.loads(request.content)
+        assert payload["model"] == "llm"
+        assert payload["response_format"]["json_schema"]["schema"]["properties"] == {
+            key: {k: v for k, v in schema.items() if k != "default"}
+            for key, schema in observation.model_json_schema()["properties"].items()
+        }
+
 
 
 def test_hybrid_speaker_stt_configuration_matches_model_stack() -> None:

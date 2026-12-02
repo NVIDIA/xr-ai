@@ -18,7 +18,7 @@ import logging
 import math
 import time
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
@@ -29,7 +29,7 @@ from xr_ai_conversation import ContextManager, ConversationContextUpdate
 from xr_ai_hub import FrameUnavailable
 from xr_ai_interaction import ResponseOutputs
 from xr_ai_models import DecisionAnswer, DecisionQuestion, DecisionService, LLMService
-from xr_ai_routing import Admission, AgentTurn, DestinationResult, RoutingAid, current_turn_context
+from xr_ai_routing import AgentTurn, DestinationResult, current_turn_context
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeClosedError
 from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool
 from xr_ai_tools.rag import RAGTools
@@ -44,7 +44,7 @@ from ..components import (
 )
 from ..components.sop_run_recording import _attempt, _event, _frame, _json
 from ..components.visual_verification_flow import VisualVerificationState
-from .tea_data_models import BrewingSettings, TeaIdentity, _TemperatureObservation, _temperature_assessment_issue
+from .tea_data_models import BrewingSettings, TeaIdentity, _temperature_assessment_issue, _TemperatureObservation
 from .tea_events import GUIDANCE_NOTICE_TOPIC, GUIDANCE_RECORD_TOPIC, GuidanceNotice, GuidanceRecord
 from .tea_sop_configuration import SOPConfig
 
@@ -644,7 +644,8 @@ class SOPAgent(Agent):
             except Exception:
                 record.status = "failed"
                 raise
-            record.status = "completed"
+            if flow_id not in _STEP_IDS:
+                record.status = "stopped" if record._stop_requested else "completed"
             return result
 
         def start_flow() -> None:
@@ -796,18 +797,22 @@ class SOPAgent(Agent):
                     self._launch_flow(session, step_id, create_flow, record=record)
                     try:
                         result = await self._join_flow(record)
-                        break
                     except asyncio.CancelledError:
                         if asyncio.current_task().cancelling():
                             raise
-                        if session.skipping:
-                            result = None
-                            break
-                        if step_id == "heat_water" and session.temperature_context_revision != parameter_revision:
-                            record = _FlowRecord(session.run_id)
-                            session.flows[step_id] = record
-                            continue
-                        raise
+                        if not session.skipping and (
+                            step_id != "heat_water" or session.temperature_context_revision == parameter_revision
+                        ):
+                            raise
+                    if session.skipping:
+                        # Skip committed before the join, so no result establishes completion.
+                        result = None
+                        break
+                    if step_id == "heat_water" and session.temperature_context_revision != parameter_revision:
+                        record = _FlowRecord(session.run_id)
+                        session.flows[step_id] = record
+                        continue
+                    break
                 record.status = "skipped" if session.skipping else "completed"
                 session.ready = True
                 await self._publish_context(session)
@@ -833,6 +838,7 @@ class SOPAgent(Agent):
                 and session.status == "running"
                 and session.flows.get(flow_id) is record
                 and record.status not in {"skipped", "stopped"}
+                and not record._stop_requested
                 and record._task is not None
                 and not record._task.done()
                 and not record._task.cancelling()
@@ -840,7 +846,8 @@ class SOPAgent(Agent):
 
         if not owns_execution():
             return
-        record.status = state.status
+        if flow_id not in _STEP_IDS:
+            record.status = state.status
         record.state = state
         await _event("flow.state", flow_id=flow_id, state=state)
         if not owns_execution():
