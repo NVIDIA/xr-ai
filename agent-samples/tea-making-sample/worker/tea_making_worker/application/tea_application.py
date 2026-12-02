@@ -48,7 +48,7 @@ from .tea_events import (
     USER_QUERY_TOPIC,
 )
 from .tea_interaction import _TeaConversationLanguage, _TeaInteraction
-from .tea_sop_agent import SOP_CONTEXT_SOURCE, SOPAgent
+from .tea_sop_agent import SOP_CONTEXT_SOURCE, SOPAgent, _SOPDrainError
 
 _CLIENT_TEXT_TOPIC = "agent.response"
 
@@ -147,6 +147,43 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
         ready_file: Optional launcher signal written by voice after readiness checks.
     """
 
+    stop_requested = asyncio.Event()
+    application = asyncio.create_task(
+        _run_app(config, ready_file, stop_requested), name="tea-application", context=nemo_relay.fork_asyncio_context()
+    )
+    cancellation = None
+    while not application.done():
+        try:
+            await asyncio.shield(application)
+        except asyncio.CancelledError as error:
+            if not asyncio.current_task().cancelling():
+                raise
+            cancellation = error
+            stop_requested.set()
+    application.result()
+    if cancellation is not None:
+        raise cancellation
+
+
+async def _run_voice(voice: VoiceAgent, runtime: AgentRuntime, stop_requested: asyncio.Event) -> None:
+    """Request voice cancellation once and wait for its input and speech cleanup."""
+    voice_task = asyncio.create_task(voice.run(runtime), name="tea-voice", context=nemo_relay.fork_asyncio_context())
+    stop_task = asyncio.create_task(stop_requested.wait(), name="tea-voice-stop")
+    try:
+        await asyncio.wait((voice_task, stop_task), return_when=asyncio.FIRST_COMPLETED)
+        if not voice_task.done() and not voice_task.cancelling() and stop_requested.is_set():
+            voice_task.cancel()
+        try:
+            await voice_task
+        except asyncio.CancelledError:
+            if not stop_requested.is_set():
+                raise
+    finally:
+        stop_task.cancel()
+        await asyncio.gather(stop_task, return_exceptions=True)
+
+
+async def _run_app(config: WorkerConfig, ready_file: Path | None, stop_requested: asyncio.Event) -> None:
     # Shared services outlive all SOP and Conversation work. Voice owns only
     # its speech clients; application cleanup closes borrowed clients after drain.
     setup_logging("worker")
@@ -154,6 +191,8 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     shared_clients = []
     shared_work_drained = True
+    stopping_router = False
+    disposal_errors: list[_SOPDrainError] = []
     try:
         llm = make_llm(models, "llm")
         shared_clients.append(llm)
@@ -285,8 +324,18 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                 await context.clear(participant_id)
                 frames.release(participant_id)
 
+            async def dispose_interaction(interaction: _TeaInteraction) -> None:
+                try:
+                    await interaction.close()
+                except _SOPDrainError as error:
+                    # The runner has already drained. Returning lets the router
+                    # release its exact owner and run participant resource cleanup.
+                    if stopping_router:
+                        disposal_errors.append(error)
+                    logger.opt(exception=error).error("Tea procedure failed during participant cleanup")
+
             router = AgentRouter(
-                {"tea": ParticipantAgentFactory(create=create_interaction, close=_TeaInteraction.close)},
+                {"tea": ParticipantAgentFactory(create=create_interaction, close=dispose_interaction)},
                 decisions,
                 default_destination="tea",
                 query_topic=USER_QUERY_TOPIC,
@@ -308,14 +357,17 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                     async with runtime:
                         try:
                             shared_work_drained = False
-                            await voice.run(runtime)
+                            await _run_voice(voice, runtime, stop_requested)
                         finally:
+                            stopping_router = True
                             await router.stop()
                             await conversation.close()
                             await context.close()
 
                             images.clear()
                             shared_work_drained = True
+        if disposal_errors:
+            raise ExceptionGroup("tea participant cleanup failed", disposal_errors)
     finally:
         # Failed drain retains its clients rather than destroying resources
         # still owned by cancellation-resistant workflow work.

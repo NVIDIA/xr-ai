@@ -959,7 +959,7 @@ async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_can
         try:
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(have_completion.wait(), 1)
-            session = sop._sessions["p"]
+            session = sop._session
             assert session.flows["start_steeping"].state.status == "completed"
             assert session.flows["start_steeping"].status == "running"
             result = await router.handle(AgentTurn("p", "skip", "skip"))
@@ -968,7 +968,7 @@ async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_can
             assert result.text.startswith(sop.config.messages["tea_contact_skipped"].split("{next_instruction}")[0])
         finally:
             await router.stop()
-            await sop.stop()
+            await sop.close()
             await conversation.close()
             await context.close()
 

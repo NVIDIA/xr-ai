@@ -105,10 +105,12 @@ clears its existing participant context and releases its frames. Reconnecting
 creates a fresh instance. Starting again after reset or completion creates a new
 run within the same instance and preserves the existing conversation/history
 handoff behavior.
-Voice may stop its input transport first; owned image handles and shared model
-clients remain available until SOP and conversation work drains. The application
-closes shared clients once, after successful drain. A failed scoped disposal is
-reported and retains those clients instead of closing them under live work.
+Voice stops its input transport first. The application drains SOP and
+conversation work before releasing image handles and closing shared clients.
+Caller cancellation waits for shutdown to finish. A procedure error during
+shutdown is reported after its work and shared dependencies have drained.
+If the router cannot confirm that scoped work has drained, shutdown reports
+the failure and retains the shared clients.
 
 The runner owns latest labeled state per flow. A flow intentionally spanning
 several steps keeps its own active label until its Python scope ends. Completed,

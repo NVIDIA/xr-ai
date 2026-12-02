@@ -390,8 +390,8 @@ def test_fresh_component_import_does_not_load_the_application():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fail_disposal", (False, True))
-async def test_application_drains_scoped_work_before_closing_borrowed_services(monkeypatch, tmp_path, fail_disposal):
+@pytest.mark.parametrize("shutdown", ("normal", "cancelled", "procedure_failure"))
+async def test_application_drains_scoped_work_before_closing_borrowed_services(monkeypatch, tmp_path, shutdown):
     """Voice input may stop first; models/images outlive actual owned inference."""
     import asyncio
     from dataclasses import replace
@@ -405,10 +405,17 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
     from xr_ai_models import DecisionAnswer, DecisionResponse
     from xr_ai_tools.image import ImageRegistry
 
-    inference_started = asyncio.Event()
+    participants = ("p", "q")
+    inference_started = {participant: asyncio.Event() for participant in participants}
+    voice_cleanup_started = asyncio.Event()
+    finish_voice_cleanup = asyncio.Event()
     cleanup_started = asyncio.Event()
     finish_cleanup = asyncio.Event()
-    cleanup_finished = asyncio.Event()
+    cleanup_finished = set()
+    client_close_started = asyncio.Event()
+    finish_client_close = asyncio.Event()
+    backend_error = RuntimeError("inference cleanup failure")
+    runtimes = []
     images = ImageRegistry()
     instances = []
     endpoint = Mock(closed=False, set_status=AsyncMock())
@@ -420,8 +427,12 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
             self.health = AsyncMock(return_value=True)
 
         async def close(self):
-            if self.name != "speech" and inference_started.is_set():
-                assert cleanup_finished.is_set(), "borrowed service closed before inference cleanup"
+            if self.name != "speech":
+                assert cleanup_finished == set(participants)
+                assert len(images) == 0
+                assert all(sop._session.procedure is None for sop in instances)
+                client_close_started.set()
+                await finish_client_close.wait()
             self.close_count += 1
 
         async def decide(self, _state, questions, **_kwargs):
@@ -452,15 +463,10 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
             super().__init__(**kwargs)
             instances.append(self)
 
-        async def close(self):
-            if fail_disposal and not finish_cleanup.is_set():
-                raise RuntimeError("scope disposal blocked")
-            await super().close()
-
         async def _procedure(self, session):
             async def infer(_on_state):
                 image = images.put(b"owned immutable frame", owner=session.participant_id)
-                inference_started.set()
+                inference_started[session.participant_id].set()
                 try:
                     await asyncio.Event().wait()
                 finally:
@@ -468,7 +474,10 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
                     await finish_cleanup.wait()
                     assert endpoint.closed
                     assert images.resolve(image) == b"owned immutable frame"
-                    cleanup_finished.set()
+                    assert asyncio.current_task().cancelling() == 1
+                    cleanup_finished.add(session.participant_id)
+                    if shutdown == "procedure_failure" and session.participant_id == "p":
+                        raise backend_error
 
             await self._run_step(session, 0, infer)
 
@@ -478,15 +487,22 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
             self.kwargs = kwargs
 
         async def run(self, runtime):
+            runtimes.append(runtime)
             try:
-                await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id="p")
-                await runtime.publish(
-                    USER_QUERY_TOPIC,
-                    UserQuery(text="start tea making", timestamp_us=100),
-                    participant_id="p",
-                )
-                await inference_started.wait()
+                for participant in participants:
+                    await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id=participant)
+                    await runtime.publish(
+                        USER_QUERY_TOPIC,
+                        UserQuery(text="start tea making", timestamp_us=100),
+                        participant_id=participant,
+                    )
+                await asyncio.gather(*(started.wait() for started in inference_started.values()))
+                if shutdown == "cancelled":
+                    await asyncio.Event().wait()
             finally:
+                voice_cleanup_started.set()
+                await finish_voice_cleanup.wait()
+                assert asyncio.current_task().cancelling() == (shutdown == "cancelled")
                 endpoint.closed = True
                 for client in (speech, *self.kwargs.get("closeables", ())):
                     await client.close()
@@ -504,43 +520,51 @@ async def test_application_drains_scoped_work_before_closing_borrowed_services(m
     task = asyncio.create_task(application.run_app(config))
     clients = (language_and_decisions, vision, retrieval)
     try:
-        start_wait = asyncio.create_task(inference_started.wait())
-        done, _pending = await asyncio.wait((task, start_wait), timeout=2, return_when=asyncio.FIRST_COMPLETED)
-        if task in done:
-            await task
-        assert start_wait in done, "application did not enter inference"
-        if fail_disposal:
-            with pytest.raises(ExceptionGroup) as failure:
+        async with asyncio.timeout(2):
+            await asyncio.gather(*(started.wait() for started in inference_started.values()))
+            if shutdown == "cancelled":
+                task.cancel()
+            await voice_cleanup_started.wait()
+            if shutdown == "cancelled":
+                task.cancel()
+            assert not task.done()
+            finish_voice_cleanup.set()
+            await cleanup_started.wait()
+            if shutdown == "cancelled":
+                task.cancel()
+            assert not task.done()
+            assert len(images) >= 1
+            assert all(client.close_count == 0 for client in clients)
+
+            runtime = runtimes[0]
+            await runtime.publish(PARTICIPANT_JOINED_TOPIC, ParticipantJoined(), participant_id="late")
+            await runtime.publish(
+                USER_QUERY_TOPIC, UserQuery(text="start tea making", timestamp_us=101), participant_id="late"
+            )
+            assert len(instances) == len(participants)
+
+            finish_cleanup.set()
+            await client_close_started.wait()
+            if shutdown == "cancelled":
+                task.cancel()
+            assert not task.done()
+            finish_client_close.set()
+            if shutdown == "cancelled":
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            elif shutdown == "procedure_failure":
+                with pytest.raises(ExceptionGroup, match="tea participant cleanup failed") as error:
+                    await task
+                assert error.value.exceptions[0].__cause__ is backend_error
+            else:
                 await task
-            assert "scope disposal blocked" in repr(failure.value)
-            assert instances[0]._session.procedure is not None
-            assert not instances[0]._session.procedure.done()
-            assert len(images) == 1
-        else:
-            await asyncio.wait_for(cleanup_started.wait(), 2)
-            assert not task.done() and len(images) == 1
-        assert all(client.close_count == 0 for client in clients)
-        finish_cleanup.set()
-        if fail_disposal:
-            await instances[0].close()
-            assert cleanup_finished.is_set()
-            # Failed application cleanup intentionally retained borrowed services;
-            # the test now disposes its own remaining fixture resources.
-            for client in clients:
-                await client.close()
-            images.clear()
-        else:
-            await asyncio.wait_for(task, 2)
-            assert len(images) == 0
+        assert cleanup_finished == set(participants)
         assert all(client.close_count == 1 for client in clients)
         assert speech.close_count == 1
     finally:
+        finish_voice_cleanup.set()
         finish_cleanup.set()
-        start_wait.cancel()
-        await asyncio.gather(start_wait, return_exceptions=True)
+        finish_client_close.set()
         if not task.done():
             task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        for instance in instances:
-            await instance.close()
-            await instance._context.close()

@@ -128,6 +128,10 @@ class _InteractionProposal:
         )
 
 
+class _SOPDrainError(RuntimeError):
+    """Report an owned procedure failure after the runner has actually drained."""
+
+
 class SOPAgent:
     """One participant's SOP runner and owner of flow state supplied to conversation.
 
@@ -190,7 +194,22 @@ class SOPAgent:
         session = self._session
         session.connected = False
         async with self._control_lock:
-            await self._stop_run(session)
+            procedure = session.procedure
+            try:
+                await self._stop_run(session)
+                if procedure is not None and not procedure.cancelled():
+                    procedure.result()
+            except Exception as error:
+                # Only certify a terminal failure once the exact procedure and
+                # all registered flow handles have stopped.
+                if (
+                    procedure is None
+                    or not procedure.done()
+                    or session.procedure is not None
+                    or any(record._task is not None for record in session.flows.values())
+                ):
+                    raise
+                raise _SOPDrainError(f"SOP cleanup failed for {session.participant_id!r}") from error
 
     def _interaction_snapshot(self, participant_id: str) -> _InteractionSnapshot | None:
         """Expose native goals/outcomes, without treating the cursor as user intent."""
@@ -480,6 +499,9 @@ class SOPAgent:
         except asyncio.CancelledError:
             raise
         except Exception as error:
+            if not session.connected:
+                # Let the disposer report the failure after its children drain.
+                raise
             # isolation boundary: this participant's background procedure is the
             # unit of work; expose its failure rather than silently restarting it.
             _LOGGER.exception("SOP failed for participant %s", session.participant_id)
