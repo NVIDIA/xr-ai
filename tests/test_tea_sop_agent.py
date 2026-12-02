@@ -882,9 +882,9 @@ async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_can
     have_completion = asyncio.Event()
     original_verify = sop._verify
 
-    async def verify(session, flow_id, instructions):
-        result = await original_verify(session, flow_id, instructions)
-        if flow_id == "start_steeping":
+    async def verify(session, instructions, on_state):
+        result = await original_verify(session, instructions, on_state)
+        if instructions is sop.config.tea_bag:
             have_completion.set()
             try:
                 await asyncio.Event().wait()
@@ -900,10 +900,10 @@ async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_can
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(have_completion.wait(), 1)
             session = sop._sessions["p"]
-            assert session.flow_states["start_steeping"].status == "completed"
-            assert session.flow_statuses["start_steeping"] == "running"
+            assert session.flows["start_steeping"].state.status == "completed"
+            assert session.flows["start_steeping"].status == "running"
             result = await router.handle(AgentTurn("p", "skip", "skip"))
-            assert session.flow_statuses["start_steeping"] == "skipped"
+            assert session.flows["start_steeping"].status == "skipped"
             assert session.timer_start_source == "user_skipped_visual_check"
             assert result.text.startswith(sop.config.messages["tea_contact_skipped"].split("{next_instruction}")[0])
         finally:
