@@ -106,8 +106,10 @@ Each runner-owned flow has one private record containing its task, latest state
 and outcome. The runner registers that execution before its state callback can
 run; callbacks report only to their original record and run. Step functions are
 constructed lazily after entry publication succeeds. Parallel flows use the same
-explicit launch boundary and belong to their caller's Python task scope, so a
-required sibling failure propagates normally rather than being hidden by cleanup.
+explicit launch boundary. A caller joins the runner-owned execution directly or
+through an `asyncio.TaskGroup`. Cancelling the join requests cancellation once
+and waits for the execution's cleanup. A required flow failure propagates through
+the join.
 
 ## Sample-local APIs and prompt ownership
 
@@ -269,12 +271,11 @@ The SOP source replaces its previous value on each update rather than appending.
 ### Sequential and scoped parallel execution
 
 Await a flow directly for sequential work. The runner's Python procedure can
-schedule the same async functions in an `asyncio.TaskGroup` when work should
-span several steps. Bind each state callback to a distinct flow label. At the
-scope end, await a needed result or cancel an unneeded still-running task and
-let the group drain it. Normal task-group exit waits; it does not implicitly
-cancel an indefinite flow. Required task failures propagate; no scheduler or
-optional-flow policy language is introduced.
+launch flows in an `asyncio.TaskGroup` when work should span several steps.
+Each execution has a distinct flow label and a runner-owned task. The group
+waits on the runner's join, which propagates required failures and drains a
+cancelled flow before the scope exits. To end an indefinite flow on the normal
+path, stop it explicitly before leaving the scope.
 
 ## Controls and progression
 

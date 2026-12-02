@@ -322,7 +322,7 @@ async def test_flow_service_failure_announces_once_and_does_not_advance(failed_s
             assert session.flows[failed_step].status == "failed"
             assert announcements.count(sop.config.messages["failed"]) == 1
             assert "Tea guidance is complete." not in announcements
-            assert all(record.task is None for record in session.flows.values())
+            assert all(record._task is None for record in session.flows.values())
         finally:
             await router.stop()
             await sop.stop()
@@ -501,8 +501,8 @@ async def test_scoped_parallel_flow_keeps_its_own_state_across_foreground_steps(
                     ),
                     task_group=tasks,
                 )
-                spanning_flow = spanning_record.task
                 await _until(lambda: "spanning_timer" in sop.context_snapshot("p")["active_flows"])
+                spanning_flow = spanning_record._task
                 await router.handle(AgentTurn("p", "next", "next step"))
                 await _until(
                     lambda: sop._sessions["p"].ready and sop.context_snapshot("p")["current_step"] == "fill_water"
@@ -594,7 +594,7 @@ async def test_runtime_departure_drains_work_before_releasing_frames_and_readmit
             await asyncio.wait_for(cancellation_seen.wait(), 1)
             old_session.procedure.cancel()
             await asyncio.sleep(0)
-            assert old_session.flows["fill_water"].task.cancelling() == 1
+            assert old_session.flows["fill_water"]._task.cancelling() == 1
             assert not leave_task.done()
             assert released_participants == []
             assert len(registry) == 1
@@ -615,7 +615,7 @@ async def test_runtime_departure_drains_work_before_releasing_frames_and_readmit
             assert len(registry) == 0
             new_image = registry.put(b"new session image", owner="p")
             assert registry.resolve(new_image) == b"new session image"
-            assert all(record.task is None for record in old_session.flows.values())
+            assert all(record._task is None for record in old_session.flows.values())
         finally:
             backend_released.set()
             await router.stop()
@@ -914,7 +914,7 @@ async def test_stopping_runner_drains_every_parallel_child_before_returning():
                         update_interval_seconds=100,
                         on_state=partial(receive, index, on_state),
                     ),
-                ).task
+                )._task
                 for index in range(2)
             ]
             await asyncio.wait_for(asyncio.gather(*(event.wait() for event in child_started)), 1)
@@ -925,7 +925,7 @@ async def test_stopping_runner_drains_every_parallel_child_before_returning():
             release_children.set()
             await asyncio.wait_for(stop_task, 1)
             assert all(task.done() for task in children)
-            assert all(record.task is None for record in session.flows.values())
+            assert all(record._task is None for record in session.flows.values())
         finally:
             release_children.set()
             await router.stop()
@@ -1070,8 +1070,7 @@ async def test_consecutive_timer_questions_receive_fresh_native_samples_and_life
                     on_state=on_state,
                 ),
             )
-            timer = timer_record.task
-            session.procedure = timer
+            timer = timer_record._task
             await _until(lambda: timer_record.state is not None)
             for number, (advance, remaining, question) in enumerate(
                 (
@@ -1123,7 +1122,7 @@ async def test_public_router_can_start_after_reset_and_after_each_completed_proc
                 session = sop._sessions["p"]
                 run_ids.append(session.run_id)
                 await _until(lambda: session.procedure.done())
-                assert all(record.task is None for record in session.flows.values())
+                assert all(record._task is None for record in session.flows.values())
                 if number == 0:
                     response = await router.handle(AgentTurn("p", "reset-between", "reset"))
                     assert sop.context_snapshot("p")["status"] == "idle"
@@ -1352,7 +1351,7 @@ async def test_step_entry_failure_does_not_construct_flow(monkeypatch):
         with pytest.raises(RuntimeError, match="notice failed"):
             await sop._run_step(session, 0, factory)
         factory.assert_not_called()
-        assert session.flows["identify"].task is None
+        assert session.flows["identify"]._task is None
     finally:
         await sop.stop()
         await runtime.stop()
@@ -1382,7 +1381,7 @@ async def test_old_flow_callback_cannot_replace_new_execution_state():
 
     try:
         original_record = sop._launch_flow(session, "monitor", original)
-        await original_record.task
+        await sop._join_flow(original_record)
         replacement_record = sop._launch_flow(session, "monitor", replacement)
         await _until(lambda: replacement_record.state is not None)
         await callbacks[0](TimerState("completed", 1, 1, 1_000_001, 1_000_001, 1, 0))
@@ -1391,7 +1390,7 @@ async def test_old_flow_callback_cannot_replace_new_execution_state():
         assert original_record.state is None
     finally:
         release_replacement.set()
-        await replacement_record.task
+        await sop._join_flow(replacement_record)
         await sop.stop()
         await runtime.stop()
         await context.close()
@@ -1399,7 +1398,7 @@ async def test_old_flow_callback_cannot_replace_new_execution_state():
 
 @pytest.mark.asyncio
 async def test_required_parallel_failure_reaches_procedure_supervisor(monkeypatch):
-    """TaskGroup failure remains an execution failure, not a cleanup-only result."""
+    """TaskGroup failure reaches the procedure and labels the failed child."""
     sop, runtime, context = _runner()
     router, conversation, _language = _router(sop, runtime, context)
     sibling_started = asyncio.Event()
@@ -1429,7 +1428,9 @@ async def test_required_parallel_failure_reaches_procedure_supervisor(monkeypatc
             await _until(lambda: sop._sessions["p"].status == "failed")
             await asyncio.wait_for(sibling_cancelled.wait(), 1)
             await sop._sessions["p"].procedure
-            assert all(record.task is None for record in sop._sessions["p"].flows.values())
+            assert all(record._task is None for record in sop._sessions["p"].flows.values())
+            assert sop._sessions["p"].flows["required"].status == "failed"
+            assert sop._sessions["p"].flows["monitor"].status == "stopped"
             assert "TaskGroup" in sop._sessions["p"].issue
         finally:
             await router.stop()
@@ -1439,10 +1440,10 @@ async def test_required_parallel_failure_reaches_procedure_supervisor(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_repeated_procedure_cancellation_drains_child_cleanup(monkeypatch):
+@pytest.mark.parametrize("join_mode", ("foreground", "spanning", "task_group"))
+async def test_repeated_procedure_cancellation_drains_child_cleanup(monkeypatch, join_mode):
     """A second cancellation cannot tear down an already-cleaning-up flow."""
     sop, runtime, context = _runner()
-    router, conversation, _language = _router(sop, runtime, context)
     child_started = asyncio.Event()
     cleanup_started = asyncio.Event()
     finish_cleanup = asyncio.Event()
@@ -1458,32 +1459,37 @@ async def test_repeated_procedure_cancellation_drains_child_cleanup(monkeypatch)
             cleanup_finished.set()
 
     async def procedure(session):
-        await sop._run_step(session, 0, flow)
+        if join_mode == "foreground":
+            await sop._run_step(session, 0, flow)
+        elif join_mode == "spanning":
+            await sop._join_flow(sop._launch_flow(session, "identify", flow))
+        else:
+            async with asyncio.TaskGroup() as tasks:
+                sop._launch_flow(session, "identify", flow, task_group=tasks)
 
     monkeypatch.setattr(sop, "_procedure", procedure)
     async with runtime:
         try:
-            await router.handle(AgentTurn("p", "start", "start tea making"))
-            await asyncio.wait_for(child_started.wait(), 1)
+            await sop.participant_joined("p")
             session = sop._sessions["p"]
+            await sop._control(session, "start")
+            await asyncio.wait_for(child_started.wait(), 1)
             procedure_task = session.procedure
             record = session.flows["identify"]
             procedure_task.cancel()
             await asyncio.wait_for(cleanup_started.wait(), 1)
             procedure_task.cancel()
             await asyncio.sleep(0)
-            assert not procedure_task.done() and not record.task.done()
-            assert record.task.cancelling() == 1
+            assert not procedure_task.done() and not record._task.done()
+            assert record._task.cancelling() == 1
             finish_cleanup.set()
             with pytest.raises(asyncio.CancelledError):
                 await procedure_task
             assert cleanup_finished.is_set()
-            assert record.task is None
+            assert record._task is None
         finally:
             finish_cleanup.set()
-            await router.stop()
             await sop.stop()
-            await conversation.close()
             await context.close()
 
 
