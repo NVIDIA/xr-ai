@@ -932,6 +932,8 @@ async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_can
             session = sop._sessions["p"]
             assert session.flows["start_steeping"].state.status == "completed"
             assert session.flows["start_steeping"].status == "running"
+            projected = sop._conversation_context(session)
+            assert projected["active_flows"]["start_steeping"]["status"] == "running"
             result = await router.handle(AgentTurn("p", "skip", "skip"))
             assert session.flows["start_steeping"].status == "skipped"
             assert session.timer_start_source == "user_skipped_visual_check"
