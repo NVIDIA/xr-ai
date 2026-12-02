@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, Mock
 from urllib.parse import urlsplit
 
 import pytest
+from _helpers_model_servers import profile_names
 from PIL import Image
 from xr_ai_hub import FrameSignal, FrameUnavailable, ParticipantEvent, PixelFormat
 from xr_ai_hub._capture import CAPTURE_STT_TOPIC
@@ -143,7 +144,7 @@ def test_capture_config_rejects_invalid_intervals(tmp_path, name, value):
         load_config(config_path)
 
 
-@pytest.mark.parametrize("gpu_profile", ["spark", "dual_48G_ada", "96G_blackwell"])
+@pytest.mark.parametrize("gpu_profile", profile_names(_SAMPLE / "model-servers"))
 def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
     from xr_ai_model_server_stack import _stack
     from xr_ai_voicegate import load_voice_gate_config

@@ -121,7 +121,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `hatchling`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
   - `xr-ai-models` → [`xr-ai-models`](agent-sdk/xr-ai-models/) (local, editable)
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
   - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
@@ -146,7 +146,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
 - Optional dependency groups: none
 - Commands: none
 
@@ -188,7 +188,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `hatchling`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
   - `xr-ai-tools` → [`xr-ai-tools`](agent-sdk/xr-ai-tools/) (local, editable)
 - Optional dependency groups: none
 - Commands: none
@@ -200,7 +200,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `hatchling`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
 - Optional dependency groups:
   - `capture`:
     - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
@@ -233,7 +233,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Runtime dependencies:
   - `multidict>=6.9.1`
   - `nemo-relay>=0.10.0,<0.11`
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
   - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
   - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
@@ -241,7 +241,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-models[speaker]` → [`xr-ai-models`](agent-sdk/xr-ai-models/) (local, editable)
   - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
-  - `pipecat-ai>=1.14.0`
+  - `pipecat-ai>=1.14.0,<2`
   - `Pillow>=13.0.0`
   - `nltk!=3.10.1`
   - `numpy>=1.24`
@@ -255,7 +255,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `pydantic>=2.10`
+  - `pydantic>=2.14.4`
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
 - Optional dependency groups: none
 - Commands: none
@@ -346,7 +346,10 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `pydantic>=2.14.4`
   - `accelerate>=1.2.0`
+  - `einops>=0.8.1`
   - `fastapi>=0.115.0`
   - `huggingface-hub>=0.32.0`
   - `pillow>=10.0.0`
@@ -364,12 +367,12 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `cloudxr-runtime` — [`services/cloudxr-runtime/`](services/cloudxr-runtime/)
 
-- Python: `>=3.11,<3.14`
+- Python: `>=3.11.4,<3.14`
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
-  - `isaacteleop[cloudxr]>=1.3.131`
   - `pyyaml`
+  - `websockets>=14.0`
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -383,6 +386,8 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `pyjwt>=2.15.1`
   - `urllib3>=2.8.0`
@@ -411,11 +416,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `dnspython>=2.9.2`
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `urllib3>=2.8.0`
   - `pyjwt>=2.15.1`
   - `transformers>=5.17.0`
-  - `vllm==0.31.0`
+  - `vllm==0.33.0`
   - `protobuf>=7.36.2; platform_machine != 's390x'`
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
@@ -435,6 +444,9 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
@@ -460,11 +472,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `dnspython>=2.9.2`
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `urllib3>=2.8.0`
   - `pyjwt>=2.15.1`
   - `transformers>=5.17.0`
-  - `vllm==0.31.0`
+  - `vllm==0.33.0`
   - `protobuf>=7.36.2; platform_machine != 's390x'`
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
@@ -484,11 +500,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `dnspython>=2.9.2`
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `urllib3>=2.8.0`
   - `pyjwt>=2.15.1`
   - `transformers>=5.17.0`
-  - `vllm==0.31.0`
+  - `vllm==0.33.0`
   - `protobuf>=7.36.2; platform_machine != 's390x'`
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
@@ -508,6 +528,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `pydantic>=2.14.4`
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-ai-tools[services]` → [`xr-ai-tools`](agent-sdk/xr-ai-tools/) (local, editable)
@@ -523,6 +544,8 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `pydantic>=2.14.4`
   - `urllib3>=2.8.0`
   - `anyio>=4.0`
   - `pocket-tts==3.1.0`
@@ -543,6 +566,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `pydantic>=2.14.4`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -558,6 +582,9 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
@@ -582,6 +609,9 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
   - `pytorch-lightning>=2.6.6`
@@ -606,6 +636,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `pydantic>=2.14.4`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-ai-tools[services]` → [`xr-ai-tools`](agent-sdk/xr-ai-tools/) (local, editable)
   - `numpy>=1.24`
@@ -622,11 +653,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `dnspython>=2.9.2`
+  - `opentelemetry-api>=1.45.2`
+  - `opentelemetry-sdk>=1.45.2`
+  - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `urllib3>=2.8.0`
   - `pyjwt>=2.15.1`
   - `transformers>=5.17.0`
-  - `vllm==0.31.0`
+  - `vllm==0.33.0`
   - `protobuf>=7.36.2; platform_machine != 's390x'`
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
@@ -729,7 +764,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `loguru>=0.7`
-  - `pydantic>=2.12`
+  - `pydantic>=2.14.4`
   - `pyyaml>=6.0`
 - Optional dependency groups: none
 - Commands:
@@ -775,7 +810,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `loguru>=0.7`
   - `pyyaml>=6.0`
-  - `pydantic>=2.0,<3.0`
+  - `pydantic>=2.14.4,<3.0`
 - Optional dependency groups: none
 - Commands:
   - `procedure_capture_guide_worker` → `procedure_capture_guide_worker.__main__:run`
@@ -864,7 +899,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `loguru>=0.7`
-  - `pydantic>=2.12`
+  - `pydantic>=2.14.4`
   - `pyyaml>=6.0`
 - Optional dependency groups: none
 - Commands:
@@ -948,7 +983,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-render-scene` → [`xr-render-scene`](agent-samples/xr-render-demo/scene/) (local, editable)
-  - `pydantic>=2.12`
+  - `pydantic>=2.14.4`
   - `pyyaml>=6.0`
 - Optional dependency groups: none
 - Commands:
@@ -986,6 +1021,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-rag-service` → [`xr-rag-service`](services/rag-service/) (local, editable)
   - `pytest>=8.0`
   - `pytest-asyncio>=0.23`
+  - `jsonschema>=4.23`
   - `coverage>=7.10`
   - `numpy>=1.24`
   - `audioop-lts; python_version >= '3.13'`
@@ -1000,11 +1036,14 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `xr-ai-dependency-manifest` — [`dependency-manifest/`](dependency-manifest/)
 
-- Python: `>=3.11,<3.14`
+- Python: `>=3.11.4,<3.14`
 - Build dependencies: none
 - Runtime dependencies: none
 - Optional dependency groups:
   - `repository`:
+    - `conversation-example` → [`conversation-example`](agent-samples/conversation-example/) (local, editable)
+    - `conversation-example-model-servers` → [`conversation-example-model-servers`](agent-samples/conversation-example/model-servers/) (local, editable)
+    - `conversation-example-worker` → [`conversation-example-worker`](agent-samples/conversation-example/worker/) (local, editable)
     - `lab-instrument-monitoring` → [`lab-instrument-monitoring`](agent-samples/lab-instrument-monitoring/) (local, editable)
     - `lab-instrument-monitoring-model-servers` → [`lab-instrument-monitoring-model-servers`](agent-samples/lab-instrument-monitoring/model-servers/) (local, editable)
     - `lab-instrument-monitoring-worker` → [`lab-instrument-monitoring-worker`](agent-samples/lab-instrument-monitoring/worker/) (local, editable)

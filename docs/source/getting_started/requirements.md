@@ -14,9 +14,10 @@ inference is local or hosted.
 ## Hardware
 
 The bundled GPU profiles target two 48 GB NVIDIA Ada GPUs, a single NVIDIA RTX PRO
-6000 Blackwell workstation GPU, or an NVIDIA DGX Spark. Each topology has enough
-GPU-visible memory to run the full model stack locally. These profiles are turnkey
-presets, not a hardware allowlist: you can run on other compatible NVIDIA GPUs by
+6000 Blackwell workstation GPU, or an NVIDIA DGX Spark with 128 GB of unified
+memory. The bundled DGX Spark profile requires 128 GB and does not support
+64 GB configurations. Each listed topology has enough GPU-visible memory to
+run the full model stack locally. These profiles are turnkey presets, not a hardware allowlist: you can run on other compatible NVIDIA GPUs by
 tuning the per-server GPU-memory split. Refer to [Running on other
 GPUs](#running-on-other-gpus) below.
 
@@ -43,7 +44,7 @@ NVDEC.
 | OS | Linux | Ubuntu 22.04 or 24.04 recommended; WSL2 is not officially supported (refer to [Windows (WSL2)](#windows-wsl2) below) |
 | Python | 3.11 through 3.14 | the non-GPU test suite covers this range; CloudXR runtime, OpenXR service, and Magpie TTS stop at 3.13, and each project's `requires-python` declaration is authoritative |
 | [uv](https://docs.astral.sh/uv/) | latest | dependency manager used by all samples |
-| NVIDIA driver | 580+ | CUDA 13.x minor-version compatibility floor, including 13.4; PTX and newer CUDA features can require a newer driver (refer to the qualification note below); also required for DeviceIOHub hardware codecs |
+| NVIDIA driver | 580+ | CUDA 13.x minor-version compatibility floor, including 13.5; PTX and newer CUDA features can require a newer driver (refer to the qualification note below); also required for DeviceIOHub hardware codecs |
 | Docker | 24+ | required by the checked-in model-server profiles, which use vLLM containers from NGC and Docker Hub |
 | NVIDIA Container Toolkit | latest | required, with the `nvidia` runtime registered in Docker; refer to {ref}`docker-host-setup` |
 | Node.js | 20.19.0+ with npm | required for xr-render-demo's default WebRTC profile: the orchestrator builds the web vendor bundle on first run |
@@ -51,8 +52,8 @@ NVDEC.
 NVIDIA documents driver 580 as the [CUDA 13.x minor-version compatibility
 floor](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html),
 with limits for PTX compilation and newer CUDA features. This floor does not
-establish that the NGC 26.10 preview works on driver 580 for every model or
-GPU. Qualify the CUDA 13.4 image on the deployment driver; upgrade the driver
+establish that the NGC 26.11 release works on driver 580 for every model or
+GPU. Qualify the CUDA 13.5 image on the deployment driver; upgrade the driver
 if its PTX or feature requirements exceed minor-version compatibility.
 
 `uv` handles all Python dependencies per-sample — no global `pip install` or
@@ -147,9 +148,7 @@ runtime, refer to {doc}`/guides/troubleshooting`.
 
 ## GPU-profile prerequisites
 
-Install before `uv sync` for these targets:
-
-- **DGX Spark** (`agent-samples/<sample>/model-servers/yaml/spark.yaml`): `sudo apt install python3-dev`
+On DGX Spark, run `sudo apt install python3-dev` before `uv sync`.
 
 All GPU profiles default to `vllm_backend: docker`, so the vLLM container ships
 nvcc + FlashInfer. If you switch a profile to `vllm_backend: pip`, refer to the
@@ -206,7 +205,7 @@ that pins the memory policy for each model server so the stack fits a known
 configuration:
 
 - `cuda_visible_devices` — which physical GPU each server runs on (for example,
-  the `dual_48G_ada` profile places some servers on GPU `0` and others on GPU `1`).
+  a profile for two GPUs can place some servers on GPU `0` and others on GPU `1`).
 - `gpu_memory_utilization` — the fraction used to size the KV cache automatically
   when `kv_cache_memory_bytes` is absent. When explicit cache bytes are present,
   vLLM still uses the fraction for its initial free-memory admission check, but

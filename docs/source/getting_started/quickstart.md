@@ -59,9 +59,10 @@ servers, and return to the same terminal. Models stay warm across agent
 restarts. Compatible independently deployed endpoints can also serve the
 sample; refer to {doc}`/guides/deploying-with-nim`.
 
-GPU profiles are auto-detected (`dual_48G_ada`, `spark`, `96G_blackwell`). Use
-`--gpu-profile NAME` to select an explicitly tuned sample profile. Unsupported
-hardware or failed GPU inventory stops startup; refer to
+The model-server launchers detect the GPU and select a bundled profile. To
+select a profile yourself, pass `--gpu-profile NAME`, using the filename stem
+of a YAML file in the sample's `model-servers/yaml/` directory. Unsupported
+hardware or failed GPU inventory stops automatic selection; refer to
 {doc}`requirements` for custom profiles. First launch downloads missing weights
 and can take tens of minutes.
 
