@@ -10,10 +10,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from test_tea_sop_agent import _ConversationLanguage, _runner, _until
+
+# The shared fixtures add the sample worker to the test import path.
+# isort: split
 from tea_making_worker.application.tea_events import USER_QUERY_TOPIC
 from tea_making_worker.application.tea_interaction import _TeaInteraction
 from tea_making_worker.application.tea_sop_agent import _FlowRecord, _InteractionProposal
-from test_tea_sop_agent import _ConversationLanguage, _runner, _until
 from xr_ai_conversation import Conversation
 from xr_ai_interaction import ResponseOutput
 from xr_ai_models import DecisionAnswer, DecisionResponse
