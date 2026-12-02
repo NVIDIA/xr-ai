@@ -22,7 +22,7 @@
   - Start tea making.
   query: Reset tea making.
   expected_destination: workflow
-  expected_control: reset
+  expected_control: stop
 - name: fresh-passive-possibility
   setup_requests:
   - Start tea making.

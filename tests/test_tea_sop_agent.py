@@ -35,7 +35,7 @@ from tea_making_worker.application.tea_events import (  # noqa: E402
     USER_QUERY_TOPIC,
     GuidanceNotice,
 )
-from tea_making_worker.application.tea_interaction import _TeaInteraction  # noqa: E402
+from tea_making_worker.application.tea_interaction import _TeaConversationLanguage, _TeaInteraction  # noqa: E402
 from tea_making_worker.application.tea_sop_agent import (  # noqa: E402
     SOP_CONTEXT_SOURCE,
     SOPAgent,
@@ -65,8 +65,11 @@ class _Decisions:
             elif key == "referent":
                 control = self.controls.get(request, "none")
                 choice = (
-                    state["sop"]["current_step"] if control in {"next", "skip"}
-                    else "workflow" if control != "none" else "not_requested"
+                    state["sop"]["current_step"]
+                    if control in {"next", "skip"}
+                    else "workflow"
+                    if control != "none"
+                    else "not_requested"
                 )
             elif key == "follow_up":
                 choice = "none"
@@ -185,7 +188,7 @@ class _ConversationLanguage:
 def _router(sop, runtime, context, conversation_language=None, **router_options):
     language = conversation_language or _ConversationLanguage()
     conversation = Conversation(
-        language,
+        _TeaConversationLanguage(language),
         context=context,
         instructions=sop.config.conversation_instructions,
         system_prompt="Use supplied facts; do not execute workflow controls.",
@@ -220,21 +223,31 @@ async def _until(predicate):
     (
         (80, "°C", None, "The water reads 80 degrees Celsius, meeting the minimum of 80 degrees Celsius."),
         (210, "°F", None, "The water reads 210 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit."),
-        (212, None, "fahrenheit", "The water reads 212 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit."),
+        (
+            212,
+            None,
+            "fahrenheit",
+            "The water reads 212 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit.",
+        ),
     ),
 )
-async def test_actual_python_procedure_completes_all_five_steps(
-    value, unit_text, declared_unit, expected_confirmation
-):
+async def test_actual_python_procedure_completes_all_five_steps(value, unit_text, declared_unit, expected_confirmation):
     sop, runtime, context = _runner()
     original_observe = sop._image_query.execute
     announcements = []
 
     async def observe(request):
         if request.query.startswith(sop.config.temperature.question):
-            return ImageQueryResult(text=json.dumps({
-                "value": value, "unit_text": unit_text, "role": "unknown", "role_evidence": None,
-            }))
+            return ImageQueryResult(
+                text=json.dumps(
+                    {
+                        "value": value,
+                        "unit_text": unit_text,
+                        "role": "unknown",
+                        "role_evidence": None,
+                    }
+                )
+            )
         return await original_observe(request)
 
     # These fixture readers share one object, as in _runner's default setup.
@@ -272,12 +285,23 @@ async def test_actual_python_procedure_completes_all_five_steps(
             assert confirmations == [expected_confirmation + " " + sop.config.messages["start_steeping"]]
             assert sum(text.startswith("I identified") for text in announcements) == 1
             assert sum(text.startswith("Water is visible") for text in announcements) == 1
-            assert announcements.count(sop.config.messages["tea_contact_verified"].format_map({
-                "next_instruction": sop.config.messages["steep_timer"].format_map({"duration_seconds": 0.02}),
-            })) == 1
-            final_notice = sop.config.messages["timer_complete"].format_map({
-                "next_instruction": sop.config.messages["complete"],
-            })
+            assert (
+                announcements.count(
+                    sop.config.messages["tea_contact_verified"].format_map(
+                        {
+                            "next_instruction": sop.config.messages["steep_timer"].format_map(
+                                {"duration_seconds": 0.02}
+                            ),
+                        }
+                    )
+                )
+                == 1
+            )
+            final_notice = sop.config.messages["timer_complete"].format_map(
+                {
+                    "next_instruction": sop.config.messages["complete"],
+                }
+            )
             await _until(lambda: final_notice in announcements)
             assert announcements.count(final_notice) == 1
         finally:
@@ -413,9 +437,11 @@ async def test_skip_retains_partial_settings_and_defaults_only_missing_fields():
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(fallback_started.wait(), 1)
             response = await router.handle(AgentTurn("p", "skip", "skip"))
-            assert response.text == sop.config.messages["identification_skipped"].format_map({
-                "next_instruction": sop.config.messages["fill_water"],
-            })
+            assert response.text == sop.config.messages["identification_skipped"].format_map(
+                {
+                    "next_instruction": sop.config.messages["fill_water"],
+                }
+            )
             await asyncio.wait_for(water_started.wait(), 1)
             snapshot = sop.context_snapshot("p")
             assert snapshot["current_step"] == "fill_water"
@@ -801,7 +827,9 @@ async def test_skipping_unconfirmed_tea_contact_starts_a_manual_origin_timer():
         if "Return JSON matching" in request.query:
             return ImageQueryResult(text='{"tea_name":"Northwind White Tea","tea_type":"white tea"}')
         if request.query.startswith(selected.sop.temperature.question):
-            return ImageQueryResult(text='{"value":80,"unit_text":"°C","role":"current","role_evidence":"Current temperature label"}')
+            return ImageQueryResult(
+                text='{"value":80,"unit_text":"°C","role":"current","role_evidence":"Current temperature label"}'
+            )
         if request.query == selected.sop.tea_bag.question:
             contact_started.set()
             await asyncio.Event().wait()
@@ -814,9 +842,11 @@ async def test_skipping_unconfirmed_tea_contact_starts_a_manual_origin_timer():
             await router.handle(AgentTurn("p", "start", "start tea making"))
             await asyncio.wait_for(contact_started.wait(), 1)
             response = await router.handle(AgentTurn("p", "skip", "skip"))
-            assert response.text == sop.config.messages["tea_contact_skipped"].format_map({
-                "next_instruction": sop.config.messages["steep_timer"].format_map({"duration_seconds": 0.02}),
-            })
+            assert response.text == sop.config.messages["tea_contact_skipped"].format_map(
+                {
+                    "next_instruction": sop.config.messages["steep_timer"].format_map({"duration_seconds": 0.02}),
+                }
+            )
             await _until(lambda: sop.context_snapshot("p")["status"] == "completed")
             snapshot = sop.context_snapshot("p")
             assert snapshot["flow_outcomes"]["start_steeping"] == "skipped"
@@ -1030,7 +1060,14 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
             assert snapshot["status"] == "idle" and snapshot["active_flows"] == {}
             assert snapshot["historical_previous_run"] is None
             assert snapshot["last_interaction"]["outcome"] == "no_workflow_change"
-            for absent in ("procedure_steps", "resolved_settings", '"temperature_c": 93', '"duration_seconds": 180', "Fill a kettle", "Heat the water"):
+            for absent in (
+                "procedure_steps",
+                "resolved_settings",
+                '"temperature_c": 93',
+                '"duration_seconds": 180',
+                "Fill a kettle",
+                "Heat the water",
+            ):
                 assert absent not in messages
             assert "tea-making guidance" in messages
 

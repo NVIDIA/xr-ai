@@ -495,7 +495,11 @@ class _RecordedLanguage:
         except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001 -- preserve the actual streaming failure after recording it.
             if current_attempt is not None:
                 await current_attempt.event(
-                    "language.failed", call_id=call_id, error_type=type(error).__name__, error=str(error), streaming=True,
+                    "language.failed",
+                    call_id=call_id,
+                    error_type=type(error).__name__,
+                    error=str(error),
+                    streaming=True,
                 )
             raise
         else:

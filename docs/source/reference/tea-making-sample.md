@@ -10,7 +10,7 @@
 This sample separates SOP controls/execution from conversation. A control-only
 SOP runner coordinates ordinary Python async functions; an SDK conversation agent
 answers questions using context supplied by the runner. The SDK router dispatches
-between these two destinations. There is no per-step agent, foreground supervisor,
+to one tea interaction destination, which calls the runner and Conversation. There is no per-step agent, foreground supervisor,
 YAML execution language or separate workflow engine.
 
 Omni observes images. Clef judges those observations against supplied completion
@@ -279,17 +279,20 @@ path, stop it explicitly before leaving the scope.
 
 ## Controls and progression
 
-The two routed destinations are `workflow` and `conversation`. Clef control
-classification and exact-intent authorization run before native actions. Negated,
-quoted, reported and hypothetical controls are questions/discussion, not execution
-requests. The conversation agent has no state-write tools.
+Clef classifies the operation and authorizes its exact target before the tea
+interaction can apply a native action. Conversation handles informational requests.
+When the user also asks an independent question in an authorized control turn, the
+runner applies the action first. The native acknowledgment leads one streamed reply
+whose remaining text answers the question using the updated state. Conversation
+has no state-write tools.
 
 The runner's explicit Python sequence is identify -> water -> temperature ->
 tea-water contact -> timer. `sop.advancement: automatic` is the default.
 Use `manual` to wait for next after a flow completes. Next does not bypass an
-incomplete step; skip is the explicit bypass. Skipping tea-water contact detection
-also skips its associated timer because no steeping start was established. Stop ends execution; reset also
-clears current progress. Restart creates a fresh run.
+incomplete step. Explicit skip bypasses a pending check. Skipping tea-water contact
+begins the timer under user-directed progression, and the runner records that
+the contact check was skipped. Stop and reset drain the current run and clear
+current progress. Restart performs the same cleanup before starting a fresh run.
 
 ## Source map
 
@@ -522,18 +525,20 @@ uv run --project worker python eval/eval.py
 uv run --project worker python eval/eval.py --cases eval/qualification-cases.yaml --output /tmp/tea-routing.jsonl
 ```
 
-The evaluator uses production runner, router and Conversation with camera
-acquisition unavailable. It checks control-vs-Q&A routing and authorization, not
-physical image accuracy or audible latency. The original eight held-out wordings
-are retained, with expectations updated for the two-agent contract; the old
-background-control routing result is not directly comparable.
+The evaluator uses the production tea destination, runner, router and Conversation
+with camera acquisition unavailable. It scores the control recorded as applied
+by the runner and whether Conversation answered. It records model decisions and
+inputs for diagnosis. The original held-out wordings assess turn interpretation.
+Visual accuracy and audible latency require separate qualification.
 
 Qualify the visual pipeline on real/recorded images, including below-target,
 at-target, Fahrenheit, unreadable units, empty vessels and occluded tea contact.
 Source/quote checks and CPU tests do not establish model accuracy.
 
 The model launcher reuses speech, Pocket TTS, Omni and embedding roles and includes
-Clef. Sharing Omni for language and vision still loads one Omni checkpoint.
+Clef. Sharing Omni for language and vision still loads one Omni checkpoint. A custom
+vision endpoint must support structured JSON schema requests and declare
+`adapter.capabilities.json_schema: true` for the identification and temperature readers.
 Concurrent flow calls reuse those clients but may contend for inference/KV
 capacity. No new GPU memory/latency qualification is claimed; measure peak load
 on the chosen profile.

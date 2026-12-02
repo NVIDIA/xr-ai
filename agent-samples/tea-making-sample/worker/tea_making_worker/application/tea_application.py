@@ -22,9 +22,9 @@ from pathlib import Path
 import nemo_relay
 import yaml
 from loguru import logger
+from pydantic import BaseModel
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_logging import setup_logging
-from pydantic import BaseModel
 from xr_ai_models import ModelsConfig, load_models_config, make_decision, make_llm, make_tts, make_vlm
 from xr_ai_routing import AgentRouter, RoutingAid
 from xr_ai_runtime import AgentRuntime
@@ -38,8 +38,8 @@ from xr_ai_web_events import WebEventsAgent
 
 from ..components.sop_run_recording import _RecordedDecisions, _RecordedLanguage, _RecordedVision, _SOPCapture
 from ..components.vision_rag_retrieval_flow import _without_schema_defaults
-from .tea_data_models import TeaIdentity, _TemperatureObservation
 from .application_config import WorkerConfig
+from .tea_data_models import TeaIdentity, _TemperatureObservation
 from .tea_event_viewer import TeaWebEventsAgent
 from .tea_events import (
     INTERRUPTED_TOPIC,
@@ -47,8 +47,8 @@ from .tea_events import (
     PARTICIPANT_LEFT_TOPIC,
     USER_QUERY_TOPIC,
 )
+from .tea_interaction import _TeaConversationLanguage, _TeaInteraction
 from .tea_sop_agent import SOP_CONTEXT_SOURCE, SOPAgent
-from .tea_interaction import _TeaInteraction
 
 _CLIENT_TEXT_TOPIC = "agent.response"
 
@@ -121,12 +121,20 @@ def _structured_reader_models_config(
     identification_spec = models.vlm("vlm")
     identification_spec = replace(
         identification_spec,
-        adapter=replace(identification_spec.adapter, default_extras={
-            **identification_spec.adapter.default_extras,
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": observation_model.__name__.lstrip("_"), "schema": _without_schema_defaults(observation_model.model_json_schema()), "strict": True,
-            }},
-        }),
+        adapter=replace(
+            identification_spec.adapter,
+            default_extras={
+                **identification_spec.adapter.default_extras,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": observation_model.__name__.lstrip("_"),
+                        "schema": _without_schema_defaults(observation_model.model_json_schema()),
+                        "strict": True,
+                    },
+                },
+            },
+        ),
     )
     return replace(models, entries={**models.entries, name: identification_spec})
 
@@ -235,7 +243,7 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
             )
             runtime.register("sop-conversation-context", context.subscriber())
             conversation = Conversation(
-                conversation_llm,
+                _TeaConversationLanguage(conversation_llm),
                 context=context,
                 system_prompt=config.conversation_system_prompt,
                 instructions=config.sop.conversation_instructions,
