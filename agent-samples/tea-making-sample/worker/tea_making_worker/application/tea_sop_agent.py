@@ -18,7 +18,7 @@ import logging
 import math
 import time
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
@@ -29,7 +29,7 @@ from xr_ai_conversation import ContextManager, ConversationContextUpdate
 from xr_ai_hub import FrameUnavailable
 from xr_ai_interaction import ResponseOutputs
 from xr_ai_models import DecisionAnswer, DecisionQuestion, DecisionService, LLMService
-from xr_ai_routing import Admission, AgentTurn, DestinationResult, RoutingAid, current_turn_context
+from xr_ai_routing import AgentTurn, DestinationResult, current_turn_context
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeClosedError
 from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool
 from xr_ai_tools.rag import RAGTools
@@ -44,7 +44,7 @@ from ..components import (
 )
 from ..components.sop_run_recording import _attempt, _event, _frame, _json
 from ..components.visual_verification_flow import VisualVerificationState
-from .tea_data_models import BrewingSettings, TeaIdentity, _TemperatureObservation, _temperature_assessment_issue
+from .tea_data_models import BrewingSettings, TeaIdentity, _temperature_assessment_issue, _TemperatureObservation
 from .tea_events import GUIDANCE_NOTICE_TOPIC, GUIDANCE_RECORD_TOPIC, GuidanceNotice, GuidanceRecord
 from .tea_sop_configuration import SOPConfig
 
@@ -690,19 +690,24 @@ class SOPAgent(Agent):
                     session.active_tasks[step_id] = flow_task
                     try:
                         result = await asyncio.shield(flow_task)
-                        break
                     except asyncio.CancelledError:
                         owner = asyncio.current_task()
                         if owner is not None and owner.cancelling():
                             raise
-                        if session.skipping:
-                            result = None
-                            break
-                        if step_id == "heat_water" and session.temperature_context_revision != parameter_revision:
-                            session.flow_states.pop(step_id, None)
-                            session.flow_statuses[step_id] = "running"
-                            continue
-                        raise
+                        if not session.skipping and (
+                            step_id != "heat_water" or session.temperature_context_revision == parameter_revision
+                        ):
+                            raise
+                    if session.skipping:
+                        # A child may have finished or suppressed its cancellation.
+                        # The runner already accepted skip, so its result cannot
+                        # establish completion or start the next flow as verified.
+                        result = None
+                        break
+                    if step_id == "heat_water" and session.temperature_context_revision != parameter_revision:
+                        session.flow_states.pop(step_id, None)
+                        continue
+                    break
                 session.flow_statuses[step_id] = "skipped" if session.skipping else "completed"
                 session.ready = True
                 await self._publish_context(session)
@@ -737,7 +742,8 @@ class SOPAgent(Agent):
             return
         if reporting_task is not session.procedure:
             session.active_tasks[flow_id] = reporting_task
-        session.flow_statuses[flow_id] = state.status
+        if flow_id not in _STEP_IDS:
+            session.flow_statuses[flow_id] = state.status
         session.flow_states[flow_id] = state
         await _event("flow.state", flow_id=flow_id, state=state)
         if self._sessions.get(session.participant_id) is not session or session.run_id != run_id:

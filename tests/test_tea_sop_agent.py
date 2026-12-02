@@ -35,7 +35,7 @@ from tea_making_worker.application.tea_events import (  # noqa: E402
     USER_QUERY_TOPIC,
     GuidanceNotice,
 )
-from tea_making_worker.application.tea_interaction import _TeaInteraction
+from tea_making_worker.application.tea_interaction import _TeaInteraction  # noqa: E402
 from tea_making_worker.application.tea_sop_agent import (  # noqa: E402
     SOP_CONTEXT_SOURCE,
     SOPAgent,
@@ -67,6 +67,8 @@ class _Decisions:
                     state["sop"]["current_step"] if control in {"next", "skip"}
                     else "workflow" if control != "none" else "not_requested"
                 )
+            elif key == "follow_up":
+                choice = "none"
             elif key == "instrument_unit":
                 choice = "not_declared"
             else:
@@ -247,7 +249,7 @@ async def test_actual_python_procedure_completes_all_five_steps(
     async with runtime:
         try:
             await sop.participant_joined("p")
-            result = await router.handle(AgentTurn("p", "start", "start tea making"))
+            await router.handle(AgentTurn("p", "start", "start tea making"))
             sop._sessions["p"].display_unit = declared_unit
             assert sop.context_snapshot("p")["status"] in {"running", "completed"}
             await _until(lambda: sop._sessions["p"].status == "completed")
@@ -443,7 +445,7 @@ async def test_manual_next_cannot_bypass_incomplete_step():
             # Block this step before it can become ready; a query never skips it.
             session = sop._sessions["p"]
             if not session.ready:
-                response = await router.handle(AgentTurn("p", "early-next", "next step"))
+                await router.handle(AgentTurn("p", "early-next", "next step"))
                 assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "current_step_not_confirmed"
             assert session.status == "running"
         finally:
@@ -708,7 +710,7 @@ async def test_delayed_controls_bind_step_or_run_as_appropriate(control):
             water_released.set()
             await asyncio.wait_for(heat_started.wait(), 1)
             classification_released.set()
-            result = await asyncio.wait_for(control_task, 1)
+            await asyncio.wait_for(control_task, 1)
             if control == "skip":
                 assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "referenced_step_already_finished"
                 assert sop.context_snapshot("p")["current_step"] == "heat_water"
@@ -859,6 +861,43 @@ async def test_skip_reply_labels_bypassed_check_or_wait(step, message, monkeypat
             assert sop._sessions["p"].flow_statuses[step] == "skipped"
             assert "The water reads" not in response.text
             assert "timer has finished" not in response.text
+        finally:
+            await router.stop()
+            await sop.stop()
+            await conversation.close()
+            await context.close()
+
+
+@pytest.mark.asyncio
+async def test_skip_owns_immersion_outcome_when_finished_child_returns_after_cancel(monkeypatch):
+    sop, runtime, context = _runner()
+    have_completion = asyncio.Event()
+    original_verify = sop._verify
+
+    async def verify(session, flow_id, instructions):
+        result = await original_verify(session, flow_id, instructions)
+        if flow_id == "start_steeping":
+            have_completion.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                # A dependency can return a settled result while it drains.
+                return result
+        return result
+
+    monkeypatch.setattr(sop, "_verify", verify)
+    router, conversation, _language = _router(sop, runtime, context)
+    async with runtime:
+        try:
+            await router.handle(AgentTurn("p", "start", "start tea making"))
+            await asyncio.wait_for(have_completion.wait(), 1)
+            session = sop._sessions["p"]
+            assert session.flow_states["start_steeping"].status == "completed"
+            assert session.flow_statuses["start_steeping"] == "running"
+            result = await router.handle(AgentTurn("p", "skip", "skip"))
+            assert session.flow_statuses["start_steeping"] == "skipped"
+            assert session.timer_start_source == "user_skipped_visual_check"
+            assert result.text.startswith(sop.config.messages["tea_contact_skipped"].split("{next_instruction}")[0])
         finally:
             await router.stop()
             await sop.stop()
@@ -1107,7 +1146,7 @@ async def test_public_router_can_start_after_reset_and_after_each_completed_proc
         try:
             run_ids = []
             for number in range(3):
-                response = await router.handle(AgentTurn("p", f"start-{number}", "start tea making"))
+                await router.handle(AgentTurn("p", f"start-{number}", "start tea making"))
                 assert sop.context_snapshot("p")["status"] in {"running", "completed"}
                 await _until(lambda: sop.context_snapshot("p")["status"] == "completed")
                 session = sop._sessions["p"]
@@ -1115,7 +1154,7 @@ async def test_public_router_can_start_after_reset_and_after_each_completed_proc
                 await _until(lambda: session.procedure.done())
                 assert not session.active_tasks
                 if number == 0:
-                    response = await router.handle(AgentTurn("p", "reset-between", "reset"))
+                    await router.handle(AgentTurn("p", "reset-between", "reset"))
                     assert sop.context_snapshot("p")["status"] == "idle"
                     assert sop.context_snapshot("p")["status"] == "idle"
             assert len(set(run_ids)) == 3
@@ -1164,7 +1203,7 @@ async def test_start_queued_during_active_reset_waits_for_old_inference_cleanup(
             restarting = asyncio.create_task(router.handle(AgentTurn("p", "start-new", "start tea making")))
             release_old_inference.set()
             await asyncio.gather(resetting, return_exceptions=True)
-            response = await asyncio.wait_for(restarting, 1)
+            await asyncio.wait_for(restarting, 1)
             await asyncio.wait_for(second_water.wait(), 1)
             assert sop.context_snapshot("p")["status"] in {"running", "completed"}
             assert old_procedure.done() and sop._sessions["p"].run_id != old_run
@@ -1269,7 +1308,7 @@ async def test_explicit_restart_launches_new_first_inference_while_start_keeps_a
             await _until(lambda: len(first_inferences) == 2)
             new_run = sop._sessions["p"].run_id
             assert old_procedure.done() and new_run != old_run
-            response = await router.handle(AgentTurn("p", "already-active", "let's make tea"))
+            await router.handle(AgentTurn("p", "already-active", "let's make tea"))
             assert sop.context_snapshot("p")["last_interaction"]["outcome"] == "already_running"
             assert sop._sessions["p"].run_id == new_run and len(first_inferences) == 2
         finally:
