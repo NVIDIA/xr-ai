@@ -526,6 +526,22 @@ voice-gate YAML’s <code class="docutils literal notranslate"><span class="pre"
 their own configuration. Other <code class="docutils literal notranslate"><span class="pre">VadConfig</span></code> fields apply only to batch STT.
 Speaker ASR checks inactivity at model-chunk boundaries, so the threshold is
 not an exact end-to-end latency target. Changes apply to newly opened sessions.</p>
+<p>For optional received-audio diagnostics, <code class="docutils literal notranslate"><span class="pre">VadConfig.on_audio_window</span></code> accepts a
+synchronous callback receiving <a class="reference internal" href="python/xr_ai_voice/index.html#xr_ai_voice.VoiceAudioWindow" title="xr_ai_voice.VoiceAudioWindow"><code class="xref py py-class docutils literal notranslate"><span class="pre">VoiceAudioWindow</span></code></a>: participant,
+presentation timestamp, duration, mean-square power and the existing Silero speech
+decision. Hub audio also carries its microphone track ID, original sample rate
+and channel count. The mixed-source flag identifies windows whose power spans multiple sources.
+It performs no extra inference and is available only with batch STT.
+Callbacks must not block. Observer failures are isolated from transcription.
+Observations precede voice-gate filtering; applications should associate them with
+accepted input before acting on speech measurements. The companion
+<code class="docutils literal notranslate"><span class="pre">VadConfig.on_audio_utterance</span></code> callback receives
+<a class="reference internal" href="python/xr_ai_voice/index.html#xr_ai_voice.VoiceAudioUtterance" title="xr_ai_voice.VoiceAudioUtterance"><code class="xref py py-class docutils literal notranslate"><span class="pre">VoiceAudioUtterance</span></code></a> when the VAD finalizes, before STT,
+including at its maximum utterance length. Use this boundary to finalize
+measurements. Its timestamp identifies the input packet that crossed the minimum
+speech duration. A finalization without a timestamped start still closes the
+measurement and carries a <code class="docutils literal notranslate"><span class="pre">None</span></code> timestamp.
+Both callbacks are keyword-only; neither changes transcript timing.</p>
 <p>For the startup probe contract, refer to <a class="reference internal" href="python/xr_ai_voice/index.html#xr_ai_voice.VoiceAgent" title="xr_ai_voice.VoiceAgent"><code class="xref py py-class docutils literal notranslate"><span class="pre">VoiceAgent</span></code></a>.
 For deployment order and model availability requirements, refer to
 <a class="reference internal" href="../components/launcher-and-process-model.html#consumer-model-readiness"><span class="std std-ref">Consumer model readiness</span></a>.</p>

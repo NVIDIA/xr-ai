@@ -475,6 +475,12 @@ audio framing, and pipeline processors are implementation details.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_voice.VadConfig" title="xr_ai_voice.VadConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VadConfig</span></code></a></p></td>
 <td><p>Utterance endpointing and Silero-VAD tuning for <a class="reference internal" href="#xr_ai_voice.VoiceAgent" title="xr_ai_voice.VoiceAgent"><code class="xref py py-class docutils literal notranslate"><span class="pre">VoiceAgent</span></code></a>.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_voice.VoiceAudioUtterance" title="xr_ai_voice.VoiceAudioUtterance"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VoiceAudioUtterance</span></code></a></p></td>
+<td><p>VAD finalization, emitted after its windows and before transcription.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_voice.VoiceAudioWindow" title="xr_ai_voice.VoiceAudioWindow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VoiceAudioWindow</span></code></a></p></td>
+<td><p>One existing VAD window, for optional application audio diagnostics.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_voice.VoiceAgent" title="xr_ai_voice.VoiceAgent"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VoiceAgent</span></code></a></p></td>
 <td><p>Own voice media lifecycle and bridge runtime input and output topics.</p></td>
 </tr>
@@ -572,6 +578,89 @@ model-chunk boundaries; this is a threshold, not a response-latency bound.</p>
 <dt class="sig sig-object py" id="xr_ai_voice.VadConfig.stop_probe_after_s">
 <span class="sig-name descname"><span class="pre">stop_probe_after_s</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.25</span></em><a class="headerlink" href="#xr_ai_voice.VadConfig.stop_probe_after_s" title="Link to this definition">#</a></dt>
 <dd><p>Cadence for bounded early wake and STOP transcription probes.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VadConfig.on_audio_window">
+<span class="sig-name descname"><span class="pre">on_audio_window</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_voice.VoiceAudioWindow" title="xr_ai_voice.VoiceAudioWindow"><span class="pre">VoiceAudioWindow</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_voice.VadConfig.on_audio_window" title="Link to this definition">#</a></dt>
+<dd><p>Optional synchronous observer of batch-STT VAD windows; must not block.</p>
+<p>Reuses existing detection, before voice-gate filtering. Applications must
+associate diagnostics with accepted input before acting on them. Speaker
+ASR does not produce these observations.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VadConfig.on_audio_utterance">
+<span class="sig-name descname"><span class="pre">on_audio_utterance</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_voice.VoiceAudioUtterance" title="xr_ai_voice.VoiceAudioUtterance"><span class="pre">VoiceAudioUtterance</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_voice.VadConfig.on_audio_utterance" title="Link to this definition">#</a></dt>
+<dd><p>Optional synchronous batch-STT finalization observer; must not block.</p>
+<p>Runs before STT, including at the VAD length limit. Like window diagnostics,
+this precedes voice-gate filtering; it does not imply accepted user input.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioUtterance">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">xr_ai_voice.</span></span><span class="sig-name descname"><span class="pre">VoiceAudioUtterance</span></span><a class="headerlink" href="#xr_ai_voice.VoiceAudioUtterance" title="Link to this definition">#</a></dt>
+<dd><p>VAD finalization, emitted after its windows and before transcription.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioUtterance.participant_id">
+<span class="sig-name descname"><span class="pre">participant_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioUtterance.participant_id" title="Link to this definition">#</a></dt>
+<dd><p>Participant owning the completed utterance.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioUtterance.timestamp_us">
+<span class="sig-name descname"><span class="pre">timestamp_us</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioUtterance.timestamp_us" title="Link to this definition">#</a></dt>
+<dd><p>Unix microseconds of the packet crossing minimum speech duration, or None without a timestamped start.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">xr_ai_voice.</span></span><span class="sig-name descname"><span class="pre">VoiceAudioWindow</span></span><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow" title="Link to this definition">#</a></dt>
+<dd><p>One existing VAD window, for optional application audio diagnostics.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.participant_id">
+<span class="sig-name descname"><span class="pre">participant_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.participant_id" title="Link to this definition">#</a></dt>
+<dd><p>Participant owning this received audio.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.timestamp_us">
+<span class="sig-name descname"><span class="pre">timestamp_us</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.timestamp_us" title="Link to this definition">#</a></dt>
+<dd><p>Unix microseconds at the window start, derived from PCM presentation time.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.duration_s">
+<span class="sig-name descname"><span class="pre">duration_s</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.duration_s" title="Link to this definition">#</a></dt>
+<dd><p>Duration of the classified PCM window.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.power">
+<span class="sig-name descname"><span class="pre">power</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.power" title="Link to this definition">#</a></dt>
+<dd><p>Mean squared PCM amplitude normalized to digital full scale.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.speech">
+<span class="sig-name descname"><span class="pre">speech</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.speech" title="Link to this definition">#</a></dt>
+<dd><p>Whether Silero classified the window as speech.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.source">
+<span class="sig-name descname"><span class="pre">source</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.source" title="Link to this definition">#</a></dt>
+<dd><p>Track ID, original sample rate and channels of the last packet in the window.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_voice.VoiceAudioWindow.mixed_source">
+<span class="sig-name descname"><span class="pre">mixed_source</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#xr_ai_voice.VoiceAudioWindow.mixed_source" title="Link to this definition">#</a></dt>
+<dd><p>True if the window spans a change in microphone track or input format.</p>
 </dd></dl>
 
 </dd></dl>
@@ -864,6 +953,23 @@ when construction fails.</p>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VadConfig.min_speech"><code class="docutils literal notranslate"><span class="pre">min_speech</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VadConfig.silero_threshold"><code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VadConfig.stop_probe_after_s"><code class="docutils literal notranslate"><span class="pre">stop_probe_after_s</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VadConfig.on_audio_window"><code class="docutils literal notranslate"><span class="pre">on_audio_window</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VadConfig.on_audio_utterance"><code class="docutils literal notranslate"><span class="pre">on_audio_utterance</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioUtterance"><code class="docutils literal notranslate"><span class="pre">VoiceAudioUtterance</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioUtterance.participant_id"><code class="docutils literal notranslate"><span class="pre">participant_id</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioUtterance.timestamp_us"><code class="docutils literal notranslate"><span class="pre">timestamp_us</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow"><code class="docutils literal notranslate"><span class="pre">VoiceAudioWindow</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.participant_id"><code class="docutils literal notranslate"><span class="pre">participant_id</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.timestamp_us"><code class="docutils literal notranslate"><span class="pre">timestamp_us</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.duration_s"><code class="docutils literal notranslate"><span class="pre">duration_s</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.power"><code class="docutils literal notranslate"><span class="pre">power</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.speech"><code class="docutils literal notranslate"><span class="pre">speech</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.source"><code class="docutils literal notranslate"><span class="pre">source</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VoiceAudioWindow.mixed_source"><code class="docutils literal notranslate"><span class="pre">mixed_source</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_voice.VOICE_OUTPUT_TOPIC"><code class="docutils literal notranslate"><span class="pre">VOICE_OUTPUT_TOPIC</span></code></a></li>

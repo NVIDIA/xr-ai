@@ -42,7 +42,7 @@ Package Contents
    Async callback receiving completed int16 PCM bytes and their sample rate.
 
 
-.. py:class:: VadDetector(on_utterance: OnUtteranceCb, *, on_speech_start: Optional[OnSpeechStartCb] = None, silence_duration: float = 0.8, min_speech: float = 0.15, silero_threshold: float = 0.5)
+.. py:class:: VadDetector(on_utterance: OnUtteranceCb, *, on_speech_start: Optional[OnSpeechStartCb] = None, silence_duration: float = 0.8, min_speech: float = 0.15, silero_threshold: float = 0.5, on_window: Optional[Callable[[bytes, int, bool], None]] = None)
 
    Per-participant Silero VAD + utterance accumulator.
 
@@ -56,6 +56,10 @@ Package Contents
    completes). It is awaited on the feeding task before processing further
    windows or finalizing that utterance. Callback exceptions are logged and
    isolated so detection can continue.
+
+   ``on_window`` optionally observes each classified window as int16 PCM,
+   sample rate and speech flag. It is synchronous and must not block; failures
+   are isolated from utterance detection. No additional inference is performed.
 
 
    .. py:method:: reset() -> None

@@ -101,6 +101,17 @@ Package Contents
 
 
 
+   .. py:attribute:: replace_pending
+      :type:  bool
+      :value: False
+
+
+      Updates only: revise this producer's queued nonurgent updates, if any.
+
+      Never creates a new notice after the previous one has started playing.
+
+
+
    .. py:attribute:: response_id
       :type:  str | None
 
@@ -216,6 +227,17 @@ Package Contents
       :param text: Update text.
       :param urgent: Whether the update cuts current output and plays next.
       :param timestamp_us: Originating input time as Unix microseconds.
+
+
+
+   .. py:method:: replace_pending(participant_id: str, text: str) -> None
+      :async:
+
+
+      Revise this producer's queued nonurgent updates until voice submits their text to TTS.
+
+      :param participant_id: Participant whose queued updates are revised.
+      :param text: Replacement notice; use :meth:`withdraw` to remove it entirely.
 
 
 

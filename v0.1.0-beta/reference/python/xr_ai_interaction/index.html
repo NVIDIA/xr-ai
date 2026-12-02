@@ -530,6 +530,13 @@ stream tracking and their duplicate-handling policy.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="xr_ai_interaction.ResponseOutput.replace_pending">
+<span class="sig-name descname"><span class="pre">replace_pending</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#xr_ai_interaction.ResponseOutput.replace_pending" title="Link to this definition">#</a></dt>
+<dd><p>Updates only: revise this producer’s queued nonurgent updates, if any.</p>
+<p>Never creates a new notice after the previous one has started playing.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_interaction.ResponseOutput.response_id">
 <span class="sig-name descname"><span class="pre">response_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_interaction.ResponseOutput.response_id" title="Link to this definition">#</a></dt>
 <dd><p>Identifier shared by the fragments of one streamed reply from one participant and producer.</p>
@@ -675,6 +682,20 @@ when <code class="docutils literal notranslate"><span class="pre">None</span></c
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="xr_ai_interaction.ResponseOutputs.replace_pending">
+<em class="property"><span class="pre">async</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">replace_pending</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">participant_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_interaction.ResponseOutputs.replace_pending" title="Link to this definition">#</a></dt>
+<dd><p>Revise this producer’s queued nonurgent updates until voice submits their text to TTS.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>participant_id</strong> – Participant whose queued updates are revised.</p></li>
+<li><p><strong>text</strong> – Replacement notice; use <a class="reference internal" href="#xr_ai_interaction.ResponseOutputs.withdraw" title="xr_ai_interaction.ResponseOutputs.withdraw"><code class="xref py py-meth docutils literal notranslate"><span class="pre">withdraw()</span></code></a> to remove it entirely.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="xr_ai_interaction.ResponseOutputs.withdraw">
 <em class="property"><span class="pre">async</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">withdraw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">participant_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_interaction.ResponseOutputs.withdraw" title="Link to this definition">#</a></dt>
 <dd><p>Drop this producer’s updates for a participant that have not started playing.</p>
@@ -776,6 +797,7 @@ when <code class="docutils literal notranslate"><span class="pre">None</span></c
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.text"><code class="docutils literal notranslate"><span class="pre">text</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.request_id"><code class="docutils literal notranslate"><span class="pre">request_id</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.urgent"><code class="docutils literal notranslate"><span class="pre">urgent</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.replace_pending"><code class="docutils literal notranslate"><span class="pre">replace_pending</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.response_id"><code class="docutils literal notranslate"><span class="pre">response_id</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.final"><code class="docutils literal notranslate"><span class="pre">final</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutput.timestamp_us"><code class="docutils literal notranslate"><span class="pre">timestamp_us</span></code></a></li>
@@ -794,6 +816,7 @@ when <code class="docutils literal notranslate"><span class="pre">None</span></c
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutputs"><code class="docutils literal notranslate"><span class="pre">ResponseOutputs</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutputs.update"><code class="docutils literal notranslate"><span class="pre">update()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutputs.replace_pending"><code class="docutils literal notranslate"><span class="pre">replace_pending()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutputs.withdraw"><code class="docutils literal notranslate"><span class="pre">withdraw()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_interaction.ResponseOutputs.reply"><code class="docutils literal notranslate"><span class="pre">reply()</span></code></a></li>
 </ul>

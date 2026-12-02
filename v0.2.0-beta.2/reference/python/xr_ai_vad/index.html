@@ -504,6 +504,7 @@ async callback when speech ends.</p>
 <dd><em class="sig-param"><span class="n"><span class="pre">silence_duration</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.8</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">min_speech</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.15</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">silero_threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.5</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">on_window</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">bytes</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 </dl>
 
 <span class="sig-paren">)</span><a class="headerlink" href="#xr_ai_vad.VadDetector" title="Link to this definition">#</a></dt>
@@ -517,6 +518,9 @@ for speculative work (e.g. warming up a downstream resource before STT
 completes). It is awaited on the feeding task before processing further
 windows or finalizing that utterance. Callback exceptions are logged and
 isolated so detection can continue.</p>
+<p><code class="docutils literal notranslate"><span class="pre">on_window</span></code> optionally observes each classified window as int16 PCM,
+sample rate and speech flag. It is synchronous and must not block; failures
+are isolated from utterance detection. No additional inference is performed.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="xr_ai_vad.VadDetector.reset">
 <span class="sig-name descname"><span class="pre">reset</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_vad.VadDetector.reset" title="Link to this definition">#</a></dt>

@@ -507,13 +507,12 @@ and connect. Say <strong>start capture</strong>, demonstrate and narrate, then s
 reconnecting. The worker logs each finalized packet’s path and status.</p>
 <p>Use live video or on-demand image capture. Speak commands directly, without a
 wake phrase. After <strong>start capture</strong>, the worker says “Capture started.”
-and stays silent during narration. After <strong>stop capture</strong>, it says
+and speaks media-quality notifications during recording when needed. After <strong>stop capture</strong>, it says
 “Capture stopped.” The evidence packet, transcript, and summary then finish
 saving silently; processing errors are logged. Disconnecting finalizes the packet
 without announcements.</p>
-<p>On connection, capture mode says: “Say start capture to start the recording and
-demonstrate your procedure. To finish recording, say stop capture.” This welcome
-is only sent on connection. Other speech while idle does not trigger a reply,
+<p>On connection, capture mode offers <strong>check setup</strong>, <strong>start capture</strong>, and
+<strong>stop capture</strong>. This welcome is only sent on connection. Other speech while idle does not trigger a reply,
 and the welcome is not repeated after “Capture stopped.”</p>
 <p>To stop the sample, press Ctrl+C. The shared model servers remain running.
 To stop the services selected by this sample’s deployment:</p>
@@ -584,6 +583,107 @@ continuous camera recording. In capture mode, <code class="docutils literal notr
 changes only the procedure-packet destination; configure session recording output
 through <code class="docutils literal notranslate"><span class="pre">out_dir</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/media_capture.yaml</span></code>.</p>
 </section>
+<section id="optional-setup-check-and-recording-alerts">
+<h2>Optional setup check and recording alerts<a class="headerlink" href="#optional-setup-check-and-recording-alerts" title="Link to this heading">#</a></h2>
+<p>Before <strong>start capture</strong>, optionally say <strong>check setup</strong>. The worker reports the
+latest received video frame rate, image resolution and estimated audio SNR as soon as earlier commands
+are processed. For example, “Received video is 30.0 frames per second. Image
+resolution is 1280 by 720 pixels. Estimated audio signal-to-noise ratio is 20 decibels.”</p>
+<p>Measurements use the existing <code class="docutils literal notranslate"><span class="pre">FrameSignal</span></code> callbacks: local arrival times give
+frame rate, and the latest frame supplies dimensions. Setup does not wait for a
+new sampling period, request snapshots, or create a recording. One recent frame
+is enough for resolution; frame rate requires at least two. When frames have not
+arrived for <code class="docutils literal notranslate"><span class="pre">quality.stall_s</span></code>, both setup measurements are reported as unavailable.
+On-demand snapshots are not a continuous video stream and do not supply these
+measurements. Enable live video to use the checks.</p>
+<p>While capture is active, a separate monitor speaks these conditions:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Condition</p></th>
+<th class="head"><p>Default detection</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Low frame rate</p></td>
+<td><p>Received FPS is at or below 50% of a stable initial rate, measured over a 5-second window</p></td>
+</tr>
+<tr class="row-odd"><td><p>Video stalled</p></td>
+<td><p>A previously observed stream delivers no frames for 3 seconds. The warning says “Video frames have stopped arriving. Check the camera connection.”</p></td>
+</tr>
+<tr class="row-even"><td><p>Low resolution</p></td>
+<td><p>A recent frame has a pixel count at or below 50% of the initial resolution; portrait rotation alone is not a drop</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>There is no absolute minimum FPS or image dimension. A stable low-rate or
+low-resolution stream does not trigger a drop warning. The initial FPS baseline
+is the mean of three stable window estimates; resolution uses the first frame received after capture starts.
+Both baselines persist across camera-track replacements within the recording.
+The FPS window supports up to 120 seconds. At unusually high incoming rates,
+the most recent 28,801 frames bound the measurement history. Warnings say the frame rate or resolution pixel
+count has dropped by at least 50 percent (following the corresponding threshold if changed).</p>
+<p>No frame-rate failure is inferred before the first frame arrives. Once a stream
+has been observed, stopping it intentionally also produces a stall warning
+while recording. These checks measure video delivery; they do not diagnose a
+network condition.</p>
+<p>Audio SNR uses the existing batch-STT Silero VAD windows, without additional
+inference or a LiveKit status message. The worker keeps bounded power summaries,
+not raw audio. Estimates finalize at the voice pipeline’s actual utterance boundary,
+including its length limit, and use the resulting transcript timestamp for matching.
+If several utterances share a packet timestamp, their SNR is unavailable for setup
+and narration. A later accepted utterance with a unique match can supply a fresh estimate.
+Monitoring does not change narration timestamps. An accepted <strong>check setup</strong> utterance establishes the audio
+baseline from speech power and preceding non-speech power. A brief quiet pause
+before the command helps supply the noise reference. Setup replies immediately;
+insufficient speech, missing noise, or a zero noise floor produces an unavailable
+result instead of a numeric estimate. Speaker-ASR deployments do not provide
+these VAD observations and therefore report audio SNR as unavailable.</p>
+<p>During capture, accepted speech is compared against that setup baseline using a
+fresh noise estimate. The default warning needs at least 3 seconds of accepted
+speech at or below half the baseline signal-to-noise power ratio. A 50% drop in
+this <strong>linear ratio</strong> is about 3 decibels, not half the baseline dB reading.
+For example, a 20 dB baseline triggers at approximately 17 dB. The warning says
+“Your audio signal-to-noise ratio has dropped by at least 50 percent since setup,
+a decrease of 3 decibels. Move the microphone closer or reduce background noise.”
+The decibel decrease reflects the measured drop, rounded to a whole number.</p>
+<p>Each threshold is independently configurable in <code class="docutils literal notranslate"><span class="pre">yaml/capture-agent-config.yaml</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">quality</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">frame_rate_drop_ratio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+<span class="w">  </span><span class="nt">resolution_drop_ratio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+<span class="w">  </span><span class="nt">audio_snr_drop_ratio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+<span class="w">  </span><span class="nt">repeat_interval_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+</pre></div>
+</div>
+<p>These ratios specify the fraction remaining relative to the baseline: <code class="docutils literal notranslate"><span class="pre">0.25</span></code>
+requires a 75% decrease, while <code class="docutils literal notranslate"><span class="pre">0.75</span></code> requires a 25% decrease. Video baselines
+reset at capture start; the audio baseline persists from setup until a new setup
+command, microphone change or participant reconnect. Without a valid setup audio
+baseline there are no SNR warnings. Silence and unaccepted speech do not activate
+an audio warning; measurements older than <code class="docutils literal notranslate"><span class="pre">audio_max_age_s</span></code> withdraw it. The
+estimate describes received audio after any microphone processing, not calibrated
+acoustic SNR or guaranteed transcription quality.</p>
+<p>Conditions are evaluated once per second by default. Notifications never stop,
+pause, or restart recording, change camera mode, or alter captioning. They wait
+for ongoing speech, including the capture acknowledgement. Repeats replace an
+unheard copy of the same warning batch; unrelated pending notices remain queued.
+Recovery withdraws pending warnings about recovered conditions. Spoken feedback
+uses the existing TTS and return-audio path.</p>
+<p><code class="docutils literal notranslate"><span class="pre">quality.repeat_interval_s</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/capture-agent-config.yaml</span></code> sets the minimum
+interval between submissions for each condition independently, defaulting to
+10 seconds:</p>
+<ul class="simple">
+<li><p>Resolution drops at 10 seconds: alerts at 10, 20, 30 seconds while it stays low.</p></li>
+<li><p>Frame rate drops at 15 seconds: alerts at 15, 25, 35 seconds independently.</p></li>
+<li><p>Both appear at 10 seconds: one combined announcement, repeated at 20 seconds.</p></li>
+</ul>
+<p>Detection windows and TTS playback add their normal latency. <code class="docutils literal notranslate"><span class="pre">quality.enabled:</span> <span class="pre">false</span></code> disables the setup command and monitoring; recording remains available.
+Disconnect and shutdown drain the monitor. A new recording gets fresh warning
+clocks and video baselines. The optional <code class="docutils literal notranslate"><span class="pre">quality.jsonl</span></code> records condition changes and submitted
+alerts. Use each event’s <code class="docutils literal notranslate"><span class="pre">timestamp_us</span></code> for chronology. During cancellation, a pending
+append can finish after the <code class="docutils literal notranslate"><span class="pre">monitor_stopped</span></code> line. Packet finalization waits for
+outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in <code class="docutils literal notranslate"><span class="pre">worker/procedure_capture_guide_worker/capture/messages.yaml</span></code>.</p>
+</section>
 <section id="recording-boundaries">
 <h2>Recording boundaries<a class="headerlink" href="#recording-boundaries" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -637,7 +737,10 @@ progress indicators.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">artifacts/sessions/&lt;session-id&gt;/summary.md</span></code></p></td>
 <td><p>Human-readable activity and phase summary, plus a combined timeline of narration (<strong>Heard</strong>) and captions (<strong>Saw</strong>) in time order</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">artifacts/sessions/&lt;session-id&gt;/errors.jsonl</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">artifacts/sessions/&lt;session-id&gt;/quality.jsonl</span></code></p></td>
+<td><p>Media monitor conditions, metrics, and audio-notification submissions</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">artifacts/sessions/&lt;session-id&gt;/errors.jsonl</span></code></p></td>
 <td><p>Frame, caption, or persistence errors, when present</p></td>
 </tr>
 </tbody>
@@ -1361,7 +1464,7 @@ cannot cancel its own response.</p>
 <td><p>Shared frame and speech detection settings; capability configuration paths</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/capture-agent-config.yaml</span></code></p></td>
-<td><p>Task output directory, sampling rate, and caption interval</p></td>
+<td><p>Task output directory, sampling rate, caption interval, and media-alert policy</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/guide-agent-config.yaml</span></code></p></td>
 <td><p>Visual verification timeout</p></td>
@@ -1466,6 +1569,7 @@ tool routing and visual judgments; the runner never manages their lifecycle.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#run-a-demonstration">Run a demonstration</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#output-destination">Output destination</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#session-recording">Session recording</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#optional-setup-check-and-recording-alerts">Optional setup check and recording alerts</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#recording-boundaries">Recording boundaries</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#outputs">Outputs</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#evidence-packet-contract">Evidence-packet contract</a></li>

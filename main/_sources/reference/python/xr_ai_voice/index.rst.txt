@@ -36,6 +36,8 @@ Classes
 .. autoapisummary::
 
    xr_ai_voice.VadConfig
+   xr_ai_voice.VoiceAudioUtterance
+   xr_ai_voice.VoiceAudioWindow
    xr_ai_voice.VoiceAgent
    xr_ai_voice.VoiceTranscript
    xr_ai_voice.HubVoiceTransport
@@ -121,6 +123,108 @@ Package Contents
 
 
       Cadence for bounded early wake and STOP transcription probes.
+
+
+
+   .. py:attribute:: on_audio_window
+      :type:  Callable[[VoiceAudioWindow], None] | None
+      :value: None
+
+
+      Optional synchronous observer of batch-STT VAD windows; must not block.
+
+      Reuses existing detection, before voice-gate filtering. Applications must
+      associate diagnostics with accepted input before acting on them. Speaker
+      ASR does not produce these observations.
+
+
+
+   .. py:attribute:: on_audio_utterance
+      :type:  Callable[[VoiceAudioUtterance], None] | None
+      :value: None
+
+
+      Optional synchronous batch-STT finalization observer; must not block.
+
+      Runs before STT, including at the VAD length limit. Like window diagnostics,
+      this precedes voice-gate filtering; it does not imply accepted user input.
+
+
+
+.. py:class:: VoiceAudioUtterance
+
+   VAD finalization, emitted after its windows and before transcription.
+
+
+   .. py:attribute:: participant_id
+      :type:  str
+
+      Participant owning the completed utterance.
+
+
+
+   .. py:attribute:: timestamp_us
+      :type:  int | None
+
+      Unix microseconds of the packet crossing minimum speech duration, or None without a timestamped start.
+
+
+
+.. py:class:: VoiceAudioWindow
+
+   One existing VAD window, for optional application audio diagnostics.
+
+
+   .. py:attribute:: participant_id
+      :type:  str
+
+      Participant owning this received audio.
+
+
+
+   .. py:attribute:: timestamp_us
+      :type:  int
+
+      Unix microseconds at the window start, derived from PCM presentation time.
+
+
+
+   .. py:attribute:: duration_s
+      :type:  float
+
+      Duration of the classified PCM window.
+
+
+
+   .. py:attribute:: power
+      :type:  float
+
+      Mean squared PCM amplitude normalized to digital full scale.
+
+
+
+   .. py:attribute:: speech
+      :type:  bool
+
+      Whether Silero classified the window as speech.
+
+
+
+   .. py:attribute:: source
+      :type:  tuple[str, int, int] | None
+      :value: None
+
+
+      Track ID, original sample rate and channels of the last packet in the window.
+
+
+
+   .. py:attribute:: mixed_source
+      :type:  bool
+      :value: False
+
+
+      True if the window spans a change in microphone track or input format.
 
 
 

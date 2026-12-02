@@ -500,6 +500,8 @@ request that a newer request or an interruption superseded.</p></li>
 has no <code class="docutils literal notranslate"><span class="pre">request_id</span></code>. The consumer renders updates when the participant is not
 being spoken to and may combine several into one. <code class="docutils literal notranslate"><span class="pre">urgent=True</span></code> marks an
 update that cuts current output and plays next; only updates can be urgent.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">update</span></code> with <code class="docutils literal notranslate"><span class="pre">replace_pending=True</span></code> revises this producer’s queued nonurgent
+notices only if they still exist. Replacement ends when voice submits the notice text to TTS.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">withdraw</span></code> carries no content. It asks the consumer to drop the updates the
 producer queued for the participant that have not started playing, for
 example when a notice describes a state that has since changed. Output that is
@@ -518,6 +520,7 @@ method, such as <code class="docutils literal notranslate"><span class="pre">Age
 
 <span class="k">await</span> <span class="n">outputs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">participant_id</span><span class="p">,</span> <span class="s2">"The timer is done."</span><span class="p">)</span>
 <span class="k">await</span> <span class="n">outputs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">participant_id</span><span class="p">,</span> <span class="s2">"The oven is too hot."</span><span class="p">,</span> <span class="n">urgent</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">await</span> <span class="n">outputs</span><span class="o">.</span><span class="n">replace_pending</span><span class="p">(</span><span class="n">participant_id</span><span class="p">,</span> <span class="s2">"The remaining check is still running."</span><span class="p">)</span>
 <span class="k">await</span> <span class="n">outputs</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">participant_id</span><span class="p">)</span>
 
 <span class="k">async</span> <span class="k">with</span> <span class="n">outputs</span><span class="o">.</span><span class="n">reply</span><span class="p">(</span><span class="n">participant_id</span><span class="p">,</span> <span class="n">request_id</span><span class="o">=</span><span class="n">query_id</span><span class="p">)</span> <span class="k">as</span> <span class="n">reply</span><span class="p">:</span>
