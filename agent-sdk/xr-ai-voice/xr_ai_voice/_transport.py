@@ -169,6 +169,7 @@ class DeviceIOHubInputTransport(BaseInputTransport):
             sample_rate=SAMPLE_RATE,
             num_channels=NUM_CHANNELS,
             track_id=chunk.track_id,
+            source_format=(chunk.sample_rate, chunk.channels),
         )
         # pipecat's ``transport_source`` is the standard "which input
         # track did this come from" hook — set it to the hub-side
