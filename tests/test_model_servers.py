@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from _helpers_model_servers import profile_config
+from _helpers_model_servers import profile_names
 from xr_ai_model_server_stack import _stack, run_model_stack
 from xr_ai_models import load_models_config
 
@@ -161,24 +161,12 @@ def test_nano_standalone_applies_spark_sequence_default(
     assert args[args.index("--max-num-seqs") + 1] == expected_seqs
 
 
-@pytest.mark.parametrize(
-    ("profile", "compute_major", "expected_utilization", "expected_spark_uma"),
-    [
-        ("96G_blackwell", 10, "0.35", False),
-        ("dual_48G_ada", 8, "0.78", False),
-        ("spark", 12, "0.25", True),
-    ],
-)
-def test_omni_profiles_forward_admission_and_explicit_kv_cache(
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-    compute_major: int,
-    expected_utilization: str,
-    expected_spark_uma: bool,
-) -> None:
-    captured: dict[str, object] = {}
-    config_path = profile_config("nemotron_omni_llm_server", profile)
+@pytest.mark.parametrize("spark_uma", [False, True])
+def test_omni_forwards_explicit_memory_settings(monkeypatch, spark_uma):
+    captured = {}
+    config_path = _OMNI_PATH.parent.parent / "nemotron_omni_llm_server.yaml"
     config = yaml.safe_load(config_path.read_text())
+    config.update(kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
@@ -187,7 +175,7 @@ def test_omni_profiles_forward_admission_and_explicit_kv_cache(
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
-    monkeypatch.setattr(_omni, "gpu_compute_major", lambda: compute_major)
+    monkeypatch.setattr(_omni, "gpu_compute_major", lambda: 12)
     monkeypatch.setattr(_omni, "gpu_is_dgx_spark", lambda: False)
     monkeypatch.setattr(_omni, "serve", lambda **kwargs: captured.update(kwargs))
 
@@ -195,10 +183,10 @@ def test_omni_profiles_forward_admission_and_explicit_kv_cache(
 
     args = captured["extra_serve_args"]
     cache_index = args.index("--kv-cache-memory-bytes")
-    assert args[cache_index + 1] == "2147483648"
+    assert args[cache_index + 1] == "123456789"
     memory_index = args.index("--gpu-memory-utilization")
-    assert args[memory_index + 1] == expected_utilization
-    assert captured["spark_uma"] is expected_spark_uma
+    assert args[memory_index + 1] == "0.31"
+    assert captured["spark_uma"] is spark_uma
 
 
 @pytest.mark.parametrize("value", [True, 0, -1, "invalid"])
@@ -269,15 +257,9 @@ def test_embedding_only_forwards_configured_attention_backend(
         assert args[args.index("--attention-backend") + 1] == attention_backend
 
 
-@pytest.mark.parametrize("profile", ["spark", "96G_blackwell", "dual_48G_ada", "standalone"])
-def test_embedding_profiles_launch_nemotron3_with_existing_endpoint(
-    monkeypatch: pytest.MonkeyPatch, profile: str,
-) -> None:
-    captured: dict[str, object] = {}
-    config_path = (
-        _REPO_ROOT / "services/embedding-server/embedding_server.yaml"
-        if profile == "standalone" else profile_config("embedding_server", profile)
-    )
+def test_embedding_launches_default_model_with_existing_endpoint(monkeypatch):
+    captured = {}
+    config_path = _EMBEDDING_PATH.parent.parent / "embedding_server.yaml"
     config = yaml.safe_load(config_path.read_text())
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
@@ -297,23 +279,8 @@ def test_embedding_profiles_launch_nemotron3_with_existing_endpoint(
 
     assert captured["model"] == "nvidia/Nemotron-3-Embed-1B-BF16"
     assert captured["port"] == 8109
-    assert captured["spark_uma"] is (profile == "spark")
     args = captured["extra_serve_args"]
     assert args[args.index("--served-model-name") + 1] == "embed"
-    if profile == "spark":
-        assert args[args.index("--attention-backend") + 1] == "TRITON_ATTN"
-    else:
-        assert "--attention-backend" not in args
-
-
-def test_embedding_profiles_retain_fractional_memory_budget() -> None:
-    for profile in ("spark", "96G_blackwell", "dual_48G_ada"):
-        config_path = profile_config("embedding_server", profile)
-        config = yaml.safe_load(config_path.read_text())
-        assert config["gpu_memory_utilization"] == 0.08
-        assert "kv_cache_memory_bytes" not in config
-
-
 
 
 _SAMPLES = {
@@ -326,9 +293,13 @@ _SAMPLES = {
 }
 
 
-@pytest.mark.parametrize("sample,services", _SAMPLES.items())
-@pytest.mark.parametrize("profile", ["spark", "dual_48G_ada", "96G_blackwell"])
-def test_sample_launch_and_stop_use_only_required_servers(monkeypatch, tmp_path, sample, services, profile):
+@pytest.mark.parametrize("sample,profile", [
+    pytest.param(sample, profile, id=f"{sample}-{profile}")
+    for sample in _SAMPLES
+    for profile in profile_names(_REPO_ROOT / "agent-samples" / sample / "model-servers")
+])
+def test_sample_profiles_match_deployment(tmp_path, sample, profile):
+    services = _SAMPLES[sample]
     base = _REPO_ROOT / "agent-samples" / sample / "model-servers"
     spec = importlib.util.spec_from_file_location("sample_models", base / "main.py")
     module = importlib.util.module_from_spec(spec)
@@ -350,47 +321,47 @@ def test_sample_launch_and_stop_use_only_required_servers(monkeypatch, tmp_path,
         config = yaml.safe_load(Path(process.config).read_text())
         assert config["model_cache"] == str((_REPO_ROOT / "models").resolve())
         assert process.port == config["port"]
-    stopped = []
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_a: pytest.fail("stop must not require credentials"))
-    monkeypatch.setattr(_stack, "run_stack", lambda *_a, **_k: pytest.fail("stop must not launch"))
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: pytest.fail("explicit profile must bypass detection"))
-    run_model_stack(base, services, stop=True, gpu_profile=profile)
-    assert stopped == [(name, configs[name]["port"]) for name in services]
 
 
-def test_start_materializes_configs_through_readiness_and_does_not_stop(monkeypatch):
-    base = _REPO_ROOT / "agent-samples/simple-vlm-example/model-servers"
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: "spark")
+@pytest.fixture
+def custom_profile(tmp_path):
+    base = tmp_path / "agent-samples/example/model-servers"
+    (base / "yaml").mkdir(parents=True)
+    (base / "yaml/custom.yaml").write_text("speaker-stt: {}\ntts: {}\nvlm: {}\n")
+    return base
+
+
+_CUSTOM_SERVICES = ("speaker-stt", "tts", "vlm")
+
+
+def test_start_materializes_configs_through_readiness_and_does_not_stop(monkeypatch, custom_profile):
+    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: "custom")
     credentials = []
     monkeypatch.setattr(_stack, "require_credentials", lambda name: credentials.append(name))
     monkeypatch.setattr(_stack, "stop_persistent_servers", lambda *_a: pytest.fail("start must not sweep servers"))
     launched = []
     def launch(processes, root, *, exit_after_ready):
-        assert root == base
+        assert root == custom_profile
         assert exit_after_ready is True
         assert [p.name for p in processes] == ["speaker-stt", "tts", "vlm"]
         for process in processes:
             assert Path(process.config).is_file()
             launched.append(Path(process.config))
     monkeypatch.setattr(_stack, "run_stack", launch)
-    run_model_stack(base, _SAMPLES["simple-vlm-example"])
+    run_model_stack(custom_profile, _CUSTOM_SERVICES)
     assert credentials == ["HF_TOKEN"]
     assert launched and not any(path.exists() for path in launched)
 
 
-def test_stop_failure_is_reported(monkeypatch):
-    base = _REPO_ROOT / "agent-samples/simple-vlm-example/model-servers"
+def test_stop_failure_is_reported(monkeypatch, custom_profile):
     monkeypatch.setattr(_stack, "stop_persistent_servers", lambda *_a: False)
     with pytest.raises(RuntimeError, match="could not be stopped"):
-        run_model_stack(base, _SAMPLES["simple-vlm-example"], stop=True, gpu_profile="spark")
+        run_model_stack(custom_profile, _CUSTOM_SERVICES, stop=True, gpu_profile="custom")
 
 
-@pytest.mark.parametrize("sample, services", _SAMPLES.items())
-def test_default_stop_needs_no_gpu_or_credentials(monkeypatch, sample, services):
+def test_default_stop_needs_no_gpu_or_credentials(monkeypatch, custom_profile):
     from xr_ai_launcher import GPUInventoryError
 
-    base = _REPO_ROOT / "agent-samples" / sample / "model-servers"
     monkeypatch.delenv("HF_TOKEN", raising=False)
     def failed_inventory():
         raise GPUInventoryError("nvidia-smi unavailable")
@@ -399,29 +370,16 @@ def test_default_stop_needs_no_gpu_or_credentials(monkeypatch, sample, services)
     monkeypatch.setattr(_stack, "run_stack", lambda *_a, **_kw: pytest.fail("stop launched servers"))
     stopped = []
     monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    run_model_stack(base, services, stop=True)
-    expected_ports = {
-        "stt": 8103,
-        "speaker-stt": 8102,
-        "tts": 8105,
-        "omni": 8108,
-        "vlm": 8100,
-        "clef": 8120,
-        "embedding": 8109,
-    }
-    assert stopped == [(service, expected_ports[service]) for service in services]
+    run_model_stack(custom_profile, _CUSTOM_SERVICES, stop=True)
+    assert stopped == [("speaker-stt", 8102), ("tts", 8105), ("vlm", 8100)]
 
 
-def test_failed_readiness_retains_private_merged_configs_without_credentials(monkeypatch, capsys):
+def test_failed_readiness_retains_private_merged_configs_without_credentials(monkeypatch, capsys, custom_profile):
     from xr_ai_launcher._failure import FailureContext, emit_failure_summary
 
-    base = _REPO_ROOT / "agent-samples/simple-vlm-example/model-servers"
-    original_configs = _stack._configs
-    def configured(*args):
-        configs = original_configs(*args)
-        configs["vlm"]["hf_token"] = "inline-credential"
-        return configs
-    monkeypatch.setattr(_stack, "_configs", configured)
+    (custom_profile / "yaml/custom.yaml").write_text(
+        "speaker-stt: {}\ntts: {}\nvlm: {hf_token: inline-credential}\n",
+    )
     monkeypatch.setenv("HF_TOKEN", "environment-credential")
     monkeypatch.setattr(_stack, "require_credentials", lambda *_a: None)
     captured = []
@@ -435,7 +393,7 @@ def test_failed_readiness_retains_private_merged_configs_without_credentials(mon
         raise SystemExit(1)
     monkeypatch.setattr(_stack, "run_stack", fail)
     with pytest.raises(SystemExit, match="1"):
-        run_model_stack(base, _SAMPLES["simple-vlm-example"], gpu_profile="spark")
+        run_model_stack(custom_profile, _CUSTOM_SERVICES, gpu_profile="custom")
     assert captured
     for path in captured:
         assert path.is_file()
@@ -499,10 +457,9 @@ def test_invalid_profile_fails_before_any_lifecycle_action(tmp_path, body):
         _stack._configs(tmp_path, ("stt",), "custom")
 
 
-def test_unknown_profile_reports_choices():
-    base = _REPO_ROOT / "agent-samples/simple-vlm-example/model-servers"
-    with pytest.raises(ValueError, match="unknown GPU profile.*available"):
-        _stack._configs(base, _SAMPLES["simple-vlm-example"], "../spark")
+def test_unknown_profile_reports_choices(custom_profile):
+    with pytest.raises(ValueError, match="unknown GPU profile.*available: custom"):
+        _stack._configs(custom_profile, _CUSTOM_SERVICES, "../custom")
 
 
 @pytest.mark.parametrize("sample", _SAMPLES)

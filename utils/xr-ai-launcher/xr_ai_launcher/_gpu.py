@@ -54,16 +54,23 @@ def detect_gpu_config() -> str:
     if len(devices) == 1:
         gpu = devices[0]
         if gpu.compute_capability >= 10.0:
-            if _SPARK_NAME.search(gpu.name) or (
+            if _SPARK_NAME.search(gpu.name):
+                config = (
+                    "spark_128G"
+                    if gpu.total_memory_gib is None
+                    or gpu.total_memory_gib >= _SPARK_MIN_GIB
+                    else ""
+                )
+            elif (
                 gpu.total_memory_gib is not None
                 and gpu.total_memory_gib >= _SPARK_MIN_GIB
             ):
-                config = "spark"
+                config = "spark_128G"
             elif (
                 gpu.total_memory_gib is not None
                 and gpu.total_memory_gib >= _BLACKWELL_96_MIN_GIB
             ):
-                config = "96G_blackwell"
+                config = "blackwell_96G"
             else:
                 config = ""
         else:

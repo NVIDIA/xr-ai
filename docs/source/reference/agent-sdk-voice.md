@@ -65,6 +65,23 @@ their own configuration. Other `VadConfig` fields apply only to batch STT.
 Speaker ASR checks inactivity at model-chunk boundaries, so the threshold is
 not an exact end-to-end latency target. Changes apply to newly opened sessions.
 
+For optional received-audio diagnostics, `VadConfig.on_audio_window` accepts a
+synchronous callback receiving {py:class}`~xr_ai_voice.VoiceAudioWindow`: participant,
+presentation timestamp, duration, mean-square power and the existing Silero speech
+decision. Hub audio also carries its microphone track ID, original sample rate
+and channel count. The mixed-source flag identifies windows whose power spans multiple sources.
+It performs no extra inference and is available only with batch STT.
+Callbacks must not block. Observer failures are isolated from transcription.
+Observations precede voice-gate filtering; applications should associate them with
+accepted input before acting on speech measurements. The companion
+`VadConfig.on_audio_utterance` callback receives
+{py:class}`~xr_ai_voice.VoiceAudioUtterance` when the VAD finalizes, before STT,
+including at its maximum utterance length. Use this boundary to finalize
+measurements. Its timestamp identifies the input packet that crossed the minimum
+speech duration. A finalization without a timestamped start still closes the
+measurement and carries a `None` timestamp.
+Both callbacks are keyword-only; neither changes transcript timing.
+
 For the startup probe contract, refer to {py:class}`~xr_ai_voice.VoiceAgent`.
 For deployment order and model availability requirements, refer to
 {ref}`consumer-model-readiness`.
@@ -196,8 +213,8 @@ once against the packaged baseline.
 The `simple-vlm-example`, `conversation-example`, `tea-making-sample`,
 `lab-instrument-monitoring`, and `xr-render-demo` samples start with microphone
 conversation closed.
-After connecting, say `Hey agent, let's start talking`, then speak naturally
-without a wake phrase. Say `Hey agent, let's stop talking` to close the
+After connecting, say `Start talking to me`, then speak naturally
+without a wake phrase. Say `Stop talking to me` to close the
 conversation and interrupt the current response. A short `stop` interrupts the
 response while keeping the conversation open.
 
@@ -218,16 +235,16 @@ choose another interaction policy without maintaining a separate preset copy.
 
 ```yaml
 mode: hybrid
-magic_phrases: ["hey agent"]
+magic_phrases: ["assistant", "hey assistant"]
 ```
 
-While closed, `Hey agent, what is this?` answers one question without opening
+While closed, `Hey assistant, what is this?` answers one question without opening
 the conversation or registering a persistent speaker. The next unaddressed
-utterance is ignored. `Hey agent` alone permits one next utterance in the
+utterance is ignored. `Hey assistant` alone permits one next utterance in the
 existing `followup_grace_s` window; its onset must be in the window, but it may
 finish later. Speaker ASR binds that permission to the same recognized speaker.
 This temporary permission is not speaker registration or an idle conversation
-timeout. A control prefix such as `Hey agent, let's` is withheld, never sent
+timeout. A control prefix such as `Start talking` is withheld, never sent
 as a question, and consumes an earlier bare-wake permission; it does not preserve
 that permission for a third utterance. The complete start phrase opens the conversation.
 
@@ -238,16 +255,16 @@ misplaced controls are rejected instead of silently replaced by defaults.
 
 ```yaml
 conversation:
-  start_phrase: "Hey agent, let's start talking"
-  stop_phrase: "Hey agent, let's stop talking"
+  start_phrase: "Start talking to me"
+  stop_phrase: "Stop talking to me"
   require_wake_phrase: false
   phrase_window_s: 6.0
 ```
 
 Matching ignores case, punctuation, apostrophes, and spacing; `let us` also
 matches `let's`. Exact control prefixes can span final STT results, and a
-boundary may fall inside a word: `Hey agent` (or `Hey ag`), followed by
-`let's start talking` (or `ent, let's start talking`), starts the conversation
+boundary may fall inside a word: `Start talking` (or `Start tal`), followed by
+`to me` (or `king to me`), starts the conversation
 if their speech onsets fall within `phrase_window_s`.
 
 An utterance that could begin a control phrase is withheld. The same speaker's
@@ -260,10 +277,19 @@ next utterance within `phrase_window_s` decides what the withheld words were:
 - Otherwise the withheld words were speech. In an active conversation they lead
   that utterance's transcript, which is handled as if spoken unsplit: the agent
   query keeps every word, and with `require_wake_phrase` the wake rule applies
-  to the joined text. The exception is withheld words that together form only
-  a wake phrase under `require_wake_phrase`: they already opened its follow-up
-  window when withheld, so they are not released again. A wake phrase split
-  across final results (`Hey` | `agent`) counts as one.
+  to the joined text. With a custom wake-prefixed control, withheld words that
+  form only a wake phrase can open the bare-wake follow-up window. They are not
+  released again as query text when wake phrases are required.
+
+A global STOP (`stop`, `stop talking`) is never withheld, although it begins the
+default stop phrase: it interrupts at once. Its valid control prefix remains
+recognizable in the same source and time window, so `Stop talking` followed by
+`to me` still closes the conversation. The interrupted words are never replayed
+as query text. An exact configured control takes precedence over global STOP;
+with `stop_commands_enabled: false`, prefixes use normal control withholding.
+With the default control phrases, wake phrases are not control prefixes, so a
+wake phrase split across final results is not joined. Custom wake-prefixed
+controls retain prefix joining and the bare-wake follow-up behavior above.
 
 In every other case the withheld words are discarded: a control or STOP ran,
 no conversation is active, the next utterance comes from another speaker, is
@@ -328,9 +354,9 @@ whitespace or a closing quote. Text before the boundary and the phrase are
 removed. A phrase after a comma, semicolon, or inside ordinary prose does not
 activate the gate. In that mode, partial STOP classification checks both raw
 text and the tail after a configured wake phrase, so `stop` and
-`hey agent stop` interrupt equally early. With natural speech enabled by
+`hey assistant stop` interrupt equally early. With natural speech enabled by
 `conversation.require_wake_phrase: false`, final transcripts remain intact and
-only a standalone short stop uses the global-stop path; `hey agent stop`
+only a standalone short stop uses the global-stop path; `hey assistant stop`
 remains a query.
 
 When enabled, global STOP uses a closed imperative grammar for direct requests
@@ -347,7 +373,7 @@ A partial STOP match emits only an interruption, not a chime or stop
 acknowledgement. Wake recognition may independently emit the optional chime,
 but chime configuration, initialization, or playback does not control probing.
 If the final transcript remains a global stop, normal stop handling emits the
-acknowledgement. If STT revises partial `hey agent stop` to final `hey agent stop
+acknowledgement. If STT revises partial `hey assistant stop` to final `hey assistant stop
 monitoring xyz`, the final transcript instead dispatches `stop monitoring xyz`
 to the agent; the latency-saving interruption is not undone.
 
@@ -396,7 +422,10 @@ opens one WebSocket at `/v1/audio/transcriptions/stream` per participant. The
 connection owns that participant's enrollment and closes when the participant
 leaves or its audio worker resets. After one configuration and audio-origin
 message, the worker sends ordered 16 kHz mono signed-16 PCM frames and waits for
-each event response before sending the next frame. The service derives timestamps
+each event response before sending the next request. When the worker falls behind,
+it combines already queued short frames into batches of at most 160 ms without
+waiting for more audio. A frame that would exceed the batch limit starts the next
+request; larger valid input frames pass through unchanged. The service derives timestamps
 from accepted sample counts; reconnecting starts a fresh timeline and clears
 temporary turn permissions and any enrollment. Conversation mode requires
 enrollment again. Other voices contribute to
@@ -495,15 +524,17 @@ only the selected speaker can send queries or release the conversation. Wake
 phrases remain optional through `conversation.require_wake_phrase`; filtering
 cannot determine whom the wearer is addressing.
 
-Interaction state belongs to a participant connection. Disconnect, inference
-failure or processing overload clears temporary permissions and enrollment;
-conversation and hybrid sessions must enroll again to reopen. Per-participant
-queues retain at most two seconds or 200 audio
-frames; overload drops pending audio and revokes enrollment. Workers wait two
-seconds before retrying after failure or overload. Closing the WebSocket releases
-its inference session, and the service bounds their count. At `max_utterance_s`,
-an enrolled speaker's final transcript is retained, but the incomplete utterance
-cannot activate a conversation control or enroll a new speaker.
+Interaction state belongs to a participant connection. Disconnect or inference
+failure clears temporary permissions and enrollment; conversation and hybrid
+sessions must enroll again to reopen. Per-participant queues retain at most two
+seconds or 200 audio frames. Overload drops the queued audio and tells the
+service how much is missing: enrollment survives, but no utterance, control
+phrase or one-turn permission spans the gap, and an utterance in progress ends
+without a transcript. Workers wait two seconds before retrying after failure.
+Closing the WebSocket releases its inference session, and the service bounds
+their count. At `max_utterance_s`, an enrolled speaker's final transcript is
+retained, but the incomplete utterance cannot activate a conversation control or
+enroll a new speaker.
 
 Departure closes admission before asynchronous cleanup, and only an explicit
 participant join permits new audio. Cleanup retains task and queue ownership

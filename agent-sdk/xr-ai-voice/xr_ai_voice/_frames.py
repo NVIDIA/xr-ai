@@ -11,7 +11,7 @@ and synthesized-text response boundaries live here.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pipecat.frames.frames import DataFrame, InputAudioRawFrame, TranscriptionFrame, UninterruptibleFrame
 
@@ -21,6 +21,7 @@ class _TrackedInputAudioFrame(InputAudioRawFrame):
     """Private projection of the hub's existing microphone track identity."""
 
     track_id: str
+    source_format: tuple[int, int] | None = None
 
 
 @dataclass(kw_only=True)
@@ -68,8 +69,8 @@ class _SpeakerDiagnosticFrame(DataFrame):
 
 
 @dataclass
-class _UnrecognizedSpeechFrame(DataFrame):
-    """A final utterance produced no transcript; discard pending controls."""
+class _UnrecognizedSpeechFrame(DataFrame, UninterruptibleFrame):
+    """An empty or interrupted utterance discards temporary speech permission."""
 
     participant_id: str
 
@@ -123,13 +124,17 @@ class _SpeakerGatedQueryFrame(GatedQueryFrame):
 class TextResponseEndFrame(DataFrame):
     """One participant-scoped sequence of synthesized text has ended.
 
-    Every producer that emits ``TextFrame`` objects for one utterance follows
-    them with this frame. ``StreamingTtsProcessor`` uses it to flush trailing
-    text and place the audio boundary behind all synthesis already queued for
-    the participant.
+    Producers end their text with this frame unless an interruption already
+    cleared the output. ``StreamingTtsProcessor`` flushes trailing text on
+    completion, or discards it when ``cancelled`` is true. Both paths place an
+    audio boundary behind synthesis already queued for the participant.
     """
 
     pid: str
+    cancelled: bool = field(default=False, kw_only=True)
+    # Completion must survive another participant's interruption; TTS owns
+    # cancellation of the addressed participant's pending text and audio.
+    interruptible: bool = field(default=False, init=False)
 
 
 @dataclass

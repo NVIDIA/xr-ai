@@ -80,6 +80,7 @@ class _Session:
         self.queries: list[tuple[str, str, int | None]] = []
         self.update_sources: list[str | None] = []
         self.withdrawn: list[tuple[str, str]] = []
+        self.replacements: list[tuple[str, str, str]] = []
 
     @property
     def is_running(self) -> bool:
@@ -130,6 +131,9 @@ class _Session:
         self.responses.append((participant_id, text, "urgent" if urgent else "update", pts_us))
         self.update_sources.append(source)
         self.changed.set()
+
+    async def replace_pending_update(self, participant_id: str, text: str, *, source: str) -> None:
+        self.replacements.append((participant_id, source, text))
 
     async def withdraw_updates(self, participant_id: str, *, source: str) -> None:
         self.withdrawn.append((participant_id, source))
@@ -445,7 +449,7 @@ async def test_transcript_subscriber_failure_does_not_block_accepted_query() -> 
     runtime.register("voice", voice)
 
     async with _running_voice(runtime, voice, session):
-        await session.run_options["on_transcript"]("alice", "hey agent listen", 7)
+        await session.run_options["on_transcript"]("alice", "hey assistant listen", 7)
         assert session.handler is not None
         await session.handler(
             VoiceQuery(
@@ -463,11 +467,11 @@ async def test_transcript_subscriber_failure_does_not_block_accepted_query() -> 
 
     assert [query.text for _pid, _source, query in queries.messages] == ["listen"]
     assert [message.text for _pid, _source, message in transcripts.messages] == [
-        "hey agent listen",
+        "hey assistant listen",
         "second utterance",
     ]
     assert session.endpoint.return_data == [
-        DataMessage("alice", CAPTURE_STT_TOPIC, 7, b"hey agent listen"),
+        DataMessage("alice", CAPTURE_STT_TOPIC, 7, b"hey assistant listen"),
         DataMessage("alice", CAPTURE_STT_TOPIC, 8, b"second utterance"),
     ]
 
@@ -484,12 +488,12 @@ async def test_blocked_transcript_subscriber_does_not_block_accepted_query() -> 
 
     async with _running_voice(runtime, voice, session):
         await asyncio.wait_for(
-            session.run_options["on_transcript"]("alice", "hey agent listen", 7),
+            session.run_options["on_transcript"]("alice", "hey assistant listen", 7),
             0.1,
         )
         await asyncio.wait_for(blocker.started.wait(), 1.0)
         assert session.endpoint.return_data == [
-            DataMessage("alice", CAPTURE_STT_TOPIC, 7, b"hey agent listen")
+            DataMessage("alice", CAPTURE_STT_TOPIC, 7, b"hey assistant listen")
         ]
         assert session.handler is not None
         await asyncio.wait_for(
@@ -824,8 +828,8 @@ async def test_untopiced_hub_data_bypasses_speech_gate_as_typed_queries(
 
         typed_queries = (
             (2, b"describe the room"),
-            (3, b"hey agent describe the room"),
-            (4, b"hey agent let's start talking"),
+            (3, b"hey assistant describe the room"),
+            (4, b"start talking to me"),
         )
         for pts_us, data in typed_queries:
             await connector.push_data(DataMessage("alice", "", pts_us, data))
@@ -840,8 +844,8 @@ async def test_untopiced_hub_data_bypasses_speech_gate_as_typed_queries(
 
     assert session.queries == [
         ("alice", "describe the room", 2),
-        ("alice", "hey agent describe the room", 3),
-        ("alice", "hey agent let's start talking", 4),
+        ("alice", "hey assistant describe the room", 3),
+        ("alice", "start talking to me", 4),
     ]
 
 
@@ -1475,3 +1479,18 @@ async def test_query_delivery_child_cancellation_preserves_owned_task_cancellati
     finally:
         await output._shutdown()
         await output.cleanup()
+
+
+async def test_voice_agent_routes_pending_replacement_without_creating_a_new_update():
+    session = _Session()
+    runtime = AgentRuntime()
+    voice = _voice_agent(session, text_input=False)
+    runtime.register("voice", voice)
+    async with _running_voice(runtime, voice, session):
+        await runtime.publish(
+            VOICE_OUTPUT_TOPIC,
+            ResponseOutput(kind="update", text="Video is slow.", replace_pending=True),
+            participant_id="alice", source="quality",
+        )
+    assert session.replacements == [("alice", "quality", "Video is slow.")]
+    assert not session.responses

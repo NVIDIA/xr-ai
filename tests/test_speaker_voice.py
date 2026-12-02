@@ -71,11 +71,11 @@ async def test_empty_speaker_utterance_invalidates_control_without_dropping_next
     try:
         await utterance(cfg._speaker.start_phrase, 0)
         gate.push_frame.reset_mock()
-        await utterance("hey agent", 1_000_000)
+        await utterance("stop talking to", 1_000_000)
         await utterance("", 2_000_000)
-        await utterance("let's start talking", 3_000_000)
+        await utterance("me", 3_000_000)
         queries = [c.args[0] for c in gate.push_frame.call_args_list if isinstance(c.args[0], GatedQueryFrame)]
-        assert [q.text for q in queries] == ["let's start talking"]
+        assert [q.text for q in queries] == ["me"]
         assert selection.owner == 7 and "wearer" in gate._conversation_active
     finally:
         await processor.cleanup()
@@ -294,7 +294,7 @@ def _voice_cfg(tmp_path, **overrides):
     import yaml
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
-        "magic_phrases": ["hey agent"], "listening_chime": False,
+        "magic_phrases": ["hey assistant"], "listening_chime": False,
         "speaker": {"enabled": True, **overrides},
     }))
     return load_voice_gate_config(path)
@@ -312,27 +312,27 @@ async def test_enrollment_interacts_with_wake_gate_and_preserves_typed_input(tmp
         frame.transport_source = pid
         frame.pts = 123000
         await gate.process_frame(frame, FrameDirection.DOWNSTREAM)
-    await speech("a", "hey agent look around")
+    await speech("a", "hey assistant look around")
     assert not gate.push_frame.called
     await gate.process_frame(_SpeakerEnrollmentFrame("a", "enrolled"), FrameDirection.DOWNSTREAM)
     gate.push_frame.reset_mock()
-    await speech("b", "hey agent look around")
+    await speech("b", "hey assistant look around")
     assert not gate.push_frame.called
     await speech("a", "look around")
     queries = [c.args[0] for c in gate.push_frame.call_args_list if isinstance(c.args[0], GatedQueryFrame)]
     assert bool(queries) is (not require_wake)
     gate.push_frame.reset_mock()
-    await speech("a", "hey agent look around")
+    await speech("a", "hey assistant look around")
     queries = [c.args[0] for c in gate.push_frame.call_args_list if isinstance(c.args[0], GatedQueryFrame)]
-    expected = "look around" if require_wake else "hey agent look around"
+    expected = "look around" if require_wake else "hey assistant look around"
     assert len(queries) == 1 and queries[0].text == expected
     assert queries[0].pts_us == 123
     assert queries[0].speaker_id == 7
     await gate.process_frame(_SpeakerEnrollmentFrame("a", "released"), FrameDirection.DOWNSTREAM)
     gate.push_frame.reset_mock()
-    await speech("a", "hey agent look around")
+    await speech("a", "hey assistant look around")
     assert not gate.push_frame.called
-    typed = TranscriptionFrame(text="hey agent typed query", user_id="a", timestamp="now")
+    typed = TranscriptionFrame(text="hey assistant typed query", user_id="a", timestamp="now")
     await gate.process_frame(typed, FrameDirection.DOWNSTREAM)
     assert any(isinstance(c.args[0], GatedQueryFrame) for c in gate.push_frame.call_args_list)
     assert gate._feeding_speaker_id is None
@@ -347,7 +347,7 @@ async def test_early_stop_never_runs_for_unenrolled_voice_or_control_prefix():
     assert not processor.push_frame.called
     await processor._event("a", {"kind": "enrolled"})
     processor.push_frame.reset_mock()
-    await processor._event("a", {"kind": "partial", "text": "Hey agent let's stop"})
+    await processor._event("a", {"kind": "partial", "text": "Stop talking to"})
     assert not processor.push_frame.called
     processor._on_partial.assert_not_awaited()
     await processor._event("a", {"kind": "partial", "text": "stop"})
@@ -405,7 +405,7 @@ async def test_model_failure_revokes_enrollment_without_batch_stt_fallback():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("shutdown", ["cancel", "cleanup"])
-async def test_slow_inference_does_not_block_other_participants_and_overload_drops_audio(shutdown):
+async def test_slow_inference_does_not_block_other_participants_and_overload_keeps_enrollment(shutdown):
     processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
     slow = asyncio.Event()
     other = asyncio.Event()
@@ -419,9 +419,9 @@ async def test_slow_inference_does_not_block_other_participants_and_overload_dro
 
     processor._client = SimpleNamespace(_feed=AsyncMock(side_effect=feed), _forget=AsyncMock(), _close=AsyncMock())
     processor.push_frame = AsyncMock()
-    processor._enrolled.add("slow")
     for pid in ("slow", "other"):
         await processor.process_frame(ParticipantJoinedFrame(pid), FrameDirection.DOWNSTREAM)
+    processor._enrolled.add("slow")
     def audio(pid):
         frame = InputAudioRawFrame(audio=bytes(32000), sample_rate=16000, num_channels=1)
         frame.transport_source = pid
@@ -432,12 +432,13 @@ async def test_slow_inference_does_not_block_other_participants_and_overload_dro
     await asyncio.wait_for(other.wait(), timeout=1)
     for _ in range(3):
         await processor.process_frame(audio("slow"), FrameDirection.DOWNSTREAM)
-    assert "slow" not in processor._enrolled
-    assert "slow" not in processor._queues
-    assert "slow" not in processor._tasks
-    resets = [c.args[0] for c in processor.push_frame.call_args_list if isinstance(c.args[0], _SpeakerEnrollmentFrame)]
-    assert any(f.participant_id == "slow" and f.state == "reset" for f in resets)
-    # A reply from a cancelled request cannot restore enrollment.
+    # The third second overflows: the backlog becomes one skip marker for all
+    # three seconds, and the stalled session keeps its enrollment.
+    assert "slow" in processor._enrolled and "slow" in processor._tasks
+    assert processor._queues["slow"].get_nowait() == (None, 96000)
+    assert processor._queued_bytes["slow"] == 0 and processor._queued_frames["slow"] == 0
+    assert not [c for c in processor.push_frame.call_args_list
+                if isinstance(c.args[0], _SpeakerEnrollmentFrame) and c.args[0].participant_id == "slow"]
     assert processor._client._feed.await_count == 2
     if shutdown == "cancel":
         await processor.process_frame(CancelFrame(), FrameDirection.DOWNSTREAM)
@@ -495,6 +496,30 @@ async def test_stream_isolates_participants_and_reconnects_with_new_origin():
 
 
 @pytest.mark.asyncio
+async def test_skip_to_an_endpoint_without_it_fails_like_any_service_error():
+    async def handler(socket):
+        await socket.recv()
+        await socket.send(json.dumps({"service": "xr-ai-speaker-stt", "protocol": 5}))
+        async for message in socket:
+            if isinstance(message, str):
+                # An earlier service rejects every text frame after opening.
+                await socket.send(json.dumps({"error": "speaker audio frames must be binary PCM"}))
+                await socket.close(code=1008)
+                return
+            await socket.send(json.dumps({"events": []}))
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", timeout_s=1))
+        try:
+            assert await client._feed("wearer", bytes(640), 1) == []
+            with pytest.raises(RuntimeError, match="binary PCM"):
+                await client._skip("wearer", 1600)
+        finally:
+            await client._close()
+
+
+@pytest.mark.asyncio
 async def test_voice_client_uses_actual_service_health_and_stream_contract():
     closed = asyncio.Queue()
 
@@ -513,6 +538,10 @@ async def test_voice_client_uses_actual_service_health_and_stream_contract():
             self.samples += len(audio) // 2
             return [{"kind": "transcript", "text": str(self.samples), "pts_us": pts_us}]
 
+        def _skip(self, samples):
+            self.samples += samples
+            return [{"kind": "speech_stop"}]
+
     models = SimpleNamespace(_session=lambda cfg, *, audio_origin_us: Session(audio_origin_us))
     service = Server(models)
     cfg = {"host": "127.0.0.1", "port": 8102, "asr_model": "asr", "diar_model": "diar"}
@@ -529,7 +558,11 @@ async def test_voice_client_uses_actual_service_health_and_stream_contract():
         assert await client._available()
         assert (await client._feed("wearer", bytes(640), 1_000_000))[0]["pts_us"] == 1_000_000
         assert (await client._feed("wearer", bytes(640), 1_020_000))[0]["pts_us"] == 1_020_000
+        # Dropped audio keeps the session and advances its media clock.
+        assert await client._skip("wearer", 1600) == [{"kind": "speech_stop"}]
+        assert (await client._feed("wearer", bytes(640), 1_140_000))[0]["pts_us"] == 1_140_000
         assert len(service.sessions) == 1
+        assert await client._skip("absent", 1600) == []
         await client._forget("wearer")
         await asyncio.wait_for(closed.get(), timeout=1)
         assert not service.sessions
@@ -542,7 +575,188 @@ async def test_voice_client_uses_actual_service_health_and_stream_contract():
 
 
 @pytest.mark.asyncio
-async def test_web_audio_queue_allows_two_seconds_before_reset():
+async def test_queued_audio_coalesces_after_slow_inference_without_resetting_enrollment():
+    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    received = asyncio.Queue()
+    release = asyncio.Event()
+
+    async def feed(pid, audio, pts_us):
+        await received.put((audio, pts_us))
+        await release.wait()
+        return []
+
+    processor._client = SimpleNamespace(_feed=feed, _forget=AsyncMock(), _close=AsyncMock())
+    processor.push_frame = AsyncMock()
+
+    async def submit(data, pts_us):
+        frame = InputAudioRawFrame(audio=data, sample_rate=16000, num_channels=1)
+        frame.transport_source, frame.pts = "wearer", pts_us * 1000
+        await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    try:
+        await processor.process_frame(ParticipantJoinedFrame("wearer"), FrameDirection.DOWNSTREAM)
+        processor._enrolled.add("wearer")
+        await submit(bytes(320), 1_000_000)
+        # A lone frame is sent without waiting to fill a batch.
+        assert await asyncio.wait_for(received.get(), 1) == (bytes(320), 1_000_000)
+        packets = [bytes([i]) * 320 for i in range(1, 13)]
+        for i, packet in enumerate(packets):
+            await submit(packet, 1_010_000 + i * 10_000)
+        release.set()
+        assert await asyncio.wait_for(received.get(), 1) == (b"".join(packets), 1_010_000)
+        assert processor._queued_bytes["wearer"] == 0
+        assert processor._queued_frames["wearer"] == 0
+        assert "wearer" in processor._enrolled
+        processor._client._forget.assert_not_awaited()
+        assert not [c for c in processor.push_frame.await_args_list
+                    if isinstance(c.args[0], _SpeakerEnrollmentFrame)]
+    finally:
+        await processor.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_audio_coalescing_retains_next_frame_in_order_and_in_backlog():
+    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    received, permits = asyncio.Queue(), asyncio.Queue()
+
+    async def feed(pid, audio, pts_us):
+        await received.put((audio, pts_us))
+        await permits.get()
+        return []
+
+    processor._client = SimpleNamespace(_feed=feed, _forget=AsyncMock(), _close=AsyncMock())
+    processor.push_frame = AsyncMock()
+
+    async def submit(data, pts_us):
+        frame = InputAudioRawFrame(audio=data, sample_rate=16000, num_channels=1)
+        frame.transport_source, frame.pts = "wearer", pts_us * 1000
+        await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    packets = [(b"a" * 320, 1_010_000), (b"b" * 32000, 1_020_000),
+               (b"c" * 320, 2_020_000), (b"d" * 4800, 2_030_000),
+               (b"e" * 640, 2_180_000), (b"f" * 4800, 2_200_000),
+               (b"g" * 320, 2_350_000)]
+    expected = [(packets[0], 42880, 6), (packets[1], 10880, 5),
+                ((packets[2][0] + packets[3][0], 2_020_000), 5760, 3),
+                (packets[4], 5120, 2),
+                ((packets[5][0] + packets[6][0], 2_200_000), 0, 0)]
+    try:
+        await processor.process_frame(ParticipantJoinedFrame("wearer"), FrameDirection.DOWNSTREAM)
+        processor._enrolled.add("wearer")
+        await submit(bytes(320), 1_000_000)
+        await asyncio.wait_for(received.get(), 1)
+        for packet, pts_us in packets:
+            await submit(packet, pts_us)
+        for request, queued_bytes, queued_frames in expected:
+            permits.put_nowait(None)
+            assert await asyncio.wait_for(received.get(), 1) == request
+            assert processor._queued_bytes["wearer"] == queued_bytes
+            assert processor._queued_frames["wearer"] == queued_frames
+        assert "wearer" in processor._enrolled
+        processor._client._forget.assert_not_awaited()
+    finally:
+        await processor.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("skip_fails", [False, True])
+async def test_overload_frame_limit_includes_frame_retained_for_next_batch(monkeypatch, skip_fails):
+    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    received, permits = asyncio.Queue(), asyncio.Queue()
+    stopped = asyncio.Event()
+
+    async def feed(pid, audio, pts_us):
+        await received.put(audio)
+        await permits.get()
+        return []
+
+    async def skip(pid, samples):
+        await received.put(("skip", samples))
+        await permits.get()
+        if skip_fails:
+            raise RuntimeError("speaker audio frames must be binary PCM")
+        return [{"kind": "speech_stop"}]
+
+    def pushed(frame, *_args):
+        if isinstance(frame, UserStoppedSpeakingFrame):
+            stopped.set()
+
+    processor._client = SimpleNamespace(_feed=feed, _skip=skip, _forget=AsyncMock(), _close=AsyncMock())
+    processor.push_frame = AsyncMock(side_effect=pushed)
+
+    async def submit(size):
+        frame = InputAudioRawFrame(audio=bytes(size), sample_rate=16000, num_channels=1)
+        frame.transport_source = "wearer"
+        await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    try:
+        await processor.process_frame(ParticipantJoinedFrame("wearer"), FrameDirection.DOWNSTREAM)
+        processor._enrolled.add("wearer")
+        processor._utterances.add("wearer")
+        await submit(320)
+        worker = processor._tasks["wearer"]
+        await asyncio.wait_for(received.get(), 1)
+        await submit(320)
+        await submit(5120)
+        permits.put_nowait(None)
+        assert await asyncio.wait_for(received.get(), 1) == bytes(320)
+        # The next 160 ms frame was removed from the queue, but is still pending.
+        for _ in range(199):
+            await submit(2)
+        assert processor._queues["wearer"].qsize() == 199
+        assert processor._queued_frames["wearer"] == 200
+        assert processor._queued_bytes["wearer"] == 5518
+        assert "wearer" in processor._enrolled
+        await submit(2)
+        # The retained frame predates the dropped backlog and is still sent
+        # first; the service then learns that 200 samples are missing.
+        assert "wearer" in processor._enrolled
+        assert processor._queues["wearer"].qsize() == 1
+        assert processor._queued_frames["wearer"] == 1
+        assert processor._queued_bytes["wearer"] == 5120
+        permits.put_nowait(None)
+        assert await asyncio.wait_for(received.get(), 1) == bytes(5120)
+        permits.put_nowait(None)
+        assert await asyncio.wait_for(received.get(), 1) == ("skip", 200)
+        assert processor._queued_frames["wearer"] == 0 and processor._queued_bytes["wearer"] == 0
+        processor._client._forget.assert_not_awaited()
+        permits.put_nowait(None)
+        await asyncio.wait_for(stopped.wait(), 1)
+        assert "wearer" not in processor._utterances
+        if skip_fails:
+            await asyncio.wait_for(worker, 1)
+            resets = [c.args[0] for c in processor.push_frame.call_args_list
+                      if isinstance(c.args[0], _SpeakerEnrollmentFrame)]
+            assert [(frame.participant_id, frame.state) for frame in resets] == [("wearer", "reset")]
+            assert "wearer" not in processor._enrolled
+            assert "wearer" not in processor._tasks and "wearer" not in processor._queues
+            processor._client._forget.assert_awaited_once_with("wearer")
+            # Advance only this processor's existing retry clock; do not wait
+            # in real time or change the event loop's monotonic clock.
+            import time
+
+            deadline = processor._retry_after["wearer"]
+            now = deadline - 1
+            monkeypatch.setattr("xr_ai_voice._processors.speaker_stt.time", SimpleNamespace(
+                monotonic=lambda: now, time_ns=time.time_ns,
+            ))
+            await submit(320)
+            assert "wearer" not in processor._tasks and received.empty()
+            now = deadline
+            await submit(320)
+            assert await asyncio.wait_for(received.get(), 1) == bytes(320)
+            assert processor._tasks["wearer"] is not worker
+        else:
+            assert "wearer" in processor._enrolled
+            assert not [c for c in processor.push_frame.call_args_list
+                        if isinstance(c.args[0], _SpeakerEnrollmentFrame)]
+            processor._client._forget.assert_not_awaited()
+    finally:
+        await processor.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_web_audio_queue_allows_two_seconds_before_dropping_it():
     processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
     started = asyncio.Event()
     async def feed(*_args):
@@ -564,8 +778,12 @@ async def test_web_audio_queue_allows_two_seconds_before_reset():
         assert processor._queued_bytes["web-client"] == 64000
         assert "web-client" in processor._enrolled
         await processor.process_frame(audio(), FrameDirection.DOWNSTREAM)
-        assert "web-client" not in processor._enrolled
-        assert "web-client" not in processor._tasks
+        assert "web-client" in processor._enrolled and "web-client" in processor._tasks
+        assert processor._queues["web-client"].get_nowait() == (None, 64320)
+        assert processor._queued_bytes["web-client"] == 0
+        # Later audio queues behind the marker under the same two-second bound.
+        await processor.process_frame(audio(), FrameDirection.DOWNSTREAM)
+        assert processor._queued_frames["web-client"] == 1
     finally:
         await processor.cleanup()
 
@@ -573,10 +791,10 @@ async def test_web_audio_queue_allows_two_seconds_before_reset():
 def _config(tmp_path, *, require_wake=False, conversation=True, speaker=True, stop_enabled=True, backend="auto"):
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
-        "magic_phrases": ["hey agent"], "listening_chime": False,
+        "magic_phrases": ["hey assistant"], "listening_chime": False,
         "stop_commands_enabled": stop_enabled,
         "conversation": {"enabled": conversation, "require_wake_phrase": require_wake,
-                         "start_phrase": "Hey agent, let's start talking", "phrase_window_s": 6},
+                         "start_phrase": "Start talking to me", "phrase_window_s": 6},
         "speaker": {"enabled": speaker, "backend": backend},
     }))
     return load_voice_gate_config(path)
@@ -750,7 +968,7 @@ async def test_speaker_pipeline_honors_stop_policy_for_partial_and_final_transcr
 
     processor.push_frame = to_gate
     gate.push_frame = AsyncMock(side_effect=lambda frame, *_args: emitted.append(frame))
-    final_text = f"hey agent {text}" if require_wake else text
+    final_text = f"hey assistant {text}" if require_wake else text
     try:
         await processor._event("wearer", {"kind": "enrolled"})
         emitted.clear()
@@ -845,46 +1063,47 @@ async def test_same_conversation_workflow_through_both_asr_paths(tmp_path, monke
         assert not accepted and captions.await_count == 0
         output.push_frame.assert_not_awaited()
         assert not await gate.handle_partial_transcript("a", "stop")
-        for part in ("hey agent", "let us", "start talking"):
+        for part in ("start", "talking", "to me"):
             await speak(part)
         assert "a" in gate._conversation_active
         assert not accepted and captions.await_count == 0
-        assert not await gate.handle_partial_transcript("a", "hey agent let's stop")
+        assert not await gate.handle_partial_transcript("a", "stop talking to")
         assert await gate.handle_partial_transcript("a", "stop")
 
         await speak("what is that")
         assert len(accepted) == (0 if require_wake else 1)
-        # A wake phrase split from an ordinary command leads the next transcript,
-        # as if spoken unsplit. When wake phrases are required, it opens only its
-        # follow-up window instead.
-        query = "describe this" if require_wake else "hey agent describe this"
-        await speak("hey agent")
+        # A control fragment split from an ordinary command leads the next transcript,
+        # as if spoken unsplit. When wake phrases are required, a bare wake phrase
+        # opens its follow-up window instead.
+        query = "describe this" if require_wake else "start describe this"
+        await speak("hey assistant" if require_wake else "start")
         await speak("describe this")
         assert accepted[-1].text == query
         count = len(accepted)
         if require_wake:
-            await speak("hey agent")
+            await speak("hey assistant")
             gate.gate.forget("a")  # Its follow-up window elapses.
             await speak("describe this")
             assert len(accepted) == count
-        # A wake phrase split across fragments is still one wake phrase.
-        for part in ("hey", "agent", "describe this"):
+        for part in ("hey assistant" if require_wake else "start", "describe this"):
             await speak(part)
         assert len(accepted) == count + 1 and accepted[-1].text == query
         count += 1
         # Released words lead a query, but a STOP is judged on its own utterance.
         responses = []
         gate._emit_text_response = AsyncMock(side_effect=lambda pid, text: responses.append(text))
-        await speak("Hey.")
+        await speak("Star.")
         await speak("stop")
         assert responses == [_STOP_ACK_TEXT] and len(accepted) == count
-        await speak("hey agent")
-        await speak("let's stop talking")
+        await speak("stop talking to")
+        await speak("me")
         assert "a" not in gate._conversation_active and len(accepted) == count
         await speak("do not send this")
         assert len(accepted) == count
         captioned = [call.args[1] for call in captions.await_args_list]
-        assert captioned == ["what is that", query, *(["describe this"] if require_wake else []), query, "stop"]
+        wake = ["hey assistant"] if require_wake else []  # a bare wake phrase is its own final transcript
+        assert captioned == ["what is that", *wake, query, *wake, *(["describe this"] if require_wake else []),
+                             *wake, query, "stop"]
         messages = [call.args[0] for call in display.await_args_list]
         assert len(messages) == len(accepted)
         label = "Speaker 7" if use_speaker else "User"
@@ -948,7 +1167,7 @@ def test_invalid_backend_configuration_fails_early(settings):
 def test_conversation_owns_controls_when_both_mappings_are_present(tmp_path):
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
-        "magic_phrases": ["hey agent"],
+        "magic_phrases": ["hey assistant"],
         "conversation": {"enabled": True, "start_phrase": "begin our session", "require_wake_phrase": True},
         "speaker": {"enabled": True, "start_phrase": "ignore this old phrase", "require_wake_phrase": False},
     }))
@@ -964,7 +1183,7 @@ def test_conversation_can_use_ordinary_stt_or_preserve_legacy_wake_mode(tmp_path
     cfg = _config(tmp_path, conversation=False)
     assert cfg._conversation is None and cfg._speaker is not None
     assert cfg._speaker.mode == "wake_only"
-    assert cfg.magic_phrases == ("hey agent",)
+    assert cfg.magic_phrases == ("hey assistant",)
 
 
 @pytest.mark.asyncio

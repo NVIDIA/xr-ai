@@ -86,9 +86,9 @@ uv run tea_making_sample --expose-web-events
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
 development certificate on first use, allow microphone and camera access, and
-connect. Say “Hey agent, let's start
-talking,” then speak commands without a wake phrase. Say “Hey agent, let's stop
-talking” to close the conversation. The optional event viewer is available at
+connect. Say “Start talking to me,” then speak commands without a wake phrase. Say “Stop
+talking to me” to close the conversation. Outside a conversation, say “Assistant”
+before a one-off request. The optional event viewer is available at
 `http://127.0.0.1:8093` with the checked-in worker configuration. Each launch
 writes an SOP bundle below `artifacts/runs/`, including consumed inference images
 and step records. See [SOP run capture](https://nvidia.github.io/xr-ai/main/reference/tea-making-sample.html#sop-run-capture).

@@ -34,11 +34,10 @@ _SAMPLES = {
 }
 
 
-@pytest.mark.parametrize("hardware", ["dual_48G_ada", "96G_blackwell", "spark"])
 @pytest.mark.parametrize("sample, services", _SAMPLES.items())
-def test_sample_stack_matches_required_worker_speech(sample, services, hardware, tmp_path):
+def test_sample_stack_matches_required_worker_speech(sample, services, tmp_path):
     base = _ROOT / "agent-samples" / sample
-    configs = _stack._configs(base / "model-servers", services, hardware)
+    configs = _stack._configs(base / "model-servers", services, None)
     processes = _stack._processes(configs, tmp_path, _ROOT)
     speaker = next(p for p in processes if p.name == "speaker-stt")
     assert speaker.port == 8102 and speaker.launch_mode == "persist"
@@ -46,8 +45,7 @@ def test_sample_stack_matches_required_worker_speech(sample, services, hardware,
     assert "stt" not in configs
     cfg = yaml.safe_load(Path(speaker.config).read_text())
     assert cfg["host"] == "127.0.0.1"
-    assert cfg["cuda_visible_devices"] == ("1" if hardware == "dual_48G_ada" else "0")
-    assert Path(cfg["model_cache"]) == (_ROOT / "models").resolve()
+    assert Path(cfg["model_cache"]) == _ROOT / "models"
     model_file = "models.local.json" if sample == "tea-making-sample" else "models.json"
     assert "stt" not in load_models_config(base / "yaml" / model_file).entries
     for gate_file in (base / "yaml").glob("voice_gate*.yaml"):

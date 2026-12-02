@@ -563,6 +563,32 @@ class _StagedVad:
 
 
 @pytest.mark.asyncio
+async def test_vad_stt_partial_probe_runs_on_its_own_relay_scope_stack(monkeypatch):
+    """Child tasks share their creator's Relay scope stack, so the probe's
+    ``voice.stt`` scope would overlap the final transcription's and close out
+    of order, failing the utterance."""
+    _StagedVad.instances.clear()
+    stt = _StagedStt(texts=["something"])
+    monkeypatch.setattr("xr_ai_voice._processors.vad_stt.VadDetector", _StagedVad)
+    proc = VadSttProcessor(stt=stt, vad_cfg=VadConfig(stop_probe_after_s=0.01))
+    probe_stacks = []
+    transcribe = proc._transcribe  # noqa: SLF001
+
+    async def record_stack(*args, **kwargs):
+        probe_stacks.append(nemo_relay.get_scope_stack())
+        return await transcribe(*args, **kwargs)
+
+    monkeypatch.setattr(proc, "_transcribe", record_stack)
+    frame = InputAudioRawFrame(audio=b"\x00\x00" * 320, sample_rate=16000, num_channels=1)
+    frame.transport_source = "web-client"
+    with nemo_relay.scope.scope("caller", nemo_relay.ScopeType.Agent):
+        caller_stack = nemo_relay.get_scope_stack()
+        await proc._handle_audio(frame)  # noqa: SLF001
+        await asyncio.wait_for(proc._probe_task["web-client"], timeout=2)  # noqa: SLF001
+    assert probe_stacks and probe_stacks[0] is not caller_stack
+
+
+@pytest.mark.asyncio
 async def test_vad_stt_stop_probe_schedules_on_speech_start(monkeypatch):
     """On the first ``on_speech_start`` after silence, the processor
     schedules a one-shot probe task. Waiting longer than
@@ -586,12 +612,12 @@ async def test_vad_stt_stop_probe_schedules_on_speech_start(monkeypatch):
 @pytest.mark.asyncio
 async def test_vad_stt_retries_partial_probe_until_gate_aware_stop_matches(monkeypatch):
     _StagedVad.instances.clear()
-    stt = _StagedStt(texts=["hey", "hey agent stop"])
+    stt = _StagedStt(texts=["hey", "hey assistant stop"])
     partials: list[tuple[str, str]] = []
 
     async def on_partial(pid: str, text: str) -> bool:
         partials.append((pid, text))
-        return text == "hey agent stop"
+        return text == "hey assistant stop"
 
     monkeypatch.setattr("xr_ai_voice._processors.vad_stt.VadDetector", _StagedVad)
     proc = VadSttProcessor(
@@ -610,7 +636,7 @@ async def test_vad_stt_retries_partial_probe_until_gate_aware_stop_matches(monke
 
     assert partials == [
         ("web-client", "hey"),
-        ("web-client", "hey agent stop"),
+        ("web-client", "hey assistant stop"),
     ]
     assert len(stt.calls) == 2
 
@@ -620,10 +646,10 @@ async def test_vad_stt_retries_partial_probe_after_background_sentence(monkeypat
     _StagedVad.instances.clear()
     stt = _StagedStt(texts=[
         "background.",
-        "background. hey agent place a cube",
+        "background. hey assistant place a cube",
     ])
     gate = VoiceGateProcessor(
-        cfg=VoiceGateConfig(magic_phrases=("hey agent",)),
+        cfg=VoiceGateConfig(magic_phrases=("hey assistant",)),
         tts=_FakeTts(),
     )
 
@@ -721,7 +747,7 @@ async def test_stop_policy_with_probes_and_final_transcripts(
     _StagedVad.instances.clear()
     monkeypatch.setattr("xr_ai_voice._processors.vad_stt.VadDetector", _StagedVad)
     cfg = VoiceGateConfig(
-        magic_phrases=("hey agent",) if wake_phrase else (),
+        magic_phrases=("hey assistant",) if wake_phrase else (),
         listening_chime=False,
         stop_commands_enabled=stop_enabled,
     )
@@ -751,7 +777,7 @@ async def test_stop_policy_with_probes_and_final_transcripts(
         gate._conversation_active.add("web-client")
     frame = InputAudioRawFrame(audio=b"\x00\x00" * 320, sample_rate=16000, num_channels=1)
     frame.transport_source = "web-client"
-    final_text = f"hey agent {text}" if wake_phrase and conversation == "off" else text
+    final_text = f"hey assistant {text}" if wake_phrase and conversation == "off" else text
     active = conversation != "closed"
     try:
         await proc._handle_audio(frame)
@@ -765,14 +791,19 @@ async def test_stop_policy_with_probes_and_final_transcripts(
         stt.texts = [final_text]
         await _StagedVad.instances[-1].trigger_utterance()
         final_stop = active and stop_enabled and text == "stop"
+        # With STOP disabled, "stop" is an ordinary prefix of the configured
+        # close control, withheld until the next transcript resolves it.
+        control_pending = conversation == "open" and not stop_enabled and text == "stop"
         assert any(isinstance(f, InterruptionFrame) for f in emitted) == final_stop
         assert [f.text for f in emitted if isinstance(f, TextFrame)] == (
             ["Okay, I will stop."] if final_stop else []
         )
         assert [f.text for f in emitted if isinstance(f, GatedQueryFrame)] == (
-            [text] if active and not final_stop else []
+            [text] if active and not final_stop and not control_pending else []
         )
-        assert [call.args[1] for call in transcripts.await_args_list] == ([final_text] if active else [])
+        assert [call.args[1] for call in transcripts.await_args_list] == (
+            [final_text] if active and not control_pending else []
+        )
     finally:
         await proc.cleanup()
         await gate.cleanup()
@@ -782,11 +813,11 @@ async def test_stop_policy_with_probes_and_final_transcripts(
 @pytest.mark.asyncio
 async def test_disabling_stop_preserves_partial_wake_acknowledgment():
     gate = VoiceGateProcessor(
-        cfg=VoiceGateConfig(magic_phrases=("hey agent",), stop_commands_enabled=False),
+        cfg=VoiceGateConfig(magic_phrases=("hey assistant",), stop_commands_enabled=False),
         tts=_FakeTts(),
     )
     gate._emit_chime = AsyncMock()
-    assert not await gate.handle_partial_transcript("web-client", "hey agent")
+    assert not await gate.handle_partial_transcript("web-client", "hey assistant")
     gate._emit_chime.assert_awaited_once_with("web-client", early=True)
 
 
@@ -859,18 +890,18 @@ async def test_vad_stt_bare_partial_stop_interrupts_and_preserves_scoped_final_c
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("partials", "final", "expected_query", "chime"), [
-    (("agent stop",), "agent stop", None, False),
-    (("hey agent stop",), "hey agent stop", None, True),
+    (("assistant stop",), "assistant stop", None, False),
+    (("hey assistant stop",), "hey assistant stop", None, True),
     (
-        ("hey agent stop",),
-        "hey agent stop monitoring xyz",
+        ("hey assistant stop",),
+        "hey assistant stop monitoring xyz",
         "stop monitoring xyz",
         True,
     ),
-    (("hey agent", "hey agent stop"), "hey agent stop", None, True),
-    (("hey agent", "hey agent stop"), "hey agent stop", None, False),
-    (("hey agent st", "hey agent stop"), "hey agent stop", None, True),
-    (("hey agent st", "hey agent stop"), "hey agent stop", None, False),
+    (("hey assistant", "hey assistant stop"), "hey assistant stop", None, True),
+    (("hey assistant", "hey assistant stop"), "hey assistant stop", None, False),
+    (("hey assistant st", "hey assistant stop"), "hey assistant stop", None, True),
+    (("hey assistant st", "hey assistant stop"), "hey assistant stop", None, False),
 ])
 async def test_vad_stt_gate_aware_stop_probe_preserves_final_intent(
     monkeypatch,
@@ -918,7 +949,7 @@ async def test_vad_stt_gate_aware_stop_probe_preserves_final_intent(
     stt = _SignaledStt()
     gate = VoiceGateProcessor(
         cfg=VoiceGateConfig(
-            magic_phrases=("agent", "hey agent"),
+            magic_phrases=("assistant", "hey assistant"),
             listening_chime=chime,
         ),
         tts=_FakeTts(),
@@ -1039,7 +1070,7 @@ async def test_vad_stt_final_transcription_waits_for_inflight_probe(monkeypatch)
                 if call_number == 1:
                     self.first_started.set()
                     await self.release_first.wait()
-                return "hey agent place a cube"
+                return "hey assistant place a cube"
             finally:
                 self.active -= 1
 
@@ -1084,9 +1115,9 @@ async def test_vad_stt_final_transcription_waits_for_inflight_probe(monkeypatch)
 
     assert len(stt.calls) == 2
     assert stt.max_active == 1
-    assert partials == ["hey agent place a cube"]
+    assert partials == ["hey assistant place a cube"]
     transcripts = [item for item in sink.frames if isinstance(item, TranscriptionFrame)]
-    assert [item.text for item in transcripts] == ["hey agent place a cube"]
+    assert [item.text for item in transcripts] == ["hey assistant place a cube"]
 
 
 @pytest.mark.asyncio
@@ -1110,7 +1141,7 @@ async def test_vad_stt_final_transcription_cancels_stalled_probe(monkeypatch):
             if len(self.calls) == 1:
                 self.probe_started.set()
                 await asyncio.Event().wait()
-            return "hey agent place a cube"
+            return "hey assistant place a cube"
 
     stt = _StalledProbeStt()
     monkeypatch.setattr("xr_ai_voice._processors.vad_stt.VadDetector", _StagedVad)
@@ -1150,7 +1181,7 @@ async def test_vad_stt_final_transcription_cancels_stalled_probe(monkeypatch):
 
     assert len(stt.calls) == 2
     transcripts = [item for item in sink.frames if isinstance(item, TranscriptionFrame)]
-    assert [item.text for item in transcripts] == ["hey agent place a cube"]
+    assert [item.text for item in transcripts] == ["hey assistant place a cube"]
 
 
 @pytest.mark.asyncio
@@ -1563,7 +1594,7 @@ async def test_voice_gate_processor_synthetic_query_chimes_after_empty_speech_tu
 @pytest.mark.asyncio
 async def test_voice_gate_processor_chimes_on_partial_wake_without_dispatching_early():
     cfg = VoiceGateConfig(
-        magic_phrases=("agent", "hey agent"),
+        magic_phrases=("assistant", "hey assistant"),
         listening_chime=True,
     )
     proc = VoiceGateProcessor(cfg=cfg, tts=_FakeTts())
@@ -1584,7 +1615,7 @@ async def test_voice_gate_processor_chimes_on_partial_wake_without_dispatching_e
         nonlocal early_audio_count
         await asyncio.sleep(0.05)
         stop_matched = await proc.handle_partial_transcript(
-            "pid-1", "hey agent place a blue sphere",
+            "pid-1", "hey assistant place a blue sphere",
         )
         assert stop_matched is False
         early_audio_count = sum(
@@ -1592,7 +1623,7 @@ async def test_voice_gate_processor_chimes_on_partial_wake_without_dispatching_e
         )
         assert not any(isinstance(frame, GatedQueryFrame) for frame in sink.frames)
         transcript = TranscriptionFrame(
-            text="hey agent place a blue sphere",
+            text="hey assistant place a blue sphere",
             user_id="pid-1",
             timestamp="t",
         )
@@ -1616,27 +1647,27 @@ async def test_voice_gate_processor_chimes_on_partial_wake_without_dispatching_e
 @pytest.mark.asyncio
 async def test_voice_gate_processor_keeps_partial_wake_probes_open():
     cfg = VoiceGateConfig(
-        magic_phrases=("agent", "hey agent"),
+        magic_phrases=("assistant", "hey assistant"),
         listening_chime=True,
     )
     proc = VoiceGateProcessor(cfg=cfg, tts=_FakeTts())
 
     assert await proc.handle_partial_transcript("pid-1", "hey") is False
-    assert await proc.handle_partial_transcript("pid-1", "hey agent") is False
-    assert await proc.handle_partial_transcript("pid-1", "hey agent st") is False
+    assert await proc.handle_partial_transcript("pid-1", "hey assistant") is False
+    assert await proc.handle_partial_transcript("pid-1", "hey assistant st") is False
     assert await proc.handle_partial_transcript("pid-1", "room conversation") is False
     assert await proc.handle_partial_transcript("pid-1", "background.") is False
 
 
 @pytest.mark.asyncio
 async def test_voice_gate_processor_phrase_only_falls_back_to_final_chime():
-    cfg = VoiceGateConfig(magic_phrases=("hey agent",), listening_chime=True)
+    cfg = VoiceGateConfig(magic_phrases=("hey assistant",), listening_chime=True)
     proc = VoiceGateProcessor(cfg=cfg, tts=_FakeTts())
     proc.gate.observe_tts_wav(_silence_wav(24000))
 
     started = UserStartedSpeakingFrame()
     started.transport_source = "pid-1"
-    transcript = TranscriptionFrame(text="hey agent", user_id="pid-1", timestamp="t")
+    transcript = TranscriptionFrame(text="hey assistant", user_id="pid-1", timestamp="t")
     transcript.transport_source = "pid-1"
     sink = await _run_chain(proc, sends=[
         started,
@@ -2262,7 +2293,10 @@ async def test_streaming_tts_gate_observation_failure_does_not_drop_audio(
     )
     proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
 
-    sink = await _run_chain(proc, sends=[_text_for("hello.", "alice")])
+    sink = await _run_chain(
+        proc,
+        sends=[_text_for("hello.", "alice"), TextResponseEndFrame(pid="alice")],
+    )
 
     audio = [
         frame
@@ -2322,6 +2356,10 @@ async def test_streaming_tts_preserves_sentence_and_response_boundary_order():
 
 @pytest.mark.asyncio
 async def test_streaming_tts_interrupt_closes_only_target_stream():
+    await _assert_streaming_tts_interrupt_closes_only_target_stream()
+
+
+async def _assert_streaming_tts_interrupt_closes_only_target_stream():
     tts = _FakeStreamingTts()
     tts.configure(
         "Alice speaking.",
@@ -2373,6 +2411,135 @@ async def test_streaming_tts_interrupt_closes_only_target_stream():
     assert tts.closed["Alice speaking."].is_set()
     assert tts.closed["Bob speaking."].is_set()
     assert tts.completed == ["Bob speaking."]
+
+
+@pytest.mark.asyncio
+async def test_streaming_tts_interrupt_with_an_inherited_relay_scope_stack(monkeypatch):
+    """Each participant's sender runs on its own Relay scope stack.
+
+    Child tasks share their creator's stack. When the caller already has one,
+    Alice's and Bob's ``voice.tts`` scopes would interleave on it, and closing
+    Alice's on interrupt (not on top) raised inside her sender, hanging the
+    interrupt.
+    """
+    with nemo_relay.scope.scope("caller", nemo_relay.ScopeType.Agent):
+        caller_stack = nemo_relay.get_scope_stack()
+
+        tts  = _FakeStreamingTts()
+        gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
+        probe = StreamingTtsProcessor(tts=tts, voice_gate=gate)
+        sender_stacks = []
+
+        async def record_stack(_queue) -> None:
+            sender_stacks.append(nemo_relay.get_scope_stack())
+
+        monkeypatch.setattr(probe, "_sender_loop", record_stack)
+        probe._ensure_sender("alice")  # noqa: SLF001
+        await asyncio.wait_for(probe._state("alice").sender_task, timeout=2)  # noqa: SLF001
+        assert sender_stacks and sender_stacks[0] is not caller_stack
+
+        await asyncio.wait_for(
+            _assert_streaming_tts_interrupt_closes_only_target_stream(), timeout=2,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        ["The value is 11.2 volts."],
+        ["The value is 11.", "2 volts."],
+        ["The value is 11", ".", "2 volts."],
+        list("The value is 11.2 volts."),
+        ["The value is -0.", "25 volts."],
+        ["The value is ", ".", "5 volts."],
+    ],
+)
+async def test_streaming_tts_preserves_decimal_across_chunks(chunks, streaming):
+    expected = "".join(chunks)
+    tts = _FakeStreamingTts() if streaming else _FakeTts()
+    if streaming:
+        tts.configure(expected, b"\x01\x00")
+    gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
+    proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
+
+    sink = await _run_chain(
+        proc,
+        sends=[
+            *[_text_for(chunk, "alice") for chunk in chunks],
+            TextResponseEndFrame(pid="alice"),
+        ],
+    )
+
+    assert (tts.stream_calls if streaming else tts.calls) == [expected]
+    assert any(isinstance(frame, TTSAudioRawFrame) for frame in sink.frames)
+
+
+@pytest.mark.asyncio
+async def test_streaming_tts_waits_for_boundary_after_trailing_period():
+    tts = _FakeTts()
+    gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
+    proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
+
+    await _run_chain(proc, sends=[_text_for("The value is 11.", "alice")])
+
+    assert tts.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("chunks", "expected"),
+    [
+        (["The value is 11.", "2.", " Next reading."],
+         ["The value is 11.2.", "Next reading."]),
+        (["The count is 11.", " Next reading."],
+         ["The count is 11.", "Next reading."]),
+        (['He said "11.', '2.', '"', ' Next reading.'],
+         ['He said "11.2."', "Next reading."]),
+    ],
+)
+async def test_streaming_tts_streams_confirmed_boundary_before_response_end(chunks, expected):
+    tts = _FakeTts()
+    gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
+    proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
+
+    await _run_chain(proc, sends=[_text_for(chunk, "alice") for chunk in chunks])
+
+    # The next sentence remains pending; the first does not wait for turn end.
+    assert tts.calls == expected[:1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupt", [False, True])
+async def test_streaming_tts_decimal_tail_is_participant_scoped(interrupt):
+    tts = _FakeTts()
+    gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
+    proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
+    sends = [
+        _text_for("The value is 11.", "alice"),
+        _text_for("Bob's value is 22.3.", "bob"),
+        TextResponseEndFrame(pid="bob"),
+    ]
+    if interrupt:
+        sends.extend([_interrupt_for("alice"), _text_for("New reading.", "alice")])
+        expected = "New reading."
+    else:
+        sends.append(_text_for("2 volts.", "alice"))
+        expected = "The value is 11.2 volts."
+    sends.extend([
+        TextResponseEndFrame(pid="alice"),
+        _text_for("Next response.", "alice"),
+        TextResponseEndFrame(pid="alice"),
+    ])
+
+    sink = await _run_chain(proc, sends=sends, per_send_delay_s=0.01)
+
+    assert tts.calls == ["Bob's value is 22.3.", expected, "Next response."]
+    assert [
+        frame.transport_destination for frame in sink.frames
+        if isinstance(frame, TTSStoppedFrame)
+    ] == ["bob", "alice", "alice"]
 
 
 @pytest.mark.asyncio
@@ -3454,7 +3621,7 @@ def test_private_pipeline_assembly_wires_partial_handler_for_magic_phrases():
             io_processor=_EchoAssistant(),
             vad_cfg=VadConfig(),
             voice_gate_cfg=VoiceGateConfig(
-                magic_phrases=("hey agent",),
+                magic_phrases=("hey assistant",),
                 listening_chime=False,
             ),
         )
@@ -3705,7 +3872,10 @@ async def test_streaming_tts_publishes_capture_caption_before_first_pcm():
     gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
     proc = StreamingTtsProcessor(tts=tts, voice_gate=gate, transport=_RecordingTransport())
 
-    sink = await _run_chain(proc, sends=[_text_for("Spoken sentence.", "alice")])
+    sink = await _run_chain(
+        proc,
+        sends=[_text_for("Spoken sentence.", "alice"), TextResponseEndFrame(pid="alice")],
+    )
 
     capture_frames = [
         frame
@@ -3793,33 +3963,24 @@ async def test_streaming_tts_flushes_trailing_text_on_response_end():
 
 
 @pytest.mark.asyncio
-async def test_streaming_tts_flushes_sentence_ending_with_closing_quote():
-    """Sentence-final punctuation followed by a closing quote/bracket
-    must still flush the trailing fragment.
-
-    Regression: the voice-gate greeting ends with ``... what am I
-    looking at?"`` — the ``?`` is the sentence end but the buffer's
-    last char is ``"``. A plain ``endswith((".", "!", "?"))`` check
-    misses this; the tail stays in pending and concatenates onto the
-    next turn's response, so the user hears half the greeting up front
-    and the other half glued to their first query reply.
-    """
+async def test_streaming_tts_response_end_separates_quoted_tail_from_next_response():
+    """Response completion flushes a quoted tail without joining the next turn."""
     tts  = _FakeTts()
     gate = VoiceGate(VoiceGateConfig(), audio_sink=_NullSink(), tts=tts)
     proc = StreamingTtsProcessor(tts=tts, voice_gate=gate)
 
     await _run_chain(
         proc,
-        sends=[TextFrame(text='How are you? "I am fine."')],
+        sends=[
+            TextFrame(text='"I am fine."'),
+            TextResponseEndFrame(pid=""),
+            TextFrame(text="Next answer."),
+            TextResponseEndFrame(pid=""),
+        ],
         settle_s=0.15,
     )
 
-    # Both sentences must be dispatched in one turn — no residual
-    # waiting to be glued onto the next reply.
-    assert tts.calls == ['How are you?', '"I am fine."']
-    # Both sentences dispatched (nothing left in pending), and the pipeline
-    # EndFrame tore down all per-participant state.
-    assert proc._by_pid == {}  # noqa: SLF001
+    assert tts.calls == ['"I am fine."', "Next answer."]
 
 
 def _text_for(text: str, pid: str) -> TextFrame:
@@ -4866,3 +5027,90 @@ def test_device_io_hub_transport_subscribes_to_video_frames():
         assert transport._ep._default_filter & Subscribe.DATA
     finally:
         transport.shutdown()
+
+
+@pytest.mark.parametrize("packet_ms", [10, 2000])
+async def test_audio_power_observer_reuses_vad_and_preserves_window_timestamps(monkeypatch, packet_ms):
+    from xr_ai_vad import detector
+
+    calls, windows = [], []
+
+    class Silero:
+        def __call__(self, tensor, sample_rate):
+            calls.append(True)
+            return 0.9 if tensor.abs().max().item() > 0.01 else 0.0
+
+        def reset_states(self):
+            pass
+
+    monkeypatch.setattr(detector, "load_silero_vad", lambda **kwargs: Silero())
+    proc = VadSttProcessor(
+        stt=_FakeStt(text="check setup"), vad_cfg=VadConfig(on_audio_window=windows.append, stop_probe_after_s=0),
+    )
+    pcm = np.concatenate([
+        np.full(40 * 512, 32, np.int16),
+        np.full(32 * 512, 3277, np.int16),
+        np.full(26 * 512, 32, np.int16),
+    ]).tobytes()
+    chunk_bytes = 16000 * packet_ms // 1000 * 2
+    frames = []
+    for offset in range(0, len(pcm), chunk_bytes):
+        frame = InputAudioRawFrame(audio=pcm[offset:offset + chunk_bytes], sample_rate=16000, num_channels=1)
+        frame.transport_source = "alice"
+        frame.pts = 1_000_000_000 + offset // 2 * 1_000_000_000 // 16000
+        frames.append(frame)
+    sink = await _run_chain(proc, sends=frames)
+    assert len(windows) == len(calls) == 98
+    assert all(w.participant_id == "alice" and w.duration_s == 0.032 for w in windows)
+    assert [w.timestamp_us for w in windows] == [1_000_000 + i * 32_000 for i in range(98)]
+    assert sum(w.speech for w in windows) == 32
+    assert windows[0].power == pytest.approx((32 / 32768) ** 2)
+    assert windows[40].power == pytest.approx((3277 / 32768) ** 2)
+    transcripts = [f for f in sink.frames if isinstance(f, TranscriptionFrame)]
+    assert len(transcripts) == 1 and transcripts[0].text == "check setup"
+    # The transcript keeps the existing packet-based speech-onset clock.
+    crossing_byte = 45 * 512 * 2 - 1
+    assert transcripts[0].pts == frames[crossing_byte // chunk_bytes].pts
+
+
+def test_vad_config_preserves_positional_probe_setting():
+    config = VadConfig(.8, .15, .5, 0)
+    assert config.stop_probe_after_s == 0
+    assert config.on_audio_window is None
+
+
+@pytest.mark.parametrize("packet_samples", [160, 512])
+async def test_audio_observer_does_not_change_transcript_time_with_packet_gaps(monkeypatch, packet_samples):
+    from xr_ai_vad import detector
+
+    class Silero:
+        def __call__(self, tensor, sample_rate):
+            return 0.9 if tensor.abs().max().item() > 0.01 else 0.0
+
+        def reset_states(self):
+            pass
+
+    monkeypatch.setattr(detector, "load_silero_vad", lambda **kwargs: Silero())
+    results, windows = [], []
+    for observe in (None, windows.append):
+        proc = VadSttProcessor(stt=_FakeStt(text="narration"), vad_cfg=VadConfig(
+            stop_probe_after_s=0, on_audio_window=observe,
+        ))
+        frames = []
+        for i in range(1200):
+            value = 3277 if 1000 <= i < 1032 else 32
+            frame = InputAudioRawFrame(audio=np.full(packet_samples, value, np.int16).tobytes(),
+                                       sample_rate=16000, num_channels=1)
+            frame.transport_source = "alice"
+            frame.pts = 1_000_000_000 + i * packet_samples * 1_000_000_000 // 16000 + (i // 10) * 20_000_000
+            frames.append(frame)
+        sink = await _run_chain(proc, sends=frames)
+        results.append([f.pts for f in sink.frames if isinstance(f, TranscriptionFrame)])
+    crossing_sample = (1000 * packet_samples // 512 + 5) * 512
+    crossing_packet = (crossing_sample - 1) // packet_samples
+    assert results[0] == results[1] == [frames[crossing_packet].pts]
+    assert [w.timestamp_us for w in windows] == [
+        frames[i * 512 // packet_samples].pts // 1000
+        + (i * 512 % packet_samples) * 1_000_000 // 16000
+        for i in range(len(windows))
+    ]

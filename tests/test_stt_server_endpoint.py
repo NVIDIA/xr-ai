@@ -15,19 +15,12 @@ from unittest.mock import Mock, call
 
 import pytest
 import yaml
-from _helpers_model_servers import profile_config
 from fastapi.testclient import TestClient
 from stt_server import __main__ as stt_main
 from stt_server.__main__ import _build_app
 
 _WAV = ("file", ("audio.wav", b"RIFF....WAVE", "audio/wav"))
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_STT_CONFIGS = (
-    "services/stt-server/stt_server.yaml",
-    profile_config("stt_server", "spark"),
-    profile_config("stt_server", "96G_blackwell"),
-    profile_config("stt_server", "dual_48G_ada"),
-)
 
 
 @pytest.fixture()
@@ -78,9 +71,8 @@ def test_default_startup_timeout_allows_cold_download():
     assert stt_main._DEFAULT_STARTUP_TIMEOUT_S == 600
 
 
-@pytest.mark.parametrize("relative_path", _STT_CONFIGS)
-def test_shipped_stt_configs_expose_startup_timeout(relative_path):
-    config = yaml.safe_load((_REPO_ROOT / relative_path).read_text())
+def test_shipped_stt_config_exposes_startup_timeout():
+    config = yaml.safe_load((_REPO_ROOT / "services/stt-server/stt_server.yaml").read_text())
     assert config["startup_timeout_s"] == stt_main._DEFAULT_STARTUP_TIMEOUT_S
 
 

@@ -10,18 +10,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _helpers_model_servers import profile_config
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SERVER_MAIN = _REPO_ROOT / "services" / "vlm-server" / "vlm_server" / "__main__.py"
 _SERVER_YAML = _REPO_ROOT / "services" / "vlm-server" / "vlm_server.yaml"
 _SAMPLES = _REPO_ROOT / "agent-samples"
-_LOCAL_VLM_CONFIGS = (
-    _SERVER_YAML,
-    profile_config("vlm_server", "96G_blackwell"),
-    profile_config("vlm_server", "dual_48G_ada"),
-    profile_config("vlm_server", "spark"),
-)
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +46,16 @@ def _load_server_module():
         (12, {"model": "other/model"}, None, None),
         (12, {"vllm_backend": "pip"}, None, None),
         (12, {"vllm_image": "custom/image:tag"}, None, None),
+        (12, {"vllm_image": "nvcr.io/nvidia/vllm:26.10.pre1-py3"}, None, None),
+        (12, {"vllm_image": "nvcr.io/nvidia/vllm:26.11-py3@sha256:" + "a" * 64}, None, None),
+        (12, {
+            "vllm_image": "nvcr.io/nvidia/vllm:26.10.pre1-py3",
+            "attention_backend": "TRITON_ATTN", "mm_encoder_attn_backend": "TRITON_ATTN",
+        }, "TRITON_ATTN", "TRITON_ATTN"),
+        (12, {
+            "vllm_image": "nvcr.io/nvidia/vllm:26.11-py3@sha256:" + "a" * 64,
+            "attention_backend": "TRITON_ATTN", "mm_encoder_attn_backend": "TRITON_ATTN",
+        }, "TRITON_ATTN", "TRITON_ATTN"),
         (12, {"vllm_backend": "pip", "attention_backend": "TRITON_ATTN"}, "TRITON_ATTN", None),
         (8, {"attention_backend": "triton_attn"}, "TRITON_ATTN", None),
     ],
@@ -170,7 +173,7 @@ def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, tmp_path) 
 
     args = captured["extra_serve_args"]
     assert captured["model"] == "nvidia/Cosmos3-Nano"
-    assert captured["image"] == "nvcr.io/nvidia/vllm:26.10.pre1-py3"
+    assert captured["image"] == "nvcr.io/nvidia/vllm:26.11-py3"
     assert "--async-scheduling" in args
     overrides_index = args.index("--hf-overrides")
     assert json.loads(args[overrides_index + 1]) == {
@@ -185,31 +188,18 @@ def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, tmp_path) 
     assert "--kv-cache-memory-bytes" not in args
 
 
-@pytest.mark.parametrize(
-    ("profile", "expected_utilization", "expected_spark_uma"),
-    [
-        ("96G_blackwell", "0.23", False),
-        ("dual_48G_ada", "0.47", False),
-        ("spark", "0.2", True),
-    ],
-)
-def test_hardware_profiles_forward_admission_and_explicit_kv_cache(
-    monkeypatch,
-    tmp_path,
-    profile: str,
-    expected_utilization: str,
-    expected_spark_uma: bool,
-) -> None:
+@pytest.mark.parametrize("spark_uma", [False, True])
+def test_vlm_forwards_explicit_memory_settings(monkeypatch, tmp_path, spark_uma):
     server = _load_server_module()
-    config_path = profile_config("vlm_server", profile)
-    cfg = yaml.safe_load(config_path.read_text())
+    cfg = yaml.safe_load(_SERVER_YAML.read_text())
+    cfg.update(kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
     captured = {}
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
     monkeypatch.setattr(
         server,
         "load_config",
-        lambda: (cfg, config_path.parent, None),
+        lambda: (cfg, _SERVER_YAML.parent, None),
     )
     monkeypatch.setattr(
         server,
@@ -223,49 +213,10 @@ def test_hardware_profiles_forward_admission_and_explicit_kv_cache(
 
     args = captured["extra_serve_args"]
     cache_index = args.index("--kv-cache-memory-bytes")
-    assert args[cache_index + 1] == "1610612736"
+    assert args[cache_index + 1] == "123456789"
     memory_index = args.index("--gpu-memory-utilization")
-    assert args[memory_index + 1] == expected_utilization
-    assert captured["spark_uma"] is expected_spark_uma
-
-
-def test_all_local_profiles_select_cosmos3_reasoner_runtime() -> None:
-    for config_path in _LOCAL_VLM_CONFIGS:
-        cfg = yaml.safe_load(config_path.read_text())
-        assert cfg["model"] == "nvidia/Cosmos3-Nano", config_path
-        assert cfg["vllm_image"] == "nvcr.io/nvidia/vllm:26.10.pre1-py3", config_path
-        assert cfg["async_scheduling"] is True, config_path
-        assert cfg["hf_overrides"] == {
-            "architectures": ["Cosmos3ForConditionalGeneration"],
-        }, config_path
-        assert cfg["mm_encoder_tp_mode"] == "data", config_path
-
-
-def test_hardware_profiles_pin_reasoner_cache_with_admission_limits() -> None:
-    blackwell = yaml.safe_load(
-        (profile_config("vlm_server", "96G_blackwell")).read_text()
-    )
-    dual_ada = yaml.safe_load(
-        (profile_config("vlm_server", "dual_48G_ada")).read_text()
-    )
-    spark = yaml.safe_load(
-        (profile_config("vlm_server", "spark")).read_text()
-    )
-
-    for config, expected_utilization in (
-        (blackwell, 0.23),
-        (dual_ada, 0.47),
-        (spark, 0.20),
-    ):
-        assert config["gpu_memory_utilization"] == expected_utilization
-        assert config["kv_cache_memory_bytes"] == 1610612736
-        assert config["max_model_len"] == 8192
-    assert "spark_uma" not in blackwell
-    assert "spark_uma" not in dual_ada
-    assert blackwell["max_num_seqs"] == 4
-    assert dual_ada["max_num_seqs"] == 4
-    assert spark["max_num_seqs"] == 4
-    assert spark["spark_uma"] is True
+    assert args[memory_index + 1] == "0.31"
+    assert captured["spark_uma"] is spark_uma
 
 
 @pytest.mark.parametrize("value", [True, 0, -1, "invalid"])

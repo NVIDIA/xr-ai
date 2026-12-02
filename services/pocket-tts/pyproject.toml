@@ -10,10 +10,14 @@ name = "pocket-tts-server"
 version = "0.1.0"
 requires-python = ">=3.11,<3.15"
 dependencies = [
+    # Security minimums for transitive dependencies.
+    "opentelemetry-api>=1.45.2",
+    "pydantic>=2.14.4",
     # CVE-2026-97687 and CVE-2026-97689: fixed HTTP transport.
     "urllib3>=2.8.0",
     "anyio>=4.0",
-    "pocket-tts==3.0.2",
+    # 3.1.0 preserves decimal periods in the upstream sentence chunker.
+    "pocket-tts==3.1.0",
     # The PyPI build includes CUDA libraries on Linux so one environment can
     # run the configured GPU path or fall back to CPU execution.
     "torch>=2.5.0",

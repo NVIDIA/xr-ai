@@ -45,7 +45,7 @@ uv run tea_making_sample
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
 development certificate, allow camera and microphone access, and connect.
-Conversation mode is the default. Say “Hey agent, let's start talking” once,
+Conversation mode is the default. Say “Start talking to me” once,
 then try:
 
 ```text
@@ -374,7 +374,7 @@ Recording adds disk latency but no models. For annotations, put expected judgmen
 and notes beside the attempt index, keyed by attempt ID; do not replace actual
 model output.
 
-## Opt-in continuous session capture
+## Opt-in session capture
 
 Continuous session capture is disabled by default. Run `uv run tea_making_sample --session-recording`
 from `agent-samples/tea-making-sample/` to start `device_io_capture`

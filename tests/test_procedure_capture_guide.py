@@ -7,6 +7,7 @@ import asyncio
 import importlib.util
 import io
 import json
+import shutil
 import sys
 import threading
 import time
@@ -16,12 +17,13 @@ from unittest.mock import AsyncMock, Mock
 from urllib.parse import urlsplit
 
 import pytest
+from _helpers_model_servers import profile_names
 from PIL import Image
-from xr_ai_hub import FrameUnavailable, ParticipantEvent
+from xr_ai_hub import FrameSignal, FrameUnavailable, ParticipantEvent, PixelFormat
 from xr_ai_hub._capture import CAPTURE_STT_TOPIC
-from xr_ai_interaction import ParticipantJoined, UserQuery
+from xr_ai_interaction import ParticipantJoined, ResponseOutput, UserQuery
 from xr_ai_models import load_models_config
-from xr_ai_runtime import AgentRuntime
+from xr_ai_runtime import Agent, AgentRuntime, MessageMetadata, RuntimeContext, subscribe
 from xr_ai_tools.current_frame import ImageFrame
 from xr_ai_tools.image import ImageRegistry
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
@@ -38,10 +40,16 @@ from procedure_capture_guide_worker.capture.captioning import caption_query  # n
 from procedure_capture_guide_worker.capture.capturing import _Capture  # noqa: E402
 from procedure_capture_guide_worker.config import load_config  # noqa: E402
 
-_CAPTURE_WELCOME = (
-    "Say start capture to start the recording and demonstrate your procedure. "
-    "To finish recording, say stop capture."
-)
+_CAPTURE_WELCOME = "Say start capture to record. To finish recording, say stop capture."
+
+
+def test_worker_imports_without_sample_checkout(tmp_path, monkeypatch):
+    # The deployment installs only the worker package. Relocate it so imports
+    # cannot accidentally resolve resources relative to the source checkout.
+    shutil.copytree(_SAMPLE / "worker/procedure_capture_guide_worker", tmp_path / "installed_worker")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    app = importlib.import_module("installed_worker.app")
+    assert app.CaptureAgent and app.GuideAgent
 
 
 @pytest.mark.parametrize("session_recording", [False, True])
@@ -136,7 +144,7 @@ def test_capture_config_rejects_invalid_intervals(tmp_path, name, value):
         load_config(config_path)
 
 
-@pytest.mark.parametrize("gpu_profile", ["spark", "dual_48G_ada", "96G_blackwell"])
+@pytest.mark.parametrize("gpu_profile", profile_names(_SAMPLE / "model-servers"))
 def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
     from xr_ai_model_server_stack import _stack
     from xr_ai_voicegate import load_voice_gate_config
@@ -265,27 +273,44 @@ async def demo(tmp_path):
         sessions_dir=tmp_path / "sessions", current_frame=frames, images=images,
         query_images=captioner, capture_fps=2, caption_interval_s=5,
     )
-    capture = CaptureAgent(capture_backend)
+    runtime, output = AgentRuntime(), AsyncMock()
+
+    class Recorder(Agent):
+        @subscribe(VOICE_OUTPUT_TOPIC)
+        async def record(self, message: ResponseOutput, ctx: RuntimeContext):
+            await output(VOICE_OUTPUT_TOPIC, message, participant_id=ctx.metadata.participant_id,
+                         source=ctx.metadata.source)
+
+    runtime.register("recorder", Recorder())
+    await runtime.start()
+    fixture = SimpleNamespace(
+        capture_backend=capture_backend, capture=CaptureAgent(capture_backend, runtime=runtime),
+        root=tmp_path, frames=frames, captioner=captioner, output=output, runtime=runtime,
+    )
     try:
-        yield SimpleNamespace(
-            capture_backend=capture_backend, capture=capture, root=tmp_path, frames=frames,
-            captioner=captioner, output=AsyncMock(),
-        )
+        yield fixture
     finally:
-        await capture.close()
+        await fixture.capture.close()
+        await runtime.stop()
 
 
 def joined(pid="user", session="session", pts_us=1):
     return ParticipantEvent(pid, True, pts_us, participant_session_id=session)
 
 
+def capture_context(demo, pid="user", timestamp_us=1):
+    request_id = f"request-{timestamp_us}"
+    return RuntimeContext(demo.runtime, "capture", MessageMetadata(
+        message_id=request_id, correlation_id=request_id, participant_id=pid,
+        source="test-input", parent_message_id=None, timestamp_us=timestamp_us,
+    ))
+
+
 async def speak(demo, text, pid="user", timestamp_us=None, wait=True):
     timestamp_us = time.time_ns() // 1000 if timestamp_us is None else timestamp_us
     await demo.capture.on_input(
         UserQuery(text=text, timestamp_us=timestamp_us),
-        SimpleNamespace(
-            metadata=SimpleNamespace(participant_id=pid, message_id=f"request-{timestamp_us}"), publish=demo.output,
-        ),
+        capture_context(demo, pid, timestamp_us),
     )
     if wait and (task := demo.capture._tails.get(pid)):
         await asyncio.shield(task)
@@ -351,7 +376,7 @@ async def test_join_is_idle_and_voice_can_record_multiple_sessions(demo):
 
 @pytest.mark.parametrize("hub_first", [False, True])
 async def test_welcome_uses_voice_join_regardless_of_endpoint_order(demo, hub_first):
-    ctx = SimpleNamespace(metadata=SimpleNamespace(participant_id="user"), publish=demo.output)
+    ctx = capture_context(demo)
     if hub_first:
         await demo.capture.receive(joined())
     await demo.capture.participant_joined(ParticipantJoined(), ctx)
@@ -561,6 +586,7 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
 
     capture_endpoint = SimpleNamespace(
         on_participant=lambda cb: callbacks.update(participant=cb),
+        on_frame=lambda cb: callbacks.update(frame=cb),
         run=receive_forever,
         wait_until_running=receiving.wait,
         send_return_data=AsyncMock(side_effect=send),
@@ -583,8 +609,15 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
     monkeypatch.setattr(app, "ImageRegistry", lambda: demo.capture_backend._images)
     monkeypatch.setattr(app, "CurrentFrameTool", lambda **kwargs: demo.frames)
     monkeypatch.setattr(app, "setup_logging", lambda *args: None)
-    for name in ("make_stt", "make_tts", "make_vlm"):
+    for name in ("make_stt", "make_tts"):
         monkeypatch.setattr(app, name, lambda *args: Mock(health=AsyncMock(return_value=True), close=AsyncMock()))
+
+    monkeypatch.setattr(app, "make_vlm", lambda *args: Mock(
+        health=AsyncMock(return_value=True), close=AsyncMock(),
+        ask_images=AsyncMock(return_value=SimpleNamespace(content=json.dumps({
+            "activity": "Setup", "phase": "Arrange", "caption": "A blue block", "delta": "Initial view",
+        }))),
+    ))
 
     def shutdown_voice():
         nonlocal voice_closed
@@ -603,13 +636,21 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
         consumers.append(asyncio.create_task(consume()))
 
     spoken = AsyncMock(side_effect=enqueue_reply)
+    warnings, withdrawals = [], []
+
+    async def enqueue_update(participant_id, text, *, source, urgent=False, pts_us=None):
+        warnings.append((participant_id, source, text))
+
+    async def withdraw_updates(participant_id, *, source):
+        withdrawals.append((participant_id, source))
 
     def make_voice(**kwargs):
         assert set(kwargs["probes"]) == {"stt", "tts", "vlm"}
         assert kwargs["participant_joined_topic"] == CAPTURE_JOINED_TOPIC
         voice = real_voice(transport=transport, **kwargs)
         monkeypatch.setattr(voice._session, "enqueue_reply", spoken)
-        monkeypatch.setattr(voice._session, "withdraw_updates", AsyncMock())
+        monkeypatch.setattr(voice._session, "enqueue_update", enqueue_update)
+        monkeypatch.setattr(voice._session, "withdraw_updates", withdraw_updates)
         voices.append(voice)
         return voice
 
@@ -622,7 +663,8 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
             await voices[0]._publish_transcript("user", text, ts)
             await voices[0]._publish_input(VoiceQuery(participant_id="user", text=text, timestamp_us=ts))
 
-        await callbacks["participant"](joined())
+        event = joined()
+        await callbacks["participant"](event)
         # End the voice run while the participant is still connected.
         # VoiceAgent's real finally path closes only its own transport.
         await speech("Start capture.")
@@ -631,6 +673,25 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
                 await asyncio.sleep(0.001)
             while spoken.await_count < 1:
                 await asyncio.sleep(0.001)
+        async with asyncio.timeout(1):
+            while True:
+                logs = list((demo.root / "app-sessions/sessions").glob("*/quality.jsonl"))
+                if logs and "monitor_started" in logs[0].read_text():
+                    break
+                await asyncio.sleep(0.001)
+        await callbacks["frame"](FrameSignal(
+            slot=0, seq=1, pts_us=time.time_ns() // 1000, width=1280, height=720,
+            fmt=PixelFormat.RGB24, data_sz=1280 * 720 * 3, participant_id="user", track_id="camera",
+        ))
+        await callbacks["frame"](FrameSignal(
+            slot=0, seq=2, pts_us=time.time_ns() // 1000, width=320, height=240,
+            fmt=PixelFormat.RGB24, data_sz=320 * 240 * 3, participant_id="user", track_id="camera",
+        ))
+        async with asyncio.timeout(1):
+            while sum("image resolution has dropped" in text for _, _, text in warnings) < 2:
+                await asyncio.sleep(0.001)
+        assert all(pid == "user" and source.startswith("capture-quality:") for pid, source, _ in warnings)
+        assert any((pid, source) in withdrawals for pid, source, _ in warnings)
         await speech("Place a cup")
         # Delivered final transcripts must drain into the packet; speech still
         # awaiting STT at transport shutdown is outside this guarantee.
@@ -654,7 +715,10 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
 
     monkeypatch.setattr(_VoiceSession, "run", run_session)
     config = load_config(_SAMPLE / "yaml/worker.yaml")
-    config = replace(config, capture=replace(config.capture, artifacts_dir=demo.root / "app-sessions"))
+    config = replace(config, capture=replace(
+        config.capture, artifacts_dir=demo.root / "app-sessions",
+        quality=config.capture.quality.model_copy(update={"poll_interval_s": 0.01, "repeat_interval_s": 0.05}),
+    ))
     task = asyncio.create_task(app.run_app(config))
     try:
         done, _ = await asyncio.wait({task}, timeout=2)
@@ -664,6 +728,11 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     assert capture_closed
+    if stop_command:
+        for pid, source in {(pid, source) for pid, source, _ in warnings}:
+            assert (pid, source) in withdrawals
+        resolution_source = next(source for _, source, text in warnings if "image resolution has dropped" in text)
+        assert withdrawals.count(("user", resolution_source)) >= 2  # Replacement and stop cleanup.
     assert receiver_cancelled.is_set()
     await asyncio.wait_for(asyncio.gather(*consumers), 2)
     assert texts == [("user", "Capture started.")] + ([("user", "Capture stopped.")] if stop_command else [])
@@ -1040,6 +1109,29 @@ async def test_effective_end_preserves_frames_after_stop_utterance(manual_captio
     )
     records = [json.loads(line) for line in (state.directory / "frames/index.jsonl").read_text().splitlines()]
     assert records[0]["timestamp_us"] == 3_000_000
+
+
+async def test_summary_merges_narration_and_captions_by_time(manual_caption_demo):
+    demo = manual_caption_demo
+    await speak(demo, "start capture", timestamp_us=1_000_000)
+    state = demo.capture_backend._sessions["user"]
+    source = demo.frames.execute.return_value
+    demo.frames.execute.return_value = source.model_copy(update={"timestamp_us": 4_000_000})
+    await demo.capture_backend._capture(state)
+    await demo.capture_backend._caption(state)
+    # Narration both before and after the caption; the caption's own wording is kept as is.
+    await speak(demo, "I am using the hot air gun", timestamp_us=3_000_000)
+    await speak(demo, "Now the solder wick", timestamp_us=6_000_000)
+    await speak(demo, "stop capture", timestamp_us=7_000_000)
+    summary = (state.directory / "summary.md").read_text()
+    assert "## Combined timeline" in summary
+    lines = [line for line in summary.splitlines() if line.startswith("- `")]
+    assert lines == [
+        "- `00:00:02` **Heard:** I am using the hot air gun",
+        "- `00:00:03` **Saw:** Arrange: A blue block",
+        "- `00:00:05` **Heard:** Now the solder wick",
+    ]
+    assert "Waiting for narration" not in summary
 
 
 async def test_empty_packet_contract(manual_caption_demo):

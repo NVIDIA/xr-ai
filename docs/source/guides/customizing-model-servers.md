@@ -27,8 +27,9 @@ launcher. Server identities are shared across samples, but reuse checks differ:
 - **vLLM Docker:** reuse requires the expected container name and a matching
   launch-configuration fingerprint. On the selected ports, startup can evict
   other xr-ai containers and listeners, or recreate a changed container.
-- **Pocket TTS:** reuses a listener whose `/health` endpoint is healthy,
-  without checking ownership or a launch-configuration fingerprint.
+- **Pocket TTS:** reuses a listener whose `/health` endpoint returns HTTP 200
+  and identifies Pocket TTS, without checking ownership or a
+  launch-configuration fingerprint.
 - **Speaker ASR:** requires an owned listener and matching service fingerprint.
   An unmanaged listener or configuration mismatch stops startup; it does not
   evict or recreate the existing service.
@@ -79,8 +80,8 @@ uv run simple_vlm_example
 The first command downloads any missing weights, waits for healthy servers,
 and returns. Configure `HF_TOKEN` first; refer to
 {doc}`/getting_started/credentials`. Automatic GPU detection selects a bundled
-profile. To choose a reviewed profile explicitly, add
-`--gpu-profile dual_48G_ada` to the model command.
+profile. To choose one explicitly, pass `--gpu-profile NAME` with the filename
+stem of a YAML file in the sample's `model-servers/yaml/` directory.
 
 Stopping or restarting the agent leaves models warm. Stop its model stack
 when finished:
@@ -255,6 +256,7 @@ HTTP errors (including 401 and 404), transport failures, and invalid metadata
 abort startup; fix the endpoint or its access settings before retrying. A
 successful response with no matching backing `root` permits indexing without
 persistent caching, so documents are re-embedded on every startup. `cache_key`
-does not override missing metadata. Refer to {ref}`embedding-service-identity-migration`
+does not override missing metadata. Refer to
+{ref}`v030-to-v040-embedding-service-identity-migration`
 for the identity contract and {doc}`deploying-with-nim` for native Riva speech
 and NIM configuration.
