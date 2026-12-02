@@ -382,7 +382,7 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
             await super().participant_left(participant_id)
 
         async def _procedure(self, session):
-            async def infer():
+            async def infer(_on_state):
                 image = images.put(b"owned immutable frame", owner=session.participant_id)
                 inference_started.set()
                 try:
