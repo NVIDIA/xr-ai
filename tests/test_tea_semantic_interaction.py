@@ -416,7 +416,7 @@ async def test_temperature_readiness_keeps_raw_unit_and_user_declaration_separat
 
     monkeypatch.setattr(module, "run_visual_verification_flow", inspect_flow)
     try:
-        await sop._temperature_check(session, 80)
+        await sop._temperature_check(session, 80, on_state=None)
         can_assess = arguments["can_assess"]
         partial = _TemperatureObservation(value=96, role="current", role_evidence="Current temperature label")
         original = partial.model_dump()
@@ -439,7 +439,7 @@ async def test_temperature_readiness_keeps_raw_unit_and_user_declaration_separat
         assert numeric_only.value == 96 and numeric_only.role_evidence is None
         assert can_assess(numeric_only)
         session.display_unit = None
-        await sop._temperature_check(session, 80)
+        await sop._temperature_check(session, 80, on_state=None)
         assert not arguments["can_assess"](numeric_only)
         assert _TemperatureObservation(value=96, unit_text="°").unit is None
         assert _TemperatureObservation(value=210, unit_text="MAX").unit is None
