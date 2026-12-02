@@ -50,3 +50,8 @@
   query: Leave my progress as it is and explain our position in the procedure.
   expected_destination: conversation
   expected_control: null
+
+- name: control-plus-question
+  query: Start tea making now, and explain why brewing temperature matters.
+  expected_destination: mixed
+  expected_control: start

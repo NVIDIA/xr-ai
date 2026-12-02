@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import nemo_relay
@@ -91,6 +92,42 @@ async def test_shipped_structured_readers_send_schema_to_omni(monkeypatch) -> No
             key: {k: v for k, v in schema.items() if k != "default"}
             for key, schema in observation.model_json_schema()["properties"].items()
         }
+
+
+
+@pytest.mark.asyncio
+async def test_documented_evaluator_scores_applied_controls_and_conversation(monkeypatch, tmp_path):
+    from test_tea_semantic_interaction import _SemanticDecisions
+    from test_tea_sop_agent import _ConversationLanguage
+
+    spec = importlib.util.spec_from_file_location("tea_sample_eval", _SAMPLE / "eval/eval.py")
+    assert spec and spec.loader
+    evaluator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluator)
+    decisions = _SemanticDecisions()
+    decisions.follow_up = "answer"
+    decisions.close = AsyncMock()
+    language = _ConversationLanguage()
+    language.close = AsyncMock()
+    monkeypatch.setattr(evaluator, "make_llm", lambda *_args: language)
+    monkeypatch.setattr(evaluator, "make_decision", lambda *_args: decisions)
+    cases = tmp_path / "eval.yaml"
+    results = tmp_path / "results.jsonl"
+    cases.write_text(yaml.safe_dump([{
+        "name": "start-and-ask",
+        "query": "Start and explain the goal.",
+        "expected_destination": "mixed",
+        "expected_control": "start",
+    }]))
+    monkeypatch.setattr(sys, "argv", ["eval.py", "--cases", str(cases), "--output", str(results)])
+    await evaluator.main()
+    row = json.loads(results.read_text())
+    assert row["passed"]
+    assert row["sop"]["last_interaction"]["outcome"] == "workflow_start_new_run"
+    assert row["response"].endswith(language.response)
+    assert row["conversation_messages"][-1]["content"] == "Start and explain the goal."
+    decisions.close.assert_awaited_once()
+    language.close.assert_awaited_once()
 
 
 
@@ -388,7 +425,7 @@ async def test_application_drains_sop_work_before_closing_borrowed_services(monk
             self.close_count += 1
 
         async def decide(self, _state, questions, **_kwargs):
-            choices = {"operation": "start", "referent": "workflow"}
+            choices = {"operation": "start", "referent": "workflow", "follow_up": "none"}
             return DecisionResponse(
                 {
                     name: DecisionAnswer(

@@ -35,7 +35,7 @@ from tea_making_worker.application.tea_events import (  # noqa: E402
     USER_QUERY_TOPIC,
     GuidanceNotice,
 )
-from tea_making_worker.application.tea_interaction import _TeaInteraction  # noqa: E402
+from tea_making_worker.application.tea_interaction import _TeaConversationLanguage, _TeaInteraction  # noqa: E402
 from tea_making_worker.application.tea_sop_agent import (  # noqa: E402
     SOP_CONTEXT_SOURCE,
     SOPAgent,
@@ -184,7 +184,7 @@ class _ConversationLanguage:
 def _router(sop, runtime, context, conversation_language=None, **router_options):
     language = conversation_language or _ConversationLanguage()
     conversation = Conversation(
-        language,
+        _TeaConversationLanguage(language),
         context=context,
         instructions=sop.config.conversation_instructions,
         system_prompt="Use supplied facts; do not execute workflow controls.",
@@ -219,12 +219,15 @@ async def _until(predicate):
     (
         (80, "°C", None, "The water reads 80 degrees Celsius, meeting the minimum of 80 degrees Celsius."),
         (210, "°F", None, "The water reads 210 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit."),
-        (212, None, "fahrenheit", "The water reads 212 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit."),
+        (
+            212,
+            None,
+            "fahrenheit",
+            "The water reads 212 degrees Fahrenheit, meeting the minimum of 176 degrees Fahrenheit.",
+        ),
     ),
 )
-async def test_actual_python_procedure_completes_all_five_steps(
-    value, unit_text, declared_unit, expected_confirmation
-):
+async def test_actual_python_procedure_completes_all_five_steps(value, unit_text, declared_unit, expected_confirmation):
     sop, runtime, context = _runner()
     original_observe = sop._image_query.execute
     announcements = []
@@ -793,7 +796,9 @@ async def test_skipping_unconfirmed_tea_contact_starts_a_manual_origin_timer():
         if "Return JSON matching" in request.query:
             return ImageQueryResult(text='{"tea_name":"Northwind White Tea","tea_type":"white tea"}')
         if request.query.startswith(selected.sop.temperature.question):
-            return ImageQueryResult(text='{"value":80,"unit_text":"°C","role":"current","role_evidence":"Current temperature label"}')
+            return ImageQueryResult(
+                text='{"value":80,"unit_text":"°C","role":"current","role_evidence":"Current temperature label"}'
+            )
         if request.query == selected.sop.tea_bag.question:
             contact_started.set()
             await asyncio.Event().wait()
@@ -1021,7 +1026,14 @@ async def test_conversation_context_exposes_only_entered_steps_and_established_s
             assert snapshot["status"] == "idle" and snapshot["active_flows"] == {}
             assert snapshot["historical_previous_run"] is None
             assert snapshot["last_interaction"]["outcome"] == "no_workflow_change"
-            for absent in ("procedure_steps", "resolved_settings", '"temperature_c": 93', '"duration_seconds": 180', "Fill a kettle", "Heat the water"):
+            for absent in (
+                "procedure_steps",
+                "resolved_settings",
+                '"temperature_c": 93',
+                '"duration_seconds": 180',
+                "Fill a kettle",
+                "Heat the water",
+            ):
                 assert absent not in messages
             assert "tea-making guidance" in messages
 

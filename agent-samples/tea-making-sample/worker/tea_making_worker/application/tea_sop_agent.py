@@ -223,16 +223,28 @@ class SOPAgent(Agent):
             scope_matches = self._interaction_is_current(
                 snapshot, turn.participant_id, require_revision=operation not in {"start", "stop", "restart"}
             )
-            action_supported = (proposal.referent is not None and proposal.supported(proposal.operation) and proposal.supported(proposal.referent))
+            action_supported = (
+                proposal.referent is not None
+                and proposal.supported(proposal.operation)
+                and proposal.supported(proposal.referent)
+            )
             step_effect = (
-                operation in {"next", "skip"} and target == self._step_id(session)
-                and target in session.flow_statuses and session.status == "running"
-                and ((session.ready and self.config.advancement == "manual") or (operation == "skip" and not session.ready))
+                operation in {"next", "skip"}
+                and target == self._step_id(session)
+                and target in session.flow_statuses
+                and session.status == "running"
+                and (
+                    (session.ready and self.config.advancement == "manual")
+                    or (operation == "skip" and not session.ready)
+                )
             )
             workflow_effect = operation in {"start", "stop", "restart"} and target == "workflow"
             unit_effect = (
-                unit is not None and proposal.supported(unit) and unit.choice in {"celsius", "fahrenheit"}
-                and self._step_id(session) == "heat_water" and session.status == "running"
+                unit is not None
+                and proposal.supported(unit)
+                and unit.choice in {"celsius", "fahrenheit"}
+                and self._step_id(session) == "heat_water"
+                and session.status == "running"
                 and unit.choice != session.display_unit
             )
             if (scope_matches and action_supported and (step_effect or workflow_effect)) or (
@@ -265,15 +277,23 @@ class SOPAgent(Agent):
     ) -> bool:
         """Check exact session/run/revision ownership, including fact updates."""
         return (
-            not self._closing and self._sessions.get(participant_id) is snapshot.session
-            and snapshot.session.connected and snapshot.session.run_id == snapshot.run_id
+            not self._closing
+            and self._sessions.get(participant_id) is snapshot.session
+            and snapshot.session.connected
+            and snapshot.session.run_id == snapshot.run_id
             and (not require_revision or snapshot.session.revision == snapshot.revision)
         )
 
-    async def _finish_interaction(self, snapshot: _InteractionSnapshot, turn: AgentTurn, proposal: _InteractionProposal) -> str | None:
+    async def _finish_interaction(
+        self, snapshot: _InteractionSnapshot, turn: AgentTurn, proposal: _InteractionProposal
+    ) -> str | None:
         """Revalidate at commit and publish what actually happened for Conversation."""
         session = snapshot.session
-        action_supported = (proposal.referent is not None and proposal.supported(proposal.operation) and proposal.supported(proposal.referent))
+        action_supported = (
+            proposal.referent is not None
+            and proposal.supported(proposal.operation)
+            and proposal.supported(proposal.referent)
+        )
         operation = proposal.operation.choice if action_supported or proposal.operation.choice == "none" else "unclear"
         target = proposal.referent.choice if proposal.referent is not None else "not_requested"
         unit = proposal.instrument_unit
@@ -288,9 +308,12 @@ class SOPAgent(Agent):
         if operation in {"none", "unclear"} and instrument_unit not in {"celsius", "fahrenheit"}:
             # Informational turns have no stale action to repeat. Conversation
             # should see the latest state even if the workflow advanced/reset.
-            request_scope = self._sessions.get(turn.participant_id) is session and session.connected and not self._closing
+            request_scope = (
+                self._sessions.get(turn.participant_id) is session and session.connected and not self._closing
+            )
         completed_target = (
-            operation in {"next", "skip"} and target != self._step_id(session)
+            operation in {"next", "skip"}
+            and target != self._step_id(session)
             and session.flow_statuses.get(target) in {"completed", "skipped"}
             and self._interaction_is_current(snapshot, turn.participant_id, require_revision=False)
         )
@@ -327,7 +350,9 @@ class SOPAgent(Agent):
                 announcement = (0, asyncio.get_running_loop().create_future())
             response_text = await self._control(session, operation, native_reply_entry=announcement)
             if already_running and self._step_id(session) is not None:
-                response_text += " " + self.config.messages[self._step_id(session)].format_map(self._resolved_settings(session))
+                response_text += " " + self.config.messages[self._step_id(session)].format_map(
+                    self._resolved_settings(session)
+                )
             outcome = "already_running" if already_running else f"workflow_{operation}_applied"
             if session.run_id is not None and previous_run != session.run_id:
                 outcome = f"workflow_{operation}_new_run"
@@ -533,7 +558,9 @@ class SOPAgent(Agent):
         )
         # Bypassing visual confirmation is a manual progression, not a request
         # to omit steeping. The independent timer starts now in both cases.
-        session.timer_start_source = "visual_confirmation" if steeping_confirmation is not None else "user_skipped_visual_check"
+        session.timer_start_source = (
+            "visual_confirmation" if steeping_confirmation is not None else "user_skipped_visual_check"
+        )
         await self._run_step(
             session,
             4,
@@ -560,15 +587,23 @@ class SOPAgent(Agent):
             "target_temperature_f": f"{target_celsius * 9 / 5 + 32:g}",
             "instrument_unit": declared_unit or "not established",
             "comparison_minimum": (
-                f"{target_celsius * 9 / 5 + 32:g} degrees Fahrenheit" if declared_unit == "fahrenheit"
-                else f"{target_celsius:g} degrees Celsius" if declared_unit == "celsius"
-                else f"{target_celsius:g} degrees Celsius or {target_celsius * 9 / 5 + 32:g} degrees Fahrenheit, matching the normalized observed unit"
+                f"{target_celsius * 9 / 5 + 32:g} degrees Fahrenheit"
+                if declared_unit == "fahrenheit"
+                else f"{target_celsius:g} degrees Celsius"
+                if declared_unit == "celsius"
+                else (
+                    f"{target_celsius:g} degrees Celsius or {target_celsius * 9 / 5 + 32:g} degrees Fahrenheit, "
+                    "matching the normalized observed unit"
+                )
             ),
         }
         instructions = self.config.temperature
         completion = DecisionQuestion(
             instructions.completion.instructions.format_map(replacements),
-            {label: criterion.format_map(replacements) for label, criterion in instructions.completion.criteria.items()},
+            {
+                label: criterion.format_map(replacements)
+                for label, criterion in instructions.completion.criteria.items()
+            },
         )
 
         def can_assess(reading: _TemperatureObservation) -> bool:
@@ -662,14 +697,20 @@ class SOPAgent(Agent):
                         # Announce the judge's actual completion evidence. A
                         # skipped check must never become a verified reading.
                         if assessment is not None and assessment["judgment"] == "positive":
-                            instruction = self.config.messages["temperature_verified"].format_map({
-                                "reading_value": assessment["reading_value"],
-                                "reading_unit": assessment["effective_unit"].capitalize(),
-                                "minimum_value": assessment["minimum_value"],
-                                "next_instruction": instruction,
-                            })
+                            instruction = self.config.messages["temperature_verified"].format_map(
+                                {
+                                    "reading_value": assessment["reading_value"],
+                                    "reading_unit": assessment["effective_unit"].capitalize(),
+                                    "minimum_value": assessment["minimum_value"],
+                                    "next_instruction": instruction,
+                                }
+                            )
             elif step_index == 4:
-                message = "tea_contact_skipped" if session.flow_statuses.get("start_steeping") == "skipped" else "tea_contact_verified"
+                message = (
+                    "tea_contact_skipped"
+                    if session.flow_statuses.get("start_steeping") == "skipped"
+                    else "tea_contact_verified"
+                )
                 instruction = self.config.messages[message].format_map({"next_instruction": instruction})
             await self._announce_entry(session, step_index, instruction)
             async with _attempt(
@@ -771,9 +812,24 @@ class SOPAgent(Agent):
 
         if flow_id == "heat_water" and state.observations:
             reading = state.observations[-1].parsed
-            if isinstance(reading, _TemperatureObservation) and reading.value is not None and reading.role != "setpoint" and not reading.has_other_unit:
-                conflict = reading.unit is not None and session.display_unit is not None and reading.unit != session.display_unit
-                gap = "conflicting_units" if conflict else "missing_unit" if reading.unit is None and session.display_unit is None else None
+            if (
+                isinstance(reading, _TemperatureObservation)
+                and reading.value is not None
+                and reading.role != "setpoint"
+                and not reading.has_other_unit
+            ):
+                conflict = (
+                    reading.unit is not None
+                    and session.display_unit is not None
+                    and reading.unit != session.display_unit
+                )
+                gap = (
+                    "conflicting_units"
+                    if conflict
+                    else "missing_unit"
+                    if reading.unit is None and session.display_unit is None
+                    else None
+                )
                 marker = (gap, session.temperature_context_revision)
                 if gap is not None and marker != session.unit_gap_asked and "unit_needed" in self.config.messages:
                     session.unit_gap_asked = marker
@@ -817,7 +873,11 @@ class SOPAgent(Agent):
             reading = observation.parsed
             if isinstance(reading, _TemperatureObservation):
                 reason = _temperature_assessment_issue(reading, session.display_unit)
-                effective_unit = None if reason in {"non_temperature_or_unrecognized_unit", "conflicting_units"} else reading.unit or session.display_unit
+                effective_unit = (
+                    None
+                    if reason in {"non_temperature_or_unrecognized_unit", "conflicting_units"}
+                    else reading.unit or session.display_unit
+                )
                 target_celsius = self._resolved_settings(session)["temperature_c"]
                 facts["assessment"] = {
                     "status": "not_assessed" if reason else "assessed",
@@ -826,8 +886,18 @@ class SOPAgent(Agent):
                     "sampled_at_us": observation.timestamp_us,
                     "reading_value": reading.value,
                     "effective_unit": effective_unit,
-                    "unit_source": "visible" if reading.unit is not None else "user_declared" if effective_unit else None,
-                    "minimum_value": (target_celsius * 9 / 5 + 32 if effective_unit == "fahrenheit" else target_celsius if effective_unit == "celsius" else None),
+                    "unit_source": "visible"
+                    if reading.unit is not None
+                    else "user_declared"
+                    if effective_unit
+                    else None,
+                    "minimum_value": (
+                        target_celsius * 9 / 5 + 32
+                        if effective_unit == "fahrenheit"
+                        else target_celsius
+                        if effective_unit == "celsius"
+                        else None
+                    ),
                     "minimum_unit": effective_unit,
                 }
         return facts
@@ -867,7 +937,10 @@ class SOPAgent(Agent):
                 if session.flow_statuses.get(flow_id) == "running" and session.status == "running"
             },
             "completed_or_skipped_flows": {
-                flow_id: {"outcome": session.flow_statuses.get(flow_id), "state": self._flow_context(session, flow_id, state)}
+                flow_id: {
+                    "outcome": session.flow_statuses.get(flow_id),
+                    "state": self._flow_context(session, flow_id, state),
+                }
                 for flow_id, state in session.flow_states.items()
                 if session.flow_statuses.get(flow_id) != "running"
             },

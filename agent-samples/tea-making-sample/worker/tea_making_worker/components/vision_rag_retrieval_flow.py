@@ -429,7 +429,10 @@ async def run_vision_rag_retrieval_flow(
         if visual_data is not None:
             established_fields = visual_data.model_dump(exclude_none=True)
             observed_fields = observed_visual_data.model_dump(exclude_none=True)
-            if all(name in established_fields and established_fields[name] == value for name, value in observed_fields.items()):
+            if all(
+                name in established_fields and established_fields[name] == value
+                for name, value in observed_fields.items()
+            ):
                 # Retain the whole established model for a weaker consistent
                 # reread; do not merge new complementary identity fragments.
                 observed_visual_data = visual_data

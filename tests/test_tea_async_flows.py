@@ -915,22 +915,43 @@ async def test_typed_partial_observation_stays_unknown_without_a_completion_call
         unit: str | None = None
 
     frames = iter((_frame(1), _frame(2), _frame(3)))
-    observer = SimpleNamespace(execute=AsyncMock(side_effect=[
-        ImageQueryResult(text='{"value":96,"unit":null}'),
-        ImageQueryResult(text='{"value":96,"unit":"fahrenheit"}'),
-        ImageQueryResult(text='{"value":96,"unit":"fahrenheit"}'),
-    ]))
-    decisions = SimpleNamespace(decide=AsyncMock(return_value=DecisionResponse(
-        {"completion": DecisionAnswer("positive", 1, {"positive":1,"negative":0,"unknown":0})}, "fixture", {}, {},
-    )))
+    observer = SimpleNamespace(
+        execute=AsyncMock(
+            side_effect=[
+                ImageQueryResult(text='{"value":96,"unit":null}'),
+                ImageQueryResult(text='{"value":96,"unit":"fahrenheit"}'),
+                ImageQueryResult(text='{"value":96,"unit":"fahrenheit"}'),
+            ]
+        )
+    )
+    decisions = SimpleNamespace(
+        decide=AsyncMock(
+            return_value=DecisionResponse(
+                {"completion": DecisionAnswer("positive", 1, {"positive": 1, "negative": 0, "unknown": 0})},
+                "fixture",
+                {},
+                {},
+            )
+        )
+    )
     states = []
     result = await run_visual_verification_flow(
-        frame_source=AsyncMock(side_effect=lambda: next(frames)), observer=observer, decisions=decisions,
+        frame_source=AsyncMock(side_effect=lambda: next(frames)),
+        observer=observer,
+        decisions=decisions,
         question="Read the current number and unit, retaining unknown fields.",
-        completion=DecisionQuestion("Compare established current readings.", {"positive":"Complete", "negative":"Incomplete", "unknown":"Unclear"}),
-        required_positives=2, window_size=4, poll_interval_seconds=0.001,
-        history_limit=4, observation_text_limit=1000, timeout_seconds=1,
-        observation_model=Reading, can_assess=lambda reading: reading.value is not None and reading.unit is not None,
+        completion=DecisionQuestion(
+            "Compare established current readings.",
+            {"positive": "Complete", "negative": "Incomplete", "unknown": "Unclear"},
+        ),
+        required_positives=2,
+        window_size=4,
+        poll_interval_seconds=0.001,
+        history_limit=4,
+        observation_text_limit=1000,
+        timeout_seconds=1,
+        observation_model=Reading,
+        can_assess=lambda reading: reading.value is not None and reading.unit is not None,
         on_state=AsyncMock(side_effect=states.append),
     )
     partial = next(state for state in states if state.observations and state.observations[-1].parsed.unit is None)
@@ -1037,11 +1058,26 @@ async def test_generation_prerequisite_is_validated_before_frame_or_model_work()
 async def test_generation_prerequisite_false_does_not_block_fully_retrieved_settings():
     arguments = _single_visual_input()
     arguments["can_generate"] = lambda _visual: False
-    arguments["llm"].chat.side_effect = [_chat(json.dumps({
-        "values": {"temperature": {"value":80,"unit":"celsius"}, "steep_duration":{"value":3,"unit":"minutes"}},
-        "sources": {name:{"applicability":"applicable","passage_id":"P1","quote":"Use 80 degrees Celsius for 3 minutes."}
-                    for name in ("temperature","steep_duration")},
-    }))]
+    arguments["llm"].chat.side_effect = [
+        _chat(
+            json.dumps(
+                {
+                    "values": {
+                        "temperature": {"value": 80, "unit": "celsius"},
+                        "steep_duration": {"value": 3, "unit": "minutes"},
+                    },
+                    "sources": {
+                        name: {
+                            "applicability": "applicable",
+                            "passage_id": "P1",
+                            "quote": "Use 80 degrees Celsius for 3 minutes.",
+                        }
+                        for name in ("temperature", "steep_duration")
+                    },
+                }
+            )
+        )
+    ]
     result = await run_vision_rag_retrieval_flow(**arguments)
     assert result.status == "completed"
     assert result.resolved_data.temperature.celsius == 80
@@ -1082,12 +1118,18 @@ async def test_weaker_consistent_identity_preserves_enrichment_partial_settings_
         observation_number += 1
         if observation_number == 4:
             return await block_observation(request)
-        return ImageQueryResult(text=(
-            '{"tea_name":"Moon Orchard","tea_type":"green tea"}' if observation_number == 2
-            else '{"tea_name":"Moon Orchard"}'
-        ))
+        return ImageQueryResult(
+            text=(
+                '{"tea_name":"Moon Orchard","tea_type":"green tea"}'
+                if observation_number == 2
+                else '{"tea_name":"Moon Orchard"}'
+            )
+        )
+
     arguments["observer"] = SimpleNamespace(execute=AsyncMock(side_effect=observe))
-    arguments["llm"].chat.side_effect = [_chat('{"values":{"temperature":{"value":80,"unit":"celsius"},"steep_duration":null}}')]
+    arguments["llm"].chat.side_effect = [
+        _chat('{"values":{"temperature":{"value":80,"unit":"celsius"},"steep_duration":null}}')
+    ]
     states = []
     arguments["on_state"] = AsyncMock(side_effect=states.append)
     task = asyncio.create_task(run_vision_rag_retrieval_flow(**arguments))
@@ -1111,21 +1153,37 @@ async def test_retrieved_range_point_waits_for_new_identity_instead_of_reextract
     arguments["observer"].execute.return_value = ImageQueryResult(text='{"tea_name":"Moon Orchard"}')
     arguments["can_generate"] = lambda identity: identity.tea_type is not None
     quote = "Use 75–82 °C for 2–3 minutes."
-    arguments["retrieval"].execute.return_value = RetrieveResult(results=[RetrievedChunk(source="tea.md",text=quote,score=1)])
-    arguments["llm"].chat.side_effect = [_chat(json.dumps({
-        "values":{"temperature":{"value":80,"unit":"celsius"},"steep_duration":{"value":2.5,"unit":"minutes"}},
-        "sources":{name:{"applicability":"applicable","passage_id":"P1","quote":quote} for name in ("temperature","steep_duration")},
-    }))]
+    arguments["retrieval"].execute.return_value = RetrieveResult(
+        results=[RetrievedChunk(source="tea.md", text=quote, score=1)]
+    )
+    arguments["llm"].chat.side_effect = [
+        _chat(
+            json.dumps(
+                {
+                    "values": {
+                        "temperature": {"value": 80, "unit": "celsius"},
+                        "steep_duration": {"value": 2.5, "unit": "minutes"},
+                    },
+                    "sources": {
+                        name: {"applicability": "applicable", "passage_id": "P1", "quote": quote}
+                        for name in ("temperature", "steep_duration")
+                    },
+                }
+            )
+        )
+    ]
     settled = asyncio.Event()
     states = []
+
     async def state(value):
         states.append(value)
         if value.phase == "observing" and value.passages:
             settled.set()
+
     arguments["on_state"] = state
     task = asyncio.create_task(run_vision_rag_retrieval_flow(**arguments))
     try:
-        await asyncio.wait_for(settled.wait(),1)
+        await asyncio.wait_for(settled.wait(), 1)
         assert arguments["llm"].chat.await_count == 1
         arguments["retrieval"].execute.assert_awaited_once()
         assert states[-1].resolved_data.temperature is None and states[-1].resolved_data.steep_duration is None
@@ -1133,4 +1191,5 @@ async def test_retrieved_range_point_waits_for_new_identity_instead_of_reextract
         assert "requires a generated recommendation" not in states[-1].issue
     finally:
         task.cancel()
-        with pytest.raises(asyncio.CancelledError):await task
+        with pytest.raises(asyncio.CancelledError):
+            await task

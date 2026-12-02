@@ -12,8 +12,8 @@ through its awaited operations; there are no detached observation tasks.
 from __future__ import annotations
 
 import asyncio
-import math
 import json
+import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ValidationError
-
 from xr_ai_models import DecisionQuestion, DecisionService
 from xr_ai_tools.current_frame import ImageFrame
 from xr_ai_tools.vision import ImageQueryRequest, ImageQueryTool
@@ -111,13 +110,18 @@ async def run_visual_verification_flow(
     Re-reading an image cannot confirm a condition twice. Acquisition/model errors
     propagate rather than being silently turned into successful or negative evidence.
     """
-    if observation_model is not None and (not isinstance(observation_model, type) or not issubclass(observation_model, BaseModel)):
+    if observation_model is not None and (
+        not isinstance(observation_model, type) or not issubclass(observation_model, BaseModel)
+    ):
         raise TypeError("observation_model must be a Pydantic model type")
     if can_assess is not None and (observation_model is None or not callable(can_assess)):
         raise ValueError("can_assess requires observation_model and a callable predicate")
     observation_question = question
     if observation_model is not None:
-        observation_question += "\nReturn only a JSON data instance matching this schema, not the schema itself:\n" + json.dumps(observation_model.model_json_schema())
+        observation_question += (
+            "\nReturn only a JSON data instance matching this schema, not the schema itself:\n"
+            + json.dumps(observation_model.model_json_schema())
+        )
     if not question.strip() or set(completion.criteria) != {"positive", "negative", "unknown"}:
         raise ValueError("visual verification requires a question and positive/negative/unknown criteria")
     if type(required_positives) is not int or type(window_size) is not int:

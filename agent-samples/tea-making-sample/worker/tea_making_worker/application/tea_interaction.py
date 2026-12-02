@@ -7,13 +7,57 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
+from dataclasses import replace
 
 from xr_ai_conversation import Conversation
-from xr_ai_models import DecisionInputTooLargeError, DecisionQuestion, DecisionService
+from xr_ai_models import ChatStreamEvent, DecisionInputTooLargeError, DecisionQuestion, DecisionService
 from xr_ai_routing import Admission, AgentTurn, DestinationResult, RoutingAid
 
 from ..components.sop_run_recording import _attempt
 from .tea_sop_agent import SOPAgent, _InteractionProposal
+
+# Only the current Conversation answer consumes its native prefix. The shared
+# model client, context compaction, and concurrent turns keep their own input.
+_NATIVE_REPLY: ContextVar[str | None] = ContextVar("tea_native_reply", default=None)
+_FOLLOW_UP = DecisionQuestion(
+    "Check whether the current user also requests a separate informational answer. "
+    "An interrogative command or a polite request to perform the operation is still only a command.",
+    {
+        "answer": "The user separately asks for information, an explanation, or guidance in this turn.",
+        "none": "There is no additional question beyond the action request.",
+    },
+)
+
+
+class _TeaConversationLanguage:
+    """Prefix an applied native reply to the existing Conversation stream."""
+
+    def __init__(self, service):
+        self._service = service
+
+    async def stream_events(self, messages, **kwargs):
+        native = _NATIVE_REPLY.get()
+        if native is not None:
+            yield ChatStreamEvent("text", text=native + " ")
+            system = messages[0]
+            messages = (
+                replace(
+                    system,
+                    content=(
+                        f"{system.content}\n\n"
+                        "The workflow action has already been handled and its native response has been spoken. "
+                        "Answer only the additional informational request without repeating the action response."
+                    ),
+                ),
+                *messages[1:],
+            )
+        events = self._service.stream_events(messages, **kwargs)
+        try:
+            async for event in events:
+                yield event
+        finally:
+            await events.aclose()
 
 
 class _TeaInteraction:
@@ -61,9 +105,11 @@ class _TeaInteraction:
         operation_state = {"status": snapshot.state["status"], "current_step": snapshot.state["current_step"]}
         if "instrument_unit" in snapshot.state:
             operation_state["instrument_unit"] = snapshot.state["instrument_unit"]
+        answer_follow_up = False
         try:
             result = await self._decisions.decide(
-                {"sop": operation_state, "previous_exchange": state["previous_exchange"], "request": turn.query}, questions
+                {"sop": operation_state, "previous_exchange": state["previous_exchange"], "request": turn.query},
+                questions,
             )
             # A backend may finish after swallowing cancellation. Never move its
             # result into a fresh task or recreate departed participant context.
@@ -83,18 +129,33 @@ class _TeaInteraction:
                 else:
                     allowed_targets.update(snapshot.state["steps"])
                 target_result = await self._decisions.decide(
-                    {**state, "candidate_operation": {
-                        "label": operation.choice, "meaning": config.control_question.criteria[operation.choice],
-                    }, "request": turn.query},
-                    {"referent": DecisionQuestion(
-                        referent.instructions,
-                        {label: criterion.format_map({"operation_criterion": config.control_question.criteria[operation.choice]})
-                         for label, criterion in referent.criteria.items() if label in allowed_targets},
-                    )},
+                    {
+                        **state,
+                        "candidate_operation": {
+                            "label": operation.choice,
+                            "meaning": config.control_question.criteria[operation.choice],
+                        },
+                        "request": turn.query,
+                    },
+                    {
+                        "referent": DecisionQuestion(
+                            referent.instructions,
+                            {
+                                label: criterion.format_map(
+                                    {"operation_criterion": config.control_question.criteria[operation.choice]}
+                                )
+                                for label, criterion in referent.criteria.items()
+                                if label in allowed_targets
+                            },
+                        ),
+                        "follow_up": _FOLLOW_UP,
+                    },
                 )
                 if asyncio.current_task().cancelling():
                     raise asyncio.CancelledError
                 requested_target = target_result.answers["referent"]
+                follow_up = target_result.answers["follow_up"]
+                answer_follow_up = follow_up.choice == "answer" and _InteractionProposal.supported(follow_up)
             proposal = _InteractionProposal(operation, requested_target, result.answers.get("instrument_unit"))
         except DecisionInputTooLargeError:
             # The backend's authoritative limit does not authorize an action.
@@ -115,9 +176,15 @@ class _TeaInteraction:
                 response_claimed = True
 
         native_reply = await self._runner._apply_interaction(snapshot, turn, proposal, started=started_once)
-        if native_reply is not None:
+        if native_reply is None:
+            return await self._conversation.answer(turn, started=started_once)
+        if not answer_follow_up:
             return await self._runner._reply_to_control(turn, native_reply, started=started_once)
-        return await self._conversation.answer(turn, started=started_once)
+        prefix = _NATIVE_REPLY.set(native_reply)
+        try:
+            return await self._conversation.answer(turn, started=started_once)
+        finally:
+            _NATIVE_REPLY.reset(prefix)
 
     async def release(self, _participant_id: str) -> None:
         """Releasing a turn does not stop the runner or close borrowed Conversation."""

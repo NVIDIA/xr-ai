@@ -9,7 +9,17 @@ import re
 from functools import partial
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, ValidationInfo, computed_field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 
 class TeaIdentity(BaseModel):
@@ -21,7 +31,10 @@ class TeaIdentity(BaseModel):
         default=None,
         min_length=1,
         max_length=300,
-        description="Descriptive tea style explicitly printed in legible label text, not its brand or manufacturer; null when unavailable.",
+        description=(
+            "Descriptive tea style explicitly printed in legible label text, "
+            "not its brand or manufacturer; null when unavailable."
+        ),
     )
 
     @field_validator("tea_name", "tea_type", mode="before")
@@ -52,9 +65,17 @@ class _TemperatureObservation(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     value: float | None = Field(default=None, allow_inf_nan=False, strict=True)
-    unit_text: str | None = Field(default=None, max_length=40, description="Exact legible unit text; null when no unit glyph/word can be read.")
+    unit_text: str | None = Field(
+        default=None, max_length=40, description="Exact legible unit text; null when no unit glyph/word can be read."
+    )
     role: Literal["current", "setpoint", "unknown"] = "unknown"
-    role_evidence: str | None = Field(default=None, max_length=120, description="Visible label/mode indicator distinguishing current measurement from setpoint; null if not established.")
+    role_evidence: str | None = Field(
+        default=None,
+        max_length=120,
+        description=(
+            "Visible label/mode indicator distinguishing current measurement from setpoint; null if not established."
+        ),
+    )
 
     @field_validator("role_evidence")
     @classmethod
@@ -132,7 +153,9 @@ def _validate_quantity_source(value: float, unit: str, info: ValidationInfo) -> 
     if not ranges:
         return
     if context.get("source_kind") == "retrieved":
-        raise _RetrievedRangeRequiresRecommendation("A cited range requires a generated recommendation, not a literal retrieved value.")
+        raise _RetrievedRangeRequiresRecommendation(
+            "A cited range requires a generated recommendation, not a literal retrieved value."
+        )
     same_unit_ranges = [(lower, upper) for source_unit, lower, upper in ranges if source_unit == unit]
     if same_unit_ranges:
         point = value
@@ -215,5 +238,9 @@ class BrewingSettings(BaseModel):
     """Validated partial settings; the runner supplies defaults only for missing fields."""
 
     model_config = ConfigDict(extra="forbid")
-    temperature: Annotated[TemperatureSetting | None, BeforeValidator(partial(_prepare_quantity, quantity_model=TemperatureSetting))] = None
-    steep_duration: Annotated[DurationSetting | None, BeforeValidator(partial(_prepare_quantity, quantity_model=DurationSetting))] = None
+    temperature: Annotated[
+        TemperatureSetting | None, BeforeValidator(partial(_prepare_quantity, quantity_model=TemperatureSetting))
+    ] = None
+    steep_duration: Annotated[
+        DurationSetting | None, BeforeValidator(partial(_prepare_quantity, quantity_model=DurationSetting))
+    ] = None

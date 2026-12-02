@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import yaml
 from tea_making_worker.application.application_config import load_config
 from tea_making_worker.application.tea_events import USER_QUERY_TOPIC
+from tea_making_worker.application.tea_interaction import _TeaConversationLanguage, _TeaInteraction
 from tea_making_worker.application.tea_sop_agent import SOP_CONTEXT_SOURCE, SOPAgent
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_hub import FrameUnavailable
@@ -25,6 +26,13 @@ from xr_ai_tools.rag import RetrieveResult
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _SAMPLE = Path(__file__).resolve().parents[1]
+_APPLIED_CONTROLS = {
+    "workflow_start_new_run": "start",
+    "workflow_stop_applied": "stop",
+    "workflow_restart_new_run": "restart",
+    "advanced_confirmed_step": "next",
+    "requested_step_skipped": "skip",
+}
 
 
 class _Decisions:
@@ -91,7 +99,7 @@ async def main():
         return RetrieveResult(results=[])
 
     async def control_output(_turn, _route, _text):
-        """Destinations still publish their normal SDK outputs to this local runtime."""
+        """Discard router feedback; destinations publish replies to the eval runtime."""
 
     sop = SOPAgent(
         config=config.sop,
@@ -103,8 +111,9 @@ async def main():
         context=context,
         runtime=runtime,
     )
+    runtime.register("sop-conversation-context", context.subscriber())
     conversation = Conversation(
-        SimpleNamespace(stream_events=record_conversation_stream),
+        _TeaConversationLanguage(SimpleNamespace(stream_events=record_conversation_stream)),
         context=context,
         system_prompt=config.conversation_system_prompt,
         instructions=config.sop.conversation_instructions,
@@ -113,8 +122,9 @@ async def main():
         output_topic=VOICE_OUTPUT_TOPIC,
     )
     router = AgentRouter(
-        {"workflow": sop, "conversation": conversation},
+        {"tea": _TeaInteraction(sop, conversation, decisions)},
         decisions,
+        default_destination="tea",
         query_topic=USER_QUERY_TOPIC,
         output_topic=VOICE_OUTPUT_TOPIC,
         output=control_output,
@@ -125,53 +135,59 @@ async def main():
     rows = []
     try:
         async with runtime:
-            for index, case in enumerate(cases):
-                participant = f"eval-{index}"
-                for setup_index, query in enumerate(case.get("setup_requests", [])):
-                    await router.handle(AgentTurn(participant, f"setup-{index}-{setup_index}", query))
-                first_call = len(decisions.calls)
-                first_answer_request = len(conversation_requests)
-                started = time.perf_counter()
-                result = await router.handle(AgentTurn(participant, f"case-{index}", case["query"]))
-                calls = decisions.calls[first_call:]
-                destinations = [call["answers"]["destination"] for call in calls if "destination" in call["answers"]]
-                controls = [call["answers"]["control"] for call in calls if "control" in call["answers"]]
-                authorized = any(
-                    call["answers"].get("authorization") == "command"
-                    and call["probabilities"]["authorization"]["command"]
-                    > sum(
-                        probability
-                        for label, probability in call["probabilities"]["authorization"].items()
-                        if label != "command"
-                    )
-                    for call in calls
-                )
-                executed_control = controls[-1] if controls and controls[-1] != "none" and authorized else None
-                destination = "conversation" if len(conversation_requests) > first_answer_request else destinations[-1]
-                passed = destination == case["expected_destination"] and executed_control == case.get(
-                    "expected_control"
-                )
-                row = {
-                    "case": case["name"],
-                    "query": case["query"],
-                    "passed": passed,
-                    "destination": destination,
-                    "control": executed_control,
-                    "response": result.text,
-                    "duration_ms": (time.perf_counter() - started) * 1000,
-                    "sop": sop.context_snapshot(participant),
-                    "decisions": calls,
-                    "conversation_messages": [
-                        {"role": message.role, "content": message.content}
-                        for request in conversation_requests[first_answer_request:]
-                        for message in request
-                    ],
-                }
-                rows.append(row)
-                print(json.dumps(row, ensure_ascii=False))
-                await sop.participant_left(participant)
-            await router.stop()
-            await sop.stop()
+            try:
+                for index, case in enumerate(cases):
+                    participant = f"eval-{index}"
+                    try:
+                        setup = case.get("setup_requests", [])
+                        for setup_index, query in enumerate(setup):
+                            await router.handle(AgentTurn(participant, f"setup-{index}-{setup_index}", query))
+                        setup_status = sop.context_snapshot(participant)["status"]
+                        first_call = len(decisions.calls)
+                        first_answer_request = len(conversation_requests)
+                        started = time.perf_counter()
+                        turn_id = f"case-{index}"
+                        result = await router.handle(AgentTurn(participant, turn_id, case["query"]))
+                        snapshot = sop.context_snapshot(participant)
+                        interaction = snapshot.get("last_interaction")
+                        executed_control = None
+                        if interaction and interaction["turn_id"] == turn_id:
+                            executed_control = _APPLIED_CONTROLS.get(interaction["outcome"])
+                        answered = len(conversation_requests) > first_answer_request
+                        destination = (
+                            "mixed" if answered and executed_control else
+                            "conversation" if answered else "workflow" if result.text else None
+                        )
+                        passed = (
+                            (not setup or setup_status == "running")
+                            and bool(result.text)
+                            and destination == case["expected_destination"]
+                            and executed_control == case.get("expected_control")
+                        )
+                        row = {
+                            "case": case["name"],
+                            "query": case["query"],
+                            "passed": passed,
+                            "destination": destination,
+                            "control": executed_control,
+                            "response": result.text,
+                            "setup_status": setup_status,
+                            "duration_ms": (time.perf_counter() - started) * 1000,
+                            "sop": snapshot,
+                            "decisions": decisions.calls[first_call:],
+                            "conversation_messages": [
+                                {"role": message.role, "content": message.content}
+                                for request in conversation_requests[first_answer_request:]
+                                for message in request
+                            ],
+                        }
+                        rows.append(row)
+                        print(json.dumps(row, ensure_ascii=False))
+                    finally:
+                        await router.participant_left(participant)
+            finally:
+                await router.stop()
+                await sop.stop()
     finally:
         await conversation.close()
         await context.close()

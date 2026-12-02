@@ -84,13 +84,13 @@ started it. Update the checkout, refresh the service environment, and restart
 the model stack before workers. Refer to
 {doc}`/guides/customizing-model-servers` for model startup and shutdown.
 
-### Tea sample uses independent Python flows and two routed agents
+### Tea sample uses independent Python flows and one routed interaction
 
-Tea guidance now composes a control-only `SOPAgent` and SDK `Conversation`
-behind the existing SDK router. General questions go to conversation; explicit
-start/stop/next/skip/reset/restart controls go to the runner. A question or voice
-interruption does not cancel the independently owned procedure. The runner alone
-provides read-only SOP context from labeled flow states.
+The SDK router sends turns to a tea interaction that composes the native SOP
+runner and SDK `Conversation`. It applies authorized controls before answering
+a separate informational request in the same turn. The runner owns the
+procedure and provides read-only SOP context from labeled flow states. Voice
+interruption cancels the reply while the procedure retains its own task scope.
 
 Replace prototype `Workflow`/`load_workflow` and class-based flow imports with
 application-local Python `SOPConfig` and `run_vision_rag_retrieval_flow`,

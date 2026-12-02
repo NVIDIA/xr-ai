@@ -140,7 +140,19 @@ def _sop(data: dict[str, Any]) -> SOPConfig:
         arguments[name] = _decision(configuration, name)
     if set(arguments["control_question"].criteria) != {"start", "stop", "next", "skip", "restart", "none"}:
         raise ValueError("sop control choices are fixed native controls")
-    if set(arguments["authorization_question"].criteria) != {"workflow", "identify", "fill_water", "heat_water", "start_steeping", "steep_timer", "assistant_speech", "physical_activity", "other", "not_requested", "unclear"}:
+    if set(arguments["authorization_question"].criteria) != {
+        "workflow",
+        "identify",
+        "fill_water",
+        "heat_water",
+        "start_steeping",
+        "steep_timer",
+        "assistant_speech",
+        "physical_activity",
+        "other",
+        "not_requested",
+        "unclear",
+    }:
         raise ValueError("sop requested referents must match the native workflow/step targets")
     if arguments["advancement"] not in {"automatic", "manual"}:
         raise ValueError("sop.advancement must be automatic or manual")
