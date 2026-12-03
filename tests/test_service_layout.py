@@ -19,6 +19,7 @@ _REQUIRED_SERVICES = {
     "cloudxr-runtime",
     "embedding-server",
     "magpie-tts",
+    "nemo-speech-cpp",
     "nemotron-omni-llm",
     "nemotron3-nano-llm",
     "openxr-service",
@@ -34,6 +35,7 @@ _MODEL_SERVICES = {
     "clef-server": ("clef-server", "clef_server", 8120),
     "embedding-server": ("embedding-server", "embedding_server", 8109),
     "magpie-tts": ("magpie-tts-server", "magpie_tts_server", 8104),
+    "nemo-speech-cpp": ("xr-ai-nemo-speech-cpp", "nemo_speech_cpp_server", 8113),
     "nemotron-omni-llm": (
         "nemotron-omni-llm-server",
         "nemotron_omni_llm_server",
@@ -125,6 +127,13 @@ def _model_cache_default(package: Path) -> str:
         for path in package.rglob("*.py")
         for node in ast.walk(ast.parse(path.read_text()))
     ):
+        if isinstance(node, ast.Dict):
+            defaults.extend(
+                value.value
+                for key, value in zip(node.keys, node.values)
+                if isinstance(key, ast.Constant) and key.value == "model_cache"
+                and isinstance(value, ast.Constant) and isinstance(value.value, str)
+            )
         if not isinstance(node, ast.Call):
             continue
         if isinstance(node.func, ast.Name) and node.func.id == "resolve_model_cache":
