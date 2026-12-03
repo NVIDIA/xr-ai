@@ -21,7 +21,6 @@ from tea_making_worker.spec import load_workflow
 from tea_making_worker.transcript import TranscriptAgent
 from tea_making_worker.video_log import VideoLogAgent
 from tea_making_worker.workflow import GuidanceAgent, _state_contract
-from tea_making_worker.workflow_tools import workflow_commit_tool
 from xr_ai_models import ChatMessage, LLMService, load_models_config, make_llm
 from xr_ai_tools import ToolSet
 from xr_ai_tools.image import ImageRegistry
@@ -129,12 +128,7 @@ def _observation_turn(
     session = guidance.store.get(participant_id)
     step = guidance.workflow.step(str(case["step"]))
     quick = guidance._named_tools(session, step.agent.tools)
-    commit = workflow_commit_tool(
-        guidance.store,
-        session,
-        expected_step_id=step.id,
-        expected_revision=session.revision,
-    )
+    commit = guidance._observation_commit_tool(session, step, session.revision)
     tools = ToolSet({commit.name: commit, **dict(quick.items())})
     request = json.dumps(
         {
@@ -156,6 +150,30 @@ def _observation_turn(
         ChatMessage(role="system", content=system),
         ChatMessage(role="user", content=request),
     ), tools
+
+
+def _observation_errors(
+    case: dict[str, Any], arguments: dict[str, Any], state: dict[str, Any],
+) -> list[str]:
+    errors = []
+    updates = arguments.get("updates")
+    if not isinstance(updates, dict):
+        return ["observation did not return a state patch"]
+    if "expected_updates" in case and updates != case["expected_updates"]:
+        errors.append(f"observation updates were {updates!r}, expected {case['expected_updates']!r}")
+    if "expected_effective_updates" in case:
+        changes = {
+            key: value for key, value in updates.items()
+            if key not in state or type(value) is not type(state[key]) or value != state[key]
+        }
+        if changes != case["expected_effective_updates"]:
+            errors.append(
+                f"observable state changes were {changes!r}, expected {case['expected_effective_updates']!r}"
+            )
+    expected_evidence = case.get("expected_evidence")
+    if expected_evidence is not None and arguments.get("evidence") != expected_evidence:
+        errors.append(f"observation evidence was {arguments.get('evidence')!r}, expected {expected_evidence!r}")
+    return errors
 
 
 async def main() -> None:
@@ -234,16 +252,8 @@ async def main() -> None:
                 except json.JSONDecodeError:
                     pass
                 else:
-                    if arguments.get("updates") != case.get("expected_updates"):
-                        errors.append(
-                            f"observation updates were {arguments.get('updates')!r}, "
-                            f"expected {case.get('expected_updates')!r}"
-                        )
-                    expected_evidence = case.get("expected_evidence")
-                    if expected_evidence is not None and arguments.get("evidence") != expected_evidence:
-                        errors.append(
-                            f"observation evidence was {arguments.get('evidence')!r}, expected {expected_evidence!r}"
-                        )
+                    if isinstance(arguments, dict):
+                        errors.extend(_observation_errors(case, arguments, guidance.store.get(participant_id).state))
             normalized_content = _normalize_response(content)
             expected_response = case.get("expected_response")
             if expected_response is not None and normalized_content != _normalize_response(
