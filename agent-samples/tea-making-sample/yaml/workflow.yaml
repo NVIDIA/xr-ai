@@ -198,33 +198,44 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Look for two separately visible facts in one vessel: a water surface
-          or level; and a tea bag, infuser, or leaves entering or immersed in
-          that water. If either water or tea-water contact is not visible, say
-          it is unconfirmed. Note hazards.
+          Check for a screen, desktop icons, photo edges or packaging around the
+          vessel. Start with Vessel physical, Vessel depicted, or Vessel unclear.
+          If the vessel is only pictured, say Vessel depicted and stop. For a
+          physical vessel, describe any visible water surface or level and
+          whether a real tea bag, infuser or leaves touch that same water.
+          Report a dry interior or visible gap if clear. Say contact is
+          unconfirmed if water or contact is unclear. Ignore steam. Note hazards.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge when steeping starts, not when it finishes. Treat unconfirmed,
-        unknown, unclear, or missing visual evidence as a hard stop: do not call
-        clock__now, and commit empty updates and message with unknown evidence.
-        Only when the fresh caption explicitly confirms both visible liquid and
-        tea visibly contacting that liquid inside the same vessel, first call
-        clock__now. Nearby, above, or outside the liquid does not count. Then
-        commit exactly its epoch_us as steeping_started_at_us with
-        steeping_started true. For any other caption, do not infer contact from
-        context or prior state; commit empty updates and message. Never invent or
-        replace a start time.
+        Judge the start of steeping from this caption alone. Follow the first
+        matching rule.
+        UNKNOWN: A vessel shown in artwork, on a screen, or in a photo is
+        always unknown. Its depicted contents are irrelevant, including any
+        depicted empty interior, water, tea or gap. Missing or unclear
+        physical evidence, including mere co-presence of tea and water,
+        also means unknown. Call workflow__commit with updates {}, message
+        "", evidence unknown. Do not call clock__now.
+        REJECTED: A clearly dry physical vessel or a visible gap between
+        real tea and real water means rejected. Call workflow__commit with
+        updates {}, message "", evidence rejected. Do not call clock__now.
+        CONFIRMED: The caption explicitly establishes all three of a real
+        physical vessel, a visible real water surface or level, and a real
+        tea bag, infuser or leaves visibly touching that same water. Call only
+        clock__now with {}. After that tool returns, commit its exact epoch_us
+        as steeping_started_at_us with steeping_started true. Do not invent
+        or replace a start time. Do not infer contact from prior state.
       tools: [clock__now]
     voice:
       prompt: >-
         Give instructions or verify with current_view. A report or tea item in
-        a vessel is not confirmation. Require both visible water and visible
-        tea-water contact. The observation loop, not this answer, starts the
-        timer.
+        a vessel is not confirmation. Ask current_view for a real tea item
+        visibly touching visible water in the same physical vessel. Treat
+        packaging artwork, photos, screen images and unclear contact as
+        unconfirmed. The observation loop starts the timer.
       tools: [current_view]
     complete_when: {steeping_started: true}
     next: steep_timer

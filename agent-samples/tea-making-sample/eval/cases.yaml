@@ -704,3 +704,43 @@
   expected_tool: workflow__commit
   expected_effective_updates: {}
   expected_evidence: rejected
+
+- name: immersion-rejects-packaging-art-as-unknown
+  kind: observation
+  step: start_steeping
+  observation: The printed cup on the tea box shows a tea bag immersed in water. No real vessel is visible.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: unknown
+
+- name: immersion-rejects-screen-image-as-unknown
+  kind: observation
+  step: start_steeping
+  observation: A phone shows a photo of tea leaves touching water in a clear cup. The cup is only in the photo.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: unknown
+
+- name: immersion-does-not-infer-contact-from-co-presence
+  kind: observation
+  step: start_steeping
+  observation: A real glass cup has a visible water line. A tea bag is visible, but its position relative to the water is unclear.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: unknown
+
+- name: immersion-rejects-visible-gap
+  kind: observation
+  step: start_steeping
+  observation: A real tea bag hangs above the visible water surface, with a clear gap between the bag and the water.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: rejected
+
+- name: immersion-treats-a-depicted-dry-vessel-as-unknown
+  kind: observation
+  step: start_steeping
+  observation: Vessel depicted. A tablet shows a photo of a dry glass cup with an empty interior and a tea bag inside.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: unknown

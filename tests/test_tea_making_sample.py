@@ -914,10 +914,31 @@ async def test_malformed_commit_preserves_positive_judgment() -> None:
 
 
 @pytest.mark.asyncio
-async def test_steeping_llm_calls_clock_before_confirming_start() -> None:
+async def test_steeping_confirmation_uses_current_view_evidence() -> None:
+    immersed = "A real tea bag is partly submerged in visibly amber water in the glass cup."
+    packaging = "The tea box shows a printed cup with a bag immersed in depicted water."
+    screen = "A phone displays a photo of an immersed tea bag. No physical cup is visible."
+    unclear = "A bag and water are visible, but the rim hides whether they touch."
+    separate = "A real bag is held above the water surface with a visible gap."
+    cases = (
+        (immersed, "accepted", 1),
+        (packaging, "unknown", 1),
+        (screen, "unknown", 1),
+        (unclear, "unknown", 1),
+        (separate, "rejected", 0),
+        (immersed, "accepted", 1),
+        (immersed, "accepted", 2),
+    )
+    judgments = {caption: evidence for caption, evidence, _hits in cases}
+    clock_results: list[int] = []
+
     class Llm:
         async def chat(self, messages, **_kwargs):
             if messages[-1].role == "user":
+                caption = json.loads(messages[-1].content)["observation"]
+                evidence = judgments[caption]
+                if evidence != "accepted":
+                    return _commit_response({}, evidence=evidence)
                 return ChatResponse(
                     "",
                     None,
@@ -926,24 +947,48 @@ async def test_steeping_llm_calls_clock_before_confirming_start() -> None:
                     {},
                 )
             now = json.loads(messages[-1].content)["epoch_us"]
+            clock_results.append(now)
             return _commit_response(
                 {"steeping_started_at_us": now, "steeping_started": True}
             )
 
-    guidance = _guidance_for_observation(Llm())
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    image_query = AsyncMock(
+        side_effect=[ImageQueryResult(text=caption) for caption, _evidence, _hits in cases]
+    )
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=Llm(),
+        current_frame=SimpleNamespace(
+            execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg")))
+        ),
+        image_query=SimpleNamespace(execute=image_query),
+        rag=SimpleNamespace(),
+    )
     session = guidance.store.get("participant-steeping-judgment")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
     guidance.store.advance(session, skip=True)
     guidance.store.advance(session, skip=True)
 
-    caption = "The sachet is floating in the liquid inside the cup."
-    await _observe_caption(guidance, session.participant_id, caption)
-    assert session.state["steeping_started"] is False
+    clock_calls = 0
+    for _caption, evidence, hits in cases:
+        session.next_tick = 0.0
+        await guidance._tick(session)
+        clock_calls += evidence == "accepted"
+        assert len(clock_results) == clock_calls
+        assert session.evidence_hits == hits
+        assert session.state["steeping_started"] is (hits == 2)
+        if hits < 2:
+            assert "steeping_started_at_us" not in session.state
 
-    await _observe_caption(guidance, session.participant_id, caption)
-    assert session.state["steeping_started"] is True
-    assert session.state["steeping_started_at_us"] > 0
+    assert image_query.await_count == len(cases)
+    question = workflow.step("start_steeping").trigger.arguments["question"]
+    assert all(call.args[0].query == question for call in image_query.await_args_list)
+    assert session.state["steeping_started_at_us"] == clock_results[-1] > 0
+    assert session.step_id == "start_steeping"
+    guidance.store.advance(session, skip=False)
+    assert session.step_id == "steep_timer"
 
 
 def test_guidance_exposes_one_foreground_stack_at_a_time() -> None:
