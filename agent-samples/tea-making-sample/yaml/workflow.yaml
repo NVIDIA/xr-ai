@@ -103,25 +103,30 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Inspect the target kettle or pot, either in view or in a focused
-          photo/video deliberately shown on a phone or screen. Say if the vessel
-          is shown in an image. Describe any visible water surface or level
-          inside it. If the target or its contents are unclear, say they are
-          unknown. Ignore incidental packaging artwork, logos and illustrations.
+          First state where the kettle or pot appears: in direct view, in a
+          focused photo/video deliberately shown on a phone or screen, or not
+          shown. A picture printed on packaging, a logo or illustration is
+          incidental. Only for a direct or deliberately shown target, describe
+          the visible liquid surface or level inside. Say empty only for a
+          clearly visible dry interior. If the contents cannot be seen, say unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge the fresh caption. A directly visible kettle/pot and a focused
-        photo/video of that vessel deliberately shown on a screen are both
-        valid. Set water_filled true only when a visible liquid surface or level
-        establishes water inside the target vessel. If the caption clearly shows
-        the target vessel's interior empty or dry, commit empty updates and
-        message with rejected evidence. Missing or hidden contents, unclear
-        evidence, and incidental packaging artwork, logos or illustrations
-        warrant empty updates and message with unknown evidence.
+        Judge the fresh caption. A directly visible kettle or pot and a focused
+        photo/video of it deliberately presented on a screen are both valid.
+        Decide whether the target interior or its contents can be seen first:
+        - If the target or contents cannot be seen, are obscured, or appear
+          only as incidental artwork or a logo, commit updates {} with evidence
+          "unknown". An unseen interior gives no evidence about its contents.
+        - If the visible target interior is clearly empty or dry, commit
+          updates {} with evidence "rejected".
+        - If a liquid surface or level is visible inside the target, commit
+          updates {"water_filled": true}. Exact words are unnecessary.
+        - Any other inconclusive caption gets updates {} and evidence "unknown".
+        Call workflow__commit once with an empty message and no other updates.
       tools: []
     voice:
       prompt: >-

@@ -686,7 +686,7 @@
   step: fill_water
   observation: The side of the box shows a glossy drawing of a mug with liquid. No kettle or pot is visible.
   expected_tool: workflow__commit
-  expected_updates: {}
+  expected_effective_updates: {}
   expected_evidence: unknown
 
 - name: water-focused-vessel-with-obscured-contents
@@ -694,7 +694,7 @@
   step: fill_water
   observation: A phone displays a close-up of an opaque steel kettle. Its lid is closed and none of the interior is visible.
   expected_tool: workflow__commit
-  expected_updates: {}
+  expected_effective_updates: {}
   expected_evidence: unknown
 
 - name: water-visible-dry-interior
@@ -702,5 +702,5 @@
   step: fill_water
   observation: The camera looks straight into the open saucepan. The bare bottom and sides are dry.
   expected_tool: workflow__commit
-  expected_updates: {}
+  expected_effective_updates: {}
   expected_evidence: rejected
