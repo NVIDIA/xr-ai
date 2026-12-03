@@ -148,6 +148,11 @@ The runtime delivers events but does not absorb application state or
 concurrency. Moving a task to another agent also means moving its cancellation,
 locks, and participant cleanup.
 
+The water check accepts visible liquid in the target kettle or pot when the
+user shows the vessel directly or deliberately presents a focused photo or
+video of it. Decorations on packaging and views that hide the vessel interior
+leave the water unconfirmed.
+
 ## Source map
 
 | File | Purpose | Typical adaptation |
