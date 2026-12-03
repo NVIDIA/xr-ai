@@ -760,51 +760,58 @@ async def _observe_caption(
 
 
 @pytest.mark.asyncio
-async def test_water_presence_is_judged_by_observation_llm() -> None:
-    captions: list[str] = []
-
-    class Llm:
-        async def chat(self, messages, **_kwargs):
-            request = json.loads(messages[-1].content)
-            caption = request["observation"]
-            captions.append(caption)
-            updates = (
-                {"water_filled": True}
-                if caption.startswith("A reflective pool")
-                else {}
+async def test_water_trigger_and_observation_preserve_confirmation_boundaries() -> None:
+    cases = (
+        ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
+        ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
+        ("A tea carton shows a drawing of a filled cup.", "unknown", 1, False),
+        ("A phone shows a kettle with the lid closed.", "unknown", 1, False),
+        ("The phone shows clear liquid rippling inside the open kettle.", "positive", 2, True),
+    )
+    current_frame = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg"))),
+    )
+    vision = SimpleNamespace(
+        execute=AsyncMock(side_effect=[ImageQueryResult(text=caption) for caption, *_ in cases]),
+    )
+    judge = SimpleNamespace(
+        chat=AsyncMock(side_effect=[
+            _commit_response(
+                {"water_filled": True} if evidence == "positive" else {},
+                evidence="rejected" if evidence == "positive" else evidence,
             )
-            return _commit_response(updates)
-
-    guidance = _guidance_for_observation(Llm())
+            for _, evidence, _, _ in cases
+        ])
+    )
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=judge,
+        current_frame=current_frame,
+        image_query=vision,
+        rag=SimpleNamespace(),
+    )
     session = guidance.store.get("participant-water-judgment")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
+    step = workflow.step("fill_water")
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "The lid is open, but the vessel appears empty.",
-    )
-    assert session.state["water_filled"] is False
+    for (caption, _, hits, complete) in cases:
+        observation = await guidance._trigger(session.participant_id, step, dict(session.state))
+        assert observation.available
+        assert observation.value == caption
+        assert vision.execute.await_args.args[0].query == step.trigger.arguments["question"]
+        await _observe_caption(guidance, session.participant_id, observation.value)
+        messages = judge.chat.await_args.args[0]
+        assert step.agent.prompt in messages[0].content
+        assert json.loads(messages[-1].content)["observation"] == caption
+        assert session.evidence_hits == hits
+        assert session.state["water_filled"] is complete
+        assert session.step_id == "fill_water"
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "A reflective pool occupies the lower half of the vessel.",
-    )
-    assert session.state["water_filled"] is False
+    guidance.store.advance(session, skip=False)
+    assert session.step_id == "heat_water"
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "A reflective pool is clearly visible inside the vessel.",
-    )
-    assert session.state["water_filled"] is True
-    assert captions == [
-        "The lid is open, but the vessel appears empty.",
-        "A reflective pool occupies the lower half of the vessel.",
-        "A reflective pool is clearly visible inside the vessel.",
-    ]
 
 
 @pytest.mark.asyncio
@@ -2100,7 +2107,7 @@ def test_foreground_prompt_has_route_eval_cases() -> None:
     ]
     assert advance_cases
     assert all(isinstance(case.get("expected_skip"), bool) for case in advance_cases)
-    observation_cases = [case for case in cases if case.get("kind") == "observation"]
+    observation_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "identify"]
     assert len(observation_cases) >= 4
     assert all(case["expected_updates"] == {} for case in observation_cases)
 

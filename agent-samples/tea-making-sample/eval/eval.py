@@ -125,8 +125,8 @@ def _observation_turn(
     case: dict[str, Any],
     participant_id: str,
 ) -> tuple[tuple[ChatMessage, ...], ToolSet]:
+    _active_route(guidance, case, participant_id)
     session = guidance.store.get(participant_id)
-    guidance.store.start(session)
     step = guidance.workflow.step(str(case["step"]))
     quick = guidance._named_tools(session, step.agent.tools)
     commit = workflow_commit_tool(
@@ -238,6 +238,11 @@ async def main() -> None:
                         errors.append(
                             f"observation updates were {arguments.get('updates')!r}, "
                             f"expected {case.get('expected_updates')!r}"
+                        )
+                    expected_evidence = case.get("expected_evidence")
+                    if expected_evidence is not None and arguments.get("evidence") != expected_evidence:
+                        errors.append(
+                            f"observation evidence was {arguments.get('evidence')!r}, expected {expected_evidence!r}"
                         )
             normalized_content = _normalize_response(content)
             expected_response = case.get("expected_response")
