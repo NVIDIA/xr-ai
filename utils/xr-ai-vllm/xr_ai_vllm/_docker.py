@@ -1255,6 +1255,8 @@ def pid_on_port(port: int) -> int | None:
 
 def is_xr_ai_server_process(pid: int, label: str, port: int) -> bool:
     """Return whether *pid* has the expected xr-ai server command line."""
+    if label == "speech":
+        return has_ownership_marker(pid, port, "XR_AI_NEMO_SPEECH")
     try:
         command = Path(f"/proc/{pid}/cmdline").read_text(errors="replace")
     except OSError:

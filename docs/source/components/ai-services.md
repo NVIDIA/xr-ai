@@ -21,6 +21,7 @@ not add vendor SDKs or hand-written HTTP clients.
 | Server | Command | Port | Model | Backend |
 |---|---|---|---|---|
 | `services/vlm-server/` | `vlm_server` | 8100 | Cosmos3 Nano Reasoner | vLLM (pip or docker) |
+| `services/nemo-speech-cpp/` | `nemo_speech_cpp_server` | 8113 | Parakeet v3 + Magpie + NanoCodec GGUF | Native ASR and TTS, conversational sample |
 | `services/stt-server/` | `stt_server` | 8103 | parakeet-tdt-0.6b-v3 | NeMo ASR in-process |
 | `services/speaker-stt/` | `speaker_stt` | 8102 | Nemotron 3 Diarization + Multitalker Parakeet | NeMo streaming ASR |
 | `services/magpie-tts/` | `magpie_tts_server` | 8104 | magpie_tts_multilingual_357m | NeMo TTS in-process |
@@ -560,7 +561,9 @@ its persistent process with `start_new_session=True`, reuses a healthy server
 that survived a previous stack run, and is stopped by the sample's model
 command with `--stop` when selected in that stack.
 
-Most shipped model-server profiles that include voice select speaker ASR;
+The conversational sample uses NeMo-Speech.cpp for batch STT and Magpie TTS;
+refer to {doc}`/guides/trying-nemo-speech-cpp`. Other voice model-server profiles
+select speaker ASR;
 `procedure-capture-guide` selects batch STT for narration without speaker
 enrollment. When selected, the speaker STT launcher waits for model loading,
 decoder warmup, and HTTP readiness before reporting ready, then reuses a warm

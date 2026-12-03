@@ -164,6 +164,37 @@ under OpenMDW-1.1 and
 under the NVIDIA Open Model License. Refer to the corresponding model
 repositories for their license texts and download terms.
 
+### NeMo-Speech.cpp conversational speech
+
+The conversational sample launches an independently installed
+[NeMo-Speech.cpp v0.3.1](https://github.com/NVIDIA/NeMo-Speech.cpp/tree/v0.3.1),
+release commit `abb0523d8c9cd47737ebf0f6cbe389e5537ff0f8`. NVIDIA-authored
+runtime code is Apache-2.0; llama.cpp/ggml and cpp-httplib retain their MIT
+licenses. The documented source build excludes optional Flashlight/KenLM
+(KenLM is primarily LGPL-2.1-or-later). Prebuilt archives and CUDA/system
+libraries have their own included notices and redistribution terms; inspect
+the selected artifact rather than applying the runtime license to all of it.
+Retain the runtime's LICENSE, NOTICE, and applicable third-party notices when
+redistributing it. XR AI redistributes neither its binaries nor these weights.
+
+The v0.3.1 model index pins these downloads:
+
+| Model | Hugging Face revision | Terms |
+|---|---|---|
+| `nvidia/parakeet-tdt-0.6b-v3` Q8 GGUF | `541d1f99c6b0c3cd0b11a95167540bb8edefd82b` | CC-BY-4.0 |
+| `nvidia/magpie_tts_multilingual_357m` GGUF and tokenizer | `19806879b16d3f2ccf28fb112b1bcd16a3c7923e` | NVIDIA Open Model License |
+| `nvidia/nemo-nano-codec-22khz-1.89kbps-21.5fps` decoder GGUF | `fc00890b604aa2de298d2641ffc6c5f6caf8c4d7` | NVIDIA Open Model License |
+
+The corresponding GGUF SHA-256 values are
+`e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e`,
+`30d27551fc4a050e8095139f0185796024493373e83d49443c8ddba33c514e68`, and
+`cc86d36d821a27cdc1d4ef600a3e2b0dabe76e88fcc2a8652d9543134c07ef2d`,
+respectively. The runtime's index additionally records tokenizer-member hashes.
+Refer to each pinned Hugging Face model card and license before using or
+redistributing those assets. GGUF conversion does not replace their terms.
+Switching this sample from Pocket TTS to Magpie/NanoCodec changes its speech
+generation model terms from CC-BY-4.0 to the NVIDIA Open Model License.
+
 ### Pocket TTS model and voice
 
 Pocket TTS 3.1.0 pins the following downloaded artifacts for the default

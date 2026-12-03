@@ -27,6 +27,9 @@ launcher. Server identities are shared across samples, but reuse checks differ:
 - **vLLM Docker:** reuse requires the expected container name and a matching
   launch-configuration fingerprint. On the selected ports, startup can evict
   other xr-ai containers and listeners, or recreate a changed container.
+- **NeMo-Speech.cpp:** reuse requires an owned native listener with the same
+  effective configuration and both ASR/TTS capabilities ready. Stop before
+  changing its model settings or binary.
 - **Pocket TTS:** reuses a listener whose `/health` endpoint returns HTTP 200
   and identifies Pocket TTS, without checking ownership or a
   launch-configuration fingerprint.
@@ -41,7 +44,7 @@ unchanged or obtain permission from their operator to replace them.
 
 | Sample | Servers |
 |---|---|
-| Conversation example | Speaker ASR, Pocket TTS, Nemotron Omni, Cosmos VLM, Clef router |
+| Conversation example | NeMo-Speech.cpp ASR + Magpie TTS, Nemotron Omni, Cosmos VLM, Clef router |
 | Simple VLM (legacy) | speaker ASR, Pocket TTS, Cosmos VLM |
 | Lab instrument monitoring | Speaker ASR, TTS, Nemotron Omni, Cosmos VLM |
 | Tea making | Speaker ASR, TTS, Nemotron Omni, Nemotron embedding |
@@ -54,7 +57,9 @@ embeddings. XR rendering uses one Omni server for its LLM roles and does not
 need embeddings. Hubs, workers, RAG, scene, and rendering processes remain in
 the agent launcher; the model launcher brings up inference servers only.
 
-The conversation example, Simple VLM, lab monitoring, tea making, and XR render
+The conversation example uses native batch STT and TTS on port 8113 without
+speaker selection; install the runtime as described in
+{doc}`trying-nemo-speech-cpp`. Simple VLM, lab monitoring, tea making, and XR render
 workers require speaker ASR on port 8102. They do not contain a batch-STT model
 role or automatically fall back to the batch server on 8103. Procedure capture
 and guide uses batch STT on port 8103 with speaker selection disabled.

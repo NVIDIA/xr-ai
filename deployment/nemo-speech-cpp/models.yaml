@@ -9,6 +9,15 @@ models:
     endpoint:
       base_url: http://127.0.0.1:8113
       health_path: /ready
-      timeout: 120
+      timeout: 300
+    deployment:
+      ownership: external
+  tts:
+    adapter:
+      preset: magpie_tts
+    endpoint:
+      base_url: http://127.0.0.1:8113
+      health_path: /ready
+      timeout: 300
     deployment:
       ownership: external

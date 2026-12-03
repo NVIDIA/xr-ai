@@ -72,6 +72,18 @@ def test_pip_ownership_marker_matches_service_port(tmp_path, monkeypatch) -> Non
     assert not xr_ai_vllm._docker.is_xr_ai_server_process(1234, "omni", 8107)
 
 
+def test_native_speech_cleanup_requires_its_own_marker_and_port(tmp_path, monkeypatch) -> None:
+    proc_root = tmp_path / "proc" / "1234"
+    proc_root.mkdir(parents=True)
+    environment = proc_root / "environ"
+    monkeypatch.setattr(_ownership, "Path", lambda _path: proc_root / _path.rsplit("/", 1)[-1])
+    environment.write_bytes(b"XR_AI_VLLM_MANAGED=1\0XR_AI_VLLM_PORT=8113\0")
+    assert not xr_ai_vllm._docker.is_xr_ai_server_process(1234, "speech", 8113)
+    environment.write_bytes(b"XR_AI_NEMO_SPEECH_MANAGED=1\0XR_AI_NEMO_SPEECH_PORT=8113\0")
+    assert xr_ai_vllm._docker.is_xr_ai_server_process(1234, "speech", 8113)
+    assert not xr_ai_vllm._docker.is_xr_ai_server_process(1234, "speech", 8114)
+
+
 def test_unmarked_pocket_process_is_not_owned(tmp_path, monkeypatch) -> None:
     proc_root = tmp_path / "proc" / "1234"
     proc_root.mkdir(parents=True)

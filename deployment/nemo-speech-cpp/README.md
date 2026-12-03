@@ -3,9 +3,10 @@
   SPDX-License-Identifier: Apache-2.0
 -->
 
-# NeMo-Speech.cpp STT trial
+# NeMo-Speech.cpp speech checks
 
-An opt-in consumer profile, server configuration, and known-speech check for
-NeMo-Speech.cpp v0.3.1. Follow
-[Trying NeMo-Speech.cpp](https://nvidia.github.io/xr-ai/latest/guides/trying-nemo-speech-cpp.html)
-for setup, sample integration, license boundaries, and qualification limits.
+A consumer profile for independently started native speech endpoints and a
+real STT/TTS round-trip check. The conversational sample's model stack starts
+the managed service in `services/nemo-speech-cpp/`. Follow
+[Conversational sample with NeMo-Speech.cpp](https://nvidia.github.io/xr-ai/latest/guides/trying-nemo-speech-cpp.html)
+for installation, launch commands, behavior changes, and license boundaries.

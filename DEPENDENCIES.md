@@ -466,6 +466,19 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Commands:
   - `magpie_tts_server` → `magpie_tts_server.__main__:run`
 
+#### `xr-ai-nemo-speech-cpp` — [`services/nemo-speech-cpp/`](services/nemo-speech-cpp/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `pyyaml>=6.0`
+  - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `nemo_speech_cpp_server` → `nemo_speech_cpp_server.__main__:run`
+
 #### `nemotron-omni-llm-server` — [`services/nemotron-omni-llm/`](services/nemotron-omni-llm/)
 
 - Python: `>=3.11,<3.15`

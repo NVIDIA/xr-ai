@@ -17,6 +17,23 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Conversational sample native speech
+
+The conversational sample now starts NeMo-Speech.cpp v0.3.1 for both Parakeet
+STT and Magpie TTS, replacing its speaker-STT and Pocket TTS processes. Stop
+the old model stack with the old checkout before upgrading; the new stack
+stops only its configured services and will not stop old listeners on ports
+8102 and 8105. Install the native runtime and export `NEMO_SPEECH_CPP_BIN`
+following {doc}`/guides/trying-nemo-speech-cpp`, then start the sample normally.
+
+The sample uses batch STT without enrolled-speaker or overlap filtering.
+Conversation start/stop phrases and interruption remain in XR AI, but apply
+to all recognized microphone speech. Magpie HTTP TTS buffers each sentence
+before playback; cancellation stops playback/client waiting and can leave the
+native sentence synthesis running. Magpie and NanoCodec weights use the NVIDIA
+Open Model License, replacing Pocket TTS's CC-BY-4.0 model terms. Other samples
+retain their existing speech backends.
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

@@ -284,7 +284,7 @@ def test_embedding_launches_default_model_with_existing_endpoint(monkeypatch):
 
 
 _SAMPLES = {
-    "conversation-example": ("speaker-stt", "tts", "omni", "vlm", "clef"),
+    "conversation-example": ("speech", "omni", "vlm", "clef"),
     "procedure-capture-guide": ("stt", "tts", "omni", "vlm"),
     "simple-vlm-example": ("speaker-stt", "tts", "vlm"),
     "lab-instrument-monitoring": ("speaker-stt", "tts", "omni", "vlm"),
@@ -321,6 +321,22 @@ def test_sample_profiles_match_deployment(tmp_path, sample, profile):
         config = yaml.safe_load(Path(process.config).read_text())
         assert config["model_cache"] == str((_REPO_ROOT / "models").resolve())
         assert process.port == config["port"]
+
+
+def test_conversation_replaces_both_speech_roles_without_enrollment():
+    base = _REPO_ROOT / "agent-samples/conversation-example"
+    models = load_models_config(base / "yaml/models.json")
+    stt, tts = models.stt("stt"), models.tts("tts")
+    assert stt.endpoint.base_url == tts.endpoint.base_url == "http://127.0.0.1:8113"
+    assert stt.endpoint.health_path == tts.endpoint.health_path == "/ready"
+    assert stt.adapter.kind == tts.adapter.kind == "openai_compat"
+    # Selecting Pocket's streaming capability would use an incompatible PCM protocol.
+    assert tts.adapter.capabilities.get("streaming") is not True
+    gate = yaml.safe_load((base / "yaml/voice_gate.yaml").read_text())
+    assert gate["speaker"]["enabled"] is False
+    assert gate["mode"] == "conversation"
+    assert gate["conversation"]["start_phrase"] == "Start talking to me"
+    assert gate["conversation"]["stop_phrase"] == "Stop talking to me"
 
 
 @pytest.fixture

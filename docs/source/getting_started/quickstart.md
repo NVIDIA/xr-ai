@@ -80,6 +80,11 @@ conversation and questions about the current view with opt-in visual alerts
 and note-taking. Refer to {doc}`/reference/conversation-example` for its
 behavior, configuration, and architecture.
 
+Install NeMo-Speech.cpp v0.3.1 with ASR, TTS, and HTTP support, and export
+`NEMO_SPEECH_CPP_BIN` following {doc}`/guides/trying-nemo-speech-cpp` before
+starting this sample. Its native speech path uses ordinary microphone STT
+without enrolled-speaker filtering.
+
 From the repository root, enter the sample directory and start its local models:
 
 ```bash

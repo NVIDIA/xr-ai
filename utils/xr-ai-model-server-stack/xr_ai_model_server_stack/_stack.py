@@ -16,6 +16,7 @@ from xr_ai_vllm import stop_persistent_servers
 _SERVICES_DIR = Path(__file__).resolve().parents[3] / "services"
 # The explicit order leaves Omni's compilation ahead of Cosmos initialization.
 _SERVICES = {
+    "speech": ("nemo-speech-cpp", "nemo_speech_cpp_server", "nemo_speech_cpp_server"),
     "speaker-stt": ("speaker-stt", "speaker_stt", "speaker_stt"),
     "stt": ("stt-server", "stt_server", "stt_server"),
     "tts": ("pocket-tts", "pocket_tts_server", "pocket_tts_server"),
@@ -105,10 +106,10 @@ def run_model_stack(
     resolved against the current working directory. Service projects are
     resolved under that repository's ``services/`` directory.
 
-    ``services`` selects from ``speaker-stt``, ``stt``, ``tts``, ``omni``, ``vlm``,
+    ``services`` selects from ``speech``, ``speaker-stt``, ``stt``, ``tts``, ``omni``, ``vlm``,
     ``clef``, and ``embedding``. The selected ``base/yaml/<gpu_profile>.yaml`` must contain
     exactly those server mappings. Each mapping overrides the corresponding
-    service's own YAML in ``services/``. Launch order is speaker ASR, batch STT, TTS,
+    service's own YAML in ``services/``. Launch order is native speech, speaker ASR, batch STT, TTS,
     Omni, VLM, Clef, then embedding, omitting unselected services.
 
     ``gpu_profile`` selects a checked-in profile by filename stem; ``None``

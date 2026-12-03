@@ -24,9 +24,14 @@
       "model_name": "Cloudflare/clef-flash",
       "base_url": "http://localhost:8120"
     },
+    "stt": {
+      "category": "stt",
+      "adapter": {"kind": "openai_compat"},
+      "endpoint": {"base_url": "http://127.0.0.1:8113", "health_path": "/ready", "timeout": 300}
+    },
     "tts": {
-      "adapter": {"preset": "pocket_tts"},
-      "endpoint": {"base_url": "http://localhost:8105"}
+      "adapter": {"preset": "magpie_tts"},
+      "endpoint": {"base_url": "http://127.0.0.1:8113", "health_path": "/ready", "timeout": 300}
     }
   }
 }

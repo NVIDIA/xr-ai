@@ -20,7 +20,8 @@ For a new application, start with this sample in place of deprecated
 
 The worker composes `xr_ai_routing.AgentRouter` and
 `xr_ai_conversation.Conversation` with its visual and note-taking agents.
-Responses stream to Pocket TTS and the `vlm.response` data topic.
+Response text streams to the `vlm.response` data topic; Magpie in
+NeMo-Speech.cpp synthesizes complete sentences for playback.
 
 `AgentRouter` and `VoiceAgent` are registered directly with the same
 `AgentRuntime`. The sample configures the router's query, participant lifecycle,
@@ -49,15 +50,17 @@ clears the sample's notes, alerts, conversation context, and frame resources.
 The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
 starts passive session capture; capture is disabled by default. The
 `yaml/models.json` profile configures client adapters and endpoints for
-Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), Pocket TTS, and
-the sample's pinned Clef decision endpoint. `yaml/voice_gate.yaml` requires the
-speaker-conditioned multi-talker STT service at `127.0.0.1:8102`; the local
-model-server stack configures that service's models and GPU placement. The LLM adapter
+Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), NeMo-Speech.cpp
+Parakeet STT and Magpie TTS at `127.0.0.1:8113`, and the sample's pinned Clef
+decision endpoint. `yaml/voice_gate.yaml` disables the separate enrolled-speaker
+backend. The local model-server stack starts one native speech process and
+configures its models and GPU placement. The LLM adapter
 enables Omni reasoning with a 4096-token soft reasoning hint and a 4608-token
 total output limit. Start those endpoints together with
 the sample's local model-server stack. The worker checks LLM, Clef, and VLM
-health and waits for the required speaker STT service before opening the voice
-session; readiness does not send an inference request through the VLM.
+health before opening the voice session; readiness does not send an inference
+request through the VLM. The model-server launcher waits for native ASR and
+TTS readiness before it returns.
 
 `VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
 and cleanup. It publishes accepted speech and typed text as a participant-scoped
@@ -323,11 +326,11 @@ destination that already declined the same request is excluded from fallback.
 
 Before announcing readiness, VoiceAgent retries health probes for the configured
 LLM, Clef router, and VLM. These probes do not generate an answer or warm up the
-multimodal inference path. Because `yaml/voice_gate.yaml` sets
-`speaker.backend: required`, VoiceAgent also waits for the speaker STT service
-before announcing readiness. The sample uses no batch STT client, and TTS
-health does not gate startup; start the sample's local model-server stack
-before the sample so speech requests can succeed.
+multimodal inference path. Speech health does not gate worker startup; start the
+sample's local model-server stack first. Its native speech launcher checks
+readiness and loaded ASR/TTS capabilities before reporting ready. Run the
+speech round-trip check in {doc}`/guides/trying-nemo-speech-cpp` to verify
+inference rather than only readiness.
 
 ## Configuration
 
@@ -389,7 +392,11 @@ fields, checked-in values, and adjacent YAML comments.
 
 After connecting, say `Start talking to me`, then ask questions
 without a wake phrase. Say `Stop talking to me` to finish. These
-controls work with the sample's configured speaker-ASR service. To switch to
+controls run in XR AI's ordinary STT voice path. All microphone speech is
+eligible; this sample does not enroll or isolate an acoustic speaker. Native
+HTTP TTS buffers each sentence before playback, and cancelling playback does
+not guarantee cancellation of native synthesis. Refer to
+{doc}`/guides/trying-nemo-speech-cpp` for setup and validation. To switch to
 native NIM speech, update both the model profile and the voice-gate backend as
 described in {doc}`/guides/deploying-with-nim`. Refer to
 {ref}`voice-conversation-controls` for paused phrases and the legacy wake mode.

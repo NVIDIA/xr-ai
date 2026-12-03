@@ -14,13 +14,14 @@ authored notes with general conversation. General conversation covers text
 questions across subjects, including AR/VR knowledge.
 The worker uses an existing live video frame when the client is streaming;
 otherwise it asks the client to take one picture for that turn.
-Responses stream to Pocket TTS and the `vlm.response` data topic.
+Response text streams to the `vlm.response` data topic; NeMo-Speech.cpp
+synthesizes each sentence with Magpie TTS.
 
 The sample launches DeviceIOHub and its worker. It can also launch opt-in
-session recording. It reuses the shared speaker-conditioned multi-talker STT
-service, Nemotron-3 Nano Omni for conversation, Clef for routing, Cosmos3 Nano
-Reasoner for visual questions, and Pocket TTS from the sample's local model
-stack. Before reporting ready, the worker checks the configured LLM, router,
+session recording. It uses NeMo-Speech.cpp for Parakeet STT and Magpie TTS, Nemotron-3 Nano
+Omni for conversation, Clef for routing, and Cosmos3 Nano Reasoner for visual
+questions. Speech uses ordinary microphone transcription without enrolled-speaker
+filtering. Before reporting ready, the worker checks the configured LLM, router,
 and VLM health endpoints; readiness does not send an inference request.
 
 ## Configure
@@ -52,6 +53,10 @@ for the edit workflow and to the generated
 every checked-in field and example value.
 
 ## Run
+
+Install NeMo-Speech.cpp v0.3.1 with ASR, TTS, and HTTP support using the
+[speech replacement guide](https://nvidia.github.io/xr-ai/latest/guides/trying-nemo-speech-cpp.html).
+Export `NEMO_SPEECH_CPP_BIN` to its installed `bin/nemo-speech` executable.
 
 Run all commands from `agent-samples/conversation-example/`. Start the sample’s
 local models first:
