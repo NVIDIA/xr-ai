@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+binary: nemo-speech
+host: 127.0.0.1
+port: 8113
+device: auto
+model_cache: ../../models
+startup_timeout_s: 1200
+native:
+  asr:
+    enabled: true
+    model:
+      path: parakeet-tdt
+    decoder:
+      kind: greedy
+  tts:
+    enabled: true
+    magpie-model: magpie
+    codec-model: nano-codec
+    tokenizer-model-dir: magpie
+    language-code: en-US
+    speaker: 0
+  nmt:
+    enabled: false
