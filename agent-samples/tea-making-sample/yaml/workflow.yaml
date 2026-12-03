@@ -29,7 +29,7 @@ state:
     initial: false
   heating_started:
     type: boolean
-    description: Whether a heater-on indicator or unit-bearing temperature was seen.
+    description: Whether current water temperature at or above the brewing target was confirmed.
     initial: false
   steeping_started_at_us:
     type: integer
@@ -103,25 +103,38 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Describe the visible interior and contents of the kettle or pot.
-          State whether water is visible inside and what supports that reading.
-          If the contents are unclear, say so. Never infer.
+          A decorative cup printed on tea packaging, a logo or artwork is not
+          the target vessel. Inspect the kettle or pot deliberately shown, directly
+          or in a focused photo/video on a phone or screen. Say if it is in a
+          shown image. Describe whether water is visible inside the target vessel
+          and whether a liquid surface or level supports that reading. If no
+          target vessel is shown or its contents are hidden or unclear, say unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge the fresh caption semantically without requiring particular
-        words. Set water_filled true when it reasonably shows water inside the
-        vessel. Otherwise commit empty updates and message.
+        Judge the fresh caption. A directly visible kettle or pot and a focused
+        photo/video of it deliberately presented on a screen are both valid.
+        Decide whether the target interior or its contents can be seen first:
+        - If the target or contents cannot be seen, are obscured, or appear
+          only as incidental artwork or a logo, commit updates {} with evidence
+          "unknown". An unseen interior gives no evidence about its contents.
+        - If the visible target interior is clearly empty or dry, commit
+          updates {} with evidence "rejected".
+        - If a liquid surface or level is visible inside the target, commit
+          updates {"water_filled": true}. Exact words are unnecessary.
+        - Any other inconclusive caption gets updates {} and evidence "unknown".
+        Call workflow__commit once with an empty message and no other updates.
       tools: []
     voice:
       prompt: >-
-        Give instructions or verify with current_view. A user report is not
-        visual confirmation. Confirm filled only from state water_filled or a
-        current view showing the vessel interior and concrete water cues;
-        otherwise say it is not yet visually confirmed.
+        Give instructions or verify with current_view. Confirm filled from state
+        water_filled or visible liquid inside the target kettle or pot. Ask
+        current_view to distinguish a direct view or focused photo/video of the
+        vessel from incidental packaging artwork. A user report or hidden
+        contents cannot confirm the water.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water
@@ -140,41 +153,35 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Describe the visible kettle or thermometer display and transcribe its
-          current numeric reading and unit. If either is unclear, say so. Do not
-          confuse a printed target temperature with the current reading.
+          Read the kettle or thermometer display. Return one JSON object, no
+          lists or markdown: value (number or null), unit_text (literal visible
+          unit or null), role ("current", "setpoint", or "unknown"). Use current
+          for a measured water temperature and setpoint for a displayed target.
+          Use unknown if mode is unclear. A bare numeral does not establish
+          the mode or unit. Do not guess any missing value or unit.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        This step detects that heating is underway; it does not wait for the tea
-        target temperature. Ignore target_temperature_c when deciding this
-        step. For every fresh current reading with an explicit Celsius or
-        Fahrenheit unit, first call temperature__threshold with that exact
-        reading and a threshold_c of 50. If its above result is true, commit
-        heating_started true. If above is false, commit empty updates and
-        message with rejected evidence. For a target value, ambiguous unit,
-        missing reading, or unclear current-versus-target value, do not call the
-        tool; commit empty updates and message with unknown evidence so it does
-        not erase a prior confirmed reading.
-      tools: [temperature__threshold]
+        The workflow checks each current temperature with temperature__verify
+        and waits for two confirmations before allowing next.
+      tools: [temperature__verify]
     voice:
       prompt: >-
         Explain target from state. For a reading, call current_view and
         repeat the visible number and unit; do not verify. For hot-enough
         checks, call current_view, then temperature__verify only with an exact
-        number and Celsius or Fahrenheit unit. Report result. If missing,
-        say the reading is unavailable.
+        current water reading and a visible Celsius or Fahrenheit unit. Report
+        the result. A setpoint or an unclear reading cannot confirm readiness.
       tools: [current_view, temperature__verify]
     complete_when: {heating_started: true}
     next: start_steeping
-    state_on_skip: {heating_started: true}
     messages:
       enter: Heat the water to {{ target_temperature_c | temperature_c }}.
-      complete: Heating is underway. Wait for the water to reach the target temperature.
-      skip: I will assume heating has started.
+      complete: The water has reached the brewing temperature. Say next when ready.
+      skip: I skipped the temperature check.
 
   - id: start_steeping
     title: Start steeping
@@ -185,33 +192,44 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Look for two separately visible facts in one vessel: a water surface
-          or level; and a tea bag, infuser, or leaves entering or immersed in
-          that water. If either water or tea-water contact is not visible, say
-          it is unconfirmed. Note hazards.
+          Check for a screen, desktop icons, photo edges or packaging around the
+          vessel. Start with Vessel physical, Vessel depicted, or Vessel unclear.
+          If the vessel is only pictured, say Vessel depicted and stop. For a
+          physical vessel, describe any visible water surface or level and
+          whether a real tea bag, infuser or leaves touch that same water.
+          Report a dry interior or visible gap if clear. Say contact is
+          unconfirmed if water or contact is unclear. Ignore steam. Note hazards.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge when steeping starts, not when it finishes. Treat unconfirmed,
-        unknown, unclear, or missing visual evidence as a hard stop: do not call
-        clock__now, and commit empty updates and message with unknown evidence.
-        Only when the fresh caption explicitly confirms both visible liquid and
-        tea visibly contacting that liquid inside the same vessel, first call
-        clock__now. Nearby, above, or outside the liquid does not count. Then
-        commit exactly its epoch_us as steeping_started_at_us with
-        steeping_started true. For any other caption, do not infer contact from
-        context or prior state; commit empty updates and message. Never invent or
-        replace a start time.
+        Judge the start of steeping from this caption alone. Follow the first
+        matching rule.
+        UNKNOWN: A vessel shown in artwork, on a screen, or in a photo is
+        always unknown. Its depicted contents are irrelevant, including any
+        depicted empty interior, water, tea or gap. Missing or unclear
+        physical evidence, including mere co-presence of tea and water,
+        also means unknown. Call workflow__commit with updates {}, message
+        "", evidence unknown. Do not call clock__now.
+        REJECTED: A clearly dry physical vessel or a visible gap between
+        real tea and real water means rejected. Call workflow__commit with
+        updates {}, message "", evidence rejected. Do not call clock__now.
+        CONFIRMED: The caption explicitly establishes all three of a real
+        physical vessel, a visible real water surface or level, and a real
+        tea bag, infuser or leaves visibly touching that same water. Call only
+        clock__now with {}. After that tool returns, commit its exact epoch_us
+        as steeping_started_at_us with steeping_started true. Do not invent
+        or replace a start time. Do not infer contact from prior state.
       tools: [clock__now]
     voice:
       prompt: >-
         Give instructions or verify with current_view. A report or tea item in
-        a vessel is not confirmation. Require both visible water and visible
-        tea-water contact. The observation loop, not this answer, starts the
-        timer.
+        a vessel is not confirmation. Ask current_view for a real tea item
+        visibly touching visible water in the same physical vessel. Treat
+        packaging artwork, photos, screen images and unclear contact as
+        unconfirmed. The observation loop starts the timer.
       tools: [current_view]
     complete_when: {steeping_started: true}
     next: steep_timer

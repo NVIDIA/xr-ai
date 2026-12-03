@@ -10,11 +10,11 @@ import json
 import time
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import nemo_relay
 from loguru import logger
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft
 from xr_ai_models import ChatMessage, LLMService, ToolDef
 from xr_ai_runtime import (
@@ -25,7 +25,7 @@ from xr_ai_runtime import (
     subscribe,
 )
 from xr_ai_tools import Tool, ToolSet
-from xr_ai_tools.current_frame import CurrentFrameTool
+from xr_ai_tools.current_frame import CurrentFrameTool, ImageFrame
 from xr_ai_tools.rag import RAGTools
 from xr_ai_tools.tool_calling import ToolLoopError, run_tool_loop
 from xr_ai_tools.vision import ImageQueryTool
@@ -50,8 +50,10 @@ from .workflow_tools import (
     _NAMED_TOOL_NAMES,
     CommitRequest,
     CurrentViewRequest,
+    TemperatureVerifyRequest,
     TimerRequest,
     WorkflowCommitResult,
+    _participant_view,
     clock_now_tool,
     clock_timer_tool,
     named_tool_set,
@@ -75,6 +77,27 @@ class _TriggerResult(BaseModel):
     available: bool
     value: Any = None
     detail: str = ""
+    frame: ImageFrame | None = None
+
+
+class _TemperatureDisplay(BaseModel):
+    """A current-view transcription with explicit measurement mode and unit."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    value: float | None = Field(allow_inf_nan=False)
+    unit_text: str | None
+    role: Literal["current", "setpoint", "unknown"]
+
+    def verification_request(self) -> TemperatureVerifyRequest | None:
+        if self.role != "current" or self.value is None or self.unit_text is None:
+            return None
+        unit_text = "".join(self.unit_text.split()).casefold()
+        if unit_text in {"°c", "c", "celsius"}:
+            return TemperatureVerifyRequest(reading=self.value, unit="celsius")
+        if unit_text in {"°f", "f", "fahrenheit"}:
+            return TemperatureVerifyRequest(reading=self.value, unit="fahrenheit")
+        return None
 
 
 class _StaleObservation(RuntimeError):
@@ -356,7 +379,9 @@ class GuidanceAgent(Agent):
                 )
             else:
                 next_state = dict(session.state)
-        if trigger.available:
+        if trigger.available and self._uses_temperature_check(step):
+            await self._observe_temperature(session, step, trigger, revision)
+        elif trigger.available:
             if next_state is None:
                 raise AssertionError("model observation requires current state")
             await self._observe(
@@ -376,19 +401,27 @@ class GuidanceAgent(Agent):
     ) -> _TriggerResult:
         arguments = _resolve(step.trigger.arguments, state)
         if step.trigger.function == "current_view":
-            tool = participant_current_view_tool(
-                participant_id,
-                self._current_frame,
-                self._image_query,
-                timeout_s=self._vlm_timeout_s,
-            )
-            result = await tool.execute(CurrentViewRequest.model_validate(arguments))
-            if not result.available:
-                return _TriggerResult(
-                    available=False,
-                    detail=result.text,
+            request = CurrentViewRequest.model_validate(arguments)
+            if self._uses_temperature_check(step):
+                frame, result = await _participant_view(
+                    participant_id,
+                    self._current_frame,
+                    self._image_query,
+                    request,
+                    timeout_s=self._vlm_timeout_s,
                 )
-            return _TriggerResult(available=True, value=result.text)
+            else:
+                frame = None
+                tool = participant_current_view_tool(
+                    participant_id,
+                    self._current_frame,
+                    self._image_query,
+                    timeout_s=self._vlm_timeout_s,
+                )
+                result = await tool.execute(request)
+            if not result.available:
+                return _TriggerResult(available=False, detail=result.text)
+            return _TriggerResult(available=True, value=result.text, frame=frame)
         if step.trigger.function == "clock__timer":
             result = await clock_timer_tool().execute(
                 TimerRequest.model_validate(arguments)
@@ -501,6 +534,53 @@ class GuidanceAgent(Agent):
                     "agent.observation_complete",
                     ",".join(called),
                 )
+
+    @staticmethod
+    def _uses_temperature_check(step: Step) -> bool:
+        # Older YAML can still use the model-driven threshold check.
+        return (
+            step.id == "heat_water"
+            and step.trigger.function == "current_view"
+            and step.agent.tools == ("temperature__verify",)
+        )
+
+    async def _observe_temperature(
+        self,
+        session: WorkflowSession,
+        step: Step,
+        trigger: _TriggerResult,
+        revision: int,
+    ) -> None:
+        """Use the native comparison as the sole authority for heat readiness."""
+        frame = trigger.frame
+        if frame is None:
+            return
+        try:
+            display = _TemperatureDisplay.model_validate_json(trigger.value)
+        except ValidationError:
+            request = None
+        else:
+            request = display.verification_request()
+
+        async with session.lock:
+            if not self._current(session, step, revision):
+                return
+            position = (frame.timestamp_us, frame.sequence)
+            previous = session._temperature_frames.get(frame.track_id)
+            if previous is not None and position <= previous:
+                return
+            session._temperature_frames[frame.track_id] = position
+            if request is None:
+                self.store.observe(session, None)
+                self.store.record(session, "agent.observation_skipped", "current C/F measurement unavailable")
+                return
+            # The verifier's arithmetic is local. Keep the target and the
+            # matching evidence update in the same session revision.
+            ready = (await temperature_verify_tool(session).execute(request)).ready
+            self.store.observe(session, "accepted" if ready else "rejected")
+            if ready:
+                self.store.commit(session, {"heating_started": True}, "")
+            self.store.record(session, "agent.observation_complete", "temperature__verify")
 
     def _observation_commit_tool(
         self,

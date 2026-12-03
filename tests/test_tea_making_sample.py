@@ -77,8 +77,10 @@ from tea_making_worker.web_events import TeaWebEventsAgent  # noqa: E402  # pyri
 from tea_making_worker.workflow import GuidanceAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.workflow_state import WorkflowStore  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.workflow_tools import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    AdvanceRequest,
     CurrentViewRequest,
     TemperatureThresholdRequest,
+    TemperatureVerifyRequest,
     participant_current_view_tool,
     temperature_threshold_tool,
 )
@@ -701,9 +703,115 @@ async def test_temperature_threshold_is_independent_of_tea_target() -> None:
 
     assert at_threshold.above is False
     assert above_threshold.above is True
-    assert workflow.step("heat_water").agent.tools == (
-        "temperature__threshold",
+    assert workflow.step("heat_water").agent.tools == ("temperature__verify",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_defaults", (True, False))
+async def test_heat_readiness_uses_fresh_current_readings_and_the_active_target(use_defaults: bool) -> None:
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    llm = SimpleNamespace(chat=AsyncMock(side_effect=AssertionError("heat must not ask a model to commit")))
+    frame_source = SimpleNamespace(execute=AsyncMock())
+    vision = SimpleNamespace(execute=AsyncMock())
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=llm,  # type: ignore[arg-type]
+        current_frame=frame_source,  # type: ignore[arg-type]
+        image_query=vision,  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
     )
+    session = guidance.store.get("participant-temp")
+    guidance.store.start(session)
+    if not use_defaults:
+        guidance.store.observe(session, "accepted")
+        assert guidance.store.commit(
+            session,
+            {
+                "tea_name": "Example Green Tea",
+                "target_temperature_c": 75,
+                "steep_duration_s": 120,
+                "guidance_source": "package",
+                "tea_ready": True,
+            },
+            "",
+        ).complete
+    guidance.store.advance(session, skip=use_defaults)
+    guidance.store.advance(session, skip=True)
+    assert session.step_id == "heat_water"
+    target = 93 if use_defaults else 75
+    assert session.state["target_temperature_c"] == target
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    verify = tools.get("temperature__verify")
+    assert advance is not None and verify is not None
+
+    assert (await verify.execute(TemperatureVerifyRequest(reading=100, unit="celsius"))).ready
+    assert session.evidence_hits == 0
+    assert "not complete" in (await advance.execute(AdvanceRequest())).message
+
+    observations = [
+        (1, 98, "°C", "current", 1),
+        (1, 98, "°C", "current", 1),  # Same source frame cannot confirm twice.
+        (2, 212, None, "current", 1),
+        (3, 212, "°", "current", 1),
+        (4, 212, "W", "current", 1),
+        (5, 212, "°F", "setpoint", 1),
+        (6, 212, "°F", "unknown", 1),
+        (7, 100, "°F", "current", 0),  # 100°F is below either brewing target.
+        (8, target, "Celsius", "current", 1),
+        (9, target * 9 / 5 + 32, "F", "current", 2),
+    ]
+    for position, value, unit_text, role, expected_hits in observations:
+        frame_source.execute.return_value = ImageFrame(
+            image=ImageReference(uri=f"frame-{position}.jpg"),
+            width=2,
+            height=2,
+            timestamp_us=position * 1_000,
+            sequence=position,
+            participant_id=session.participant_id,
+            track_id="camera",
+        )
+        vision.execute.return_value = ImageQueryResult(
+            text=json.dumps({"value": value, "unit_text": unit_text, "role": role})
+        )
+        session.next_tick = 0
+        await guidance._tick(session)
+        assert session.evidence_hits == expected_hits
+        assert guidance.store.step_complete(session) == (expected_hits == 2)
+        assert session.step_id == "heat_water"
+
+    assert frame_source.execute.await_args.args[0].participant_id == session.participant_id
+    assert "Return one JSON object" in vision.execute.await_args.args[0].query
+    assert "reached the brewing temperature" in guidance.store.drain_notices(session)[-1]
+    llm.chat.assert_not_awaited()
+    await advance.execute(AdvanceRequest())
+    assert session.step_id == "start_steeping"
+
+
+@pytest.mark.asyncio
+async def test_heat_skip_leaves_temperature_unverified() -> None:
+    guidance = GuidanceAgent(
+        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        llm=SimpleNamespace(),  # type: ignore[arg-type]
+        current_frame=SimpleNamespace(),  # type: ignore[arg-type]
+        image_query=SimpleNamespace(),  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    session = guidance.store.get("participant-skip-temperature")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    guidance.store.advance(session, skip=True)
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    assert advance is not None
+
+    result = await advance.execute(AdvanceRequest(skip=True))
+
+    assert session.step_id == "start_steeping"
+    assert not session.state["heating_started"]
+    assert "I skipped the temperature check" in result.message
 
 
 def _commit_response(
@@ -760,51 +868,58 @@ async def _observe_caption(
 
 
 @pytest.mark.asyncio
-async def test_water_presence_is_judged_by_observation_llm() -> None:
-    captions: list[str] = []
-
-    class Llm:
-        async def chat(self, messages, **_kwargs):
-            request = json.loads(messages[-1].content)
-            caption = request["observation"]
-            captions.append(caption)
-            updates = (
-                {"water_filled": True}
-                if caption.startswith("A reflective pool")
-                else {}
+async def test_water_trigger_and_observation_preserve_confirmation_boundaries() -> None:
+    cases = (
+        ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
+        ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
+        ("A tea carton shows a drawing of a filled cup.", "unknown", 1, False),
+        ("A phone shows a kettle with the lid closed.", "unknown", 1, False),
+        ("The phone shows clear liquid rippling inside the open kettle.", "positive", 2, True),
+    )
+    current_frame = SimpleNamespace(
+        execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg"))),
+    )
+    vision = SimpleNamespace(
+        execute=AsyncMock(side_effect=[ImageQueryResult(text=caption) for caption, *_ in cases]),
+    )
+    judge = SimpleNamespace(
+        chat=AsyncMock(side_effect=[
+            _commit_response(
+                {"water_filled": True} if evidence == "positive" else {},
+                evidence="rejected" if evidence == "positive" else evidence,
             )
-            return _commit_response(updates)
-
-    guidance = _guidance_for_observation(Llm())
+            for _, evidence, _, _ in cases
+        ])
+    )
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=judge,
+        current_frame=current_frame,
+        image_query=vision,
+        rag=SimpleNamespace(),
+    )
     session = guidance.store.get("participant-water-judgment")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
+    step = workflow.step("fill_water")
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "The lid is open, but the vessel appears empty.",
-    )
-    assert session.state["water_filled"] is False
+    for (caption, _, hits, complete) in cases:
+        observation = await guidance._trigger(session.participant_id, step, dict(session.state))
+        assert observation.available
+        assert observation.value == caption
+        assert vision.execute.await_args.args[0].query == step.trigger.arguments["question"]
+        await _observe_caption(guidance, session.participant_id, observation.value)
+        messages = judge.chat.await_args.args[0]
+        assert step.agent.prompt in messages[0].content
+        assert json.loads(messages[-1].content)["observation"] == caption
+        assert session.evidence_hits == hits
+        assert session.state["water_filled"] is complete
+        assert session.step_id == "fill_water"
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "A reflective pool occupies the lower half of the vessel.",
-    )
-    assert session.state["water_filled"] is False
+    guidance.store.advance(session, skip=False)
+    assert session.step_id == "heat_water"
 
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "A reflective pool is clearly visible inside the vessel.",
-    )
-    assert session.state["water_filled"] is True
-    assert captions == [
-        "The lid is open, but the vessel appears empty.",
-        "A reflective pool occupies the lower half of the vessel.",
-        "A reflective pool is clearly visible inside the vessel.",
-    ]
 
 
 @pytest.mark.asyncio
@@ -907,10 +1022,31 @@ async def test_malformed_commit_preserves_positive_judgment() -> None:
 
 
 @pytest.mark.asyncio
-async def test_steeping_llm_calls_clock_before_confirming_start() -> None:
+async def test_steeping_confirmation_uses_current_view_evidence() -> None:
+    immersed = "A real tea bag is partly submerged in visibly amber water in the glass cup."
+    packaging = "The tea box shows a printed cup with a bag immersed in depicted water."
+    screen = "A phone displays a photo of an immersed tea bag. No physical cup is visible."
+    unclear = "A bag and water are visible, but the rim hides whether they touch."
+    separate = "A real bag is held above the water surface with a visible gap."
+    cases = (
+        (immersed, "accepted", 1),
+        (packaging, "unknown", 1),
+        (screen, "unknown", 1),
+        (unclear, "unknown", 1),
+        (separate, "rejected", 0),
+        (immersed, "accepted", 1),
+        (immersed, "accepted", 2),
+    )
+    judgments = {caption: evidence for caption, evidence, _hits in cases}
+    clock_results: list[int] = []
+
     class Llm:
         async def chat(self, messages, **_kwargs):
             if messages[-1].role == "user":
+                caption = json.loads(messages[-1].content)["observation"]
+                evidence = judgments[caption]
+                if evidence != "accepted":
+                    return _commit_response({}, evidence=evidence)
                 return ChatResponse(
                     "",
                     None,
@@ -919,24 +1055,48 @@ async def test_steeping_llm_calls_clock_before_confirming_start() -> None:
                     {},
                 )
             now = json.loads(messages[-1].content)["epoch_us"]
+            clock_results.append(now)
             return _commit_response(
                 {"steeping_started_at_us": now, "steeping_started": True}
             )
 
-    guidance = _guidance_for_observation(Llm())
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    image_query = AsyncMock(
+        side_effect=[ImageQueryResult(text=caption) for caption, _evidence, _hits in cases]
+    )
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=Llm(),
+        current_frame=SimpleNamespace(
+            execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg")))
+        ),
+        image_query=SimpleNamespace(execute=image_query),
+        rag=SimpleNamespace(),
+    )
     session = guidance.store.get("participant-steeping-judgment")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
     guidance.store.advance(session, skip=True)
     guidance.store.advance(session, skip=True)
 
-    caption = "The sachet is floating in the liquid inside the cup."
-    await _observe_caption(guidance, session.participant_id, caption)
-    assert session.state["steeping_started"] is False
+    clock_calls = 0
+    for _caption, evidence, hits in cases:
+        session.next_tick = 0.0
+        await guidance._tick(session)
+        clock_calls += evidence == "accepted"
+        assert len(clock_results) == clock_calls
+        assert session.evidence_hits == hits
+        assert session.state["steeping_started"] is (hits == 2)
+        if hits < 2:
+            assert "steeping_started_at_us" not in session.state
 
-    await _observe_caption(guidance, session.participant_id, caption)
-    assert session.state["steeping_started"] is True
-    assert session.state["steeping_started_at_us"] > 0
+    assert image_query.await_count == len(cases)
+    question = workflow.step("start_steeping").trigger.arguments["question"]
+    assert all(call.args[0].query == question for call in image_query.await_args_list)
+    assert session.state["steeping_started_at_us"] == clock_results[-1] > 0
+    assert session.step_id == "start_steeping"
+    guidance.store.advance(session, skip=False)
+    assert session.step_id == "steep_timer"
 
 
 def test_guidance_exposes_one_foreground_stack_at_a_time() -> None:
@@ -2100,7 +2260,7 @@ def test_foreground_prompt_has_route_eval_cases() -> None:
     ]
     assert advance_cases
     assert all(isinstance(case.get("expected_skip"), bool) for case in advance_cases)
-    observation_cases = [case for case in cases if case.get("kind") == "observation"]
+    observation_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "identify"]
     assert len(observation_cases) >= 4
     assert all(case["expected_updates"] == {} for case in observation_cases)
 

@@ -42,6 +42,9 @@ class WorkflowSession:
     notices: list[str] = field(default_factory=list)
     events: list[WorkflowEvent] = field(default_factory=list)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    _temperature_frames: dict[str, tuple[int, int]] = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +125,7 @@ class WorkflowStore:
         session.active = False
         session.step_id = None
         session.evidence_hits = 0
+        session._temperature_frames.clear()
         session.notices.clear()
         session.revision += 1
         message = f"{self.workflow.name} guidance reset."
@@ -306,6 +310,7 @@ class WorkflowStore:
         session.next_tick = 0.0
         session.notices.clear()
         session.evidence_hits = 0
+        session._temperature_frames.clear()
         session.revision += 1
         self._event(session, "step.enter", message)
         self._event(session, event, message)
@@ -317,6 +322,7 @@ class WorkflowStore:
         next_step: str | None,
         message: str,
     ) -> None:
+        session._temperature_frames.clear()
         if next_step is None:
             session.active = False
             session.step_id = None

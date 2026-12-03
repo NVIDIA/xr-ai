@@ -148,6 +148,11 @@ The runtime delivers events but does not absorb application state or
 concurrency. Moving a task to another agent also means moving its cancellation,
 locks, and participant cleanup.
 
+The water check accepts visible liquid in the target kettle or pot when the
+user shows the vessel directly or deliberately presents a focused photo or
+video of it. Decorations on packaging and views that hide the vessel interior
+leave the water unconfirmed.
+
 ## Source map
 
 | File | Purpose | Typical adaptation |
@@ -316,6 +321,14 @@ workflow step is active, the task:
 4. Accepts state through the controlled commit tool only after the required
    confirmations.
 5. Publishes typed records and completion notices.
+
+The heat step uses the same fresh frame trigger and compares the visible
+current reading with the active brewing target through the native temperature
+tool. A readable Celsius or Fahrenheit measurement at or above the target
+counts toward the existing two confirmations when it comes from a distinct frame. A below-target measurement
+clears a partial confirmation. Unclear mode, unreadable units, and setpoints
+provide no confirmation. The user still says next after verification and can
+explicitly skip the check.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave
