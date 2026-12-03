@@ -329,7 +329,8 @@ def test_conversation_replaces_both_speech_roles_without_enrollment():
     stt, tts = models.stt("stt"), models.tts("tts")
     assert stt.endpoint.base_url == tts.endpoint.base_url == "http://127.0.0.1:8113"
     assert stt.endpoint.health_path == tts.endpoint.health_path == "/ready"
-    assert stt.adapter.kind == tts.adapter.kind == "openai_compat"
+    assert stt.adapter.kind == "openai_compat"
+    assert tts.adapter.kind == "nemo_speech_cpp"
     # Selecting Pocket's streaming capability would use an incompatible PCM protocol.
     assert tts.adapter.capabilities.get("streaming") is not True
     gate = yaml.safe_load((base / "yaml/voice_gate.yaml").read_text())

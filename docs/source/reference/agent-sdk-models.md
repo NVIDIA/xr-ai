@@ -321,6 +321,18 @@ The embedding factory honors existing request defaults, including asymmetric
 `input_type` batches. Refer to {doc}`/guides/deploying-with-nim` for deployment
 ownership, sample configuration paths, and validation commands.
 
+## NeMo-Speech.cpp synthesis
+
+The conversational sample selects `adapter.kind: nemo_speech_cpp` for TTS.
+It uses the native runtime's OpenAI-compatible WAV endpoint and admits one
+synthesis request per shared client. Playback cancellation returns promptly
+while the active HTTP operation retains its admission slot until completion;
+cancelled waiting calls do not send another sentence. This avoids filling the
+combined native server's HTTP workers ahead of recognition requests.
+Closing the client cancels and joins its HTTP operations, but cannot guarantee
+that native synthesis stops. Use the existing `openai_compat` adapter for STT.
+Refer to {doc}`/guides/trying-nemo-speech-cpp` for the combined runtime setup.
+
 (riva-grpc-speech-nim-stt-tts)=
 ## Riva speech over gRPC
 

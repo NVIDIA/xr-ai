@@ -41,7 +41,7 @@ from xr_ai_models.presets import available_presets, get_preset
 def test_package_root_exports_complete_config_surface() -> None:
     assert KIND_OPENAI_COMPAT == "openai_compat"
     assert KIND_SYSTEMONE == "systemone"
-    assert get_args(ModelKind) == ("openai_compat", "riva_grpc", "systemone", "nemotron_ocr")
+    assert set(get_args(ModelKind)) == {"openai_compat", "riva_grpc", "systemone", "nemotron_ocr", "nemo_speech_cpp"}
     assert set(get_args(Category)) == {"llm", "vlm", "stt", "tts", "embedding", "decision", "ocr"}
     assert LLMSpec in get_args(Spec)
     assert DecisionSpec in get_args(Spec)

@@ -40,7 +40,11 @@ export NEMO_SPEECH_CPP_BIN=/tmp/nemo-speech-cpp-031/install/bin/nemo-speech
 
 Use `cpu-asr` or `metal-asr` consistently in configure, build, and install
 paths for CPU or Apple Silicon. Keep the explicit feature flags. Export the
-binary path in the terminal that will launch XR AI. An installed official
+binary path in the terminal that will launch XR AI. CPU and Apple Silicon
+builds are useful for speech-only checks; the full sample model stack and
+ownership-based reuse/stop require a Linux NVIDIA host. For a standalone
+macOS speech check, run the service wrapper in the foreground and stop it
+with Ctrl-C instead of the shared model-stack stop command. An installed official
 v0.3.1 release archive with ASR, TTS, and HTTP support can also be used; verify
 its published checksum and inspect its included third-party licenses. A
 prebuilt archive can contain additional dependencies excluded by this recipe.
@@ -129,7 +133,11 @@ Native HTTP TTS returns each complete sentence before playback. It does not
 provide Pocket's PCM streaming protocol. Cancelling playback or a client request
 does not guarantee the native sentence synthesis stops. Global TTS preemption
 is not enabled because it could cancel another sentence or participant's
-request. Do not interpret this sample migration as enrolled-speaker or
+request. The sample's `nemo_speech_cpp` TTS adapter allows only one synthesis
+request at a time per shared client, preserving that slot until a cancelled
+call's native response finishes. Cancelled queued sentences are dropped before
+they are sent. This keeps a long response from occupying all HTTP workers
+needed for microphone recognition and readiness. Do not interpret this sample migration as enrolled-speaker or
 streaming-TTS parity for the other samples.
 
 ## Licenses

@@ -13,8 +13,9 @@ models:
     deployment:
       ownership: external
   tts:
+    category: tts
     adapter:
-      preset: magpie_tts
+      kind: nemo_speech_cpp
     endpoint:
       base_url: http://127.0.0.1:8113
       health_path: /ready

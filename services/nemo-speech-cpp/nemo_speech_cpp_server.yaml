@@ -21,5 +21,3 @@ native:
     tokenizer-model-dir: magpie
     language-code: en-US
     speaker: 0
-  nmt:
-    enabled: false
