@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from ._config import KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, ModelsConfig
+from ._nemo_speech_cpp import _NeMoSpeechTTS
 from ._ocr import NemotronOCR
 from ._openai_compat import (
     OpenAICompatEmbedding,
@@ -186,12 +187,13 @@ def make_tts(config: ModelsConfig, name: str) -> TTSService:
     spec = config.tts(name)
     adapter = spec.adapter
     endpoint = spec.endpoint
-    if adapter.kind == KIND_OPENAI_COMPAT:
-        client_type = (
-            _PocketTTS
-            if adapter.capabilities.get("streaming") is True
-            else OpenAICompatTTS
-        )
+    if adapter.kind in (KIND_OPENAI_COMPAT, "nemo_speech_cpp"):
+        if adapter.kind == "nemo_speech_cpp":
+            client_type = _NeMoSpeechTTS
+        elif adapter.capabilities.get("streaming") is True:
+            client_type = _PocketTTS
+        else:
+            client_type = OpenAICompatTTS
         return client_type(
             base_url=endpoint.base_url,
             api_key_env=endpoint.api_key_env,

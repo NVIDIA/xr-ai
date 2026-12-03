@@ -19,7 +19,7 @@ from ._utils import merge_dicts
 Category = Literal["llm", "vlm", "stt", "tts", "embedding", "decision", "ocr"]
 """A model role supported by :class:`ModelsConfig`."""
 
-ModelKind = Literal["openai_compat", "riva_grpc", "systemone", "nemotron_ocr"]
+ModelKind = Literal["openai_compat", "riva_grpc", "systemone", "nemotron_ocr", "nemo_speech_cpp"]
 """A supported model-service adapter implementation."""
 
 Readiness = Literal["health", "none"]
@@ -776,6 +776,8 @@ def _resolve_preset(body: dict[str, Any]) -> tuple[dict[str, Any], Category | No
 
 def _construct(category: Category, body: dict[str, Any]) -> Spec:
     kind = body.get("kind", KIND_OPENAI_COMPAT)
+    if kind == "nemo_speech_cpp" and category != "tts":
+        raise ValueError("nemo_speech_cpp is a TTS kind; use it for tts only")
     if kind == KIND_RIVA_GRPC and category not in ("stt", "tts"):
         raise ValueError("riva_grpc is a speech kind; use it for stt/tts only")
     if (kind == "nemotron_ocr") != (category == "ocr"):
@@ -784,7 +786,7 @@ def _construct(category: Category, body: dict[str, Any]) -> Spec:
         raise ValueError("systemone is a decision kind; use it for decision only")
     if category == "decision" and kind != KIND_SYSTEMONE:
         raise ValueError("decision category requires the systemone adapter kind")
-    if kind not in (KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, "nemotron_ocr"):
+    if kind not in (KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, "nemotron_ocr", "nemo_speech_cpp"):
         raise ValueError(f"unsupported adapter kind: {kind!r}")
 
     endpoint = EndpointSpec(
