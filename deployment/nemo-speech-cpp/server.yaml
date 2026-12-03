@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+http:
+  host: 127.0.0.1
+  port: 8113
+  playground: false
+asr:
+  enabled: true
+  model:
+    path: parakeet-tdt
+  decoder:
+    kind: greedy
+tts:
+  enabled: false
+nmt:
+  enabled: false
