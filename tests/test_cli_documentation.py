@@ -47,6 +47,8 @@ def test_sample_command_catalog_matches_top_level_projects() -> None:
         assert command.project_dir == Path("agent-samples") / sample / "model-servers"
     assert [argument.flags for argument in commands["conversation_example"].arguments] == [
         ("--session-recording",),
+        ("--hub-config",),
+        ("--health-port",),
     ]
     assert commands["conversation_example"].project_dir == Path("agent-samples/conversation-example")
     assert [argument.flags for argument in commands["simple_vlm_example"].arguments] == [

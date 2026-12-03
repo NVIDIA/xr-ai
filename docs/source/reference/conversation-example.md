@@ -46,6 +46,12 @@ clears the sample's notes, alerts, conversation context, and frame resources.
 
 ## Composition
 
+Deployments can select their own hub YAML with `--hub-config PATH`. Relative
+paths resolve from the launch directory; omitting the option uses the sample's
+`yaml/device_io_hub.yaml`. Pass `--health-port PORT` to expose stack process
+health on loopback for a supervisor. Refer to the generated
+{doc}`command reference <command-line>` for the sample's options.
+
 The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
 starts passive session capture; capture is disabled by default. The
 `yaml/models.json` profile configures client adapters and endpoints for
