@@ -135,9 +135,12 @@ does not guarantee the native sentence synthesis stops. Global TTS preemption
 is not enabled because it could cancel another sentence or participant's
 request. The sample's `nemo_speech_cpp` TTS adapter allows only one synthesis
 request at a time per shared client, preserving that slot until a cancelled
-call's native response finishes. Cancelled queued sentences are dropped before
+call's HTTP operation completes. Cancelled queued sentences are dropped before
 they are sent. This keeps a long response from occupying all HTTP workers
-needed for microphone recognition and readiness. Do not interpret this sample migration as enrolled-speaker or
+needed for microphone recognition and readiness. Native work can outlive a
+timeout, transport failure, or closing the client; the admission limit applies
+to each live client, not globally across worker replacements. Do not interpret
+this sample migration as enrolled-speaker or
 streaming-TTS parity for the other samples.
 
 ## Licenses
