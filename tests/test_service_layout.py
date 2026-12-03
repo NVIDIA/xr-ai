@@ -557,6 +557,8 @@ def test_sample_run_passes_capture_and_preserves_web_event_option(
 
 
 @pytest.mark.parametrize("sample_name, extra", [
+    ("conversation-example", []),
+    ("conversation-example", ["--session-recording"]),
     ("simple-vlm-example", []),
     ("simple-vlm-example", ["--session-recording"]),
     ("xr-render-demo", []),
@@ -600,6 +602,8 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
 
 
 @pytest.mark.parametrize("sample_name, extra", [
+    ("conversation-example", []),
+    ("conversation-example", ["--session-recording"]),
     ("simple-vlm-example", []),
     ("xr-render-demo", []),
     ("tea-making-sample", []),
