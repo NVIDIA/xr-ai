@@ -14,7 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from xr_ai_hub import FrameUnavailable
 from xr_ai_tools import Tool, ToolSet
-from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool
+from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool, ImageFrame
 from xr_ai_tools.rag import RAGTools, RetrieveRequest, RetrieveResult
 from xr_ai_tools.types import EmptyRequest, StrictRequest
 from xr_ai_tools.vision import (
@@ -161,27 +161,10 @@ def participant_current_view_tool(
         raise ValueError("timeout_s must be positive")
 
     async def inspect(request: CurrentViewRequest) -> ImageQueryResult:
-        try:
-            async with asyncio.timeout(timeout_s):
-                frame = await current_frame.execute(
-                    CurrentFrameRequest(participant_id=participant_id)
-                )
-                return await image_query.execute(
-                    ImageQueryRequest(
-                        image=frame.image,
-                        query=request.question,
-                    )
-                )
-        except FrameUnavailable as exc:
-            return ImageQueryResult(
-                text=f"Unable to inspect the current frame: {exc}",
-                available=False,
-            )
-        except TimeoutError:
-            return ImageQueryResult(
-                text="Unable to inspect the current frame before the vision timeout.",
-                available=False,
-            )
+        _, result = await _participant_view(
+            participant_id, current_frame, image_query, request, timeout_s=timeout_s
+        )
+        return result
 
     return Tool(
         "current_view",
@@ -191,6 +174,29 @@ def participant_current_view_tool(
         inspect,
         render_result=lambda result: result.text,
     )
+
+
+async def _participant_view(
+    participant_id: str,
+    current_frame: CurrentFrameTool,
+    image_query: ImageQueryTool,
+    request: CurrentViewRequest,
+    *,
+    timeout_s: float,
+) -> tuple[ImageFrame | None, ImageQueryResult]:
+    """Inspect a participant's frame and keep its identity for native checks."""
+    try:
+        async with asyncio.timeout(timeout_s):
+            frame = await current_frame.execute(CurrentFrameRequest(participant_id=participant_id))
+            result = await image_query.execute(ImageQueryRequest(image=frame.image, query=request.question))
+            return frame, result
+    except FrameUnavailable as exc:
+        return None, ImageQueryResult(text=f"Unable to inspect the current frame: {exc}", available=False)
+    except TimeoutError:
+        return None, ImageQueryResult(
+            text="Unable to inspect the current frame before the vision timeout.",
+            available=False,
+        )
 
 
 def rag_lookup_tool(

@@ -77,8 +77,10 @@ from tea_making_worker.web_events import TeaWebEventsAgent  # noqa: E402  # pyri
 from tea_making_worker.workflow import GuidanceAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.workflow_state import WorkflowStore  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.workflow_tools import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    AdvanceRequest,
     CurrentViewRequest,
     TemperatureThresholdRequest,
+    TemperatureVerifyRequest,
     participant_current_view_tool,
     temperature_threshold_tool,
 )
@@ -701,9 +703,115 @@ async def test_temperature_threshold_is_independent_of_tea_target() -> None:
 
     assert at_threshold.above is False
     assert above_threshold.above is True
-    assert workflow.step("heat_water").agent.tools == (
-        "temperature__threshold",
+    assert workflow.step("heat_water").agent.tools == ("temperature__verify",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_defaults", (True, False))
+async def test_heat_readiness_uses_fresh_current_readings_and_the_active_target(use_defaults: bool) -> None:
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    llm = SimpleNamespace(chat=AsyncMock(side_effect=AssertionError("heat must not ask a model to commit")))
+    frame_source = SimpleNamespace(execute=AsyncMock())
+    vision = SimpleNamespace(execute=AsyncMock())
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=llm,  # type: ignore[arg-type]
+        current_frame=frame_source,  # type: ignore[arg-type]
+        image_query=vision,  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
     )
+    session = guidance.store.get("participant-temp")
+    guidance.store.start(session)
+    if not use_defaults:
+        guidance.store.observe(session, "accepted")
+        assert guidance.store.commit(
+            session,
+            {
+                "tea_name": "Example Green Tea",
+                "target_temperature_c": 75,
+                "steep_duration_s": 120,
+                "guidance_source": "package",
+                "tea_ready": True,
+            },
+            "",
+        ).complete
+    guidance.store.advance(session, skip=use_defaults)
+    guidance.store.advance(session, skip=True)
+    assert session.step_id == "heat_water"
+    target = 93 if use_defaults else 75
+    assert session.state["target_temperature_c"] == target
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    verify = tools.get("temperature__verify")
+    assert advance is not None and verify is not None
+
+    assert (await verify.execute(TemperatureVerifyRequest(reading=100, unit="celsius"))).ready
+    assert session.evidence_hits == 0
+    assert "not complete" in (await advance.execute(AdvanceRequest())).message
+
+    observations = [
+        (1, 98, "°C", "current", 1),
+        (1, 98, "°C", "current", 1),  # Same source frame cannot confirm twice.
+        (2, 212, None, "current", 1),
+        (3, 212, "°", "current", 1),
+        (4, 212, "W", "current", 1),
+        (5, 212, "°F", "setpoint", 1),
+        (6, 212, "°F", "unknown", 1),
+        (7, 100, "°F", "current", 0),  # 100°F is below either brewing target.
+        (8, target, "Celsius", "current", 1),
+        (9, target * 9 / 5 + 32, "F", "current", 2),
+    ]
+    for position, value, unit_text, role, expected_hits in observations:
+        frame_source.execute.return_value = ImageFrame(
+            image=ImageReference(uri=f"frame-{position}.jpg"),
+            width=2,
+            height=2,
+            timestamp_us=position * 1_000,
+            sequence=position,
+            participant_id=session.participant_id,
+            track_id="camera",
+        )
+        vision.execute.return_value = ImageQueryResult(
+            text=json.dumps({"value": value, "unit_text": unit_text, "role": role})
+        )
+        session.next_tick = 0
+        await guidance._tick(session)
+        assert session.evidence_hits == expected_hits
+        assert guidance.store.step_complete(session) == (expected_hits == 2)
+        assert session.step_id == "heat_water"
+
+    assert frame_source.execute.await_args.args[0].participant_id == session.participant_id
+    assert "Return one JSON object" in vision.execute.await_args.args[0].query
+    assert "reached the brewing temperature" in guidance.store.drain_notices(session)[-1]
+    llm.chat.assert_not_awaited()
+    await advance.execute(AdvanceRequest())
+    assert session.step_id == "start_steeping"
+
+
+@pytest.mark.asyncio
+async def test_heat_skip_leaves_temperature_unverified() -> None:
+    guidance = GuidanceAgent(
+        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        llm=SimpleNamespace(),  # type: ignore[arg-type]
+        current_frame=SimpleNamespace(),  # type: ignore[arg-type]
+        image_query=SimpleNamespace(),  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    session = guidance.store.get("participant-skip-temperature")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    guidance.store.advance(session, skip=True)
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    assert advance is not None
+
+    result = await advance.execute(AdvanceRequest(skip=True))
+
+    assert session.step_id == "start_steeping"
+    assert not session.state["heating_started"]
+    assert "I skipped the temperature check" in result.message
 
 
 def _commit_response(
