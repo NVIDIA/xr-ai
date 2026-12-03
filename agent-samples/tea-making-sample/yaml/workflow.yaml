@@ -103,25 +103,33 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Describe the visible interior and contents of the kettle or pot.
-          State whether water is visible inside and what supports that reading.
-          If the contents are unclear, say so. Never infer.
+          Inspect the target kettle or pot, either in view or in a focused
+          photo/video deliberately shown on a phone or screen. Say if the vessel
+          is shown in an image. Describe any visible water surface or level
+          inside it. If the target or its contents are unclear, say they are
+          unknown. Ignore incidental packaging artwork, logos and illustrations.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge the fresh caption semantically without requiring particular
-        words. Set water_filled true when it reasonably shows water inside the
-        vessel. Otherwise commit empty updates and message.
+        Judge the fresh caption. A directly visible kettle/pot and a focused
+        photo/video of that vessel deliberately shown on a screen are both
+        valid. Set water_filled true only when a visible liquid surface or level
+        establishes water inside the target vessel. If the caption clearly shows
+        the target vessel's interior empty or dry, commit empty updates and
+        message with rejected evidence. Missing or hidden contents, unclear
+        evidence, and incidental packaging artwork, logos or illustrations
+        warrant empty updates and message with unknown evidence.
       tools: []
     voice:
       prompt: >-
-        Give instructions or verify with current_view. A user report is not
-        visual confirmation. Confirm filled only from state water_filled or a
-        current view showing the vessel interior and concrete water cues;
-        otherwise say it is not yet visually confirmed.
+        Give instructions or verify with current_view. Confirm filled from state
+        water_filled or visible liquid inside the target kettle or pot. Ask
+        current_view to distinguish a direct view or focused photo/video of the
+        vessel from incidental packaging artwork. A user report or hidden
+        contents cannot confirm the water.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water
