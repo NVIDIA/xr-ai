@@ -499,12 +499,16 @@ and the literal <code class="docutils literal notranslate"><span class="pre">arg
 <h3>conversation_example<a class="headerlink" href="#conversation-example" title="Link to this heading">#</a></h3>
 <p>Run the conversation-example hub and worker processes.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>conversation_example<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>conversation_example<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
 <dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">--session-recording</span></code></dt><dd><p>enable session recording of participant video, bidirectional audio, and data-channel traffic</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--hub-config</span> <span class="pre">PATH</span></code></dt><dd><p>use hub YAML instead of the sample default (relative to launch directory)</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">--health-port</span> <span class="pre">PORT</span></code></dt><dd><p>serve stack process health on loopback PORT (1–65535; disabled by default)</p>
 </dd>
 </dl>
 </section>

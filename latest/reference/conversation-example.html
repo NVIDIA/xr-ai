@@ -508,6 +508,11 @@ clears the sample’s notes, alerts, conversation context, and frame resources.<
 </section>
 <section id="composition">
 <h2>Composition<a class="headerlink" href="#composition" title="Link to this heading">#</a></h2>
+<p>Deployments can select their own hub YAML with <code class="docutils literal notranslate"><span class="pre">--hub-config</span> <span class="pre">PATH</span></code>. Relative
+paths resolve from the launch directory; omitting the option uses the sample’s
+<code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">--health-port</span> <span class="pre">PORT</span></code> to expose stack process
+health on loopback for a supervisor. Refer to the generated
+<a class="reference internal" href="command-line.html"><span class="doc">command reference</span></a> for the sample’s options.</p>
 <p>The orchestrator starts DeviceIOHub and the worker. Passing <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> also
 starts passive session capture; capture is disabled by default. The
 <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code> profile configures client adapters and endpoints for
