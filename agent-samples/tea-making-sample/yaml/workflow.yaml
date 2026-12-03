@@ -103,12 +103,12 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          First state where the kettle or pot appears: in direct view, in a
-          focused photo/video deliberately shown on a phone or screen, or not
-          shown. A picture printed on packaging, a logo or illustration is
-          incidental. Only for a direct or deliberately shown target, describe
-          the visible liquid surface or level inside. Say empty only for a
-          clearly visible dry interior. If the contents cannot be seen, say unknown.
+          A decorative cup printed on tea packaging, a logo or artwork is not
+          the target vessel. Inspect the kettle or pot deliberately shown, directly
+          or in a focused photo/video on a phone or screen. Say if it is in a
+          shown image. Describe whether water is visible inside the target vessel
+          and whether a liquid surface or level supports that reading. If no
+          target vessel is shown or its contents are hidden or unclear, say unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
