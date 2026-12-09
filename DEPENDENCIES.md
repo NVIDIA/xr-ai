@@ -548,7 +548,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `pydantic>=2.14.4`
   - `urllib3>=2.8.0`
   - `anyio>=4.0`
-  - `pocket-tts==3.1.0`
+  - `pocket-tts==4.0.1`
   - `torch>=2.5.0`
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
