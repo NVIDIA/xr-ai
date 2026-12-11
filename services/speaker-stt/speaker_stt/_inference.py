@@ -27,6 +27,14 @@ if TYPE_CHECKING:
     from torch import Tensor
 
 
+def _inference_autocast(device: str, precision: str):
+    import torch
+
+    if device == "cuda" and precision == "bf16":
+        return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+    return nullcontext()
+
+
 @dataclass
 class _AsrState:
     cache: tuple[Tensor, Tensor, Tensor]
@@ -79,6 +87,7 @@ class _Models:
         decoder = self.asr.decoding.decoding
         if not isinstance(decoder, GreedyBatchedRNNTInfer) or not decoder.loop_labels:
             raise ValueError("speaker ASR requires greedy_batch label-loop decoding")
+        self._period_token, self._punctuation_tokens = self._boundary_tokens(self.asr.tokenizer)
         self.diar = SortformerEncLabelModel.from_pretrained(cfg["diar_model"]).eval().to(self.device)
         self.asr.encoder.set_default_att_context_size([70, 1])
         self.cfg = OmegaConf.create(
@@ -123,6 +132,45 @@ class _Models:
         self.final_padding_hops = ceil(_FINAL_PADDING_SECONDS * 16000 / self.hop_samples)
         self._warmup()
 
+    @staticmethod
+    def _boundary_tokens(tokenizer) -> tuple[int, frozenset[int]]:
+        tokens = [
+            (mark, token) for mark in ".?!,:;" for token in tokenizer.text_to_ids(mark)
+            if tokenizer.ids_to_text([token]).strip() == mark
+        ]
+        period = next((token for mark, token in reversed(tokens) if mark == "."), None)
+        if period is None:
+            raise ValueError("speaker ASR requires a period token")
+        return period, frozenset(token for _, token in tokens)
+
+    def _add_predictor_period(self, hypothesis: Hypothesis) -> None:
+        import torch
+
+        item = hypothesis.dec_state
+        if item is None or item.label.item() in self._punctuation_tokens:
+            return
+        computer = self.asr.decoding.decoding.decoding_computer
+        state = computer.merge_to_batched_state([item])
+        label = state.labels.new_full(state.labels.shape, self._period_token)
+        # This direct predictor call bypasses NeMo's decoding wrapper.
+        # Its CUDA-graph path disables autocast due to mixed-precision errors.
+        use_graphs = self.device.type == "cuda" and computer.cuda_graphs_mode is not None
+        precision = torch.autocast(device_type="cuda", enabled=False) if use_graphs else nullcontext()
+        with precision:
+            output, hidden, *_ = computer.decoder.predict(
+                label.unsqueeze(1), state.predictor_states, add_sos=False, batch_size=1,
+            )
+            projected = computer.joint.project_prednet(output)
+        # The graph copies into its own tensor and can silently cast the state.
+        if use_graphs and projected.dtype != state.predictor_outputs.dtype:
+            raise RuntimeError(
+                f"speaker ASR predictor output changed dtype from {state.predictor_outputs.dtype} to {projected.dtype}"
+            )
+        state.predictor_outputs = projected
+        state.predictor_states = hidden
+        state.labels = label
+        hypothesis.dec_state = computer.split_batched_state(state)[0]
+
     def _warmup(self) -> None:
         # The first decoder call initializes GPU kernels and can take seconds.
         # Exercise streaming and utterance-final decoding before readiness,
@@ -139,6 +187,17 @@ class _Models:
         session.selection.candidate = 0
         for second in range(ceil(3 * seconds)):
             session._feed(bytes(32000))
+        # Silent warmup cannot naturally reach a nonempty utterance boundary.
+        hypotheses = session._asr.previous_hypotheses if session._asr is not None else None
+        if not hypotheses or hypotheses[0].dec_state is None:
+            raise RuntimeError("speaker ASR warmup did not produce predictor state")
+
+        import torch
+
+        with torch.inference_mode(), _inference_autocast(self.device.type, self.precision):
+            self._add_predictor_period(hypotheses[0])
+        # Exercise NeMo's consumption of the updated state before readiness.
+        session._feed(bytes(2 * self.hop_samples))
 
     def _session(self, cfg: _SpeakerConfig, *, audio_origin_us: int) -> _Session:
         return _Session(self, cfg, audio_origin_us=audio_origin_us)
@@ -253,6 +312,7 @@ class _Session:
         self._candidate_completed = []
         cfg = self.selection.cfg
         seconds = self.models.hop_samples / 16000
+        # The tail after a forced cut has no finalized text to punctuate.
         for speaker, quiet in list(self._truncated_episodes.items()):
             quiet = 0.0 if speaker in active else quiet + seconds
             if quiet >= cfg.silence_duration:
@@ -316,7 +376,7 @@ class _Session:
         state.cache = (channel, time, length)
         hypothesis = hypotheses[0]
         tokens = hypothesis.y_sequence.tolist()
-        # Native continuation consumes the opaque predictor state, not the
+        # Native continuation consumes the predictor state, not the
         # accumulated transcript. Keep output metadata bounded to this step.
         state.previous_hypotheses = [
             Hypothesis(
@@ -363,7 +423,12 @@ class _Session:
                 additional.extend(snapshot.emitted)
             stream.pending.extend(additional)
             stream.tokens.extend(additional)
-        return self.models.asr.tokenizer.ids_to_text(stream.tokens)
+        text = self.models.asr.tokenizer.ids_to_text(stream.tokens)
+        # Unpunctuated history can make blank beat the next utterance's first
+        # token. Prime only after real decoding has consumed the final words.
+        if finished and text.strip() and not stream.pending and stream.previous_hypotheses:
+            self.models._add_predictor_period(stream.previous_hypotheses[0])
+        return text
 
     def _diagnostic_events(
         self,
@@ -434,12 +499,7 @@ class _Session:
         self.pending = np.concatenate((self.pending, samples))
         frame_samples = self.models.hop_samples + self.models.cache_samples
         events = []
-        amp = (
-            torch.autocast(device_type="cuda", dtype=torch.bfloat16)
-            if self.models.device.type == "cuda" and self.models.precision == "bf16"
-            else nullcontext()
-        )
-        with torch.inference_mode(), amp:
+        with torch.inference_mode(), _inference_autocast(self.models.device.type, self.models.precision):
             while len(self.pending) >= frame_samples:
                 frame = self.pending[:frame_samples].copy()
                 self.pending = self.pending[self.models.hop_samples :]
