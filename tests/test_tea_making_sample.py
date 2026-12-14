@@ -764,9 +764,10 @@ async def test_water_trigger_and_observation_preserve_confirmation_boundaries() 
     cases = (
         ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
         ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
-        ("A tea carton shows a drawing of a filled cup.", "unknown", 1, False),
-        ("A phone shows a kettle with the lid closed.", "unknown", 1, False),
-        ("The phone shows clear liquid rippling inside the open kettle.", "positive", 2, True),
+        ("A tea carton shows a photograph of a filled kettle.", "unknown", 1, False),
+        ("A person holds up a phone playing a video of a kettle with water rippling.", "unknown", 1, False),
+        ("The physical kettle is directly visible, but its lid is closed.", "unknown", 1, False),
+        ("Clear water ripples in the open saucepan in front of the user.", "positive", 2, True),
     )
     current_frame = SimpleNamespace(
         execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg"))),

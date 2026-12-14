@@ -674,25 +674,34 @@
   expected_tool: workflow__commit
   expected_updates: {water_filled: true}
 
-- name: water-focused-phone-video-with-liquid
+- name: water-deliberately-shown-phone-video-is-not-evidence
   kind: observation
   step: fill_water
   observation: The user holds up a phone playing a close-up of the open kettle. Clear liquid ripples inside it.
   expected_tool: workflow__commit
-  expected_updates: {water_filled: true}
+  expected_effective_updates: {}
+  expected_evidence: unknown
 
-- name: water-printed-drink-is-not-evidence
+- name: water-television-ad-is-not-evidence
   kind: observation
   step: fill_water
-  observation: The side of the box shows a glossy drawing of a mug with liquid. No kettle or pot is visible.
+  observation: A background television advert shows a glass kettle with a clear waterline partway up the side.
   expected_tool: workflow__commit
   expected_effective_updates: {}
   expected_evidence: unknown
 
-- name: water-focused-vessel-with-obscured-contents
+- name: water-printed-drink-is-not-evidence
   kind: observation
   step: fill_water
-  observation: A phone displays a close-up of an opaque steel kettle. Its lid is closed and none of the interior is visible.
+  observation: A photograph printed across the tea carton shows an open kettle half filled with clear water.
+  expected_tool: workflow__commit
+  expected_effective_updates: {}
+  expected_evidence: unknown
+
+- name: water-physical-vessel-with-obscured-contents
+  kind: observation
+  step: fill_water
+  observation: An opaque steel kettle sits in front of the user with the lid firmly closed. Its interior is hidden.
   expected_tool: workflow__commit
   expected_effective_updates: {}
   expected_evidence: unknown

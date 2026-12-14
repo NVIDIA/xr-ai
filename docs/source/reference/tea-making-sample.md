@@ -148,10 +148,10 @@ The runtime delivers events but does not absorb application state or
 concurrency. Moving a task to another agent also means moving its cancellation,
 locks, and participant cleanup.
 
-The water check accepts visible liquid in the target kettle or pot when the
-user shows the vessel directly or deliberately presents a focused photo or
-video of it. Decorations on packaging and views that hide the vessel interior
-leave the water unconfirmed.
+The water check requires a direct view of visible liquid inside the physical
+kettle or pot. Photos, videos, screens, and packaging images leave it
+unconfirmed, even when deliberately shown. A hidden interior also leaves the
+result unknown. A clearly visible dry interior is rejected.
 
 ## Source map
 

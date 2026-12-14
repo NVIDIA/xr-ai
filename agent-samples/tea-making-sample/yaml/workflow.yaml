@@ -103,38 +103,40 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          A decorative cup printed on tea packaging, a logo or artwork is not
-          the target vessel. Inspect the kettle or pot deliberately shown, directly
-          or in a focused photo/video on a phone or screen. Say if it is in a
-          shown image. Describe whether water is visible inside the target vessel
-          and whether a liquid surface or level supports that reading. If no
-          target vessel is shown or its contents are hidden or unclear, say unknown.
+          Inspect the physical kettle or pot directly in view. Describe
+          whether water is visible inside it and what liquid surface or level
+          supports that reading. A photo, video, screen, illustration or
+          packaging image shows a depiction, even if the user deliberately
+          presents it. If only a depiction is shown, or the physical vessel
+          or its contents are hidden or unclear, say the contents are unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge the fresh caption. A directly visible kettle or pot and a focused
-        photo/video of it deliberately presented on a screen are both valid.
-        Decide whether the target interior or its contents can be seen first:
-        - If the target or contents cannot be seen, are obscured, or appear
-          only as incidental artwork or a logo, commit updates {} with evidence
-          "unknown". An unseen interior gives no evidence about its contents.
-        - If the visible target interior is clearly empty or dry, commit
-          updates {} with evidence "rejected".
-        - If a liquid surface or level is visible inside the target, commit
-          updates {"water_filled": true}. Exact words are unnecessary.
+        Judge only the physical kettle or pot directly in view. A photo, video,
+        screen, illustration or packaging image cannot establish its contents,
+        even if deliberately presented. Decide whether the physical vessel's
+        interior or its contents can be seen first:
+        - If the caption describes only a depiction, or the physical vessel
+          or its contents cannot be seen or are unclear, commit updates {}
+          with evidence "unknown".
+        - If the directly visible physical vessel is clearly empty or dry,
+          commit updates {} with evidence "rejected".
+        - If a liquid surface or level is visible inside the physical vessel,
+          commit updates {"water_filled": true}. Exact words are unnecessary.
         - Any other inconclusive caption gets updates {} and evidence "unknown".
         Call workflow__commit once with an empty message and no other updates.
       tools: []
     voice:
       prompt: >-
-        Give instructions or verify with current_view. Confirm filled from state
-        water_filled or visible liquid inside the target kettle or pot. Ask
-        current_view to distinguish a direct view or focused photo/video of the
-        vessel from incidental packaging artwork. A user report or hidden
-        contents cannot confirm the water.
+        Give instructions or verify with current_view. Ask it to inspect
+        the physical kettle or pot directly for a visible liquid surface or
+        level. A photo, video, screen, illustration or packaging image
+        cannot verify the physical vessel, even if deliberately shown.
+        If the current view is indirect or unclear, say that it does not
+        visually confirm water in the physical vessel.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water
