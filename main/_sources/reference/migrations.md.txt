@@ -80,8 +80,23 @@ uv run --project model-servers conversation_example_model_servers --stop
 ```
 
 For a standalone deployment, stop Pocket TTS through the supervisor that
-started it. Update the checkout, refresh the service environment, and restart
-the model stack before workers. Refer to
+started it. Update the checkout and refresh the service environment.
+
+Pocket TTS 4.0.1 uses new model weights, tokenizer, and voice embedding
+revisions. A cache prepared for `v0.4.0-beta` or Pocket TTS 3.1.0 does not
+contain these artifacts, so an offline restart with only that cache fails.
+Before restarting offline, start Pocket TTS 4.0.1 once with network access and
+`HF_HUB_OFFLINE` unset, using the deployment's `model_cache` configuration
+and any Hugging Face cache environment overrides. Wait until the service is
+ready, then stop it before restoring offline mode.
+Alternatively, pre-stage the pinned model weights, tokenizer, and voice
+embedding in the deployment's Hugging Face cache, preserving its directory
+layout. Either the gated weights or the ungated fallback weights suffice;
+the tokenizer and voice embedding are required in both cases. Refer to
+[Pocket TTS model and voice notices](https://github.com/NVIDIA/xr-ai/blob/main/THIRD_PARTY_NOTICES.md#pocket-tts-model-and-voice)
+for the default English artifact revisions.
+
+Restart the model stack before workers. Refer to
 {doc}`/guides/customizing-model-servers` for model startup and shutdown.
 
 ## Earlier releases
