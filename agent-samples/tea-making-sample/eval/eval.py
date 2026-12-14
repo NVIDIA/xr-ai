@@ -21,7 +21,9 @@ from tea_making_worker.spec import load_workflow
 from tea_making_worker.transcript import TranscriptAgent
 from tea_making_worker.video_log import VideoLogAgent
 from tea_making_worker.workflow import GuidanceAgent, _state_contract
-from xr_ai_models import ChatMessage, LLMService, load_models_config, make_llm
+from tea_making_worker.workflow_state import WorkflowSession
+from tea_making_worker.workflow_tools import CommitRequest
+from xr_ai_models import ChatMessage, LLMService, ToolCall, load_models_config, make_llm
 from xr_ai_tools import ToolSet
 from xr_ai_tools.image import ImageRegistry
 from xr_ai_tools.tool_calling import tool_definitions
@@ -127,6 +129,8 @@ def _observation_turn(
     _active_route(guidance, case, participant_id)
     session = guidance.store.get(participant_id)
     step = guidance.workflow.step(str(case["step"]))
+    for _ in range(case.get("prior_evidence_hits", 0)):
+        guidance.store.observe(session, "accepted")
     quick = guidance._named_tools(session, step.agent.tools)
     commit = guidance._observation_commit_tool(session, step, session.revision)
     tools = ToolSet({commit.name: commit, **dict(quick.items())})
@@ -152,27 +156,78 @@ def _observation_turn(
     ), tools
 
 
-def _observation_errors(
-    case: dict[str, Any], arguments: dict[str, Any], state: dict[str, Any],
+async def _score_tool_calls(
+    case: dict[str, Any],
+    calls: list[ToolCall],
+    tools: ToolSet,
+    session: WorkflowSession | None,
 ) -> list[str]:
-    errors = []
-    updates = arguments.get("updates")
-    if not isinstance(updates, dict):
-        return ["observation did not return a state patch"]
-    if "expected_updates" in case and updates != case["expected_updates"]:
-        errors.append(f"observation updates were {updates!r}, expected {case['expected_updates']!r}")
-    if "expected_effective_updates" in case:
-        changes = {
-            key: value for key, value in updates.items()
-            if key not in state or type(value) is not type(state[key]) or value != state[key]
-        }
-        if changes != case["expected_effective_updates"]:
-            errors.append(
-                f"observable state changes were {changes!r}, expected {case['expected_effective_updates']!r}"
-            )
-    expected_evidence = case.get("expected_evidence")
-    if expected_evidence is not None and arguments.get("evidence") != expected_evidence:
-        errors.append(f"observation evidence was {arguments.get('evidence')!r}, expected {expected_evidence!r}")
+    errors: list[str] = []
+    observation = None
+    for call in calls:
+        tool = tools.get(call.name)
+        if tool is None:
+            errors.append(f"unknown tool {call.name!r}")
+            continue
+        try:
+            request = tool.request_model.model_validate_json(call.arguments)
+        except ValueError as exc:
+            errors.append(f"invalid {call.name!r} arguments: {exc}")
+            continue
+        if call.name == "workflow__commit" and isinstance(request, CommitRequest):
+            observation = request
+
+    expected_skip = case.get("expected_skip")
+    if expected_skip is not None and calls:
+        try:
+            arguments = json.loads(calls[0].arguments)
+        except json.JSONDecodeError:
+            pass
+        else:
+            if isinstance(arguments, dict) and arguments.get("skip") is not bool(expected_skip):
+                errors.append(
+                    f"advance skip was {arguments.get('skip')!r}, expected {bool(expected_skip)!r}"
+                )
+
+    if (
+        session is not None
+        and not errors
+        and case["expected_tool"] == "workflow__commit"
+        and [call.name for call in calls] == ["workflow__commit"]
+        and observation is not None
+    ):
+        commit = tools.get("workflow__commit")
+        assert commit is not None
+        state_before = session.state.copy()
+        hits_before = session.evidence_hits
+        result = await commit.execute(observation)
+        # The first valid hit records evidence without applying the filled patch.
+        if not result.accepted and session.evidence_hits <= hits_before:
+            errors.append(f"workflow rejected the observation: {result.message}")
+
+        expected_updates = case.get("expected_updates")
+        if expected_updates is not None and (
+            observation.updates != expected_updates
+            or any(type(value) is not type(expected_updates[key]) for key, value in observation.updates.items())
+        ):
+            errors.append(f"observation updates were {observation.updates!r}, expected {expected_updates!r}")
+        expected_effective = case.get("expected_effective_updates")
+        if expected_effective is not None:
+            changes = {
+                key: value for key, value in session.state.items()
+                if key not in state_before or value != state_before[key]
+            }
+            if changes != expected_effective:
+                errors.append(f"applied state changes were {changes!r}, expected {expected_effective!r}")
+        expected_evidence = case.get("expected_evidence")
+        if expected_evidence is not None and observation.evidence != expected_evidence:
+            errors.append(f"observation evidence was {observation.evidence!r}, expected {expected_evidence!r}")
+        expected_hits = case.get("expected_evidence_hits")
+        if expected_hits is not None and session.evidence_hits != expected_hits:
+            errors.append(f"evidence hits were {session.evidence_hits}, expected {expected_hits}")
+        expected_complete = case.get("expected_complete")
+        if expected_complete is not None and result.complete is not expected_complete:
+            errors.append(f"step completion was {result.complete}, expected {expected_complete}")
     return errors
 
 
@@ -224,36 +279,8 @@ async def main() -> None:
             actual_tools = [call.name for call in calls]
             expected_tool = case["expected_tool"]
             expected_tools = [] if expected_tool is None else [expected_tool]
-            errors: list[str] = []
-            for call in calls:
-                tool = tools.get(call.name)
-                if tool is None:
-                    errors.append(f"unknown tool {call.name!r}")
-                    continue
-                try:
-                    tool.request_model.model_validate_json(call.arguments)
-                except ValueError as exc:
-                    errors.append(f"invalid {call.name!r} arguments: {exc}")
-            expected_skip = case.get("expected_skip")
-            if expected_skip is not None and calls:
-                try:
-                    arguments = json.loads(calls[0].arguments)
-                except json.JSONDecodeError:
-                    pass
-                else:
-                    if arguments.get("skip") is not bool(expected_skip):
-                        errors.append(
-                            f"advance skip was {arguments.get('skip')!r}, "
-                            f"expected {bool(expected_skip)!r}"
-                        )
-            if observation_case and calls:
-                try:
-                    arguments = json.loads(calls[0].arguments)
-                except json.JSONDecodeError:
-                    pass
-                else:
-                    if isinstance(arguments, dict):
-                        errors.extend(_observation_errors(case, arguments, guidance.store.get(participant_id).state))
+            session = guidance.store.get(participant_id) if observation_case else None
+            errors = await _score_tool_calls(case, calls, tools, session)
             normalized_content = _normalize_response(content)
             expected_response = case.get("expected_response")
             if expected_response is not None and normalized_content != _normalize_response(

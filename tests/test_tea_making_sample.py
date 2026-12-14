@@ -816,6 +816,66 @@ async def test_water_trigger_and_observation_preserve_confirmation_boundaries() 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("case_name", "arguments", "expected_hits", "filled", "error"), [
+    ("water-direct-vessel-with-liquid", '{"updates":{"water_filled":true}}', 1, False, None),
+    ("water-second-direct-observation-confirms", '{"updates":{"water_filled":true}}', 2, True, None),
+    ("water-physical-vessel-with-obscured-contents", '{"evidence":"unknown"}', 1, False, None),
+    ("water-visible-dry-interior", "{}", 0, False, None),
+    ("water-direct-vessel-with-liquid", '{"updates":{"water_filled":1}}', 0, False, "must be boolean"),
+])
+async def test_water_observation_eval_scores_guarded_commit(
+    case_name: str, arguments: str, expected_hits: int, filled: bool, error: str | None,
+) -> None:
+    spec = importlib.util.spec_from_file_location("tea_observation_eval", _SAMPLE / "eval/eval.py")
+    assert spec is not None and spec.loader is not None
+    evaluator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluator)
+    cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
+    case = next(row for row in cases if row["name"] == case_name)
+    guidance = _guidance_for_observation(SimpleNamespace())
+    _, tools = evaluator._observation_turn(guidance, case, "eval-water")
+    session = guidance.store.get("eval-water")
+
+    errors = await evaluator._score_tool_calls(
+        case, [ToolCall(id="commit", name="workflow__commit", arguments=arguments)], tools, session,
+    )
+
+    if error is None:
+        assert errors == []
+    else:
+        assert any(error in message for message in errors)
+    assert session.evidence_hits == expected_hits
+    assert session.state["water_filled"] is filled
+
+
+@pytest.mark.asyncio
+async def test_observation_eval_validates_extra_proposals_without_executing_them() -> None:
+    spec = importlib.util.spec_from_file_location("tea_observation_eval", _SAMPLE / "eval/eval.py")
+    assert spec is not None and spec.loader is not None
+    evaluator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluator)
+    case = {
+        "name": "multiple calls",
+        "step": "identify",
+        "observation": "A label.",
+        "expected_tool": "workflow__commit",
+    }
+    guidance = _guidance_for_observation(SimpleNamespace())
+    _, tools = evaluator._observation_turn(guidance, case, "eval-multiple")
+    session = guidance.store.get("eval-multiple")
+    proposals = [
+        ToolCall(id="commit", name="workflow__commit", arguments='{"updates":{"tea_name":"Green Tea"}}'),
+        ToolCall(id="lookup", name="rag_lookup", arguments='{"query":""}'),
+    ]
+
+    errors = await evaluator._score_tool_calls(case, proposals, tools, session)
+
+    assert any("invalid 'rag_lookup' arguments" in message for message in errors)
+    assert "tea_name" not in session.state
+    assert session.evidence_hits == 0
+
+
+@pytest.mark.asyncio
 async def test_heating_uses_two_positive_llm_judgments() -> None:
     class Llm:
         async def chat(self, messages, **_kwargs):
