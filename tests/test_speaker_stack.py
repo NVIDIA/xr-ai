@@ -29,7 +29,7 @@ _SAMPLES = {
     "simple-vlm-example": ("speaker-stt", "tts", "vlm"),
     "conversation-example": ("speaker-stt", "tts", "omni", "vlm", "clef"),
     "lab-instrument-monitoring": ("speaker-stt", "tts", "omni", "vlm"),
-    "tea-making-sample": ("speaker-stt", "tts", "omni", "embedding"),
+    "tea-making-sample": ("speaker-stt", "tts", "omni", "clef", "embedding"),
     "xr-render-demo": ("speaker-stt", "tts", "omni", "vlm"),
 }
 

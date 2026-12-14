@@ -1,10 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-mode: conversation
+mode: hybrid
 magic_phrases:
   - assistant
-  - hey assistant
 listening_chime: true
 followup_grace_s: 5.0
 
