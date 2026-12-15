@@ -89,7 +89,7 @@ is only a bounded view of the current worker process.
 ## Architecture
 
 YAML declares the workflow steps and state contract. A VLM describes each
-current view. In the `fill_water` step, Clef classifies the caption and
+current view. In the water and immersion steps, Clef classifies the caption and
 application code maps the result to a fixed state update. The observation LLM
 selects native tools for the other model-judged steps. Application code
 validates state updates and counts any required consecutive confirmations.
@@ -313,7 +313,7 @@ workflow step is active, the task:
 
 1. Executes the step's deterministic trigger, such as `current_view` or
    `clock__timer`.
-2. Calls the bounded observation tool loop to judge the trigger result.
+2. Uses the configured observer to judge the trigger result.
 3. Counts a valid completion proposal against the declared confirmation rule.
 4. Accepts state through the controlled commit tool only after the required
    confirmations.
@@ -328,21 +328,30 @@ water, say “next” to advance.
 The immersion check requires visible water and visible contact with a real tea
 bag, infuser, or leaves in the same physical vessel. The configured rule treats
 a depiction or an unclear view as unknown and a clear gap or a dry physical
-vessel as negative. At the second confirmation, the workflow records the start
-time from its own clock. Say “next” to view the timer, which already counts
-from that start time. Skipping immersion before confirmation skips the timer.
+vessel as negative. The workflow records its own timestamp when the required
+evidence is confirmed. The sample requires two confirmations. Say “next” to
+view the timer, which already counts from that start time. Skipping unconfirmed
+immersion skips the timer.
 
-The `fill_water` and `start_steeping` steps send fresh VLM captions and the
-observation requirements from their `agent.prompt` values to Clef. This applies
-to the sample and custom workflows containing either step. Edit a prompt to
-change the evidence that meets the requirement, then restart the worker to load
-it. Clef returns a positive, negative, or unknown decision. The worker applies
-it through the existing revision-checked commit using the step's configured
-state patch and evidence rule.
+Every workflow step declares its observer in `agent.mode`. Set it to `clef`
+for a choice-only decision or `tools` for the LLM observation tool loop.
+The shipped water and immersion steps use `clef`. Clef receives the fresh
+VLM caption and the requirement from the step's `agent.prompt`. Edit the
+prompt to change what visual evidence meets the requirement, then restart the
+worker to load it. Clef returns a positive, negative, or unknown decision.
+The worker applies it through the existing revision-checked workflow commit
+using the step's configured state patch and evidence rule.
 
-A workflow containing either step requires a configured Clef model entry
-named `decision`. If Clef is unavailable during a check, the worker retains
-the current evidence count and retries on a later observation.
+Clef updates only writable fields from `complete_when`. Read-only
+completion prerequisites must already be satisfied to earn a hit or apply a
+patch. When a Clef step declares the integer `steeping_started_at_us` in
+`writes`, the worker supplies it at accepted completion. Keep that field
+out of `complete_when`.
+
+A workflow with a `clef` observation step requires a configured Clef model entry
+named `decision`. If Clef becomes unavailable during a check, the worker
+retains the current evidence count and retries on a later observation.
+Other model-judged steps use their configured observation prompt and tools.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave
@@ -518,7 +527,8 @@ The checked-in live-model eval covers foreground routing and observation
 judgment. Routing cases share the production foreground's root-versus-active
 prompt and tool preparation and validate the first model action, bound workflow
 arguments, and active-guide responses. Observation cases supply prepared
-captions. Water cases use the production Clef decision and native commit path
+captions. Water and immersion cases use the production Clef decision and native
+commit path
 in a dedicated session and check the selected decision, applied state,
 confirmation count, and step completion. Other observation cases execute a
 single expected valid commit and check the effects declared for the case.

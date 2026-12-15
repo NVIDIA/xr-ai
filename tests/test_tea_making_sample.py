@@ -838,9 +838,12 @@ async def test_clef_failure_does_not_fall_back_to_writable_llm_tools(missing_ser
 
 
 @pytest.mark.asyncio
-async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_path: Path) -> None:
+@pytest.mark.parametrize("step_id", ["fill_water", "check_kettle"])
+async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_path: Path, step_id: str) -> None:
     recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
     water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    water["id"] = step_id
+    next(step for step in recipe["steps"] if step["id"] == "identify")["next"] = step_id
     requirement = "Require a visible measurement of at least 500 mL in the physical target vessel."
     water["agent"]["prompt"] = requirement
     copied_workflow = tmp_path / "copied.yaml"
@@ -859,6 +862,7 @@ async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_pat
     session = guidance.store.get("water-with-minimum")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
+    assert session.step_id == step_id
     for _ in range(2):
         await _observe_caption(guidance, session.participant_id, "The kettle shows 100 mL.")
     assert session.evidence_hits == 0
@@ -869,6 +873,48 @@ async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_pat
     assert session.evidence_hits == 2
     assert session.state["water_filled"] is True
     llm.chat.assert_not_awaited()
+
+
+@pytest.mark.parametrize("mode", [None, "unsupported", []])
+def test_workflow_requires_an_explicit_observation_mode(tmp_path: Path, mode) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    if mode is None:
+        del water["agent"]["mode"]
+    else:
+        water["agent"]["mode"] = mode
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    with pytest.raises(ValueError, match=r"steps.fill_water.agent.mode must be one of"):
+        load_workflow(path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prerequisite", [None, False, True])
+async def test_clef_completion_respects_read_only_prerequisite(tmp_path: Path, prerequisite) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    recipe["state"]["vessel_selected"] = {"type": "boolean"}
+    if prerequisite is not None:
+        recipe["state"]["vessel_selected"]["initial"] = prerequisite
+    water["reads"].append("vessel_selected")
+    water["complete_when"]["vessel_selected"] = True
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    workflow = load_workflow(path)
+    decisions = SimpleNamespace(decide=AsyncMock(return_value=_decision_response("positive")))
+    guidance = _guidance_for_observation(SimpleNamespace(), decisions, workflow=workflow)
+    session = guidance.store.get("water-prerequisite")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+
+    await _observe_caption(guidance, session.participant_id, "Water is visible.")
+    assert session.evidence_hits == (1 if prerequisite else 0)
+    assert session.state["water_filled"] is False
+    await _observe_caption(guidance, session.participant_id, "Water is visible.")
+    assert session.evidence_hits == (2 if prerequisite else 0)
+    assert session.state["water_filled"] is bool(prerequisite)
+    assert session.state.get("vessel_selected") is prerequisite
 
 
 @pytest.mark.asyncio
@@ -1117,18 +1163,24 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp
         return start_us
 
     workflow_path = _SAMPLE / "yaml/workflow.yaml"
+    step_id = "start_steeping"
     if copy_recipe:
-        copied = tmp_path / "custom-recipe.yaml"
-        original = workflow_path.read_text()
-        edited = original.replace(
-            "Judge physical tea-water contact from the fresh caption alone.",
-            "Judge the visible contact described in this observation.",
-        )
-        assert edited != original
-        copied.write_text(edited)
-        workflow_path = copied
+        recipe = yaml.safe_load(workflow_path.read_text())
+        immersion = next(step for step in recipe["steps"] if step["id"] == step_id)
+        heat = next(step for step in recipe["steps"] if step["next"] == step_id)
+        step_id = "confirm_immersion"
+        immersion["id"] = heat["next"] = step_id
+        immersion["agent"]["prompt"] = "Judge the visible contact described in this observation."
+        recipe["state"]["contact_verified"] = {"type": "boolean"}
+        immersion["writes"].append("contact_verified")
+        immersion["complete_when"]["contact_verified"] = True
+        recipe["state"]["immersion_enabled"] = {"type": "boolean", "initial": False}
+        immersion["reads"].append("immersion_enabled")
+        immersion["complete_when"]["immersion_enabled"] = True
+        workflow_path = tmp_path / "custom-recipe.yaml"
+        workflow_path.write_text(yaml.safe_dump(recipe))
     workflow = load_workflow(workflow_path)
-    instructions = workflow.step("start_steeping").agent.prompt
+    instructions = workflow.step(step_id).agent.prompt
 
     async def decide(state, questions, **_kwargs):
         assert tuple(state) == ("observation",)
@@ -1150,8 +1202,15 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp
         rag=SimpleNamespace(),
         decisions=SimpleNamespace(decide=AsyncMock(side_effect=decide)),
     )
-    _activate_test_step(guidance, "start_steeping")
+    _activate_test_step(guidance, step_id)
     session = guidance.store.get("active")
+
+    if copy_recipe:
+        await _observe_caption(guidance, session.participant_id, immersed)
+        assert session.state["immersion_enabled"] is False
+        assert session.evidence_hits == 0
+        assert clock_reads == []
+        session.state["immersion_enabled"] = True
 
     for _caption, _evidence, hits in cases:
         session.next_tick = 0.0
@@ -1159,16 +1218,18 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp
         assert session.evidence_hits == hits
         assert session.state["steeping_started"] is (hits == 2)
         assert clock_reads == ([start_us] if hits == 2 else [])
-        assert session.step_id == "start_steeping"
+        assert session.step_id == step_id
         if hits < 2:
             assert "steeping_started_at_us" not in session.state
             guidance.store.advance(session, skip=False)
-            assert session.step_id == "start_steeping"
+            assert session.step_id == step_id
 
-    question = workflow.step("start_steeping").trigger.arguments["question"]
+    question = workflow.step(step_id).trigger.arguments["question"]
     assert image_query.await_count == len(cases)
     assert all(call.args[0].query == question for call in image_query.await_args_list)
     assert session.state["steeping_started_at_us"] == start_us
+    if copy_recipe:
+        assert session.state["contact_verified"] is True
     await guidance._tick(session)
     assert clock_reads == [start_us]
     llm_chat.assert_not_awaited()
@@ -1180,6 +1241,16 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp
     timer_step = workflow.step(session.step_id)
     timer = await guidance._trigger(session.participant_id, timer_step, session.state)
     assert timer.value["remaining_s"] == session.state["steep_duration_s"] - 5
+
+
+def test_immersion_cannot_configure_a_fixed_native_timestamp(tmp_path: Path) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    step = next(step for step in recipe["steps"] if step["id"] == "start_steeping")
+    step["complete_when"]["steeping_started_at_us"] = 1
+    workflow_path = tmp_path / "invalid.yaml"
+    workflow_path.write_text(yaml.safe_dump(recipe))
+    with pytest.raises(ValueError, match="start_steeping.*steeping_started_at_us"):
+        load_workflow(workflow_path)
 
 
 def _immersion_decision(choice, questions) -> DecisionResponse:

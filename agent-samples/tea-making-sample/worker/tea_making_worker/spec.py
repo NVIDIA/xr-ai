@@ -71,6 +71,10 @@ class AgentPolicy:
 
     prompt: str
     tools: tuple[str, ...]
+    mode: str | None = None
+
+
+_OBSERVATION_MODES = {"clef", "tools"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +248,9 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
     )
     trigger = _mapping(raw.get("trigger"), f"steps.{step_id}.trigger")
     agent = _mapping(raw.get("agent"), f"steps.{step_id}.agent")
+    mode = agent.get("mode")
+    if not isinstance(mode, str) or mode not in _OBSERVATION_MODES:
+        raise ValueError(f"steps.{step_id}.agent.mode must be one of {sorted(_OBSERVATION_MODES)}")
     voice = _mapping(raw.get("voice"), f"steps.{step_id}.voice")
     messages = _mapping(
         raw.get("messages", {}),
@@ -252,6 +259,23 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
     interval = float(trigger.get("interval_s", 0))
     if interval <= 0:
         raise ValueError(f"step {step_id!r} trigger interval must be positive")
+    evidence = _evidence(raw.get("evidence"), step_id)
+    if mode == "clef" and "steeping_started_at_us" in writes:
+        if (
+            "steeping_started_at_us" in completion
+            or fields["steeping_started_at_us"].type != "integer"
+            or not completion.keys() & set(writes)
+        ):
+            raise ValueError(
+                f"step {step_id!r} must let the workflow supply the integer steeping_started_at_us "
+                "after confirming its writable completion fields"
+            )
+        if (
+            evidence is None
+            or re.fullmatch(evidence.pattern, "accepted") is None
+            or re.fullmatch(evidence.pattern, "rejected") is not None
+        ):
+            raise ValueError(f"step {step_id!r} requires an evidence rule that counts accepted immersion only")
     return Step(
         id=step_id,
         title=str(raw.get("title", step_id)).strip(),
@@ -270,6 +294,7 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
         ),
         agent=AgentPolicy(
             prompt=str(agent.get("prompt", "")).strip(),
+            mode=mode,
             tools=_names(
                 agent.get("tools", []),
                 f"steps.{step_id}.agent.tools",
@@ -282,7 +307,7 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
                 f"steps.{step_id}.voice.tools",
             ),
         ),
-        evidence=_evidence(raw.get("evidence"), step_id),
+        evidence=evidence,
         complete_when=dict(completion),
         next_step=(str(raw["next"]) if raw.get("next") is not None else None),
         complete_on_skip=_parse_bool(

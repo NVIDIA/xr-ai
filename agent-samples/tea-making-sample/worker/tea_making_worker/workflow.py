@@ -411,7 +411,7 @@ class GuidanceAgent(Agent):
         state: dict[str, Any],
         revision: int,
     ) -> None:
-        if step.id in self._decision_questions:
+        if step.agent.mode == "clef":
             await self._observe_decision(session, step, observation, revision)
             return
         quick = self._named_tools(session, step.agent.tools)
@@ -532,11 +532,13 @@ class GuidanceAgent(Agent):
             if choice not in question.criteria:
                 raise ValueError(f"unexpected decision choice for step {step.id!r}: {choice!r}")
         request = (
-            CommitRequest(updates=dict(step.complete_when))
+            CommitRequest(updates={
+                field: value for field, value in step.complete_when.items() if field in step.writes
+            })
             if choice == "positive"
             else CommitRequest(evidence="unknown" if choice == "unknown" else "rejected")
         )
-        commit = self._observation_commit_tool(session, step, revision)
+        commit = self._observation_commit_tool(session, step, revision, requires_completion=choice == "positive")
         result = await commit.execute(request)
         async with session.lock:
             if (
@@ -552,10 +554,12 @@ class GuidanceAgent(Agent):
         session: WorkflowSession,
         step: Step,
         revision: int,
+        *,
+        requires_completion: bool = False,
     ) -> Tool:
         """Count model completion judgments before applying guarded state."""
 
-        if step.evidence is None:
+        if step.evidence is None and not requires_completion:
             return workflow_commit_tool(
                 self.store,
                 session,
@@ -563,11 +567,7 @@ class GuidanceAgent(Agent):
                 expected_revision=revision,
             )
 
-        native_start_time = (
-            step.id == "start_steeping"
-            and step.complete_when == {"steeping_started": True}
-            and "steeping_started_at_us" in step.writes
-        )
+        native_start_time = step.agent.mode == "clef" and "steeping_started_at_us" in step.writes
 
         async def commit(request: CommitRequest) -> WorkflowCommitResult:
             async with session.lock:
@@ -584,6 +584,13 @@ class GuidanceAgent(Agent):
                         accepted=False,
                         complete=False,
                         message="the workflow supplies the steeping start time",
+                        revision=session.revision,
+                    )
+                if requires_completion and not step.is_complete({**session.state, **updates}):
+                    return WorkflowCommitResult(
+                        accepted=False,
+                        complete=False,
+                        message="completion prerequisites are not met",
                         revision=session.revision,
                     )
                 invalid = self.store._invalid_commit_patch(

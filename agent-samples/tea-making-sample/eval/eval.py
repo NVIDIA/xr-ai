@@ -296,7 +296,7 @@ async def main() -> None:
         for index, case in enumerate(cases):
             participant_id = f"tea-eval-{index}"
             observation_case = case.get("kind") == "observation"
-            if observation_case and case["step"] in guidance._decision_questions:
+            if observation_case and workflow.step(case["step"]).agent.mode == "clef":
                 choice, errors = await _score_decision_observation(guidance, case, participant_id)
                 label = "MISS" if errors else "PASS"
                 print(f"{label} {case['name']}: decision={choice!r} errors={errors!r}")
