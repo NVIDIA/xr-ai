@@ -325,15 +325,20 @@ confirmation count. If the physical vessel or its contents cannot be established
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
 
-The `fill_water` step sends the fresh VLM caption and the observation
-requirement from that step's `agent.prompt` to Clef. This applies to both the
-sample workflow and custom workflow files containing `fill_water`. Edit the
+Every workflow step declares its observer in `agent.mode`. Set it to `clef`
+for a choice-only decision or `tools` for the LLM observation tool loop.
+The shipped water step uses `clef` and sends the fresh VLM caption and the
+observation requirement from its `agent.prompt` to Clef. Edit the
 prompt to change what visual evidence meets the requirement, then restart the
 worker to load it. Clef returns a positive, negative, or unknown decision.
 The worker applies it through the existing revision-checked workflow commit
 using the step's configured state patch and evidence rule.
 
-A workflow containing `fill_water` requires a configured Clef model entry
+Clef updates only writable fields from `complete_when`. Read-only
+completion prerequisites must already be satisfied to earn a hit or apply a
+patch.
+
+A workflow with a `clef` observation step requires a configured Clef model entry
 named `decision`. If Clef becomes unavailable during a check, the worker
 retains the current evidence count and retries on a later observation.
 Other model-judged steps use their configured observation prompt and tools.

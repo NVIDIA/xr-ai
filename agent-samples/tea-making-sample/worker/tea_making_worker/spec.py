@@ -71,6 +71,10 @@ class AgentPolicy:
 
     prompt: str
     tools: tuple[str, ...]
+    mode: str | None = None
+
+
+_OBSERVATION_MODES = {"clef", "tools"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +248,9 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
     )
     trigger = _mapping(raw.get("trigger"), f"steps.{step_id}.trigger")
     agent = _mapping(raw.get("agent"), f"steps.{step_id}.agent")
+    mode = agent.get("mode")
+    if not isinstance(mode, str) or mode not in _OBSERVATION_MODES:
+        raise ValueError(f"steps.{step_id}.agent.mode must be one of {sorted(_OBSERVATION_MODES)}")
     voice = _mapping(raw.get("voice"), f"steps.{step_id}.voice")
     messages = _mapping(
         raw.get("messages", {}),
@@ -270,6 +277,7 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
         ),
         agent=AgentPolicy(
             prompt=str(agent.get("prompt", "")).strip(),
+            mode=mode,
             tools=_names(
                 agent.get("tools", []),
                 f"steps.{step_id}.agent.tools",

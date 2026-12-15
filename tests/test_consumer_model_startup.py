@@ -104,23 +104,26 @@ async def test_sample_does_not_register_model_health_probes(
             clef.close.assert_not_awaited()
 
 
-@pytest.mark.parametrize("copied_workflow", [False, True])
-async def test_tea_startup_requires_clef_for_water_recipe(copied_workflow, monkeypatch, tmp_path):
+@pytest.mark.parametrize("step_id", [None, "fill_water", "check_kettle"])
+async def test_tea_startup_requires_clef_for_water_recipe(step_id, monkeypatch, tmp_path):
     from xr_ai_models import load_models_config
 
     sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
     monkeypatch.syspath_prepend(str(sample / "worker"))
     app = importlib.import_module("tea_making_worker.app")
     workflow_path = sample / "yaml/workflow.yaml"
-    if copied_workflow:
+    if step_id is not None:
+        recipe = yaml.safe_load(workflow_path.read_text())
+        next(step for step in recipe["steps"] if step["id"] == "fill_water")["id"] = step_id
+        next(step for step in recipe["steps"] if step["id"] == "identify")["next"] = step_id
         workflow_path = tmp_path / "copied.yaml"
-        workflow_path.write_text((sample / "yaml/workflow.yaml").read_text())
+        workflow_path.write_text(yaml.safe_dump(recipe))
     models = load_models_config(sample / "yaml/models.local.json")
     models.entries.pop("decision")
     monkeypatch.setattr(app, "load_models_config", Mock(return_value=models))
     monkeypatch.setattr(app, "setup_logging", Mock())
     config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
-    with pytest.raises(ValueError, match="fill_water.*requires? .*Clef.*decision"):
+    with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*requires? .*Clef.*decision"):
         await app.run_app(config)
 
 

@@ -7,7 +7,6 @@ from xr_ai_models import DecisionQuestion, DecisionService, ModelsConfig, make_d
 
 from .spec import Workflow
 
-_CLEF_STEP_IDS = ("fill_water",)
 _OBSERVATION_OUTCOMES = {
     "positive": "The caption establishes the step's configured observation requirement.",
     "negative": "The caption clearly contradicts the step's configured observation requirement.",
@@ -17,18 +16,18 @@ _OBSERVATION_OUTCOMES = {
 
 def _sample_decision_questions(workflow: Workflow) -> dict[str, DecisionQuestion]:
     questions = {}
-    for step_id in _CLEF_STEP_IDS:
-        if step_id not in workflow.steps:
+    for step in workflow.steps.values():
+        if step.agent.mode != "clef":
             continue
-        prompt = workflow.step(step_id).agent.prompt
+        prompt = step.agent.prompt
         if not prompt:
-            raise ValueError(f"workflow step {step_id!r} requires an agent.prompt for its Clef decision")
-        questions[step_id] = DecisionQuestion(prompt, _OBSERVATION_OUTCOMES)
+            raise ValueError(f"workflow step {step.id!r} requires an agent.prompt for its Clef decision")
+        questions[step.id] = DecisionQuestion(prompt, _OBSERVATION_OUTCOMES)
     return questions
 
 
 def _make_observation_decisions(workflow: Workflow, models: ModelsConfig) -> DecisionService | None:
-    steps = [step_id for step_id in _CLEF_STEP_IDS if step_id in workflow.steps]
+    steps = [step.id for step in workflow.steps.values() if step.agent.mode == "clef"]
     if not steps:
         return None
     if "decision" not in models.entries:

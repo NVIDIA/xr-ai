@@ -838,9 +838,12 @@ async def test_clef_failure_does_not_fall_back_to_writable_llm_tools(missing_ser
 
 
 @pytest.mark.asyncio
-async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_path: Path) -> None:
+@pytest.mark.parametrize("step_id", ["fill_water", "check_kettle"])
+async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_path: Path, step_id: str) -> None:
     recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
     water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    water["id"] = step_id
+    next(step for step in recipe["steps"] if step["id"] == "identify")["next"] = step_id
     requirement = "Require a visible measurement of at least 500 mL in the physical target vessel."
     water["agent"]["prompt"] = requirement
     copied_workflow = tmp_path / "copied.yaml"
@@ -859,6 +862,7 @@ async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_pat
     session = guidance.store.get("water-with-minimum")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
+    assert session.step_id == step_id
     for _ in range(2):
         await _observe_caption(guidance, session.participant_id, "The kettle shows 100 mL.")
     assert session.evidence_hits == 0
@@ -869,6 +873,48 @@ async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_pat
     assert session.evidence_hits == 2
     assert session.state["water_filled"] is True
     llm.chat.assert_not_awaited()
+
+
+@pytest.mark.parametrize("mode", [None, "unsupported", []])
+def test_workflow_requires_an_explicit_observation_mode(tmp_path: Path, mode) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    if mode is None:
+        del water["agent"]["mode"]
+    else:
+        water["agent"]["mode"] = mode
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    with pytest.raises(ValueError, match=r"steps.fill_water.agent.mode must be one of"):
+        load_workflow(path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prerequisite", [None, False, True])
+async def test_clef_completion_respects_read_only_prerequisite(tmp_path: Path, prerequisite) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    recipe["state"]["vessel_selected"] = {"type": "boolean"}
+    if prerequisite is not None:
+        recipe["state"]["vessel_selected"]["initial"] = prerequisite
+    water["reads"].append("vessel_selected")
+    water["complete_when"]["vessel_selected"] = True
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    workflow = load_workflow(path)
+    decisions = SimpleNamespace(decide=AsyncMock(return_value=_decision_response("positive")))
+    guidance = _guidance_for_observation(SimpleNamespace(), decisions, workflow=workflow)
+    session = guidance.store.get("water-prerequisite")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+
+    await _observe_caption(guidance, session.participant_id, "Water is visible.")
+    assert session.evidence_hits == (1 if prerequisite else 0)
+    assert session.state["water_filled"] is False
+    await _observe_caption(guidance, session.participant_id, "Water is visible.")
+    assert session.evidence_hits == (2 if prerequisite else 0)
+    assert session.state["water_filled"] is bool(prerequisite)
+    assert session.state.get("vessel_selected") is prerequisite
 
 
 @pytest.mark.asyncio
