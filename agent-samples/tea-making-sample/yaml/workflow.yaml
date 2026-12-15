@@ -103,43 +103,30 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Inspect the physical kettle or pot directly in view. Describe
-          whether water is visible inside it and what liquid surface or level
-          supports that reading. A photo, video, screen, illustration or
-          packaging image shows a depiction, even if the user deliberately
-          presents it. If only a depiction is shown, or the physical vessel
-          or its contents are hidden or unclear, say the contents are unknown.
+          Inspect the physical target kettle or pot directly in view. Describe
+          any visible liquid surface or level inside it. If the interior is
+          clearly visible and dry, say so. If you cannot establish a direct
+          view of the physical vessel or its contents, say the result is unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
       prompt: >-
-        Judge only the physical kettle or pot directly in view. A photo, video,
-        screen, illustration or packaging image cannot establish its contents,
-        even if deliberately presented. Decide whether the physical vessel's
-        interior or its contents can be seen first:
-        - If the caption describes only a depiction, or the physical vessel
-          or its contents cannot be seen or are unclear, commit updates {}
-          with evidence "unknown".
-        - If the directly visible physical vessel is clearly empty or dry,
-          commit updates {} with evidence "rejected".
-        - If a liquid surface or level is visible inside the physical vessel,
-          commit updates {"water_filled": true}. Exact words are unnecessary.
-        - Any other inconclusive caption gets updates {} and evidence "unknown".
-        Call workflow__commit once with an empty message and no other updates.
+        Judge only direct evidence from the physical target kettle or pot.
+        A visible liquid surface or level inside it supports
+        {"water_filled": true}. A clearly visible dry interior means
+        rejected evidence and empty updates. If the physical vessel or its
+        contents cannot be established, use unknown evidence and empty updates.
+        Call workflow__commit once with an empty message.
       tools: []
     voice:
       prompt: >-
-        Give instructions or verify with current_view. Ask it to inspect
-        the physical kettle or pot directly for a visible liquid surface or
-        level. A photo, video, screen, illustration or packaging image
-        cannot verify the physical vessel, even if deliberately shown.
-        If the current view is indirect or unclear, say that it does not
-        visually confirm water in the physical vessel. Describe what is
-        visible now and use water_filled to report whether the guide has
-        confirmed the step. If water is visible while water_filled is false,
-        say that water is visible and the guide is still checking.
+        Give instructions or use current_view to inspect the physical target
+        vessel directly. Describe what is visible and say when its contents
+        cannot be confirmed from the current view. Use water_filled for the
+        guide's confirmation status. If water is visible while water_filled
+        is false, say that water is visible and the guide is still checking.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water

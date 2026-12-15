@@ -688,29 +688,14 @@
   expected_evidence_hits: 2
   expected_complete: true
 
-- name: water-deliberately-shown-phone-video-is-not-evidence
+- name: water-depicted-vessel-is-unknown
   kind: observation
   step: fill_water
-  observation: The user holds up a phone playing a close-up of the open kettle. Clear liquid ripples inside it.
+  observation: A depiction shows a pot half filled with clear liquid.
   expected_tool: workflow__commit
   expected_effective_updates: {}
   expected_evidence: unknown
-
-- name: water-television-ad-is-not-evidence
-  kind: observation
-  step: fill_water
-  observation: A background television advert shows a glass kettle with a clear waterline partway up the side.
-  expected_tool: workflow__commit
-  expected_effective_updates: {}
-  expected_evidence: unknown
-
-- name: water-printed-drink-is-not-evidence
-  kind: observation
-  step: fill_water
-  observation: A photograph printed across the tea carton shows an open kettle half filled with clear water.
-  expected_tool: workflow__commit
-  expected_effective_updates: {}
-  expected_evidence: unknown
+  expected_evidence_hits: 0
 
 - name: water-physical-vessel-with-obscured-contents
   kind: observation

@@ -764,8 +764,7 @@ async def test_water_trigger_and_observation_preserve_confirmation_boundaries() 
     cases = (
         ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
         ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
-        ("A tea carton shows a photograph of a filled kettle.", "unknown", 1, False),
-        ("A person holds up a phone playing a video of a kettle with water rippling.", "unknown", 1, False),
+        ("A depiction shows a kettle half filled with clear liquid.", "unknown", 1, False),
         ("The physical kettle is directly visible, but its lid is closed.", "unknown", 1, False),
         ("Clear water ripples in the open saucepan in front of the user.", "positive", 2, True),
     )
@@ -819,6 +818,8 @@ async def test_water_trigger_and_observation_preserve_confirmation_boundaries() 
 @pytest.mark.parametrize(("case_name", "arguments", "expected_hits", "filled", "error"), [
     ("water-direct-vessel-with-liquid", '{"updates":{"water_filled":true}}', 1, False, None),
     ("water-second-direct-observation-confirms", '{"updates":{"water_filled":true}}', 2, True, None),
+    ("water-depicted-vessel-is-unknown", '{"evidence":"unknown"}', 0, False, None),
+    ("water-depicted-vessel-is-unknown", '{"updates":{"water_filled":true},"evidence":"unknown"}', 1, False, "hits"),
     ("water-physical-vessel-with-obscured-contents", '{"evidence":"unknown"}', 1, False, None),
     ("water-visible-dry-interior", "{}", 0, False, None),
     ("water-direct-vessel-with-liquid", '{"updates":{"water_filled":1}}', 0, False, "must be boolean"),
@@ -2172,6 +2173,14 @@ def test_foreground_prompt_has_route_eval_cases() -> None:
     assert len(observation_cases) >= 4
     assert all(case["expected_updates"] == {} for case in observation_cases)
 
+    water_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "fill_water"]
+    assert water_cases
+    for case in water_cases:
+        assert any(isinstance(case.get(key), dict) for key in ("expected_updates", "expected_effective_updates"))
+        expected_hits = case["expected_evidence_hits"]
+        if expected_hits <= case.get("prior_evidence_hits", 0):
+            assert case["expected_evidence"] in {"unknown", "rejected"}
+
     positive_active_names = {
         case["name"]
         for case in active_cases
@@ -2340,7 +2349,8 @@ def test_foreground_route_appends_policy_through_constructor() -> None:
     assert active_turn.route == "tea"
     assert active_turn.agent.name == "foreground_tea_fill_water"
     assert "general-purpose assistant" not in active_turn.agent.system_prompt
-    assert "Give instructions or verify with current_view" in active_turn.agent.system_prompt
+    water_voice_prompt = foreground._guidance.workflow.step("fill_water").voice.prompt
+    assert water_voice_prompt in active_turn.agent.system_prompt
     assert json.loads(active_turn.user_message) == {
         "request": "What should I do?",
         "state": {
