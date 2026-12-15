@@ -531,13 +531,13 @@ class GuidanceAgent(Agent):
             choice = verdict.answers["completion"].choice
             if choice not in question.criteria:
                 raise ValueError(f"unexpected decision choice for step {step.id!r}: {choice!r}")
-        commit = self._observation_commit_tool(session, step, revision)
-        result = await commit.execute(
-            CommitRequest(
-                updates=dict(step.complete_when) if choice == "positive" else {},
-                evidence="unknown" if choice == "unknown" else "rejected",
-            )
+        request = (
+            CommitRequest(updates=dict(step.complete_when))
+            if choice == "positive"
+            else CommitRequest(evidence="unknown" if choice == "unknown" else "rejected")
         )
+        commit = self._observation_commit_tool(session, step, revision)
+        result = await commit.execute(request)
         async with session.lock:
             if (
                 result.accepted

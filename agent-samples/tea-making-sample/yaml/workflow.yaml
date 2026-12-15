@@ -122,11 +122,12 @@ steps:
       tools: []
     voice:
       prompt: >-
-        Give instructions or use current_view to inspect the physical target
-        vessel directly. Describe what is visible and say when its contents
-        cannot be confirmed from the current view. Use water_filled for the
-        guide's confirmation status. If water is visible while water_filled
-        is false, say that water is visible and the guide is still checking.
+        If asked to look for water, call current_view with this question: Describe
+        visible liquid inside the physical target vessel in direct view. If the
+        vessel or its contents cannot be established, say unknown.
+        Answer what the view shows. Separately, report whether the guide has
+        confirmed from state.water_filled in the user message. When false, say the
+        guide is still checking. When true, say the guide has confirmed water.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water

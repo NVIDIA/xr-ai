@@ -38,7 +38,8 @@ ownership, and event composition are reusable.
 ## Quick start
 
 Run commands from `agent-samples/tea-making-sample/`. The tea sample reuses all
-model services, so start the sample's model stack, including Pocket TTS, first:
+model services, so start the sample's model stack, including Pocket TTS and
+Clef, first:
 
 ```bash
 uv run --project model-servers tea_making_sample_model_servers
@@ -88,10 +89,11 @@ is only a bounded view of the current worker process.
 ## Architecture
 
 YAML declares the workflow steps and state contract. A VLM describes each
-current view, and the observation LLM judges that caption and selects native
-tools. Application code validates the resulting state proposal and counts any
-required consecutive confirmations. The model does not choose which workflow
-is active, mutate arbitrary state, or advance a step implicitly.
+current view. In the bundled water step, Clef classifies the caption and
+application code maps the result to a fixed state update. The observation LLM
+selects native tools for the other model-judged steps. Application code
+validates state updates and counts any required consecutive confirmations.
+Workflow selection and advancement follow explicit user controls.
 
 ```text
 camera frames ────────────────> ParticipantImageAgent
@@ -214,7 +216,7 @@ temporary worker configuration with absolute paths. Edit the files under
 | `yaml/workflow.yaml` | Typed state, steps, triggers, evidence, tool access, transitions, and user messages |
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Document path, model configuration, cache, chunking, embedding dimensions, and score threshold |
-| `yaml/models.local.json` | Model adapters and shared endpoints, including RAG embeddings |
+| `yaml/models.local.json` | Model adapters and shared endpoints, including RAG embeddings and the Clef decision endpoint |
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 
 Set the interaction mode directly in `voice_gate.yaml`; `voice_gate_yaml` in
@@ -322,6 +324,15 @@ target vessel in direct view. A clearly visible dry interior resets the
 confirmation count. If the physical vessel or its contents cannot be established,
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
+
+For the bundled recipe and model profile, the water check sends the fresh VLM
+caption to Clef and receives a positive, negative, or unknown decision. The
+worker applies that decision through the existing revision-checked workflow
+commit. If Clef is unavailable during a check, the worker retains the current
+evidence count and retries on a later observation. A copied or custom workflow
+file continues to use its configured observation tools, including when it
+shares the sample's model profile. A custom model profile without a decision
+entry also retains the observation tool path.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave
@@ -497,15 +508,15 @@ The checked-in live-model eval covers foreground routing and observation
 judgment. Routing cases share the production foreground's root-versus-active
 prompt and tool preparation and validate the first model action, bound workflow
 arguments, and active-guide responses. Observation cases supply prepared
-captions to the judge. When the model proposes a single valid commit as
-expected, the eval executes the production guarded commit in a dedicated
-session and checks the declared evidence, applied state changes, confirmation
-count, and step completion.
+captions. Water cases use the production Clef decision and native commit path
+in a dedicated session and check the selected decision, applied state,
+confirmation count, and step completion. Other observation cases execute a
+single expected valid commit and check the effects declared for the case.
 
 The suite must maintain an 80 percent pass rate so occasional language-model
 variation remains visible without making the evaluation unusable.
-Start `model-servers` so the configured Omni LLM endpoint
-on port 8108 is healthy, then run from `agent-samples/tea-making-sample/`:
+Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
+and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
 uv run --project worker python eval/eval.py
