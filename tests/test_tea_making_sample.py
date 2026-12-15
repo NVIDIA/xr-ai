@@ -709,8 +709,11 @@ async def test_temperature_threshold_is_independent_of_tea_target() -> None:
 def _commit_response(
     updates: dict[str, bool | int | float | str],
     *,
-    evidence: str = "rejected",
+    evidence: str | None = "rejected",
 ) -> ChatResponse:
+    arguments = {"updates": updates, "message": ""}
+    if evidence is not None:
+        arguments["evidence"] = evidence
     return ChatResponse(
         "",
         None,
@@ -718,13 +721,7 @@ def _commit_response(
             ToolCall(
                 id="commit-1",
                 name="workflow__commit",
-                arguments=json.dumps(
-                    {
-                        "updates": updates,
-                        "message": "",
-                        "evidence": evidence,
-                    }
-                ),
+                arguments=json.dumps(arguments),
             )
         ],
         "tool_calls",
@@ -760,13 +757,13 @@ async def _observe_caption(
 
 
 @pytest.mark.asyncio
-async def test_water_trigger_and_observation_preserve_confirmation_boundaries() -> None:
+async def test_water_trigger_forwards_caption_and_counts_scripted_commits() -> None:
     cases = (
         ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
-        ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
+        ("A visible liquid line runs along the inside of the saucepan.", None, 1, False),
         ("A depiction shows a kettle half filled with clear liquid.", "unknown", 1, False),
         ("The physical kettle is directly visible, but its lid is closed.", "unknown", 1, False),
-        ("Clear water ripples in the open saucepan in front of the user.", "positive", 2, True),
+        ("Clear water ripples in the open saucepan in front of the user.", None, 2, True),
     )
     current_frame = SimpleNamespace(
         execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg"))),
@@ -777,8 +774,8 @@ async def test_water_trigger_and_observation_preserve_confirmation_boundaries() 
     judge = SimpleNamespace(
         chat=AsyncMock(side_effect=[
             _commit_response(
-                {"water_filled": True} if evidence == "positive" else {},
-                evidence="rejected" if evidence == "positive" else evidence,
+                {"water_filled": True} if evidence is None else {},
+                evidence=evidence,
             )
             for _, evidence, _, _ in cases
         ])
