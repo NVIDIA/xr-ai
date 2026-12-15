@@ -89,7 +89,7 @@ is only a bounded view of the current worker process.
 ## Architecture
 
 YAML declares the workflow steps and state contract. A VLM describes each
-current view. In the bundled water step, Clef classifies the caption and
+current view. In the `fill_water` step, Clef classifies the caption and
 application code maps the result to a fixed state update. The observation LLM
 selects native tools for the other model-judged steps. Application code
 validates state updates and counts any required consecutive confirmations.
@@ -326,20 +326,23 @@ the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
 
 The immersion check requires visible water and visible contact with a real tea
-bag, infuser, or leaves in the same physical vessel. A depiction or an unclear
-view leaves the confirmation count unchanged. A clear gap or a dry physical
-vessel resets it. At the second confirmation, the workflow records the start
+bag, infuser, or leaves in the same physical vessel. The configured rule treats
+a depiction or an unclear view as unknown and a clear gap or a dry physical
+vessel as negative. At the second confirmation, the workflow records the start
 time from its own clock. Say “next” to view the timer, which already counts
 from that start time. Skipping immersion before confirmation skips the timer.
 
-For the bundled recipe and model profile, the water and immersion checks send
-fresh VLM captions to Clef and receive a positive, negative, or unknown decision. The
-worker applies that decision through the existing revision-checked workflow
-commit. If Clef is unavailable during a check, the worker retains the current
-evidence count and retries on a later observation. A copied or custom workflow
-file continues to use its configured observation tools, including when it
-shares the sample's model profile. A custom model profile without a decision
-entry also retains the observation tool path.
+The `fill_water` and `start_steeping` steps send fresh VLM captions and the
+observation requirements from their `agent.prompt` values to Clef. This applies
+to the sample and custom workflows containing either step. Edit a prompt to
+change the evidence that meets the requirement, then restart the worker to load
+it. Clef returns a positive, negative, or unknown decision. The worker applies
+it through the existing revision-checked commit using the step's configured
+state patch and evidence rule.
+
+A workflow containing either step requires a configured Clef model entry
+named `decision`. If Clef is unavailable during a check, the worker retains
+the current evidence count and retries on a later observation.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave

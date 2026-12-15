@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+import yaml
 from xr_ai_voicegate import VoiceGateConfig
 
 
@@ -48,11 +49,21 @@ async def test_sample_does_not_register_model_health_probes(
     if sample == "tea-making-sample":
         from xr_ai_models import load_models_config
 
+        decision_config = importlib.import_module(f"{package}.observation_decisions")
         profile = load_models_config(root / "agent-samples/tea-making-sample/yaml/models.local.json")
         if "clef" not in expected_probes:
             profile.entries.pop("decision")
+            workflow = yaml.safe_load(config.workflow_config.read_text())
+            workflow["steps"] = [
+                step for step in workflow["steps"]
+                if step["id"] not in {"fill_water", "start_steeping", "steep_timer"}
+            ]
+            workflow["steps"][0]["next"] = "heat_water"
+            workflow["steps"][-1].pop("next")
+            config.workflow_config = tmp_path / "workflow.yaml"
+            config.workflow_config.write_text(yaml.safe_dump(workflow))
         monkeypatch.setattr(app, "load_models_config", Mock(return_value=profile))
-        monkeypatch.setattr(app, "make_decision", Mock(return_value=clef))
+        monkeypatch.setattr(decision_config, "make_decision", Mock(return_value=clef))
         monkeypatch.setattr(app, "RAGTools", Mock(return_value=rag))
     if sample == "simple-vlm-example":
         monkeypatch.setattr(app, "_warm_vlm", AsyncMock(return_value=True))
@@ -89,12 +100,32 @@ async def test_sample_does_not_register_model_health_probes(
     if sample == "tea-making-sample":
         rag.health.assert_awaited_once()
         if "clef" in expected_probes:
-            app.make_decision.assert_called_once()
+            decision_config.make_decision.assert_called_once()
             clef.health.assert_awaited_once()
             clef.close.assert_awaited_once()
         else:
-            app.make_decision.assert_not_called()
+            decision_config.make_decision.assert_not_called()
             clef.close.assert_not_awaited()
+
+
+@pytest.mark.parametrize("copied_workflow", [False, True])
+async def test_tea_startup_requires_clef_for_water_and_immersion(copied_workflow, monkeypatch, tmp_path):
+    from xr_ai_models import load_models_config
+
+    sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
+    monkeypatch.syspath_prepend(str(sample / "worker"))
+    app = importlib.import_module("tea_making_worker.app")
+    workflow_path = sample / "yaml/workflow.yaml"
+    if copied_workflow:
+        workflow_path = tmp_path / "copied.yaml"
+        workflow_path.write_text((sample / "yaml/workflow.yaml").read_text())
+    models = load_models_config(sample / "yaml/models.local.json")
+    models.entries.pop("decision")
+    monkeypatch.setattr(app, "load_models_config", Mock(return_value=models))
+    monkeypatch.setattr(app, "setup_logging", Mock())
+    config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
+    with pytest.raises(ValueError, match="fill_water.*start_steeping.*requires? .*Clef.*decision"):
+        await app.run_app(config)
 
 
 @pytest.mark.parametrize("sample, package, preset", [

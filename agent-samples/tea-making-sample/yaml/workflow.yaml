@@ -113,12 +113,12 @@ steps:
       consecutive: 2
     agent:
       prompt: >-
-        Judge only direct evidence from the physical target kettle or pot.
-        A visible liquid surface or level inside it supports
-        {"water_filled": true}. A clearly visible dry interior means
-        rejected evidence and empty updates. If the physical vessel or its
-        contents cannot be established, use unknown evidence and empty updates.
-        Call workflow__commit once with an empty message.
+        Judge the fresh caption for water inside the physical target kettle
+        or pot in direct view. A visible liquid surface or level inside that
+        vessel establishes water. A clear view of an empty or dry interior
+        contradicts this requirement. A depiction, an obscured interior, or
+        any view that cannot establish the physical vessel or its contents
+        leaves the result unknown.
       tools: []
     voice:
       prompt: >-
@@ -204,24 +204,15 @@ steps:
       consecutive: 2
     agent:
       prompt: >-
-        Judge the start of steeping from this caption alone. Follow the first
-        matching rule.
-        UNKNOWN: A vessel shown in artwork, on a screen, or in a photo is
-        always unknown. Its depicted contents are irrelevant, including any
-        depicted empty interior, water, tea or gap. Missing or unclear
-        physical evidence, including mere co-presence of tea and water,
-        also means unknown. Call workflow__commit with updates {}, message
-        "", evidence unknown. Do not call clock__now.
-        REJECTED: A clearly dry physical vessel or a visible gap between
-        real tea and real water means rejected. Call workflow__commit with
-        updates {}, message "", evidence rejected. Do not call clock__now.
-        CONFIRMED: The caption explicitly establishes all three of a real
-        physical vessel, a visible real water surface or level, and a real
-        tea bag, infuser or leaves visibly touching that same water. Call only
-        clock__now with {}. After that tool returns, commit its exact epoch_us
-        as steeping_started_at_us with steeping_started true. Do not invent
-        or replace a start time. Do not infer contact from prior state.
-      tools: [clock__now]
+        Judge physical tea-water contact from the fresh caption alone. Apply
+        the first matching outcome. Unknown if the vessel is only depicted,
+        including depictions of dry vessels or immersed tea, or if direct
+        physical evidence is unclear. Negative if a clear view shows a dry
+        physical vessel or a visible gap between real tea and real water.
+        Positive if a real tea bag, infuser or leaves visibly touch the
+        visible water in the same physical vessel. Otherwise unknown.
+        Separate mentions of tea and water do not establish contact. Do not
+        infer it from steam or prior state.
     voice:
       prompt: >-
         Give instructions or verify with current_view. A report or tea item in

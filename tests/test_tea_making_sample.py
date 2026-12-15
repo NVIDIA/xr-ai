@@ -19,7 +19,7 @@ import pytest
 import yaml
 from xr_ai_hub import FrameUnavailable
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft, ResponseOutput, UserQuery
-from xr_ai_models import ChatMessage, ChatResponse, DecisionAnswer, DecisionResponse, ToolCall, load_models_config
+from xr_ai_models import ChatMessage, ChatResponse, DecisionAnswer, DecisionResponse, ToolCall
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
 from xr_ai_tools import Tool, ToolSet
 from xr_ai_tools.current_frame import CurrentFrameRequest, ImageFrame
@@ -732,20 +732,14 @@ def _commit_response(
     )
 
 
-def _shipped_decision_questions():
-    models_path = _SAMPLE / "yaml" / "models.local.json"
-    return _sample_decision_questions(_SAMPLE / "yaml" / "workflow.yaml", models_path, load_models_config(models_path))
-
-
-def _guidance_for_observation(llm: object, decisions=None, *, use_decisions=False) -> GuidanceAgent:
+def _guidance_for_observation(llm: object, decisions=None, *, workflow=None) -> GuidanceAgent:
     return GuidanceAgent(
-        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        workflow=workflow if workflow is not None else load_workflow(_SAMPLE / "yaml/workflow.yaml"),
         llm=llm,  # type: ignore[arg-type]
         current_frame=SimpleNamespace(),  # type: ignore[arg-type]
         image_query=SimpleNamespace(),  # type: ignore[arg-type]
         rag=SimpleNamespace(),  # type: ignore[arg-type]
         decisions=decisions,
-        decision_questions=_shipped_decision_questions() if use_decisions or decisions is not None else None,
     )
 
 
@@ -771,14 +765,13 @@ async def _observe_caption(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("use_decisions", [False, True])
-async def test_water_trigger_forwards_caption_and_counts_scripted_commits(use_decisions: bool) -> None:
+async def test_water_trigger_forwards_caption_and_counts_clef_decisions() -> None:
     cases = (
-        ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
-        ("A visible liquid line runs along the inside of the saucepan.", None, 1, False),
+        ("The bare bottom of the open saucepan is dry.", "negative", 0, False),
+        ("A visible liquid line runs along the inside of the saucepan.", "positive", 1, False),
         ("A depiction shows a kettle half filled with clear liquid.", "unknown", 1, False),
         ("The physical kettle is directly visible, but its lid is closed.", "unknown", 1, False),
-        ("Clear water ripples in the open saucepan in front of the user.", None, 2, True),
+        ("Clear water ripples in the open saucepan in front of the user.", "positive", 2, True),
     )
     current_frame = SimpleNamespace(
         execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg"))),
@@ -786,31 +779,19 @@ async def test_water_trigger_forwards_caption_and_counts_scripted_commits(use_de
     vision = SimpleNamespace(
         execute=AsyncMock(side_effect=[ImageQueryResult(text=caption) for caption, *_ in cases]),
     )
-    judge = SimpleNamespace(
-        chat=AsyncMock(side_effect=[
-            _commit_response(
-                {"water_filled": True} if evidence is None else {},
-                evidence=evidence,
-            )
-            for _, evidence, _, _ in cases
-        ])
-    )
+    judge = SimpleNamespace(chat=AsyncMock())
     decisions = SimpleNamespace(
-        decide=AsyncMock(side_effect=[
-            _decision_response({None: "positive", "unknown": "unknown", "rejected": "negative"}[evidence])
-            for _, evidence, _, _ in cases
-        ]),
+        decide=AsyncMock(side_effect=[_decision_response(choice) for _, choice, _, _ in cases]),
     )
     workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
-    questions = _shipped_decision_questions() if use_decisions else {}
+    questions = _sample_decision_questions(workflow)
     guidance = GuidanceAgent(
         workflow=workflow,
         llm=judge,
         current_frame=current_frame,
         image_query=vision,
         rag=SimpleNamespace(),
-        decisions=decisions if use_decisions else None,
-        decision_questions=questions,
+        decisions=decisions,
     )
     session = guidance.store.get("participant-water-judgment")
     guidance.store.start(session)
@@ -823,23 +804,18 @@ async def test_water_trigger_forwards_caption_and_counts_scripted_commits(use_de
         assert observation.value == caption
         assert vision.execute.await_args.args[0].query == step.trigger.arguments["question"]
         await _observe_caption(guidance, session.participant_id, observation.value)
-        if use_decisions:
-            assert decisions.decide.await_args.args == (
-                {"observation": caption}, {"completion": questions["fill_water"]},
-            )
-        else:
-            messages = judge.chat.await_args.args[0]
-            assert step.agent.prompt in messages[0].content
-            assert json.loads(messages[-1].content)["observation"] == caption
+        assert decisions.decide.await_args.args == (
+            {"observation": caption}, {"completion": questions["fill_water"]},
+        )
+        assert questions["fill_water"].instructions == step.agent.prompt
         assert session.evidence_hits == hits
         assert session.state["water_filled"] is complete
         assert session.step_id == "fill_water"
 
     guidance.store.advance(session, skip=False)
     assert session.step_id == "heat_water"
-    if use_decisions:
-        assert decisions.decide.await_count == len(cases)
-        judge.chat.assert_not_awaited()
+    assert decisions.decide.await_count == len(cases)
+    judge.chat.assert_not_awaited()
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("missing_service", [False, True])
@@ -848,7 +824,7 @@ async def test_clef_failure_does_not_fall_back_to_writable_llm_tools(missing_ser
     decisions = None if missing_service else SimpleNamespace(
         decide=AsyncMock(side_effect=RuntimeError("Clef unavailable")),
     )
-    guidance = _guidance_for_observation(llm, decisions, use_decisions=True)
+    guidance = _guidance_for_observation(llm, decisions)
     session = guidance.store.get("water-clef-failure")
     guidance.store.start(session)
     guidance.store.advance(session, skip=True)
@@ -861,17 +837,38 @@ async def test_clef_failure_does_not_fall_back_to_writable_llm_tools(missing_ser
     assert session.state["water_filled"] is False
 
 
-def test_clef_is_selected_for_bundled_recipe_and_not_copied_workflows(tmp_path: Path) -> None:
-    workflow_path = _SAMPLE / "yaml" / "workflow.yaml"
-    models_path = _SAMPLE / "yaml" / "models.local.json"
-    models = load_models_config(models_path)
-    copied_workflow = tmp_path / "workflow.yaml"
-    copied_workflow.write_text(workflow_path.read_text())
-    assert _sample_decision_questions(copied_workflow, models_path, models) == {}
+@pytest.mark.asyncio
+async def test_clef_uses_the_copied_water_recipe_observation_requirement(tmp_path: Path) -> None:
+    recipe = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    water = next(step for step in recipe["steps"] if step["id"] == "fill_water")
+    requirement = "Require a visible measurement of at least 500 mL in the physical target vessel."
+    water["agent"]["prompt"] = requirement
+    copied_workflow = tmp_path / "copied.yaml"
+    copied_workflow.write_text(yaml.safe_dump(recipe))
+    workflow = load_workflow(copied_workflow)
 
-    models.entries.pop("decision")
-    assert _sample_decision_questions(workflow_path, tmp_path / "old-models.json", models) == {}
-    assert set(_sample_decision_questions(workflow_path, models_path, models)) == {"fill_water", "start_steeping"}
+    async def decide(state, questions, *, timeout):
+        assert questions["completion"].instructions == requirement
+        return _decision_response({
+            "The kettle shows 100 mL.": "negative",
+            "The kettle shows 500 mL.": "positive",
+        }[state["observation"]])
+
+    llm = SimpleNamespace(chat=AsyncMock())
+    guidance = _guidance_for_observation(llm, SimpleNamespace(decide=decide), workflow=workflow)
+    session = guidance.store.get("water-with-minimum")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    for _ in range(2):
+        await _observe_caption(guidance, session.participant_id, "The kettle shows 100 mL.")
+    assert session.evidence_hits == 0
+    assert session.state["water_filled"] is False
+
+    for _ in range(2):
+        await _observe_caption(guidance, session.participant_id, "The kettle shows 500 mL.")
+    assert session.evidence_hits == 2
+    assert session.state["water_filled"] is True
+    llm.chat.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -925,8 +922,9 @@ async def test_water_observation_eval_scores_guarded_commit(
     else:
         case["expected_evidence"] = "rejected" if case["expected_decision"] == "negative" else "unknown"
     guidance = _guidance_for_observation(SimpleNamespace())
-    _, tools = evaluator._observation_turn(guidance, case, "eval-water")
-    session = guidance.store.get("eval-water")
+    session = evaluator._observation_session(guidance, case, "eval-water")
+    step = guidance.workflow.step("fill_water")
+    tools = ToolSet((guidance._observation_commit_tool(session, step, session.revision),))
 
     errors = await evaluator._score_tool_calls(
         case, [ToolCall(id="commit", name="workflow__commit", arguments=arguments)], tools, session,
@@ -1090,11 +1088,11 @@ async def test_malformed_commit_preserves_positive_judgment() -> None:
     assert session.state["heating_started"] is True
 
 
+@pytest.mark.parametrize("copy_recipe", [False, True])
 @pytest.mark.asyncio
-async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch) -> None:
+async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp_path, copy_recipe) -> None:
     from tea_making_worker import workflow as workflow_module
     from tea_making_worker import workflow_tools
-    from tea_making_worker.observation_decisions import _IMMERSION_EVIDENCE
 
     immersed = "A real tea bag is partly submerged in visibly amber water in the glass cup."
     packaging = "The tea box shows a printed cup with a bag immersed in depicted water."
@@ -1118,15 +1116,29 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch) -> 
         clock_reads.append(start_us)
         return start_us
 
+    workflow_path = _SAMPLE / "yaml/workflow.yaml"
+    if copy_recipe:
+        copied = tmp_path / "custom-recipe.yaml"
+        original = workflow_path.read_text()
+        edited = original.replace(
+            "Judge physical tea-water contact from the fresh caption alone.",
+            "Judge the visible contact described in this observation.",
+        )
+        assert edited != original
+        copied.write_text(edited)
+        workflow_path = copied
+    workflow = load_workflow(workflow_path)
+    instructions = workflow.step("start_steeping").agent.prompt
+
     async def decide(state, questions, **_kwargs):
         assert tuple(state) == ("observation",)
+        assert questions["completion"].instructions == instructions
         return _immersion_decision(judgments[state["observation"]], questions)
 
     monkeypatch.setattr(workflow_module, "_timestamp_us", clock)
     image_query = AsyncMock(
         side_effect=[ImageQueryResult(text=caption) for caption, _evidence, _hits in cases]
     )
-    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
     llm_chat = AsyncMock(side_effect=AssertionError("immersion should not use the language tool loop"))
     guidance = GuidanceAgent(
         workflow=workflow,
@@ -1137,7 +1149,6 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch) -> 
         image_query=SimpleNamespace(execute=image_query),
         rag=SimpleNamespace(),
         decisions=SimpleNamespace(decide=AsyncMock(side_effect=decide)),
-        decision_questions={"start_steeping": _IMMERSION_EVIDENCE},
     )
     _activate_test_step(guidance, "start_steeping")
     session = guidance.store.get("active")
@@ -1184,7 +1195,6 @@ def _immersion_decision(choice, questions) -> DecisionResponse:
 @pytest.mark.asyncio
 async def test_skipping_immersion_discards_in_flight_positive_without_clock(monkeypatch) -> None:
     from tea_making_worker import workflow as workflow_module
-    from tea_making_worker.observation_decisions import _IMMERSION_EVIDENCE
 
     judging = asyncio.Event()
     release = asyncio.Event()
@@ -1198,8 +1208,9 @@ async def test_skipping_immersion_discards_in_flight_positive_without_clock(monk
         pytest.fail("Skipped immersion cannot read the clock")
 
     monkeypatch.setattr(workflow_module, "_timestamp_us", unexpected_clock)
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
     guidance = GuidanceAgent(
-        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        workflow=workflow,
         llm=SimpleNamespace(chat=AsyncMock(side_effect=AssertionError("unexpected language call"))),
         current_frame=SimpleNamespace(
             execute=AsyncMock(return_value=SimpleNamespace(image=ImageReference(uri="frame.jpg")))
@@ -1207,7 +1218,6 @@ async def test_skipping_immersion_discards_in_flight_positive_without_clock(monk
         image_query=SimpleNamespace(execute=AsyncMock(return_value=ImageQueryResult(text="Positive fixture"))),
         rag=SimpleNamespace(),
         decisions=SimpleNamespace(decide=decide),
-        decision_questions={"start_steeping": _IMMERSION_EVIDENCE},
     )
     _activate_test_step(guidance, "start_steeping")
     session = guidance.store.get("active")
@@ -1229,17 +1239,16 @@ async def test_skipping_immersion_discards_in_flight_positive_without_clock(monk
 @pytest.mark.asyncio
 async def test_immersion_commit_cannot_supply_its_own_timestamp(monkeypatch) -> None:
     from tea_making_worker import workflow as workflow_module
-    from tea_making_worker.observation_decisions import _IMMERSION_EVIDENCE
     from tea_making_worker.workflow_tools import CommitRequest
 
     monkeypatch.setattr(workflow_module, "_timestamp_us", lambda: 9_000_000)
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
     guidance = GuidanceAgent(
-        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        workflow=workflow,
         llm=SimpleNamespace(),
         current_frame=SimpleNamespace(),
         image_query=SimpleNamespace(),
         rag=SimpleNamespace(),
-        decision_questions={"start_steeping": _IMMERSION_EVIDENCE},
     )
     _activate_test_step(guidance, "start_steeping")
     session = guidance.store.get("active")
@@ -1259,25 +1268,19 @@ async def test_immersion_commit_cannot_supply_its_own_timestamp(monkeypatch) -> 
 
 
 @pytest.mark.asyncio
-async def test_custom_immersion_without_decision_keeps_tool_loop_timestamp(monkeypatch) -> None:
-    from tea_making_worker import workflow as workflow_module
-
-    def unexpected_clock() -> int:
-        pytest.fail("Unconfigured immersion uses its existing tool-loop result")
-
-    monkeypatch.setattr(workflow_module, "_timestamp_us", unexpected_clock)
-    chat = AsyncMock(return_value=_commit_response({
-        "steeping_started": True,
-        "steeping_started_at_us": 1_000_000,
-    }))
+async def test_immersion_without_decision_service_retains_evidence() -> None:
+    chat = AsyncMock(side_effect=AssertionError("immersion requires Clef"))
     guidance = _guidance_for_observation(SimpleNamespace(chat=chat))
     _activate_test_step(guidance, "start_steeping")
     session = guidance.store.get("active")
     guidance.store.observe(session, "accepted")
-    await _observe_caption(guidance, session.participant_id, "Positive fixture")
 
-    chat.assert_awaited_once()
-    assert session.state["steeping_started_at_us"] == 1_000_000
+    with pytest.raises(RuntimeError, match="no configured decision service"):
+        await _observe_caption(guidance, session.participant_id, "Positive fixture")
+
+    chat.assert_not_awaited()
+    assert session.evidence_hits == 1
+    assert "steeping_started_at_us" not in session.state
 
 
 def test_guidance_exposes_one_foreground_stack_at_a_time() -> None:
