@@ -17,8 +17,8 @@ from tea_making_worker.background_context import BackgroundContextAgent
 from tea_making_worker.change_watch import ChangeWatchAgent
 from tea_making_worker.config import load_config
 from tea_making_worker.foreground import ForegroundAgent
-from tea_making_worker.observation_decisions import _sample_decision_questions
-from tea_making_worker.spec import load_workflow
+from tea_making_worker.observation_decisions import _make_observation_decisions
+from tea_making_worker.spec import Workflow, load_workflow
 from tea_making_worker.transcript import TranscriptAgent
 from tea_making_worker.video_log import VideoLogAgent
 from tea_making_worker.workflow import GuidanceAgent, _state_contract
@@ -26,12 +26,10 @@ from tea_making_worker.workflow_state import WorkflowSession
 from tea_making_worker.workflow_tools import CommitRequest, WorkflowCommitResult
 from xr_ai_models import (
     ChatMessage,
-    DecisionQuestion,
     DecisionService,
     LLMService,
     ToolCall,
     load_models_config,
-    make_decision,
     make_llm,
 )
 from xr_ai_tools import ToolSet
@@ -44,8 +42,8 @@ _MIN_PASS_RATE = 0.80
 
 def _build_agents(
     llm: LLMService,
+    workflow: Workflow,
     decisions: DecisionService | None = None,
-    decision_questions: dict[str, DecisionQuestion] | None = None,
 ) -> tuple[ForegroundAgent, GuidanceAgent]:
     config = load_config(_SAMPLE / "yaml" / "tea_making_worker.yaml")
     images = SimpleNamespace(
@@ -54,13 +52,12 @@ def _build_agents(
     )
     placeholder = SimpleNamespace()
     guidance = GuidanceAgent(
-        workflow=load_workflow(_SAMPLE / "yaml" / "workflow.yaml"),
+        workflow=workflow,
         llm=llm,
         current_frame=images.get_current_frame,
         image_query=placeholder,
         rag=placeholder,
         decisions=decisions,
-        decision_questions=decision_questions,
     )
     change_watch = ChangeWatchAgent(
         images=images,
@@ -289,18 +286,17 @@ async def main() -> None:
     cases = yaml.safe_load((_SAMPLE / "eval" / "cases.yaml").read_text(encoding="utf-8"))
     models_path = _SAMPLE / "yaml" / "models.local.json"
     models = load_models_config(models_path)
+    workflow = load_workflow(_SAMPLE / "yaml" / "workflow.yaml")
     llm = make_llm(models, "llm")
     decisions = None
     passed_count = 0
     try:
-        decision_questions = _sample_decision_questions(_SAMPLE / "yaml" / "workflow.yaml", models_path, models)
-        if decision_questions:
-            decisions = make_decision(models, "decision")
-        foreground, guidance = _build_agents(llm, decisions, decision_questions)
+        decisions = _make_observation_decisions(workflow, models)
+        foreground, guidance = _build_agents(llm, workflow, decisions)
         for index, case in enumerate(cases):
             participant_id = f"tea-eval-{index}"
             observation_case = case.get("kind") == "observation"
-            if observation_case and "expected_decision" in case:
+            if observation_case and case["step"] in guidance._decision_questions:
                 choice, errors = await _score_decision_observation(guidance, case, participant_id)
                 label = "MISS" if errors else "PASS"
                 print(f"{label} {case['name']}: decision={choice!r} errors={errors!r}")

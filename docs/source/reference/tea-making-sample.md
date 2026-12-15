@@ -89,7 +89,7 @@ is only a bounded view of the current worker process.
 ## Architecture
 
 YAML declares the workflow steps and state contract. A VLM describes each
-current view. In the bundled water step, Clef classifies the caption and
+current view. In the `fill_water` step, Clef classifies the caption and
 application code maps the result to a fixed state update. The observation LLM
 selects native tools for the other model-judged steps. Application code
 validates state updates and counts any required consecutive confirmations.
@@ -325,14 +325,18 @@ confirmation count. If the physical vessel or its contents cannot be established
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
 
-For the bundled recipe and model profile, the water check sends the fresh VLM
-caption to Clef and receives a positive, negative, or unknown decision. The
-worker applies that decision through the existing revision-checked workflow
-commit. If Clef is unavailable during a check, the worker retains the current
-evidence count and retries on a later observation. A copied or custom workflow
-file continues to use its configured observation tools, including when it
-shares the sample's model profile. A custom model profile without a decision
-entry also retains the observation tool path.
+The `fill_water` step sends the fresh VLM caption and the observation
+requirement from that step's `agent.prompt` to Clef. This applies to both the
+sample workflow and custom workflow files containing `fill_water`. Edit the
+prompt to change what visual evidence meets the requirement, then restart the
+worker to load it. Clef returns a positive, negative, or unknown decision.
+The worker applies it through the existing revision-checked workflow commit
+using the step's configured state patch and evidence rule.
+
+A workflow containing `fill_water` requires a configured Clef model entry
+named `decision`. If Clef becomes unavailable during a check, the worker
+retains the current evidence count and retries on a later observation.
+Other model-judged steps use their configured observation prompt and tools.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave

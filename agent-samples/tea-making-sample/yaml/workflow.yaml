@@ -113,12 +113,12 @@ steps:
       consecutive: 2
     agent:
       prompt: >-
-        Judge only direct evidence from the physical target kettle or pot.
-        A visible liquid surface or level inside it supports
-        {"water_filled": true}. A clearly visible dry interior means
-        rejected evidence and empty updates. If the physical vessel or its
-        contents cannot be established, use unknown evidence and empty updates.
-        Call workflow__commit once with an empty message.
+        Judge the fresh caption for water inside the physical target kettle
+        or pot in direct view. A visible liquid surface or level inside that
+        vessel establishes water. A clear view of an empty or dry interior
+        contradicts this requirement. A depiction, an obscured interior, or
+        any view that cannot establish the physical vessel or its contents
+        leaves the result unknown.
       tools: []
     voice:
       prompt: >-

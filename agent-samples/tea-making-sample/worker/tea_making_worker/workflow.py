@@ -16,7 +16,7 @@ import nemo_relay
 from loguru import logger
 from pydantic import BaseModel
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft
-from xr_ai_models import ChatMessage, DecisionQuestion, DecisionService, LLMService, ToolDef
+from xr_ai_models import ChatMessage, DecisionService, LLMService, ToolDef
 from xr_ai_runtime import (
     Agent,
     AgentRuntime,
@@ -40,6 +40,7 @@ from .events import (
     GuidanceRecord,
     ParticipantCleanupComplete,
 )
+from .observation_decisions import _sample_decision_questions
 from .spec import Step, Workflow
 from .workflow_state import (
     WorkflowSession,
@@ -93,7 +94,6 @@ class GuidanceAgent(Agent):
         image_query: ImageQueryTool,
         rag: RAGTools,
         decisions: DecisionService | None = None,
-        decision_questions: dict[str, DecisionQuestion] | None = None,
         vlm_timeout_s: float = 15.0,
     ) -> None:
         if vlm_timeout_s <= 0:
@@ -103,7 +103,7 @@ class GuidanceAgent(Agent):
         self.store = WorkflowStore(workflow)
         self._llm = llm
         self._decisions = decisions
-        self._decision_questions = dict(decision_questions or {})
+        self._decision_questions = _sample_decision_questions(workflow)
         self._current_frame = current_frame
         self._image_query = image_query
         self._rag = rag

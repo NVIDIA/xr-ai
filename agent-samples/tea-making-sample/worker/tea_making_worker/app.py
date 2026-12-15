@@ -14,11 +14,9 @@ import nemo_relay
 from loguru import logger
 from xr_ai_logging import setup_logging
 from xr_ai_models import (
-    DecisionQuestion,
     DecisionService,
     ModelsConfig,
     load_models_config,
-    make_decision,
     make_llm,
     make_tts,
     make_vlm,
@@ -43,8 +41,8 @@ from .file_output import FileOutputAgent
 from .foreground import ForegroundAgent
 from .guidance_voice import GuidanceVoiceAgent
 from .images import ParticipantImageAgent
-from .observation_decisions import _sample_decision_questions
-from .spec import load_workflow
+from .observation_decisions import _make_observation_decisions
+from .spec import Workflow, load_workflow
 from .transcript import TranscriptAgent
 from .video_log import VideoLogAgent
 from .web_events import TeaWebEventsAgent
@@ -114,10 +112,10 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
 
     setup_logging("worker")
     models = load_models_config(config.models_config)
-    decision_questions = _sample_decision_questions(config.workflow_config, config.models_config, models)
-    decisions = make_decision(models, "decision") if decision_questions else None
+    workflow = load_workflow(config.workflow_config)
+    decisions = _make_observation_decisions(workflow, models)
     try:
-        await _run_worker(config, models, decisions, decision_questions, ready_file)
+        await _run_worker(config, models, workflow, decisions, ready_file)
     finally:
         if decisions is not None:
             await decisions.close()
@@ -126,8 +124,8 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
 async def _run_worker(
     config: WorkerConfig,
     models: ModelsConfig,
+    workflow: Workflow,
     decisions: DecisionService | None,
-    decision_questions: dict[str, DecisionQuestion],
     ready_file: Path | None,
 ) -> None:
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
@@ -195,7 +193,7 @@ async def _run_worker(
     guidance = runtime.register(
         "guidance",
         GuidanceAgent(
-            workflow=load_workflow(config.workflow_config),
+            workflow=workflow,
             llm=llm,
             current_frame=images.get_current_frame,
             image_query=ImageQueryTool(
@@ -205,7 +203,6 @@ async def _run_worker(
             ),
             rag=rag,
             decisions=decisions,
-            decision_questions=decision_questions,
             vlm_timeout_s=config.vlm_timeout_s,
         ),
     )
