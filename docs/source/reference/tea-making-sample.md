@@ -148,10 +148,6 @@ The runtime delivers events but does not absorb application state or
 concurrency. Moving a task to another agent also means moving its cancellation,
 locks, and participant cleanup.
 
-The water check requires visible liquid inside the physical target vessel in
-direct view. A clearly visible dry interior is negative evidence. When the
-physical vessel or its contents cannot be established, the result is unknown.
-
 ## Source map
 
 | File | Purpose | Typical adaptation |
@@ -320,6 +316,12 @@ workflow step is active, the task:
 4. Accepts state through the controlled commit tool only after the required
    confirmations.
 5. Publishes typed records and completion notices.
+
+The water check requires two observations of visible liquid inside the physical
+target vessel in direct view. A clearly visible dry interior resets the
+confirmation count. If the physical vessel or its contents cannot be established,
+the result is unknown and the count stays the same. Once the guide confirms the
+water, say “next” to advance.
 
 Unavailable frames, invalid observations, and service failures record an error
 and retry on a later tick. They do not kill the participant session. A leave
@@ -491,12 +493,18 @@ Test deterministic behavior separately from model quality:
 5. Add routing evals for prompt-controlled tool choices.
 6. Run the live pipeline to evaluate visual evidence and model prompts.
 
-The checked-in live-model routing eval shares the production foreground's
-root-versus-active prompt and tool preparation. It validates the first model
-action, bound workflow arguments, semantic active-guide refusals, and positive
-active-guide routes. The suite must maintain an 80 percent pass rate so
-occasional language-model variation remains visible without making the
-evaluation unusable. Start `model-servers` so the configured Omni LLM endpoint
+The checked-in live-model eval covers foreground routing and observation
+judgment. Routing cases share the production foreground's root-versus-active
+prompt and tool preparation and validate the first model action, bound workflow
+arguments, and active-guide responses. Observation cases supply prepared
+captions to the judge. When the model proposes a single valid commit as
+expected, the eval executes the production guarded commit in a dedicated
+session and checks the declared evidence, applied state changes, confirmation
+count, and step completion.
+
+The suite must maintain an 80 percent pass rate so occasional language-model
+variation remains visible without making the evaluation unusable.
+Start `model-servers` so the configured Omni LLM endpoint
 on port 8108 is healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
