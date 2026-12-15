@@ -19,6 +19,27 @@ _WATER_CONFIRMATION = DecisionQuestion(
 )
 
 
+_IMMERSION_EVIDENCE = DecisionQuestion(
+    instructions=(
+        "Judge physical tea-water contact from this fresh caption only. "
+        "First determine whether the relevant vessel is physically present. "
+        "Artwork, photographs, and screen images describe depicted contents even if they look real or show a dry cup. "
+        "Separate mentions of tea and water do not establish contact. Do not infer it from steam or prior state."
+    ),
+    criteria={
+        "positive": (
+            "An actual physical vessel contains a visible real water surface or level, "
+            "and a real tea bag, infuser, or leaves visibly touch that same water."
+        ),
+        "negative": "A clear view shows a dry physical vessel or a visible gap between real tea and real water.",
+        "unknown": (
+            "The vessel or contact is depicted, or the view gives insufficient physical evidence. "
+            "The origin of the vessel, visible water, or actual contact is unclear or obscured."
+        ),
+    },
+)
+
+
 def _sample_decision_questions(
     workflow_path: Path,
     models_path: Path,
@@ -40,4 +61,4 @@ def _sample_decision_questions(
             return {}
     if "decision" not in models.entries and models_path.resolve() != recipe.with_name("models.local.json"):
         return {}
-    return {"fill_water": _WATER_CONFIRMATION}
+    return {"fill_water": _WATER_CONFIRMATION, "start_steeping": _IMMERSION_EVIDENCE}

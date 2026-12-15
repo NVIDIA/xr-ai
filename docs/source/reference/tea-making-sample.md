@@ -325,8 +325,15 @@ confirmation count. If the physical vessel or its contents cannot be established
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
 
-For the bundled recipe and model profile, the water check sends the fresh VLM
-caption to Clef and receives a positive, negative, or unknown decision. The
+The immersion check requires visible water and visible contact with a real tea
+bag, infuser, or leaves in the same physical vessel. A depiction or an unclear
+view leaves the confirmation count unchanged. A clear gap or a dry physical
+vessel resets it. At the second confirmation, the workflow records the start
+time from its own clock. Say “next” to view the timer, which already counts
+from that start time. Skipping immersion before confirmation skips the timer.
+
+For the bundled recipe and model profile, the water and immersion checks send
+fresh VLM captions to Clef and receive a positive, negative, or unknown decision. The
 worker applies that decision through the existing revision-checked workflow
 commit. If Clef is unavailable during a check, the worker retains the current
 evidence count and retries on a later observation. A copied or custom workflow

@@ -563,6 +563,13 @@ class GuidanceAgent(Agent):
                 expected_revision=revision,
             )
 
+        native_start_time = (
+            step.id == "start_steeping"
+            and step.id in self._decision_questions
+            and step.complete_when == {"steeping_started": True}
+            and "steeping_started_at_us" in step.writes
+        )
+
         async def commit(request: CommitRequest) -> WorkflowCommitResult:
             async with session.lock:
                 if session.step_id != step.id or session.revision != revision:
@@ -573,18 +580,23 @@ class GuidanceAgent(Agent):
                         revision=session.revision,
                     )
                 updates = dict(request.updates)
+                if native_start_time and "steeping_started_at_us" in updates:
+                    return WorkflowCommitResult(
+                        accepted=False,
+                        complete=False,
+                        message="the workflow supplies the steeping start time",
+                        revision=session.revision,
+                    )
                 invalid = self.store._invalid_commit_patch(
                     session,
                     step,
                     updates,
+                    pending_fields=("steeping_started_at_us",) if native_start_time else (),
                 )
                 if invalid:
                     self.store.observe(session, None)
                 else:
-                    completion_proposed = self.store._completion_proposed(
-                        session,
-                        updates,
-                    )
+                    completion_proposed = step.is_complete({**session.state, **updates})
                     self.store.observe(
                         session,
                         "accepted"
@@ -595,6 +607,17 @@ class GuidanceAgent(Agent):
                             else "rejected"
                         ),
                     )
+                    if native_start_time and completion_proposed and not step.is_complete(session.state):
+                        if session.evidence_hits < step.evidence.consecutive:
+                            reason = f"completion evidence {session.evidence_hits}/{step.evidence.consecutive}"
+                            self.store.record(session, "step.commit_rejected", reason)
+                            return WorkflowCommitResult(
+                                accepted=False,
+                                complete=False,
+                                message=reason,
+                                revision=session.revision,
+                            )
+                        updates["steeping_started_at_us"] = _timestamp_us()
                 result = self.store.commit(session, updates, request.message)
             return WorkflowCommitResult(
                 accepted=result.accepted,

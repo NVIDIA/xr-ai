@@ -207,19 +207,6 @@ class WorkflowStore:
             ),
         )
 
-    def _completion_proposed(
-        self,
-        session: WorkflowSession,
-        updates: dict[str, Any],
-    ) -> bool:
-        """Return whether a valid model proposal completes the active step."""
-
-        step = self.active_step(session)
-        if self._invalid_commit_patch(session, step, updates):
-            return False
-        candidate = {**session.state, **updates}
-        return step.is_complete(candidate)
-
     def commit(
         self,
         session: WorkflowSession,
@@ -354,6 +341,8 @@ class WorkflowStore:
         session: WorkflowSession,
         step: Step,
         updates: dict[str, Any],
+        *,
+        pending_fields: tuple[str, ...] = (),
     ) -> str:
         invalid = self._invalid_patch(step, updates)
         if invalid:
@@ -361,7 +350,7 @@ class WorkflowStore:
         candidate = {**session.state, **updates}
         if not step.is_complete(candidate):
             return ""
-        missing = [name for name in step.writes if name not in candidate]
+        missing = [name for name in step.writes if name not in candidate and name not in pending_fields]
         return f"completion requires fields: {missing}" if missing else ""
 
     def _invalid_skip_patch(self, updates: dict[str, Any]) -> str:
