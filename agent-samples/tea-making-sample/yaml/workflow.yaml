@@ -136,7 +136,10 @@ steps:
         level. A photo, video, screen, illustration or packaging image
         cannot verify the physical vessel, even if deliberately shown.
         If the current view is indirect or unclear, say that it does not
-        visually confirm water in the physical vessel.
+        visually confirm water in the physical vessel. Describe what is
+        visible now and use water_filled to report whether the guide has
+        confirmed the step. If water is visible while water_filled is false,
+        say that water is visible and the guide is still checking.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water
