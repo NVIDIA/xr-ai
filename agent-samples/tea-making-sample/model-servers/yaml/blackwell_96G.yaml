@@ -14,3 +14,4 @@ omni:
   kv_cache_memory_bytes: 2147483648
 embedding:
   gpu_memory_utilization: 0.08
+clef: {}

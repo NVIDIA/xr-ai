@@ -15,6 +15,7 @@ from xr_ai_voicegate import VoiceGateConfig
     ("simple-vlm-example", "simple_vlm_example_worker", {"vlm"}),
     ("lab-instrument-monitoring", "lab_instrument_monitoring_worker", set()),
     ("tea-making-sample", "tea_making_worker", {"rag"}),
+    ("tea-making-sample", "tea_making_worker", {"rag", "clef"}),
     ("xr-render-demo", "xr_render_demo_worker", {"llm"}),
 ])
 async def test_sample_does_not_register_model_health_probes(
@@ -37,12 +38,21 @@ async def test_sample_does_not_register_model_health_probes(
     monkeypatch.setattr(app, "HubVoiceTransport", Mock())
     config = SimpleNamespace(
         models_config=tmp_path / "models.json", voice_gate_yaml=tmp_path / "gate.yaml",
+        workflow_config=root / "agent-samples/tea-making-sample/yaml/workflow.yaml",
         silence_duration=0.5, min_speech=0.2, silero_threshold=0.5, idle_timeout_secs=None,
         rag_endpoint="unused", scene_endpoint="unused", openxr_endpoint="unused",
         text_memory_dir=tmp_path, video_history_enabled=False,
     )
     rag = SimpleNamespace(health=AsyncMock(return_value=True))
+    clef = SimpleNamespace(health=AsyncMock(return_value=True), close=AsyncMock())
     if sample == "tea-making-sample":
+        from xr_ai_models import load_models_config
+
+        profile = load_models_config(root / "agent-samples/tea-making-sample/yaml/models.local.json")
+        if "clef" not in expected_probes:
+            profile.entries.pop("decision")
+        monkeypatch.setattr(app, "load_models_config", Mock(return_value=profile))
+        monkeypatch.setattr(app, "make_decision", Mock(return_value=clef))
         monkeypatch.setattr(app, "RAGTools", Mock(return_value=rag))
     if sample == "simple-vlm-example":
         monkeypatch.setattr(app, "_warm_vlm", AsyncMock(return_value=True))
@@ -78,6 +88,13 @@ async def test_sample_does_not_register_model_health_probes(
         assert await probes["llm"]() is False
     if sample == "tea-making-sample":
         rag.health.assert_awaited_once()
+        if "clef" in expected_probes:
+            app.make_decision.assert_called_once()
+            clef.health.assert_awaited_once()
+            clef.close.assert_awaited_once()
+        else:
+            app.make_decision.assert_not_called()
+            clef.close.assert_not_awaited()
 
 
 @pytest.mark.parametrize("sample, package, preset", [
@@ -136,6 +153,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
     monkeypatch.setattr(app, "VoiceAgent", CaptureVoice)
     config = SimpleNamespace(
         models_config=tmp_path / model_file,
+        workflow_config=root / "agent-samples/tea-making-sample/yaml/workflow.yaml",
         voice_gate_yaml=root / "agent-samples" / sample / "yaml" / preset,
         silence_duration=0.5, min_speech=0.2, silero_threshold=0.5, idle_timeout_secs=None,
         rag_endpoint="unused", scene_endpoint="unused", openxr_endpoint="unused",

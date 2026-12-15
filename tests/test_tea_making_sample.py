@@ -19,7 +19,7 @@ import pytest
 import yaml
 from xr_ai_hub import FrameUnavailable
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft, ResponseOutput, UserQuery
-from xr_ai_models import ChatMessage, ChatResponse, ToolCall
+from xr_ai_models import ChatMessage, ChatResponse, DecisionAnswer, DecisionResponse, ToolCall, load_models_config
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
 from xr_ai_tools import Tool, ToolSet
 from xr_ai_tools.current_frame import CurrentFrameRequest, ImageFrame
@@ -67,6 +67,9 @@ from tea_making_worker.events import (  # noqa: E402  # pyright: ignore[reportMi
 from tea_making_worker.file_output import FileOutputAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.foreground import ForegroundAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.images import ParticipantImageAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_worker.observation_decisions import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    _sample_decision_questions,
+)
 from tea_making_worker.spec import load_workflow  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.transcript import TranscriptAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.video_log import (  # noqa: E402  # pyright: ignore[reportMissingImports]
@@ -729,14 +732,25 @@ def _commit_response(
     )
 
 
-def _guidance_for_observation(llm: object) -> GuidanceAgent:
+def _shipped_decision_questions():
+    models_path = _SAMPLE / "yaml" / "models.local.json"
+    return _sample_decision_questions(_SAMPLE / "yaml" / "workflow.yaml", models_path, load_models_config(models_path))
+
+
+def _guidance_for_observation(llm: object, decisions=None, *, use_decisions=False) -> GuidanceAgent:
     return GuidanceAgent(
         workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
         llm=llm,  # type: ignore[arg-type]
         current_frame=SimpleNamespace(),  # type: ignore[arg-type]
         image_query=SimpleNamespace(),  # type: ignore[arg-type]
         rag=SimpleNamespace(),  # type: ignore[arg-type]
+        decisions=decisions,
+        decision_questions=_shipped_decision_questions() if use_decisions or decisions is not None else None,
     )
+
+
+def _decision_response(choice: str) -> DecisionResponse:
+    return DecisionResponse({"completion": DecisionAnswer(choice, 1.0, {choice: 1.0})}, "clef", {}, {})
 
 
 async def _observe_caption(
@@ -757,7 +771,8 @@ async def _observe_caption(
 
 
 @pytest.mark.asyncio
-async def test_water_trigger_forwards_caption_and_counts_scripted_commits() -> None:
+@pytest.mark.parametrize("use_decisions", [False, True])
+async def test_water_trigger_forwards_caption_and_counts_scripted_commits(use_decisions: bool) -> None:
     cases = (
         ("The bare bottom of the open saucepan is dry.", "rejected", 0, False),
         ("A visible liquid line runs along the inside of the saucepan.", None, 1, False),
@@ -780,13 +795,22 @@ async def test_water_trigger_forwards_caption_and_counts_scripted_commits() -> N
             for _, evidence, _, _ in cases
         ])
     )
+    decisions = SimpleNamespace(
+        decide=AsyncMock(side_effect=[
+            _decision_response({None: "positive", "unknown": "unknown", "rejected": "negative"}[evidence])
+            for _, evidence, _, _ in cases
+        ]),
+    )
     workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    questions = _shipped_decision_questions() if use_decisions else {}
     guidance = GuidanceAgent(
         workflow=workflow,
         llm=judge,
         current_frame=current_frame,
         image_query=vision,
         rag=SimpleNamespace(),
+        decisions=decisions if use_decisions else None,
+        decision_questions=questions,
     )
     session = guidance.store.get("participant-water-judgment")
     guidance.store.start(session)
@@ -799,17 +823,83 @@ async def test_water_trigger_forwards_caption_and_counts_scripted_commits() -> N
         assert observation.value == caption
         assert vision.execute.await_args.args[0].query == step.trigger.arguments["question"]
         await _observe_caption(guidance, session.participant_id, observation.value)
-        messages = judge.chat.await_args.args[0]
-        assert step.agent.prompt in messages[0].content
-        assert json.loads(messages[-1].content)["observation"] == caption
+        if use_decisions:
+            assert decisions.decide.await_args.args == (
+                {"observation": caption}, {"completion": questions["fill_water"]},
+            )
+        else:
+            messages = judge.chat.await_args.args[0]
+            assert step.agent.prompt in messages[0].content
+            assert json.loads(messages[-1].content)["observation"] == caption
         assert session.evidence_hits == hits
         assert session.state["water_filled"] is complete
         assert session.step_id == "fill_water"
 
     guidance.store.advance(session, skip=False)
     assert session.step_id == "heat_water"
+    if use_decisions:
+        assert decisions.decide.await_count == len(cases)
+        judge.chat.assert_not_awaited()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing_service", [False, True])
+async def test_clef_failure_does_not_fall_back_to_writable_llm_tools(missing_service: bool) -> None:
+    llm = SimpleNamespace(chat=AsyncMock())
+    decisions = None if missing_service else SimpleNamespace(
+        decide=AsyncMock(side_effect=RuntimeError("Clef unavailable")),
+    )
+    guidance = _guidance_for_observation(llm, decisions, use_decisions=True)
+    session = guidance.store.get("water-clef-failure")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    guidance.store.observe(session, "accepted")
+    expected = "no configured decision service" if missing_service else "Clef unavailable"
+    with pytest.raises(RuntimeError, match=expected):
+        await _observe_caption(guidance, session.participant_id, "Liquid inside a pot.")
+    llm.chat.assert_not_awaited()
+    assert session.evidence_hits == 1
+    assert session.state["water_filled"] is False
 
 
+def test_clef_is_selected_for_bundled_recipe_and_not_copied_workflows(tmp_path: Path) -> None:
+    workflow_path = _SAMPLE / "yaml" / "workflow.yaml"
+    models_path = _SAMPLE / "yaml" / "models.local.json"
+    models = load_models_config(models_path)
+    copied_workflow = tmp_path / "workflow.yaml"
+    copied_workflow.write_text(workflow_path.read_text())
+    assert _sample_decision_questions(copied_workflow, models_path, models) == {}
+
+    models.entries.pop("decision")
+    assert _sample_decision_questions(workflow_path, tmp_path / "old-models.json", models) == {}
+    assert set(_sample_decision_questions(workflow_path, models_path, models)) == {"fill_water"}
+
+
+@pytest.mark.asyncio
+async def test_late_clef_decision_cannot_mutate_restarted_water_step() -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def decide(*_args, **_kwargs):
+        started.set()
+        await release.wait()
+        return _decision_response("positive")
+
+    guidance = _guidance_for_observation(SimpleNamespace(), SimpleNamespace(decide=decide))
+    session = guidance.store.get("water-clef-stale")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    guidance.store.observe(session, "accepted")
+
+    async with asyncio.TaskGroup() as group:
+        group.create_task(_observe_caption(guidance, session.participant_id, "Liquid inside a pot."))
+        await started.wait()
+        guidance.store.restart(session)
+        guidance.store.advance(session, skip=True)
+        release.set()
+
+    assert session.step_id == "fill_water"
+    assert session.evidence_hits == 0
+    assert session.state["water_filled"] is False
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("case_name", "arguments", "expected_hits", "filled", "error"), [
@@ -829,7 +919,11 @@ async def test_water_observation_eval_scores_guarded_commit(
     evaluator = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(evaluator)
     cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
-    case = next(row for row in cases if row["name"] == case_name)
+    case = dict(next(row for row in cases if row["name"] == case_name), expected_tool="workflow__commit")
+    if case["expected_decision"] == "positive":
+        case["expected_updates"] = {"water_filled": True}
+    else:
+        case["expected_evidence"] = "rejected" if case["expected_decision"] == "negative" else "unknown"
     guidance = _guidance_for_observation(SimpleNamespace())
     _, tools = evaluator._observation_turn(guidance, case, "eval-water")
     session = guidance.store.get("eval-water")
@@ -844,6 +938,30 @@ async def test_water_observation_eval_scores_guarded_commit(
         assert any(error in message for message in errors)
     assert session.evidence_hits == expected_hits
     assert session.state["water_filled"] is filled
+
+
+@pytest.mark.asyncio
+async def test_clef_water_eval_scores_actual_native_state_and_choice() -> None:
+    spec = importlib.util.spec_from_file_location("tea_observation_eval", _SAMPLE / "eval/eval.py")
+    assert spec is not None and spec.loader is not None
+    evaluator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluator)
+    cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
+    water_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "fill_water"]
+    decisions = SimpleNamespace(decide=AsyncMock(side_effect=[
+        *[_decision_response(case["expected_decision"]) for case in water_cases],
+        _decision_response("positive"),
+    ]))
+    guidance = _guidance_for_observation(SimpleNamespace(), decisions)
+    for case in water_cases:
+        choice, errors = await evaluator._score_decision_observation(guidance, case, case["name"])
+        assert choice == case["expected_decision"]
+        assert errors == []
+
+    depiction = next(case for case in water_cases if case["expected_decision"] == "unknown")
+    _, errors = await evaluator._score_decision_observation(guidance, depiction, "wrong-clef-choice")
+    assert any("decision was" in error for error in errors)
+    assert any("evidence hits were" in error for error in errors)
 
 
 @pytest.mark.asyncio
@@ -2173,10 +2291,13 @@ def test_foreground_prompt_has_route_eval_cases() -> None:
     water_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "fill_water"]
     assert water_cases
     for case in water_cases:
-        assert any(isinstance(case.get(key), dict) for key in ("expected_updates", "expected_effective_updates"))
+        assert isinstance(case["expected_effective_updates"], dict)
         expected_hits = case["expected_evidence_hits"]
+        assert type(case["expected_complete"]) is bool
         if expected_hits <= case.get("prior_evidence_hits", 0):
-            assert case["expected_evidence"] in {"unknown", "rejected"}
+            assert case["expected_decision"] in {"negative", "unknown"}
+        else:
+            assert case["expected_decision"] == "positive"
 
     positive_active_names = {
         case["name"]

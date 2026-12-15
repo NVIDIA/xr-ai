@@ -17,13 +17,23 @@ from tea_making_worker.background_context import BackgroundContextAgent
 from tea_making_worker.change_watch import ChangeWatchAgent
 from tea_making_worker.config import load_config
 from tea_making_worker.foreground import ForegroundAgent
+from tea_making_worker.observation_decisions import _sample_decision_questions
 from tea_making_worker.spec import load_workflow
 from tea_making_worker.transcript import TranscriptAgent
 from tea_making_worker.video_log import VideoLogAgent
 from tea_making_worker.workflow import GuidanceAgent, _state_contract
 from tea_making_worker.workflow_state import WorkflowSession
-from tea_making_worker.workflow_tools import CommitRequest
-from xr_ai_models import ChatMessage, LLMService, ToolCall, load_models_config, make_llm
+from tea_making_worker.workflow_tools import CommitRequest, WorkflowCommitResult
+from xr_ai_models import (
+    ChatMessage,
+    DecisionQuestion,
+    DecisionService,
+    LLMService,
+    ToolCall,
+    load_models_config,
+    make_decision,
+    make_llm,
+)
 from xr_ai_tools import ToolSet
 from xr_ai_tools.image import ImageRegistry
 from xr_ai_tools.tool_calling import tool_definitions
@@ -32,7 +42,11 @@ _SAMPLE = Path(__file__).resolve().parents[1]
 _MIN_PASS_RATE = 0.80
 
 
-def _build_agents(llm: LLMService) -> tuple[ForegroundAgent, GuidanceAgent]:
+def _build_agents(
+    llm: LLMService,
+    decisions: DecisionService | None = None,
+    decision_questions: dict[str, DecisionQuestion] | None = None,
+) -> tuple[ForegroundAgent, GuidanceAgent]:
     config = load_config(_SAMPLE / "yaml" / "tea_making_worker.yaml")
     images = SimpleNamespace(
         images=ImageRegistry(),
@@ -45,6 +59,8 @@ def _build_agents(llm: LLMService) -> tuple[ForegroundAgent, GuidanceAgent]:
         current_frame=images.get_current_frame,
         image_query=placeholder,
         rag=placeholder,
+        decisions=decisions,
+        decision_questions=decision_questions,
     )
     change_watch = ChangeWatchAgent(
         images=images,
@@ -121,16 +137,25 @@ def _normalize_response(text: str) -> str:
     return " ".join(text.split())
 
 
+def _observation_session(
+    guidance: GuidanceAgent,
+    case: dict[str, Any],
+    participant_id: str,
+) -> WorkflowSession:
+    _active_route(guidance, case, participant_id)
+    session = guidance.store.get(participant_id)
+    for _ in range(case.get("prior_evidence_hits", 0)):
+        guidance.store.observe(session, "accepted")
+    return session
+
+
 def _observation_turn(
     guidance: GuidanceAgent,
     case: dict[str, Any],
     participant_id: str,
 ) -> tuple[tuple[ChatMessage, ...], ToolSet]:
-    _active_route(guidance, case, participant_id)
-    session = guidance.store.get(participant_id)
+    session = _observation_session(guidance, case, participant_id)
     step = guidance.workflow.step(str(case["step"]))
-    for _ in range(case.get("prior_evidence_hits", 0)):
-        guidance.store.observe(session, "accepted")
     quick = guidance._named_tools(session, step.agent.tools)
     commit = guidance._observation_commit_tool(session, step, session.revision)
     tools = ToolSet({commit.name: commit, **dict(quick.items())})
@@ -211,35 +236,76 @@ async def _score_tool_calls(
             or any(type(value) is not type(expected_updates[key]) for key, value in observation.updates.items())
         ):
             errors.append(f"observation updates were {observation.updates!r}, expected {expected_updates!r}")
-        expected_effective = case.get("expected_effective_updates")
-        if expected_effective is not None:
-            changes = {
-                key: value for key, value in session.state.items()
-                if key not in state_before or value != state_before[key]
-            }
-            if changes != expected_effective:
-                errors.append(f"applied state changes were {changes!r}, expected {expected_effective!r}")
         expected_evidence = case.get("expected_evidence")
         if expected_evidence is not None and observation.evidence != expected_evidence:
             errors.append(f"observation evidence was {observation.evidence!r}, expected {expected_evidence!r}")
-        expected_hits = case.get("expected_evidence_hits")
-        if expected_hits is not None and session.evidence_hits != expected_hits:
-            errors.append(f"evidence hits were {session.evidence_hits}, expected {expected_hits}")
-        expected_complete = case.get("expected_complete")
-        if expected_complete is not None and result.complete is not expected_complete:
-            errors.append(f"step completion was {result.complete}, expected {expected_complete}")
+        errors.extend(_score_observation_state(case, session, state_before, result))
     return errors
+
+
+def _score_observation_state(
+    case: dict[str, Any],
+    session: WorkflowSession,
+    state_before: dict[str, Any],
+    result: WorkflowCommitResult,
+) -> list[str]:
+    errors = []
+    expected_effective = case.get("expected_effective_updates")
+    if expected_effective is not None:
+        changes = {
+            key: value for key, value in session.state.items()
+            if key not in state_before or value != state_before[key]
+        }
+        if changes != expected_effective:
+            errors.append(f"applied state changes were {changes!r}, expected {expected_effective!r}")
+    expected_hits = case.get("expected_evidence_hits")
+    if expected_hits is not None and session.evidence_hits != expected_hits:
+        errors.append(f"evidence hits were {session.evidence_hits}, expected {expected_hits}")
+    expected_complete = case.get("expected_complete")
+    if expected_complete is not None and result.complete is not expected_complete:
+        errors.append(f"step completion was {result.complete}, expected {expected_complete}")
+    return errors
+
+
+async def _score_decision_observation(
+    guidance: GuidanceAgent,
+    case: dict[str, Any],
+    participant_id: str,
+) -> tuple[str, list[str]]:
+    session = _observation_session(guidance, case, participant_id)
+    step = guidance.workflow.step(str(case["step"]))
+    state_before = session.state.copy()
+    hits_before = session.evidence_hits
+    choice, result = await guidance._observe_decision(session, step, case["observation"], session.revision)
+    errors = _score_observation_state(case, session, state_before, result)
+    if choice != case["expected_decision"]:
+        errors.append(f"decision was {choice!r}, expected {case['expected_decision']!r}")
+    if not result.accepted and session.evidence_hits <= hits_before:
+        errors.append(f"workflow rejected the decision: {result.message}")
+    return choice, errors
 
 
 async def main() -> None:
     cases = yaml.safe_load((_SAMPLE / "eval" / "cases.yaml").read_text(encoding="utf-8"))
-    llm = make_llm(load_models_config(_SAMPLE / "yaml" / "models.local.json"), "llm")
-    foreground, guidance = _build_agents(llm)
+    models_path = _SAMPLE / "yaml" / "models.local.json"
+    models = load_models_config(models_path)
+    llm = make_llm(models, "llm")
+    decisions = None
     passed_count = 0
     try:
+        decision_questions = _sample_decision_questions(_SAMPLE / "yaml" / "workflow.yaml", models_path, models)
+        if decision_questions:
+            decisions = make_decision(models, "decision")
+        foreground, guidance = _build_agents(llm, decisions, decision_questions)
         for index, case in enumerate(cases):
             participant_id = f"tea-eval-{index}"
             observation_case = case.get("kind") == "observation"
+            if observation_case and "expected_decision" in case:
+                choice, errors = await _score_decision_observation(guidance, case, participant_id)
+                label = "MISS" if errors else "PASS"
+                print(f"{label} {case['name']}: decision={choice!r} errors={errors!r}")
+                passed_count += not errors
+                continue
             if observation_case:
                 messages, tools = _observation_turn(guidance, case, participant_id)
             else:
@@ -313,6 +379,8 @@ async def main() -> None:
             if passed:
                 passed_count += 1
     finally:
+        if decisions is not None:
+            await decisions.close()
         await llm.close()
     print(f"RESULT {passed_count}/{len(cases)} cases passed")
     pass_rate = passed_count / len(cases)
