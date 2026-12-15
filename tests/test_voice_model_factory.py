@@ -125,6 +125,9 @@ async def test_documented_nim_switch_preserves_first_backup_and_restores_active_
     code, restore = adapt(code), adapt(restore)
     # Run the actual recipe, adapting only sample selection and temporary paths.
     subprocess.run([sys.executable, "-c", code], cwd=tmp_path, check=True)
+    if sample == "tea-making-sample":
+        switched = json.loads((target / model_file).read_text())
+        assert switched["models"]["decision"] == local_models["models"]["decision"]
     models = load_models_config(target / model_file)
     selected = load_voice_gate_config(target / preset)
     assert selected._speaker is None

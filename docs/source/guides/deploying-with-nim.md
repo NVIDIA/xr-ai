@@ -218,9 +218,10 @@ Use the current sample's model command with `--stop` and the same explicit
 `--gpu-profile NAME` used at startup. Refer to
 {doc}`customizing-model-servers` for the stop/start workflow.
 
-Keep copies of the sample's active local JSON and selected voice-gate YAML. Replace its model entries with
-the roles required for native deployment in the table below, including the
-explicit `stt` entry for ordinary Riva speech. This worked example adapts the
+Keep copies of the sample's active local JSON and selected voice-gate YAML.
+Replace the NIM inference roles listed in the table below, including the
+explicit `stt` entry for ordinary Riva speech. Keep existing decision-service
+entries. This worked example adapts the
 deprecated Simple VLM sample and is retained for existing users. For new
 voice-and-vision applications, start from
 {doc}`conversation-example </reference/conversation-example>` and adapt its
@@ -237,7 +238,10 @@ source = yaml.safe_load(Path('/tmp/models.nim.yaml').read_text())['models']
 target = Path('agent-samples/simple-vlm-example/yaml/models.json')
 gate_path = Path('agent-samples/simple-vlm-example/yaml/voice_gate.yaml')
 active = json.loads(target.read_text())
-active['models'] = {name: source[name] for name in active['models']}
+active['models'] = {
+    name: entry if entry.get('category') == 'decision' else source[name]
+    for name, entry in active['models'].items()
+}
 active['models']['stt'] = source['stt']
 gate = yaml.safe_load(gate_path.read_text())
 gate['speaker']['enabled'] = False
@@ -262,31 +266,30 @@ uv run --project agent-samples/simple-vlm-example simple_vlm_example
 | Lab instrument monitoring | `yaml/models.json` | `llm`, `vlm`, `stt`, `tts` |
 | XR render demo | `yaml/models.json` | `llm`, `vlm`, `stt`, `tts` |
 | Procedure capture and guide | `yaml/models.json` | `llm`, `vlm`, `stt`, `tts` |
-| Tea making | `yaml/models.local.json` | `llm`, `vlm`, `stt`, `tts`, `embedding` |
+| Tea making | `yaml/models.local.json` | `llm`, `vlm`, `stt`, `tts`, `embedding`, plus the existing `decision` service |
 
 Conversation, Simple VLM, lab monitoring, XR render, and procedure capture resolve
 `models.json` beside their worker YAML. Tea making's worker and RAG YAML each select `models_config`;
 update both when choosing a different profile path. Paths are relative to the
 respective YAML. Keep application-specific extra roles when adapting other
-samples. No sample launcher option or model-serving process is needed.
+samples.
 
-The conversation example also requires its Clef `router` entry. Keep that entry
-when replacing the inference roles: the NIM reference profile does not provide
-a replacement decision service. Stopping the conversation model stack also
-stops its local Clef service. After stopping the stack, restart Clef separately
-from the repository root before starting the conversation worker:
+Keep the Clef `router` entry for Conversation example and the Clef `decision`
+entry for Tea making. The NIM reference profile has no decision-service
+replacement. Stopping either sample's model stack also stops its local Clef
+service. After stopping the stack, restart Clef separately from the repository
+root before starting the worker:
 
 ```bash
 uv --config-file uv.toml run --project services/clef-server clef_server \
   --config services/clef-server/clef_server.yaml
 ```
 
-Alternatively, configure the `router` entry for an independently operated
-compatible endpoint. Keep its address aligned with the service configuration;
-refer to {doc}`/reference/clef-flash` for operation and readiness. Validate only
-the NIM roles with `smoke_test.py`; the smoke check rejects a profile containing
-`router`. The worker separately checks the decision service's health during
-startup.
+Alternatively, configure the decision entry for an independently operated
+compatible endpoint. Keep its address aligned with the service configuration.
+Refer to {doc}`/reference/clef-flash` for operation and readiness. Pass a profile
+containing only NIM roles to `smoke_test.py`. The worker checks the decision
+service's health separately during startup.
 
 Use the worker's selected `voice_gate_yaml` path for `gate_path` (Tea making
 defaults to `voice_gate.yaml`). Disable speaker ASR in that file, and back up
