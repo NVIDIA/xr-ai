@@ -37,7 +37,7 @@ qualified lock; the reciprocal-license table records exact resolved versions.
 | `nemo-relay`   | >=0.10.0,<0.11 | Apache-2.0  | https://github.com/NVIDIA/NeMo-Relay |
 | `Pillow`       | >=13.0.0 | MIT-CMU          | https://github.com/python-pillow/Pillow |
 | `pipecat-ai`   | >=1.14.0    | BSD-2-Clause  | https://github.com/pipecat-ai/pipecat |
-| `pocket-tts`   | 3.1.0    | MIT           | https://github.com/kyutai-labs/pocket-tts |
+| `pocket-tts`   | 4.0.1    | MIT           | https://github.com/kyutai-labs/pocket-tts |
 | `num2words`    | 0.5.14   | LGPL-2.1-or-later | https://github.com/savoirfairelinux/num2words |
 | `pycountry`    | 26.2.16  | LGPL-2.1-only | https://github.com/pycountry/pycountry |
 | `soxr`         | 1.0.0    | LGPL-2.1-or-later | https://github.com/dofuuz/python-soxr |
@@ -166,17 +166,18 @@ repositories for their license texts and download terms.
 
 ### Pocket TTS model and voice
 
-Pocket TTS 3.1.0 pins the following downloaded artifacts for the default
+Pocket TTS 4.0.1 pins the following downloaded artifacts for the default
 English configuration. XR AI does not redistribute them.
 
 - Gated weights from `kyutai/pocket-tts` at revision
-  `39592ff23c9ef80098bb74895d104c26275fe2c9`.
-- Ungated fallback weights and the tokenizer from
-  `kyutai/pocket-tts-without-voice-cloning` at revision
-  `d29db7978e464fb90cb3359ee0c69a273b9142cc`.
+  `db04f0e653473e5c7333c69686ac92b7460b0c1d`.
+- Ungated fallback weights from `kyutai/pocket-tts-without-voice-cloning`
+  at revision `a7056f505a4a8ca72d8b5fb1440071d6f1a35739`.
+- The JSON tokenizer from `kyutai/pocket-tts-without-voice-cloning`
+  at revision `00eac05ed3d16bdc3f6b5d598874019c34a89214`.
 - The predefined `bill_boerst` voice embedding from
   `kyutai/pocket-tts-without-voice-cloning` at revision
-  `e81d79e8194ad4c7ce879c87a4258ef20cbf2487`.
+  `a7056f505a4a8ca72d8b5fb1440071d6f1a35739`.
 
 Both model repositories are licensed under CC-BY-4.0. The `bill_boerst`
 embedding derives from the CC0-1.0 Voice-Zero recording identified in the
