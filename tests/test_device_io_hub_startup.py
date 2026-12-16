@@ -14,6 +14,9 @@ import pytest
 from device_io_hub._errors import StartupError
 from device_io_hub.ipc._connector import _ConnectorRegistrationError
 from device_io_hub.transport.livekit import connector as connector_module
+from device_io_hub.transport.livekit._room_client import RoomClient
+from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit import rtc
 
 
 @pytest.mark.asyncio
@@ -45,6 +48,103 @@ def livekit_connector(hub, make_connector, monkeypatch):
     )
     monkeypatch.setattr(connector_module, "require_nvidia_video_codecs", lambda: None)
     return connector
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("connect_fails", [False, True])
+async def test_existing_server_is_never_managed_by_connector(
+    livekit_connector, monkeypatch, connect_fails,
+):
+    docker = Mock(side_effect=AssertionError("Docker must not be constructed"))
+    monkeypatch.setattr(connector_module, "LiveKitDocker", docker)
+    monkeypatch.setattr(connector_module, "ConnectorEndpoint", lambda **_: livekit_connector._ep)
+    room = livekit_connector._room_client
+    monkeypatch.setattr(connector_module, "RoomClient", lambda *_: room)
+    cfg = LiveKitConnectorConfig(
+        api_key="key",
+        api_secret="secret",
+        lk_manage_server=False,
+        lk_internal_url="ws://livekit.example:7880",
+    )
+    connector = connector_module.LiveKitConnector(cfg)
+
+    if connect_fails:
+        room.connect.side_effect = RuntimeError("room connection failed")
+        with pytest.raises(RuntimeError, match="room connection failed"):
+            await connector.start()
+    else:
+        await connector.start()
+        await connector.stop()
+
+    room.connect.assert_awaited_once()
+    room.disconnect.assert_awaited_once()
+    docker.assert_not_called()
+    assert connector._ep._ring is None
+
+
+@pytest.fixture
+async def room_client():
+    return RoomClient(
+        LiveKitConnectorConfig(
+            api_key="key", api_secret="secret-" * 6, room_name="team-room",
+            lk_manage_server=False, lk_internal_url="ws://livekit.example:7880",
+        ),
+        Mock(),
+    )
+
+
+async def test_disconnect_during_room_connect_aborts_startup(room_client, monkeypatch):
+    async def connect(*_args, **_kwargs):
+        room_client._room.emit("disconnected", rtc.DisconnectReason.SERVER_SHUTDOWN)
+
+    monkeypatch.setattr(room_client._room, "connect", connect)
+    with pytest.raises(StartupError, match="team-room.*SERVER_SHUTDOWN"):
+        await room_client.connect()
+
+
+@pytest.mark.parametrize(
+    ("manage_server", "hint"),
+    [(True, "different identity"), (False, "distinct room_name")],
+)
+async def test_room_eviction_propagates_and_stops_ipc(livekit_connector, room_client, manage_server, hint):
+    room_client._cfg.lk_manage_server = manage_server
+    connector = livekit_connector
+    connector._room_client = room_client
+    ipc_started = asyncio.Event()
+    ipc_stopped = asyncio.Event()
+
+    async def run_ipc():
+        ipc_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ipc_stopped.set()
+
+    connector._ep = SimpleNamespace(run=run_ipc)
+    task = asyncio.create_task(connector.run())
+    try:
+        await asyncio.wait_for(ipc_started.wait(), timeout=1.0)
+        room_client._room.emit("reconnecting")
+        await asyncio.sleep(0)
+        assert not task.done()
+
+        room_client._room.emit("disconnected", rtc.DisconnectReason.DUPLICATE_IDENTITY)
+        with pytest.raises(StartupError, match=hint):
+            await asyncio.wait_for(task, timeout=1.0)
+        assert ipc_stopped.is_set()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_intentional_room_disconnect_exits_cleanly(room_client, monkeypatch):
+    async def disconnect():
+        room_client._room.emit("disconnected", rtc.DisconnectReason.CLIENT_INITIATED)
+
+    monkeypatch.setattr(room_client._room, "disconnect", disconnect)
+
+    await room_client.disconnect()
+    await asyncio.wait_for(room_client.run(), timeout=1.0)
 
 
 @pytest.mark.asyncio
@@ -217,7 +317,8 @@ def main_runtime(monkeypatch, tmp_path):
         hub_file_sub_addr="ipc://unused-file-out",
         incoming_file_ipc_hwm=2, incoming_file_max_bytes=16 * 1024 * 1024,
         video_recording={}, web_server_tls=False, enable_web_server=False,
-        lk_port_ws=7880, room_name="test",
+        lk_port_ws=7880, lk_manage_server=True, room_name="test",
+        lk_internal_url="ws://livekit.example:7880",
     )
     monkeypatch.setattr(hub_main, "setup_logging", lambda _name: None)
     monkeypatch.setattr(hub_main, "load_config", lambda: config)
@@ -229,6 +330,27 @@ def main_runtime(monkeypatch, tmp_path):
         hub=hub, connector=connector, config=config, hub_started=hub_started,
         runtime_started=runtime_started, tasks=running_tasks, ready_file=ready_file,
     )
+
+
+def test_cli_exits_unsuccessfully_on_unexpected_connector_failure(main_runtime, monkeypatch):
+    main_runtime.connector.run.side_effect = StartupError("LiveKit disconnected the hub")
+    monkeypatch.setattr(hub_main, "acquire_instance_lock", Mock())
+
+    with pytest.raises(SystemExit) as caught:
+        hub_main.run()
+
+    assert caught.value.code == 1
+    main_runtime.connector.stop.assert_awaited_once()
+
+
+async def test_external_hub_does_not_make_a_startup_client_token(main_runtime):
+    main_runtime.config.lk_manage_server = False
+    main_runtime.connector.run.side_effect = None
+
+    await asyncio.wait_for(hub_main.main(ready_file=main_runtime.ready_file), timeout=1.0)
+
+    assert main_runtime.ready_file.exists()
+    hub_main.make_client_token.assert_not_called()
 
 
 @pytest.mark.asyncio

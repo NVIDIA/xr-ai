@@ -3,9 +3,9 @@
 
 # DeviceIOHub — reference configuration
 #
-# All available options are listed here. Blank LiveKit credentials generate
-# a fresh pair for this hub run. Optional overrides: LIVEKIT_API_KEY and
-# LIVEKIT_API_SECRET in the environment.
+# All available options are listed here. For the hub-managed server, blank
+# credentials generate a fresh pair. Optional environment overrides are
+# LIVEKIT_API_KEY and LIVEKIT_API_SECRET.
 # Refer to docs/source/getting_started/credentials.md for setup.
 # Copy this file (or a subset of it) to your agent sample directory and
 # edit as needed.  Relative paths are resolved from this file's directory.
@@ -19,13 +19,17 @@ api_key:    ""
 api_secret: ""
 room_name:  xr-room
 
+# Set false to use an existing LiveKit server. Supply its signaling URL and
+# matching API credentials. The ports and ICE options below configure the
+# hub-managed container.
+lk_manage_server: true
+# The URL is required for an existing server. For a managed server it
+# overrides the room client's signaling endpoint and defaults to loopback.
+# lk_internal_url: "wss://livekit.example.com"
+
 lk_port_ws:  7880   # WebSocket signaling
 lk_port_tcp: 7881   # WebRTC TCP fallback
 lk_port_udp: 7882   # WebRTC UDP media
-
-# Omit to derive the Python room client's loopback URL from lk_port_ws.
-# Set an explicit URL only when the room client needs a different endpoint.
-# lk_internal_url: "ws://127.0.0.1:7880"
 
 # Cloud VMs commonly have a private interface behind a public NAT. Enable
 # STUN-based public-IP discovery so LiveKit advertises a reachable ICE address.

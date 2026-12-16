@@ -4,7 +4,7 @@
 """
 One hub per machine.
 
-Every hub names its LiveKit container ``xr-ai-livekit-server``, and by default
+Every hub-managed LiveKit container is named ``xr-ai-livekit-server``. By default
 hubs also share the IPC socket paths under ``/tmp`` and the LiveKit host
 ports. Neither claim fails while another hub holds it. LiveKit startup
 force-removes a container of the same name so a run that crashed can be
@@ -78,10 +78,9 @@ def _already_running(path: Path) -> StartupError:
         _BANNER,
         "  Another DeviceIOHub is already running — refusing to start",
         _BANNER,
-        "  Only one hub can run on a machine: hubs share the LiveKit",
-        "  container and, by default, the IPC socket paths and LiveKit",
-        "  ports. Starting a second one would take them over and break",
-        "  the running sample.",
+        "  Only one hub can run on a machine. A second hub can take over",
+        "  the managed LiveKit container or default IPC sockets and ports,",
+        "  breaking the running sample.",
         "",
         "  Stop the running sample (Ctrl-C in its terminal) and retry.",
         f"  To find it: fuser -v {path}",

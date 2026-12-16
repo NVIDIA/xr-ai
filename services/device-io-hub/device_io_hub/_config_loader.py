@@ -52,6 +52,8 @@ def _apply_env_credentials(data: dict) -> None:
     for key in ("api_key", "api_secret"):
         if isinstance(data[key], str):
             data[key] = data[key].strip()
+    if data.get("lk_manage_server", True) is not True:
+        return
     if data["api_key"] == "" and data["api_secret"] == "":
         data["api_key"] = "xr-ai-" + secrets.token_hex(16)
         data["api_secret"] = "xr-ai-" + secrets.token_hex(32)
@@ -73,11 +75,11 @@ def load_config() -> LiveKitConnectorConfig:
 
     If either environment credential is set, require a complete, non-blank
     environment pair instead of YAML credentials. Otherwise, use the YAML pair
-    or generate a fresh pair when both YAML values are missing or blank.
-    A partial pair remains an error. With no --config flag, a missing
-    device_io_hub.yaml in CWD uses configuration defaults. An empty YAML
-    document also uses defaults. Unknown top-level and video_recording keys
-    are ignored with a warning.
+    or generate a fresh pair for the hub-managed server when both YAML values
+    are missing or blank. A partial pair remains an error. With no --config
+    flag, a missing device_io_hub.yaml in CWD uses configuration defaults. An
+    empty YAML document also uses defaults. Unknown top-level and
+    video_recording keys are ignored with a warning.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--config", default=None)

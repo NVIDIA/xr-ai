@@ -143,10 +143,41 @@ When selecting a deployment hub configuration for XR Render, supply its browser
 assets through that configuration. The launcher skips its sample-default web
 vendor preparation and automatic browser-page suppression in this mode.
 
-When URLs are omitted, DeviceIOHub derives `lk_internal_url` from `lk_port_ws`
-and the legacy token server's advertised `token_server_url` from
-`token_server_port`. Explicit URLs retain their scheme, host, port, and path.
-The normal web server's same-origin signaling behavior is unchanged.
+For a hub-managed LiveKit server, an omitted `lk_internal_url` defaults to
+loopback on `lk_port_ws`. An existing server requires an explicit URL. The
+legacy token server derives its advertised `token_server_url` from
+`token_server_port` when omitted. Explicit URLs retain their scheme, host,
+port, and path.
+
+(existing-livekit-server)=
+### Use an existing LiveKit server
+
+Set these fields in the hub's `device_io_hub.yaml` or the deployment hub YAML
+passed to your sample.
+
+```yaml
+lk_manage_server: false
+lk_internal_url: "wss://livekit.example.com"
+room_name: team-a-render-hub
+```
+
+Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the server's credentials.
+Assign each hub a distinct `room_name` on a shared LiveKit server. All clients
+in a room can send media to the hub in that room. The hub uses the configured
+credentials to sign room-scoped client tokens. For credential precedence,
+refer to {doc}`Credentials </getting_started/credentials>`.
+
+Configure ports and ICE on the external server. The hub and its clients need
+access to the server's advertised WebRTC media ports. The hub's web and legacy
+token servers proxy signaling to `lk_internal_url`. For direct connections,
+supply the client with a reachable LiveKit URL and a token signed for its
+identity and room by your LiveKit deployment.
+
+The hub's `/token` routes mint tokens without application authentication.
+Client tokens can remain valid after the hub stops. Restrict access to both
+enabled listeners to trusted clients. For example, bind `web_server_host` and
+`token_server_host` to loopback behind an authenticating reverse proxy, or
+restrict their source networks with a firewall.
 
 ## RHEL, Fedora, or CentOS (`firewall-cmd`)
 
@@ -209,11 +240,11 @@ viewer behind an authenticated TLS reverse proxy.
 
 TLS is **on by default** — `web_server_tls: true` is the built-in default.
 The web server terminates HTTPS on `web_server_port` (8080 by default) and
-also exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards
-LiveKit signaling to the internal plaintext port. Browsers and mobile clients
-use only this path. It is also the supported native C++ path when the executable
-runs with `--secure --port 8080`; the native executable's port 7880 default is
-an insecure debugging exception.
+also exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards LiveKit
+signaling to the managed server or an external server. Browsers and mobile
+clients use only this path. It is also the supported native C++ path when
+the executable runs with `--secure --port 8080`; the native executable's
+port 7880 default is an insecure debugging exception.
 
 On first run DeviceIOHub generates a stable development root CA and a server
 leaf signed by that root under `~/.local/share/xr-ai/`:

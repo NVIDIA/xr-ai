@@ -130,19 +130,18 @@ async def main(ready_file: Path | None = None) -> None:
             _recorder = VideoRecorder(rc)
             logger.info("Video recording enabled  out_dir={}", rc.out_dir)
 
-        token = make_client_token(cfg, identity="ios-client")
         web_scheme = "https" if cfg.web_server_tls else "http"
-        # External clients reach LiveKit via the web server's /rtc proxy;
-        # without that, LiveKit's native plain ws:// is the only path.
         if cfg.enable_web_server:
-            lk_scheme   = "wss" if cfg.web_server_tls else "ws"
-            lk_url_port = cfg.web_server_port
+            lk_scheme = "wss" if cfg.web_server_tls else "ws"
+            lk_url = f"{lk_scheme}://localhost:{cfg.web_server_port}"
+        elif cfg.lk_manage_server:
+            lk_url = f"ws://localhost:{cfg.lk_port_ws}"
         else:
-            lk_scheme   = "ws"
-            lk_url_port = cfg.lk_port_ws
-        logger.info("LiveKit URL : {}://localhost:{}", lk_scheme, lk_url_port)
+            lk_url = cfg.lk_internal_url
+        logger.info("LiveKit URL : {}", lk_url)
         logger.info("Room        : {}", cfg.room_name)
-        logger.info("Token       : {}", token)
+        if cfg.lk_manage_server:
+            logger.info("Token       : {}", make_client_token(cfg, identity="ios-client"))
         if cfg.enable_web_server:
             logger.info("Web client  : {}://localhost:{}", web_scheme, cfg.web_server_port)
         if _recorder is not None:
@@ -159,8 +158,14 @@ async def main(ready_file: Path | None = None) -> None:
         logger.info("DeviceIOHub running — press Ctrl-C to exit")
         conn_task  = asyncio.create_task(connector.run(), name="connector")
         stats_task = asyncio.create_task(_stats_loop(),   name="stats")
-        tasks.extend([conn_task, stats_task])
-        await stop.wait()
+        stop_task = asyncio.create_task(stop.wait(), name="shutdown-signal")
+        tasks.extend([conn_task, stats_task, stop_task])
+        done, _ = await asyncio.wait(
+            (stop_task, conn_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if conn_task in done:
+            await conn_task
     finally:
         logger.info("Shutting down…")
         failure = sys.exception()

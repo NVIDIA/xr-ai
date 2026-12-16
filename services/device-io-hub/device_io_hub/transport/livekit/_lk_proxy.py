@@ -13,10 +13,10 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from loguru import logger
 
-# Headers set by the proxy/server itself in the upstream handshake.
+# Keep hub-origin cookies local and let the proxy negotiate WebSocket framing.
 # wsgiref.util.is_hop_by_hop covers RFC 7230 Connection/Upgrade/Keep-Alive/etc.
-_WS_FRAMING_HEADERS = frozenset({
-    "host",
+_UPSTREAM_EXCLUDED_HEADERS = frozenset({
+    "host", "cookie",
     "sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions",
     "sec-websocket-protocol", "sec-websocket-accept",
 })
@@ -25,7 +25,7 @@ _WS_FRAMING_HEADERS = frozenset({
 def _forward_headers(items) -> dict[str, str]:
     return {
         k: v for k, v in items
-        if not is_hop_by_hop(k) and k.lower() not in _WS_FRAMING_HEADERS
+        if not is_hop_by_hop(k) and k.lower() not in _UPSTREAM_EXCLUDED_HEADERS
     }
 
 
@@ -123,8 +123,8 @@ def mount_rtc_proxy(
 
     The ``{tail:path}`` segment carries the SDK's protocol version (``v1``
     for livekit-client v2.x); the empty-tail routes preserve the pre-v2
-    plain ``/rtc`` form. Both pairs forward end-to-end headers so the
-    LiveKit Swift SDK's ``Authorization: Bearer`` reaches the server.
+    plain ``/rtc`` form. Both pairs preserve the LiveKit Swift SDK's
+    ``Authorization: Bearer`` header and keep cookies on the hub origin.
     Any ``tail`` outside ``_RTC_PATHS`` is rejected (404 for HTTP, handshake
     denied before accept for WebSocket).
     """

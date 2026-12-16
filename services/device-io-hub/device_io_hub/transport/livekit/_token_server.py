@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
@@ -89,10 +89,14 @@ def _proxy_client_lifespan(client: httpx.AsyncClient):
     return _lifespan
 
 
-def build_app(cfg: LiveKitConnectorConfig) -> FastAPI:
-    lk_internal_http = f"http://127.0.0.1:{cfg.lk_port_ws}"
-    lk_internal_ws   = f"ws://127.0.0.1:{cfg.lk_port_ws}"
+def _token_response(cfg: LiveKitConnectorConfig, identity: str, url: str | None) -> dict:
+    if identity == cfg.identity:
+        raise HTTPException(status_code=400, detail="This identity is reserved for the hub")
+    token = make_client_token(cfg, identity=identity, ttl=None)
+    return {"token": token, "room": cfg.room_name, "url": url}
 
+
+def build_app(cfg: LiveKitConnectorConfig) -> FastAPI:
     proxy_client = httpx.AsyncClient(timeout=5.0)
 
     app = FastAPI(
@@ -108,14 +112,11 @@ def build_app(cfg: LiveKitConnectorConfig) -> FastAPI:
 
     @app.get("/token")
     async def get_token(identity: str = Query(default="browser-user")) -> dict:
-        token = make_client_token(cfg, identity=identity, ttl=None)
-        return {"token": token, "room": cfg.room_name, "url": cfg.token_server_url}
+        return _token_response(cfg, identity, cfg.token_server_url)
 
+    lk_internal_http, lk_internal_ws = cfg._proxy_urls
     _lk_proxy.mount_rtc_proxy(
-        app,
-        client=proxy_client,
-        lk_internal_http=lk_internal_http,
-        lk_internal_ws=lk_internal_ws,
+        app, client=proxy_client, lk_internal_http=lk_internal_http, lk_internal_ws=lk_internal_ws,
     )
 
     if cfg.browser_dir:

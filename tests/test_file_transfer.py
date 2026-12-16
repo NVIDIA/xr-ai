@@ -543,17 +543,12 @@ def test_room_client_rejects_file_before_task_creation() -> None:
 async def test_room_connect_assigns_all_sessions_before_join_notifications() -> None:
     alice = SimpleNamespace(identity="alice", track_publications={})
     bob = SimpleNamespace(identity="bob", track_publications={})
-    client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="test-secret-at-least-32-bytes-long",
-    )
+    cfg = LiveKitConnectorConfig(api_key="key", api_secret="test-secret-at-least-32-bytes-long")
+    client = RoomClient(cfg, Mock())
     client._room = SimpleNamespace(
         connect=AsyncMock(),
         remote_participants={"alice": alice, "bob": bob},
     )
-    client._participant_sessions = {}
-    client._maybe_start_track = lambda _track, _identity: None
     observed_sessions: list[set[str]] = []
     observed_file_admission: list[bool] = []
 

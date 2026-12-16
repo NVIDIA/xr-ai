@@ -11,9 +11,9 @@ Serves:
   WS   /rtc[/*]         — proxied to LiveKit WebSocket signaling
   GET  /*               — static files from web_client_dir (SPA fallback)
 
-When ``web_server_tls`` is enabled the /token endpoint returns a same-origin
-``wss://<host>:<web_server_port>/rtc`` URL and the /rtc* routes proxy to the
-internal plaintext LiveKit signaling port.
+The /rtc routes proxy to the managed or external LiveKit server. The /token
+endpoint advertises the web server's signaling URL when TLS is enabled or
+the LiveKit server is external.
 """
 from __future__ import annotations
 
@@ -30,8 +30,7 @@ from loguru import logger
 
 from . import _lk_proxy
 from ._tls import _read_public_root_ca, ensure_development_certificates
-from ._token import make_client_token
-from ._token_server import _proxy_client_lifespan, serve_safe, wait_until_bound
+from ._token_server import _proxy_client_lifespan, _token_response, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
 
 # The generated leaf is renewed 30 days before expiry. A daily check leaves
@@ -40,9 +39,6 @@ _DEVELOPMENT_CERTIFICATE_CHECK_INTERVAL_S = 24 * 60 * 60
 
 
 def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI:
-    lk_internal_http = f"http://127.0.0.1:{cfg.lk_port_ws}"
-    lk_internal_ws   = f"ws://127.0.0.1:{cfg.lk_port_ws}"
-
     # Shared so /rtc/validate hits don't pay TCP+TLS startup per request.
     proxy_client = httpx.AsyncClient(timeout=5.0)
 
@@ -75,18 +71,16 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
         # Use the request's Host header so the URL works for both localhost
         # and remote clients without per-deployment config.
         host = request.headers.get("host", "localhost").split(":")[0]
-        if cfg.web_server_tls:
-            lk_url = f"wss://{host}:{cfg.web_server_port}"
+        if cfg.web_server_tls or not cfg.lk_manage_server:
+            scheme = "wss" if cfg.web_server_tls else "ws"
+            lk_url = f"{scheme}://{host}:{cfg.web_server_port}"
         else:
             lk_url = f"ws://{host}:{cfg.lk_port_ws}"
-        token = make_client_token(cfg, identity=identity, ttl=None)
-        return {"token": token, "room": cfg.room_name, "url": lk_url}
+        return _token_response(cfg, identity, lk_url)
 
+    lk_internal_http, lk_internal_ws = cfg._proxy_urls
     _lk_proxy.mount_rtc_proxy(
-        app,
-        client=proxy_client,
-        lk_internal_http=lk_internal_http,
-        lk_internal_ws=lk_internal_ws,
+        app, client=proxy_client, lk_internal_http=lk_internal_http, lk_internal_ws=lk_internal_ws,
     )
 
     # StaticFiles asserts scope["type"] == "http" and crashes on WebSocket upgrades.

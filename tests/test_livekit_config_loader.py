@@ -69,6 +69,66 @@ def test_listener_url_derivation_is_identical_for_yaml_and_direct_config(tmp_pat
         assert cfg.token_server_url == (explicit[1] if explicit else f"ws://localhost:{ports[1]}")
 
 
+@pytest.mark.parametrize(
+    ("url", "credentials", "error"),
+    [
+        ("wss://livekit.example:9443/livekit", {}, "LiveKit credentials are required"),
+        (None, {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("https://livekit.example", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://:9443", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("ws://livekit.example:port", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://livekit.example?token=x", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://livekit.example#fragment", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://livekit.example:0", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://livekit.example ", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://:placeholder@livekit.example", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://@livekit.example", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://user:placeholder@livekit.example", {"api_key": "key", "api_secret": "secret"}, "lk_internal_url"),
+        ("wss://livekit.example:9443/livekit", {"api_key": "key", "api_secret": "secret"}, None),
+    ],
+)
+def test_existing_livekit_requires_url_and_matching_credentials(
+    tmp_path, monkeypatch, url, credentials, error,
+):
+    selected = tmp_path / "hub.yaml"
+    selected.write_text(yaml.safe_dump({
+        "lk_manage_server": False, "lk_internal_url": url, **credentials,
+    }))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+
+    if error is not None:
+        with pytest.raises(ValueError, match=error):
+            load_config()
+    else:
+        cfg = load_config()
+        assert cfg.lk_manage_server is False
+        assert cfg.lk_internal_url == url
+        assert {"api_key": cfg.api_key, "api_secret": cfg.api_secret} == credentials
+
+
+@pytest.mark.parametrize(
+    ("overrides", "error"),
+    [
+        ({"lk_manage_server": "false"}, "lk_manage_server must be a boolean"),
+        ({"lk_use_external_ip": True}, "lk_use_external_ip"),
+        ({"lk_skip_external_ip_validation": True}, "lk_skip_external_ip_validation"),
+    ],
+)
+def test_existing_livekit_rejects_conflicting_settings(tmp_path, monkeypatch, overrides, error):
+    selected = tmp_path / "hub.yaml"
+    data = {
+        "lk_manage_server": False, "lk_internal_url": "wss://livekit.example",
+        "api_key": "key", "api_secret": "secret",
+    }
+    selected.write_text(yaml.safe_dump({**data, **overrides}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
+
+    with pytest.raises(ValueError, match=error):
+        load_config()
+
+
 @pytest.mark.parametrize("selected", [False, True])
 def test_selected_and_default_config_share_validation(tmp_path, monkeypatch, selected):
     monkeypatch.chdir(tmp_path)
@@ -80,8 +140,19 @@ def test_selected_and_default_config_share_validation(tmp_path, monkeypatch, sel
 
 
 @pytest.mark.parametrize("advertised", [None, "wss://external.example/rtc"])
+@pytest.mark.parametrize(
+    ("manage_server", "web_tls", "web_url"),
+    [
+        (True, True, "wss://web.example:9443"),
+        (True, False, "ws://web.example:9880"),
+        (False, True, "wss://web.example:9443"),
+        (False, False, "ws://web.example:9443"),
+    ],
+)
 @pytest.mark.asyncio
-async def test_token_response_tracks_listener_unless_url_is_explicit(advertised):
+async def test_token_response_tracks_listener_unless_url_is_explicit(
+    advertised, manage_server, web_tls, web_url,
+):
     import httpx
     from device_io_hub.transport.livekit._token_server import build_app
     from device_io_hub.transport.livekit._web_server import _build_app
@@ -89,9 +160,11 @@ async def test_token_response_tracks_listener_unless_url_is_explicit(advertised)
 
     cfg = LiveKitConnectorConfig(api_key="key", api_secret="test-secret-" * 4,
                                 lk_port_ws=9880, token_server_port=9000, token_server_url=advertised,
-                                web_server_port=9443)
+                                web_server_port=9443, web_server_tls=web_tls,
+                                lk_manage_server=manage_server, lk_internal_url="wss://lk.internal",
+                                identity="custom-hub")
     for app, expected in ((build_app(cfg), advertised or "ws://localhost:9000"),
-                          (_build_app(cfg, None), "wss://web.example:9443")):
+                          (_build_app(cfg, None), web_url)):
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="https://web.example",
@@ -99,6 +172,8 @@ async def test_token_response_tracks_listener_unless_url_is_explicit(advertised)
                 result = await client.get("/token")
                 assert result.status_code == 200
                 assert result.json()["url"] == expected
+                hub_identity = await client.get("/token", params={"identity": cfg.identity})
+                assert hub_identity.status_code == 400
 
 
 @pytest.mark.parametrize(

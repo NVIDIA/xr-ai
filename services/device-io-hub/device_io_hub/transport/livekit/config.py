@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 _DEFAULT_RETURN_AUDIO_MAX_BUFFER_S = 3.0
 _DEFAULT_INCOMING_FILE_MAX_BYTES = 16 * 1024 * 1024
@@ -62,12 +63,38 @@ def _positive_float(name: str, value: object) -> float:
     return parsed
 
 
+def _validate_external_url(url: object) -> None:
+    error = (
+        "lk_internal_url must be a ws:// or wss:// server URL without "
+        "credentials, query, or fragment when lk_manage_server is false"
+    )
+    if not isinstance(url, str) or any(char.isspace() for char in url):
+        raise ValueError(error)
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(error) from None
+    if (
+        parsed.scheme not in {"ws", "wss"}
+        or not parsed.hostname
+        or port == 0
+        or parsed.username is not None
+        or "?" in url
+        or "#" in url
+    ):
+        raise ValueError(error)
+
+
 @dataclass
 class LiveKitConnectorConfig:
     # ── LiveKit server credentials ────────────────────────────────────────────
     api_key:    str
     api_secret: str
     room_name:  str = "xr-room"
+
+    lk_manage_server: bool = field(default=True, kw_only=True)
+    """Set false to use an existing server with an explicit lk_internal_url and matching credentials."""
 
     # ── LiveKit server ports (used by docker and room client) ─────────────────
     lk_port_ws:  int = 7880   # signaling WebSocket
@@ -80,8 +107,8 @@ class LiveKitConnectorConfig:
     # discovered IP. This setting has an effect only with external IP enabled.
     lk_skip_external_ip_validation: bool = False
 
-    # ── Internal URL for the Python room client (direct WS, no proxy) ─────────
-    # Omit to derive from lk_port_ws; an explicit URL is preserved unchanged.
+    # ── LiveKit signaling URL for the hub ────────────────────────────────────
+    # Required when lk_manage_server is false. Otherwise an omitted URL follows lk_port_ws.
     lk_internal_url: str | None = None
 
     # ── Identity used when the connector joins the room ────────────────────────
@@ -160,9 +187,30 @@ class LiveKitConnectorConfig:
     # Annex B chunks to video_recording.out_dir.
     video_recording: Any = field(default=None)
 
+    @property
+    def _managed_ws_url(self) -> str:
+        return f"ws://127.0.0.1:{self.lk_port_ws}"
+
+    @property
+    def _proxy_urls(self) -> tuple[str, str]:
+        ws_url = self._managed_ws_url if self.lk_manage_server else self.lk_internal_url
+        assert ws_url is not None
+        upstream = urlsplit(ws_url.rstrip("/"))
+        http_scheme = "https" if upstream.scheme == "wss" else "http"
+        return upstream._replace(scheme=http_scheme).geturl(), upstream.geturl()
+
     def __post_init__(self) -> None:
+        if not isinstance(self.lk_manage_server, bool):
+            raise ValueError("lk_manage_server must be a boolean")
+        if not self.lk_manage_server:
+            _validate_external_url(self.lk_internal_url)
+            if self.lk_use_external_ip or self.lk_skip_external_ip_validation:
+                raise ValueError(
+                    "lk_use_external_ip and lk_skip_external_ip_validation configure the "
+                    "hub-managed LiveKit server. Set both to false when lk_manage_server is false."
+                )
         if self.lk_internal_url is None:
-            self.lk_internal_url = f"ws://127.0.0.1:{self.lk_port_ws}"
+            self.lk_internal_url = self._managed_ws_url
         if self.token_server_url is None:
             self.token_server_url = f"ws://localhost:{self.token_server_port}"
         if (
