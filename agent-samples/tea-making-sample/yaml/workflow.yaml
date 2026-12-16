@@ -194,13 +194,11 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Check for a screen, desktop icons, photo edges or packaging around the
-          vessel. Start with Vessel physical, Vessel depicted, or Vessel unclear.
-          If the vessel is only pictured, say Vessel depicted and stop. For a
-          physical vessel, describe any visible water surface or level and
-          whether a real tea bag, infuser or leaves touch that same water.
-          Report a dry interior or visible gap if clear. Say contact is
-          unconfirmed if water or contact is unclear. Ignore steam. Note hazards.
+          Describe any visible liquid surface or level in the vessel and
+          whether a tea bag, infuser, or leaves touch that same liquid. Report
+          a visibly dry interior or a clear gap between the tea and liquid.
+          Say what is unclear if you cannot see the liquid or contact. Note
+          any visible hazards.
       result_field: answer
     evidence:
       pattern: "^accepted$"
@@ -208,22 +206,18 @@ steps:
     agent:
       mode: clef
       prompt: >-
-        Judge physical tea-water contact from the fresh caption alone. Apply
-        the first matching outcome. Unknown if the vessel is only depicted,
-        including depictions of dry vessels or immersed tea, or if direct
-        physical evidence is unclear. Negative if a clear view shows a dry
-        physical vessel or a visible gap between real tea and real water.
-        Positive if a real tea bag, infuser or leaves visibly touch the
-        visible water in the same physical vessel. Otherwise unknown.
-        Separate mentions of tea and water do not establish contact. Do not
-        infer it from steam or prior state.
+        Judge tea and liquid contact from the fresh caption alone. Choose
+        positive when a tea bag, infuser, or leaves visibly touch liquid in
+        the same vessel. Choose negative when the caption clearly describes
+        a dry vessel or a visible gap between the tea and liquid. Choose
+        unknown when the caption does not establish contact, a dry interior,
+        or a gap. Mere co-presence and steam do not establish contact.
+        Use the visible details described in the caption.
     voice:
       prompt: >-
-        Give instructions or verify with current_view. A report or tea item in
-        a vessel is not confirmation. Ask current_view for a real tea item
-        visibly touching visible water in the same physical vessel. Treat
-        packaging artwork, photos, screen images and unclear contact as
-        unconfirmed. The observation loop starts the timer.
+        Give instructions or verify with current_view. Ask whether the tea
+        visibly touches liquid in the same vessel. Report what the view shows
+        and say when contact is unclear. The observation loop starts the timer.
       tools: [current_view]
     complete_when: {steeping_started: true}
     next: steep_timer

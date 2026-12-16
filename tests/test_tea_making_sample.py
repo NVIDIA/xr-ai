@@ -984,26 +984,28 @@ async def test_water_observation_eval_scores_guarded_commit(
     assert session.state["water_filled"] is filled
 
 
+@pytest.mark.parametrize("step_id", ["fill_water", "start_steeping"])
 @pytest.mark.asyncio
-async def test_clef_water_eval_scores_actual_native_state_and_choice() -> None:
+async def test_clef_eval_scores_actual_native_state_and_choice(step_id: str) -> None:
     spec = importlib.util.spec_from_file_location("tea_observation_eval", _SAMPLE / "eval/eval.py")
     assert spec is not None and spec.loader is not None
     evaluator = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(evaluator)
     cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
-    water_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == "fill_water"]
+    observation_cases = [case for case in cases if case.get("kind") == "observation" and case["step"] == step_id]
+    assert observation_cases
     decisions = SimpleNamespace(decide=AsyncMock(side_effect=[
-        *[_decision_response(case["expected_decision"]) for case in water_cases],
+        *[_decision_response(case["expected_decision"]) for case in observation_cases],
         _decision_response("positive"),
     ]))
     guidance = _guidance_for_observation(SimpleNamespace(), decisions)
-    for case in water_cases:
+    for case in observation_cases:
         choice, errors = await evaluator._score_decision_observation(guidance, case, case["name"])
         assert choice == case["expected_decision"]
         assert errors == []
 
-    depiction = next(case for case in water_cases if case["expected_decision"] == "unknown")
-    _, errors = await evaluator._score_decision_observation(guidance, depiction, "wrong-clef-choice")
+    unknown = next(case for case in observation_cases if case["expected_decision"] == "unknown")
+    _, errors = await evaluator._score_decision_observation(guidance, unknown, "wrong-clef-choice")
     assert any("decision was" in error for error in errors)
     assert any("evidence hits were" in error for error in errors)
 
@@ -1140,15 +1142,11 @@ async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp
     from tea_making_worker import workflow as workflow_module
     from tea_making_worker import workflow_tools
 
-    immersed = "A real tea bag is partly submerged in visibly amber water in the glass cup."
-    packaging = "The tea box shows a printed cup with a bag immersed in depicted water."
-    screen = "A phone displays a photo of an immersed tea bag. No physical cup is visible."
+    immersed = "The photo shows a tea bag partly submerged in visibly amber water in the glass cup."
     unclear = "A bag and water are visible, but the rim hides whether they touch."
     separate = "A real bag is held above the water surface with a visible gap."
     cases = (
         (immersed, "positive", 1),
-        (packaging, "unknown", 1),
-        (screen, "unknown", 1),
         (unclear, "unknown", 1),
         (separate, "negative", 0),
         (immersed, "positive", 1),

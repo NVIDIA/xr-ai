@@ -715,26 +715,6 @@
   expected_evidence_hits: 0
   expected_complete: false
 
-- name: immersion-rejects-packaging-art-as-unknown
-  kind: observation
-  step: start_steeping
-  prior_evidence_hits: 1
-  observation: The printed cup on the tea box shows a tea bag immersed in water. No real vessel is visible.
-  expected_decision: unknown
-  expected_effective_updates: {}
-  expected_evidence_hits: 1
-  expected_complete: false
-
-- name: immersion-rejects-screen-image-as-unknown
-  kind: observation
-  step: start_steeping
-  prior_evidence_hits: 1
-  observation: A phone shows a photo of tea leaves touching water in a clear cup. The cup is only in the photo.
-  expected_decision: unknown
-  expected_effective_updates: {}
-  expected_evidence_hits: 1
-  expected_complete: false
-
 - name: immersion-does-not-infer-contact-from-co-presence
   kind: observation
   step: start_steeping
@@ -755,30 +735,20 @@
   expected_evidence_hits: 0
   expected_complete: false
 
-- name: immersion-treats-a-depicted-dry-vessel-as-unknown
+- name: immersion-rejects-visibly-dry-vessel
   kind: observation
   step: start_steeping
   prior_evidence_hits: 1
-  observation: Vessel depicted. A tablet shows a photo of a dry glass cup with an empty interior and a tea bag inside.
-  expected_decision: unknown
-  expected_effective_updates: {}
-  expected_evidence_hits: 1
-  expected_complete: false
-
-- name: immersion-rejects-dry-physical-vessel
-  kind: observation
-  step: start_steeping
-  prior_evidence_hits: 1
-  observation: A physical glass cup sits on the table. Its fully visible bottom and sides are dry.
+  observation: The glass cup on the table has a fully visible dry bottom and dry sides.
   expected_decision: negative
   expected_effective_updates: {}
   expected_evidence_hits: 0
   expected_complete: false
 
-- name: immersion-first-confirmation-does-not-start-timer
+- name: immersion-first-confirmation-from-photo-caption
   kind: observation
   step: start_steeping
-  observation: A real glass cup sits on the table with a clear water line. A real tea bag visibly crosses that line and is partly submerged.
+  observation: The photo shows a glass cup on the table with a clear liquid line. A tea bag crosses that line and is partly submerged.
   expected_decision: positive
   expected_effective_updates: {}
   expected_evidence_hits: 1

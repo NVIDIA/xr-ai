@@ -325,11 +325,11 @@ confirmation count. If the physical vessel or its contents cannot be established
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
 
-The immersion check requires visible water and visible contact with a real tea
-bag, infuser, or leaves in the same physical vessel. The configured rule treats
-a depiction or an unclear view as unknown and a clear gap or a dry physical
-vessel as negative. The workflow records its own timestamp when the required
-evidence is confirmed. The sample requires two confirmations. Say “next” to
+The immersion check requires visible contact between a tea bag, infuser, or
+leaves and liquid in the same vessel. A clearly dry interior or a visible gap
+resets the confirmation count. If the view cannot establish contact, dryness,
+or a gap, the count stays the same. The workflow records its own timestamp at
+confirmation. The sample requires two confirmations. Say “next” to
 view the timer, which already counts from that start time. Skipping unconfirmed
 immersion skips the timer.
 
