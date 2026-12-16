@@ -418,6 +418,7 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
         "device_io_capture": "device_io_hub.capture.__main__:run",
         "device_io_capture_render": "device_io_hub.capture._render_cli:run",
         "device_io_hub": "device_io_hub.__main__:run",
+        "livekit_server": "device_io_hub.livekit_server.__main__:run",
     }
     assert metadata["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
         "device_io_hub"
@@ -692,6 +693,8 @@ def test_hub_configuration_web_client_paths_resolve(monkeypatch) -> None:
         "argv",
         ["device_io_hub", "--config", str(reference_path)],
     )
+    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     reference = load_config()
     assert Path(reference.web_client_dir) == _ROOT / "client-samples" / "web"
 

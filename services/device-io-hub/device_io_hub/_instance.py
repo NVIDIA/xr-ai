@@ -4,20 +4,9 @@
 """
 One hub per machine.
 
-Every hub-managed LiveKit container is named ``xr-ai-livekit-server``. By default
-hubs also share the IPC socket paths under ``/tmp`` and the LiveKit host
-ports. Neither claim fails while another hub holds it. LiveKit startup
-force-removes a container of the same name so a run that crashed can be
-restarted, and ZeroMQ replaces an existing ``ipc://`` socket file on bind.
-Without a guard, a second hub silently takes over the first one's resources
-and breaks the sample that is running on it.
-
-:func:`acquire_instance_lock` takes an exclusive lock before the hub claims
-anything. The kernel releases the lock when the process exits, however it
-exits, so holding it proves that no other hub is alive and that whatever the
-hub finds in its place was left by a run that is gone. The lock covers hubs
-that share this ``/tmp``; a hub in a container with a private ``/tmp`` and
-the host Docker socket is not covered.
+ZeroMQ replaces an existing IPC socket file on bind. Take an exclusive
+lock before claiming the hub sockets so a second hub cannot take over the
+first one's resources. The kernel releases it when the hub exits.
 """
 from __future__ import annotations
 
@@ -79,7 +68,7 @@ def _already_running(path: Path) -> StartupError:
         "  Another DeviceIOHub is already running — refusing to start",
         _BANNER,
         "  Only one hub can run on a machine. A second hub can take over",
-        "  the managed LiveKit container or default IPC sockets and ports,",
+        "  the default IPC sockets,",
         "  breaking the running sample.",
         "",
         "  Stop the running sample (Ctrl-C in its terminal) and retry.",

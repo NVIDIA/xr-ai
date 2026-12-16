@@ -42,6 +42,12 @@ for commands, coverage, and result interpretation.
 
 ## Run
 
+[Start LiveKit](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#start-livekit-server)
+before launching the sample. For a local server, run
+`uv run --project ../../services/device-io-hub livekit_server` from the sample
+directory in a separate terminal. Set the same `LIVEKIT_API_KEY` and
+`LIVEKIT_API_SECRET` in the LiveKit and sample launch environments.
+
 Run all commands from `agent-samples/procedure-capture-guide/`. Start the sample's model
 servers and wait for them to report ready:
 

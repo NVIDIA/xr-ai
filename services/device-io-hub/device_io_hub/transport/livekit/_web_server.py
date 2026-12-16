@@ -11,9 +11,8 @@ Serves:
   WS   /rtc[/*]         — proxied to LiveKit WebSocket signaling
   GET  /*               — static files from web_client_dir (SPA fallback)
 
-The /rtc routes proxy to the managed or external LiveKit server. The /token
-endpoint advertises the web server's signaling URL when TLS is enabled or
-the LiveKit server is external.
+The /rtc routes proxy to the configured LiveKit server. The /token endpoint
+advertises the hub web server's signaling URL.
 """
 from __future__ import annotations
 
@@ -71,11 +70,8 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
         # Use the request's Host header so the URL works for both localhost
         # and remote clients without per-deployment config.
         host = request.headers.get("host", "localhost").split(":")[0]
-        if cfg.web_server_tls or not cfg.lk_manage_server:
-            scheme = "wss" if cfg.web_server_tls else "ws"
-            lk_url = f"{scheme}://{host}:{cfg.web_server_port}"
-        else:
-            lk_url = f"ws://{host}:{cfg.lk_port_ws}"
+        scheme = "wss" if cfg.web_server_tls else "ws"
+        lk_url = f"{scheme}://{host}:{cfg.web_server_port}"
         return _token_response(cfg, identity, lk_url)
 
     lk_internal_http, lk_internal_ws = cfg._proxy_urls

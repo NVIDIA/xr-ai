@@ -426,17 +426,22 @@ class RoomClient:
 
     async def connect(self) -> None:
         self._accepting_files = False
-        await self._room.connect(
-            self._cfg.lk_internal_url,
-            make_client_token(self._cfg, identity=self._cfg.identity),
-            options=rtc.RoomOptions(
-                auto_subscribe=True,
-                connect_timeout=15.0,
-                data_stream=rtc.DataStreamOptions(
-                    max_payload_byte_length=self._cfg.incoming_file_max_bytes,
-                ),
+        token = make_client_token(self._cfg, identity=self._cfg.identity)
+        options = rtc.RoomOptions(
+            auto_subscribe=True,
+            connect_timeout=15.0,
+            data_stream=rtc.DataStreamOptions(
+                max_payload_byte_length=self._cfg.incoming_file_max_bytes,
             ),
         )
+        try:
+            await self._room.connect(self._cfg.lk_internal_url, token, options=options)
+        except rtc.ConnectError as exc:
+            raise StartupError(
+                f"Could not connect to LiveKit at {self._cfg.lk_internal_url} (lk_internal_url). "
+                "Start livekit_server or check your existing LiveKit endpoint. Set LIVEKIT_API_KEY and "
+                "LIVEKIT_API_SECRET to the same pair configured on the server."
+            ) from exc
         logger.info(
             "Room client connected: url={}  room={!r}  identity={!r}",
             self._cfg.lk_internal_url, self._cfg.room_name, self._cfg.identity,
@@ -480,14 +485,10 @@ class RoomClient:
         if reason is None:
             return
         if reason == rtc.DisconnectReason.DUPLICATE_IDENTITY:
-            hint = (
-                "Use a different identity for other clients in this room."
-                if self._cfg.lk_manage_server
-                else "Use a distinct room_name for each hub on a shared LiveKit server."
-            )
             raise StartupError(
                 f"LiveKit disconnected the hub because identity {self._cfg.identity!r} "
-                f"was replaced in room {self._cfg.room_name!r}. {hint}"
+                f"was replaced in room {self._cfg.room_name!r}. "
+                "Use a separate room_name for each hub on a shared LiveKit server."
             )
         try:
             reason_name = rtc.DisconnectReason.Name(reason)

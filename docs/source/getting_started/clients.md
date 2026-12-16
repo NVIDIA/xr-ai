@@ -234,15 +234,14 @@ telemetry service is involved.
 (the-connect-flow)=
 ## Shared connection flow
 
-The hub prints a URL, room, development token, and web-client URL at startup.
+The hub prints the signaling URL, room, and web-client URL at startup.
 Browser, Android, and Apple clients connect to the hub's web-server port `8080`,
 which proxies LiveKit on the same origin. The native C++ client also supports
 this TLS path with `--secure --port 8080`. Its port 7880 default is a plaintext
 direct-debugging exception; restrict it to the XR AI host or a trusted source
 subnet as described in {doc}`networking`.
 
-A client may paste the printed 24-hour development JWT or fetch a shorter-lived
-token from:
+Fetch a room-scoped join token from:
 
 ```text
 GET https://<host>:8080/token?identity=<identity>

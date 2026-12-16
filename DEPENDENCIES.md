@@ -409,6 +409,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `device_io_capture` → `device_io_hub.capture.__main__:run`
   - `device_io_capture_render` → `device_io_hub.capture._render_cli:run`
   - `device_io_hub` → `device_io_hub.__main__:run`
+  - `livekit_server` → `device_io_hub.livekit_server.__main__:run`
 
 #### `embedding-server` — [`services/embedding-server/`](services/embedding-server/)
 

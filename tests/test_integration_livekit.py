@@ -31,9 +31,11 @@ from livekit import rtc
 
 from _helpers_subprocess import pick_free_port, pick_free_udp_port
 from device_io_hub.ipc                       import ConnectorEndpoint
-from device_io_hub.transport.livekit         import _docker as _docker_mod
+from device_io_hub._errors import StartupError
+from device_io_hub.livekit_server import _docker as _docker_mod
 from device_io_hub.transport.livekit         import _tls as _tls_mod
-from device_io_hub.transport.livekit._docker import LiveKitDocker
+from device_io_hub.livekit_server._docker import LiveKitDocker
+from device_io_hub.livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit._token import make_client_token
 from device_io_hub.transport.livekit._web_server import WebServer
@@ -89,20 +91,27 @@ def _container_running(name: str) -> bool:
     return name in out.decode().split()
 
 
-def _build_cfg() -> LiveKitConnectorConfig:
+def _build_cfg() -> tuple[LiveKitServerConfig, LiveKitConnectorConfig]:
     """Build a config bound to free ports and a unique room name."""
     lk_ws  = pick_free_port(7880)
     lk_tcp = pick_free_port(7881)
     lk_udp = pick_free_udp_port()
-    return LiveKitConnectorConfig(
+    server = LiveKitServerConfig(
         api_key="devkey",
         api_secret="devsecret-xr-livekit-prototype-2026",
         lk_port_ws=lk_ws,
         lk_port_tcp=lk_tcp,
         lk_port_udp=lk_udp,
+    )
+    connector = LiveKitConnectorConfig(
+        api_key=server.api_key,
+        api_secret=server.api_secret,
         lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
         room_name=f"xr-test-{uuid.uuid4().hex[:8]}",
     )
+
+
+    return server, connector
 
 
 # ── module setup ─────────────────────────────────────────────────────────────
@@ -150,7 +159,7 @@ async def test_livekit_docker_lifecycle(monkeypatch):
     """
     name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
     monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
-    cfg = _build_cfg()
+    cfg, _ = _build_cfg()
     docker = LiveKitDocker(cfg)
 
     await docker.start()
@@ -169,6 +178,26 @@ async def test_livekit_docker_lifecycle(monkeypatch):
         f"container {name!r} still listed by docker ps after stop"
     )
 
+async def test_startup_collision_leaves_running_livekit_untouched(monkeypatch):
+    name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
+    monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
+    server, _ = _build_cfg()
+    running = LiveKitDocker(server)
+    await running.start()
+    try:
+        for config, error in ((server, "signaling port.*in use"), (_build_cfg()[0], "failed to start")):
+            competing = LiveKitDocker(config)
+            try:
+                with pytest.raises(StartupError, match=error):
+                    await competing.start()
+            finally:
+                await competing.stop()
+            assert _container_running(name)
+            assert await _wait_port_open(server.lk_port_ws, _PORT_OPEN_WAIT)
+    finally:
+        await running.stop()
+
+
 
 # ── room-client test (shares a docker container via fixture) ─────────────────
 
@@ -180,10 +209,10 @@ async def live_docker() -> AsyncIterator[LiveKitConnectorConfig]:
     monkeypatch is function-scoped, so swap the module constant directly.
     """
     name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
-    cfg  = _build_cfg()
+    server, cfg = _build_cfg()
     orig = _docker_mod._CONTAINER_NAME
     _docker_mod._CONTAINER_NAME = name
-    docker = LiveKitDocker(cfg)
+    docker = LiveKitDocker(server)
     await docker.start()
     try:
         yield cfg

@@ -13,21 +13,18 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-For a hub-managed LiveKit server, DeviceIOHub generates a random API key and
-secret at startup when neither environment credential is set and both YAML
-values are missing or blank.
-Shipped hub YAML files leave both fields blank,
-so samples run without credential setup or a LiveKit account. The generated
-pair configures the local LiveKit server and token endpoint and changes on
-each restart. Clients use the connection token supplied by DeviceIOHub.
+Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the hub's launch environment,
+or set `api_key` and `api_secret` in a private `device_io_hub.yaml`. Use the
+credentials from the running LiveKit server. If either environment variable is
+set, supply both. The environment pair takes precedence over the YAML pair.
 
-For a fixed pair, set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the launch
-environment, or supply `api_key` and `api_secret` in a private
-`device_io_hub.yaml`. If either environment variable is set, both must contain
-non-blank values; the environment pair replaces the YAML pair together. Partial
-pairs fail at startup, and blank environment values do not trigger credential
-generation. An {ref}`existing LiveKit server <existing-livekit-server>` requires
-the credentials configured on that server. Never commit credentials.
+The bundled {ref}`standalone LiveKit service <start-livekit-server>` accepts the
+same environment variables or a private `livekit_server.yaml`. Provide an API
+key and a secret. The secret must be at least 32 characters. Never commit
+credentials.
+
+Clients obtain room-scoped join tokens from the hub's `/token` endpoint or from
+their LiveKit deployment's token service.
 
 ## Model credentials
 

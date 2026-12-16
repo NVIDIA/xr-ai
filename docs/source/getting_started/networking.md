@@ -94,7 +94,8 @@ LiveKit bearer token authenticates a client but does not encrypt the transport.
 The signaling proxy on port 8080 does not proxy WebRTC media. LiveKit still
 needs to advertise an ICE address that clients can reach on ports 7881 and
 7882. On a cloud VM whose network interface has only a private address, enable
-STUN-based public-IP discovery in the sample's `device_io_hub.yaml`:
+STUN-based public-IP discovery on the LiveKit server. For the bundled
+`livekit_server`, set this in `livekit_server.yaml`:
 
 ```yaml
 lk_use_external_ip: true
@@ -119,10 +120,10 @@ must be listed in the certificate's SAN via `web_server_extra_sans`. Refer to
 
 ## Deployment-owned hub configuration
 
-Keep host listener ports, networking, TLS, and browser assets in one
-customer-owned hub YAML. Application workers retain their own prompts, tools,
-and model-client settings. The sample's checked-in hub YAML remains a standalone
-convenience default.
+Keep hub listener ports, TLS, and browser assets in one deployment-owned
+hub YAML. Configure LiveKit listener ports and ICE on the server. Application
+workers retain their own prompts, tools, and model-client settings. The
+sample's checked-in hub YAML remains a standalone convenience default.
 
 Each shipped agent sample accepts `--hub-config PATH`. For example, from
 `agent-samples/simple-vlm-example/`, after starting its required model services:
@@ -143,20 +144,18 @@ When selecting a deployment hub configuration for XR Render, supply its browser
 assets through that configuration. The launcher skips its sample-default web
 vendor preparation and automatic browser-page suppression in this mode.
 
-For a hub-managed LiveKit server, an omitted `lk_internal_url` defaults to
-loopback on `lk_port_ws`. An existing server requires an explicit URL. The
-legacy token server derives its advertised `token_server_url` from
+The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`.
+The legacy token server derives its advertised `token_server_url` from
 `token_server_port` when omitted. Explicit URLs retain their scheme, host,
 port, and path.
 
 (existing-livekit-server)=
-### Use an existing LiveKit server
+### Connect to LiveKit
 
 Set these fields in the hub's `device_io_hub.yaml` or the deployment hub YAML
 passed to your sample.
 
 ```yaml
-lk_manage_server: false
 lk_internal_url: "wss://livekit.example.com"
 room_name: team-a-render-hub
 ```
@@ -167,7 +166,7 @@ in a room can send media to the hub in that room. The hub uses the configured
 credentials to sign room-scoped client tokens. For credential precedence,
 refer to {doc}`Credentials </getting_started/credentials>`.
 
-Configure ports and ICE on the external server. The hub and its clients need
+Configure media ports and ICE on the LiveKit server. The hub and its clients need
 access to the server's advertised WebRTC media ports. The hub's web and legacy
 token servers proxy signaling to `lk_internal_url`. For direct connections,
 supply the client with a reachable LiveKit URL and a token signed for its
@@ -238,13 +237,13 @@ viewer behind an authenticated TLS reverse proxy.
 (tls-for-the-web-client)=
 ## TLS for clients
 
-TLS is **on by default** — `web_server_tls: true` is the built-in default.
-The web server terminates HTTPS on `web_server_port` (8080 by default) and
-also exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards LiveKit
-signaling to the managed server or an external server. Browsers and mobile
-clients use only this path. It is also the supported native C++ path when
-the executable runs with `--secure --port 8080`; the native executable's
-port 7880 default is an insecure debugging exception.
+TLS is **on by default** — `web_server_tls: true` is the built-in default. The
+web server terminates HTTPS on `web_server_port` (8080 by default) and also
+exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards LiveKit
+signaling to `lk_internal_url`. Browsers and mobile clients use only this path.
+It is also the supported native C++ path when the executable runs with
+`--secure --port 8080`. The native executable's port 7880 default is an
+insecure debugging exception.
 
 On first run DeviceIOHub generates a stable development root CA and a server
 leaf signed by that root under `~/.local/share/xr-ai/`:

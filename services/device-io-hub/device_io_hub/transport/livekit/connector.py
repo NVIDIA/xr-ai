@@ -5,12 +5,10 @@
 LiveKit connector orchestrator.
 
 Manages the full lifecycle of the LiveKit transport:
-  1. Starts the LiveKit server Docker container when the hub manages it.
-  2. Optionally starts the browser-facing token server (only needed when clients
-     are on HTTPS and cannot connect to the LiveKit WS directly).
-  3. Registers this process as a ConnectorEndpoint with the DeviceIOHub IPC layer.
-  4. Connects the Python room client to the LiveKit room.
-  5. Runs the IPC return-traffic loop and the room client concurrently.
+  1. Optionally starts the web and token servers.
+  2. Registers this process as a ConnectorEndpoint with the DeviceIOHub IPC layer.
+  3. Connects the Python room client to the LiveKit room.
+  4. Runs the IPC return-traffic loop and the room client concurrently.
 
 The web server and legacy token server are optional entry points that can proxy
 LiveKit signaling for clients.
@@ -45,7 +43,6 @@ from device_io_hub.ipc import (
 )
 from device_io_hub.ipc._connector import _ConnectorRegistrationError
 
-from ._docker import LiveKitDocker
 from ._hwcodec import require_nvidia_video_codecs
 from ._room_client import RoomClient
 from ._token_server import TokenServer
@@ -56,15 +53,12 @@ ReturnAudioCallback = Callable[[AudioChunk],  Awaitable[None]]
 ReturnDataCallback  = Callable[[DataMessage], Awaitable[None]]
 
 
-# Leave 15 s for Docker stop/reaping and 1 s of margin inside the launcher's
-# 20 s shutdown window. Room, web, and token cleanup share this budget.
 _CLIENT_CLEANUP_TIMEOUT_S = 4.0
 
 
 class LiveKitConnector:
     def __init__(self, cfg: LiveKitConnectorConfig) -> None:
         self._cfg    = cfg
-        self._docker = LiveKitDocker(self._cfg) if self._cfg.lk_manage_server else None
         self._token  = TokenServer(self._cfg) if self._cfg.enable_token_server else None
         self._web    = WebServer(self._cfg)    if self._cfg.enable_web_server   else None
         self._ep     = ConnectorEndpoint(
@@ -105,8 +99,6 @@ class LiveKitConnector:
         """
         try:
             require_nvidia_video_codecs()
-            if self._docker is not None:
-                await self._docker.start()
             if self._token:
                 await self._token.start()
             if self._web:
@@ -161,12 +153,7 @@ class LiveKitConnector:
             async with asyncio.timeout_at(deadline):
                 await callback()
 
-        async with AsyncExitStack() as server_cleanup, AsyncExitStack() as cleanup:
-            # The outer stack retains client errors as exception context.
-            # Registered first, executed last: keep LiveKit available until
-            # media cleanup and room disconnection have finished.
-            if self._docker is not None:
-                server_cleanup.push_async_callback(self._docker.stop)
+        async with AsyncExitStack() as cleanup:
             if self._token:
                 cleanup.push_async_callback(stop_client, self._token.stop)
             if self._web:

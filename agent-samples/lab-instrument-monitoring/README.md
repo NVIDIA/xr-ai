@@ -45,6 +45,12 @@ every checked-in field and example value.
 
 ## Run
 
+[Start LiveKit](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#start-livekit-server)
+before launching the sample. For a local server, run
+`uv run --project ../../services/device-io-hub livekit_server` from the sample
+directory in a separate terminal. Set the same `LIVEKIT_API_KEY` and
+`LIVEKIT_API_SECRET` in the LiveKit and sample launch environments.
+
 Run all commands from `agent-samples/lab-instrument-monitoring/`. Start the
 local models first:
 
@@ -82,7 +88,7 @@ network, use this alternative sample command:
 uv run lab_instrument_monitoring --expose-web-events
 ```
 
-Connect with the authenticated URL and token printed by DeviceIOHub. Durable
+Connect using the hub URL and a token from its `/token` endpoint. Durable
 JSONL output is written below `artifacts/`, and the bounded live event viewer
 is available at `http://127.0.0.1:8092` by default.
 

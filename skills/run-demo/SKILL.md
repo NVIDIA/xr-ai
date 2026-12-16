@@ -42,6 +42,12 @@ existing services, reuse requirements, replacement behavior, and shutdown
 scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
+Follow the "Start LiveKit" section of the quickstart before launching the
+sample. Reuse the selected LiveKit endpoint with its existing credentials, or
+start the local `livekit_server` in a separate managed terminal and supply
+the same API pair to both processes. Record the LiveKit stop handle for a
+server started during this run. Keep keys out of chat and logs.
+
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the
 endpoint configuration validated during setup and skip local model startup.
@@ -69,7 +75,9 @@ actions, one interaction from the quickstart, verification status, any
 configuration edits, and how to stop this run. Leave the demo running for the
 user. In the stop instructions, identify the recorded launcher task or PID and
 explain how to send it Ctrl+C (SIGINT) or SIGTERM so it cleans up its children
-when the user is finished.
+when the user is finished. For a local LiveKit server started for this demo,
+include its stop handle and stop it after the sample exits. Keep preexisting
+LiveKit services running.
 
 Give model shutdown instructions from the model-server guide using the launch
 checkout and GPU profile, explaining their whole-stack scope. If services

@@ -26,6 +26,34 @@ Refer to {doc}`skills` for `run-demo` or development-only preparation with `setu
 
 The remainder of this quickstart is the manual path.
 
+(start-livekit-server)=
+## Start LiveKit
+
+Start a LiveKit server before launching any sample or DeviceIOHub. If you
+already have one, {ref}`configure the hub to use it <existing-livekit-server>`.
+
+For local development, complete {ref}`docker-host-setup` and set a key and
+secret. For example, generate a local pair once:
+
+```bash
+export LIVEKIT_API_KEY="xr-ai-local"
+export LIVEKIT_API_SECRET="$(openssl rand -hex 32)"
+```
+
+Use that exact pair in the sample's launch environment too. You can source
+the same private environment file in both terminals. From the repository
+root, start the bundled service in its own terminal:
+
+```bash
+uv run --project services/device-io-hub livekit_server
+```
+
+Wait for `LiveKit container ready`, then continue below in the sample terminal.
+The default endpoint is `ws://127.0.0.1:7880`. Use `--config PATH` with a private
+copy of `services/device-io-hub/livekit_server.yaml` to change server settings.
+LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
+its own terminal when the connected samples have exited.
+
 Before launching a voice sample, refer to {ref}`onnx-runtime-telemetry`.
 If outbound ONNX Runtime telemetry is unwanted, export
 `ORT_DISABLE_TELEMETRY=1` in the launch environment before starting the process.
@@ -35,9 +63,9 @@ to report readiness and return, then start the sample from the same terminal.
 For model services hosted externally, configure and validate those endpoints
 before starting the sample; a mixed setup can use both local and external
 services. Once the sample is ready, any supported client — web browser, Android
-app, iOS/visionOS app, or AR glasses — can join the session using the token
-printed on startup. Each procedure below starts with a `cd` from the repository
-root; keep running that procedure's commands from the selected sample directory.
+app, iOS/visionOS app, or AR glasses — can join using the hub's `/token`
+endpoint. Each procedure below starts with a `cd` from the repository root.
+Run each procedure's commands from its sample directory.
 
 Each interactive procedure includes one concrete spoken request that exercises
 the sample's main path. In the shipped voice-gated samples, first say
@@ -163,7 +191,6 @@ The hub prints:
 ```
 [hub]   LiveKit URL : wss://localhost:8080
 [hub]   Room        : xr-room
-[hub]   Token       : eyJ…
 [hub]   Web client  : https://localhost:8080
 ```
 
@@ -251,8 +278,8 @@ Alternatively, run the source file directly after synchronization:
 uv run main.py
 ```
 
-Connect an existing glasses or platform client using the authenticated URL,
-room, and token printed by the hub. The token and signaling routes remain
+Connect an existing glasses or platform client using the hub URL and
+a join token from its `/token` endpoint. The signaling routes remain
 available on port 8080 together with the shared connection web client. Refer to
 the {doc}`lab instrument architecture guide </reference/lab-instrument-monitoring>`
 for reusable agent patterns, marker setup, output contracts, and adaptation
@@ -438,6 +465,8 @@ XR Render uses the configured endpoints in `yaml/models.json`; it does
 not select or own model deployment profiles.
 
 ## Hub only (standalone)
+
+{ref}`Start LiveKit first <start-livekit-server>`. Then run the hub.
 
 ```bash
 cd services/device-io-hub

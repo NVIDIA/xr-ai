@@ -19,11 +19,9 @@ def make_client_token(
     """
     Generate a signed LiveKit JWT for a browser or mobile client.
 
-    On a local/HTTP network pass this token directly to the livekit-client SDK
-    along with ws://<host>:<lk_port_ws> — no token server needed.
+    Pass this token and the client-facing signaling URL to the LiveKit SDK.
 
         token = make_client_token(cfg, identity="alice")
-        # hand token + ws://10.x.x.x:7880 to the browser client
 
     Pass ``ttl=None`` to skip the explicit lifetime and use the LiveKit SDK's
     default token TTL — used by short-lived per-session web tokens.

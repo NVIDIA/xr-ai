@@ -28,7 +28,8 @@ shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
-| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy); 7880 (plaintext LiveKit direct-debug path; firewall-restricted) |
+| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy) |
+| LiveKit | independently started | `services/device-io-hub/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
 | cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |

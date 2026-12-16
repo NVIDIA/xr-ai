@@ -25,7 +25,7 @@ from device_io_hub._config_loader import load_config
 from device_io_hub._errors import StartupError
 from device_io_hub._instance import acquire_instance_lock
 from device_io_hub.ipc import AudioChunk, DataMessage, HubEndpoint, ParticipantEvent, SlotView
-from device_io_hub.transport.livekit import LiveKitConnector, make_client_token
+from device_io_hub.transport.livekit import LiveKitConnector
 
 STATS_INTERVAL = 5.0
 
@@ -89,7 +89,10 @@ async def main(ready_file: Path | None = None) -> None:
 
     setup_logging("hub")
 
-    cfg = load_config()
+    try:
+        cfg = load_config()
+    except (OSError, ValueError) as exc:
+        raise StartupError(str(exc)) from exc
 
     hub = HubEndpoint(
         pull_addr=cfg.hub_push_addr,
@@ -134,14 +137,10 @@ async def main(ready_file: Path | None = None) -> None:
         if cfg.enable_web_server:
             lk_scheme = "wss" if cfg.web_server_tls else "ws"
             lk_url = f"{lk_scheme}://localhost:{cfg.web_server_port}"
-        elif cfg.lk_manage_server:
-            lk_url = f"ws://localhost:{cfg.lk_port_ws}"
         else:
             lk_url = cfg.lk_internal_url
         logger.info("LiveKit URL : {}", lk_url)
         logger.info("Room        : {}", cfg.room_name)
-        if cfg.lk_manage_server:
-            logger.info("Token       : {}", make_client_token(cfg, identity="ios-client"))
         if cfg.enable_web_server:
             logger.info("Web client  : {}://localhost:{}", web_scheme, cfg.web_server_port)
         if _recorder is not None:
@@ -192,8 +191,7 @@ def run() -> None:
     ns, _ = p.parse_known_args()
     try:
         # Taken before main() binds or starts anything; see _instance. Never
-        # released here: the kernel drops it at process exit, after atexit
-        # handlers such as the LiveKit container stop have run.
+        # released here: the kernel drops it at process exit.
         acquire_instance_lock()
         asyncio.run(main(ready_file=ns.ready_file))
     except StartupError as e:

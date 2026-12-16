@@ -14,7 +14,8 @@ separate.
 
 ## Run DeviceIOHub
 
-From the repository root, run it as one process:
+Start a {ref}`LiveKit server <start-livekit-server>` first. Then run
+DeviceIOHub from the repository root:
 
 ```
 uv run --project services/device-io-hub device_io_hub \
@@ -29,9 +30,9 @@ are ignored with warnings naming the source file, section, unknown keys,
 and accepted keys. The top-level configuration and a non-null
 `video_recording` section must be YAML mappings.
 
-For a hub-managed LiveKit server, the loader generates a fresh key and secret
-when both are missing or blank. `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` override YAML values when a fixed pair is needed.
+Configure the LiveKit signaling endpoint in `lk_internal_url` and supply the
+server's API key and secret. `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`
+override the YAML pair.
 `services/device-io-hub/device_io_hub.yaml` is the reference copy documenting
 every field; each sample ships its own copy under its `yaml/` directory.
 Relative paths inside the YAML (such as `web_client_dir`) resolve against the
@@ -49,14 +50,14 @@ The hub is one hub, many clients, many agents. A single instance fans the
 inbound media stream out to every connected agent and routes any return
 traffic back to the originating client only.
 
-Only one hub runs on a machine. A second hub can take over the managed
-LiveKit container or default IPC sockets and ports, breaking the running
-sample. The hub takes an exclusive lock on `/tmp/xr_hub.lock` before claiming
-these resources. If another hub holds the lock, a second hub exits,
-leaving the running sample untouched; `fuser -v /tmp/xr_hub.lock` shows the
-hub that holds it. The operating system releases the lock when the hub exits
-for any reason, so a crashed hub never blocks the next start. The lock covers
-hubs that share the host's `/tmp`.
+Only one hub runs on a machine. By default, hubs use the same IPC socket paths,
+and claiming them replaces whatever holds them, so before claiming anything the
+hub takes an exclusive lock on `/tmp/xr_hub.lock`. A second hub, for example
+from starting another sample by mistake, finds the lock held and exits, leaving
+the running sample untouched; `fuser -v /tmp/xr_hub.lock` shows the hub that
+holds it. The operating system releases the lock when the hub exits for any
+reason, so a crashed hub never blocks the next start. The lock covers hubs that
+share the host's `/tmp`.
 
 On startup, `__main__.py` loads the configuration, constructs a `HubEndpoint`
 (the IPC server), registers hub-local callbacks (`on_frame`, `on_audio`,
@@ -114,17 +115,11 @@ which transport carries the media.
 
 `LiveKitConnector` (`transport/livekit/`) owns the transport lifecycle:
 
-1. By default, starts the LiveKit server in a host-networked Docker container
-   (plaintext signaling on port 7880 and WebRTC TCP/UDP media ports 7881/7882).
-   The signaling listener binds to host interfaces, so deployment firewalls
-   must control direct access. To use an existing server, refer to
-   {ref}`existing-livekit-server`.
-2. Optionally starts the browser-facing web server and/or token server.
-3. Creates its shared-memory ring and registers itself as a `ConnectorEndpoint`
+1. Optionally starts the browser-facing web server and/or token server.
+2. Creates its shared-memory ring and registers itself as a `ConnectorEndpoint`
    with the IPC layer, waiting for the hub acknowledgement before proceeding.
-4. Connects a Python `RoomClient` to the LiveKit room. The room client is
-   subscribe-only — it never publishes media of its own except per-participant
-   return-audio tracks.
+3. Connects a Python `RoomClient` to the independently running LiveKit server.
+   The room client subscribes to media and publishes per-participant return audio.
 
 The connector translates LiveKit room events into IPC messages: it pushes
 decoded frames, audio chunks, and data into the hub, and emits participant
@@ -399,7 +394,7 @@ agent.
 
 ## Same-origin wss proxy
 
-The hub-managed LiveKit server runs plaintext `ws://` on port 7880. Its
+The bundled `livekit_server` runs plaintext `ws://` on port 7880 by default. Its
 host-networked container and generated configuration listen on host
 interfaces. Use deployment firewalls to control direct access.
 Browser, web-xr, Android, iOS, and visionOS clients connect through the
@@ -407,12 +402,11 @@ same-origin `wss://` URL exposed by the hub's web server. The native C++ client
 may connect directly to port 7880 only as a local or source-restricted trusted
 network debugging path. Refer to {doc}`/getting_started/networking`.
 
-When `web_server_tls` is enabled (the default), the web server
-(`_web_server.py`) terminates TLS on `web_server_port` (8080 by default) and
-mounts a `/rtc` route that proxies LiveKit signaling bidirectionally to the
-managed server's loopback address or the configured external signaling URL
-(`_lk_proxy.py`). A stable development root CA and a signed `CA:FALSE` server
-leaf are auto-generated on first run (SAN coverage and rotation:
+The web server (`_web_server.py`) mounts `/rtc` and proxies LiveKit
+signaling to `lk_internal_url` (`_lk_proxy.py`). It terminates TLS on
+`web_server_port` (8080 by default) when `web_server_tls` is enabled. On first
+run, it generates a stable development root CA and a signed `CA:FALSE`
+server leaf (SAN coverage and rotation:
 [Networking](../getting_started/networking.md)); supply `cert_file` and
 `key_file` to use your own.
 The proxy handles versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths.
@@ -432,12 +426,9 @@ Cloudflare Tunnel) sits in front and speaks plain `http://` + `ws://` to the
 hub, or localhost-only development where browsers already grant camera and
 microphone access on `http://localhost`. Bind the hub to loopback with
 `web_server_host: 127.0.0.1`, or source-restrict it with a firewall, when a
-reverse proxy is the public entry point. With a hub-managed LiveKit server,
-`/token` returns the direct `ws://<request-host>:<lk_port_ws>` URL in this mode.
-With an externally managed server, it returns the hub's signaling proxy URL
-at `ws://<request-host>:<web_server_port>`. Custom clients behind the TLS
-terminator must use the external same-origin `wss://` proxy URL and must
-not expose port 7880 publicly.
+reverse proxy is the public entry point. `/token` returns the hub's signaling
+proxy URL at `ws://<request-host>:<web_server_port>` when the hub serves plain
+HTTP. Clients behind a TLS terminator use the public same-origin `wss://` URL.
 
 For runtime symptoms and fixes, refer to
 {doc}`Troubleshooting </guides/troubleshooting>`.

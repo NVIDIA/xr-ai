@@ -19,14 +19,12 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 
-@pytest.fixture(params=[True, False], ids=["managed", "external"])
+@pytest.fixture(params=["ws://127.0.0.1:9750", "wss://lk.internal:7443/livekit/"], ids=["local", "remote"])
 def livekit_config(request) -> LiveKitConnectorConfig:
     return LiveKitConnectorConfig(
         api_key="key",
         api_secret="secret",
-        lk_manage_server=request.param,
-        lk_port_ws=9750,
-        lk_internal_url="wss://lk.internal:7443/livekit/",
+        lk_internal_url=request.param,
     )
 
 
@@ -88,7 +86,7 @@ def test_validate_forwards_known_segments_with_query(
 
     assert response.status_code == 200
     upstream, = upstream_requests
-    base = "http://127.0.0.1:9750" if livekit_config.lk_manage_server else "https://lk.internal:7443/livekit"
+    base = livekit_config.lk_internal_url.rstrip("/").replace("ws", "http", 1)
     assert str(upstream.url) == f"{base}{route}?access_token=t"
     assert upstream.headers["authorization"] == CLIENT_HEADERS["Authorization"]
     assert "cookie" not in upstream.headers
@@ -115,7 +113,7 @@ def test_websocket_forwards_known_segments_with_query(
         pass
 
     (target, headers), = ws_targets
-    base = "ws://127.0.0.1:9750" if livekit_config.lk_manage_server else "wss://lk.internal:7443/livekit"
+    base = livekit_config.lk_internal_url.rstrip("/")
     assert target == f"{base}{route}?access_token=t"
     assert headers["authorization"] == CLIENT_HEADERS["Authorization"]
     assert "cookie" not in headers

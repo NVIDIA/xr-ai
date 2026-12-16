@@ -17,6 +17,41 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Standalone LiveKit service
+
+Before updating, stop the sample or hub from the old checkout so it releases
+its LiveKit container and signaling port. On `v0.4.0-beta`, running a sample
+started LiveKit and generated credentials when the API pair was blank. On the
+updated checkout, start LiveKit separately, then run the same sample command.
+For example, from the repository root:
+
+```bash
+# v0.4.0-beta
+uv run --project agent-samples/simple-vlm-example simple_vlm_example
+```
+
+```bash
+# Updated checkout: set the same LiveKit API pair in both terminals.
+# LiveKit terminal
+uv run --project services/device-io-hub livekit_server
+# Sample terminal, after LiveKit reports ready
+uv run --project agent-samples/simple-vlm-example simple_vlm_example
+```
+
+Use the credentials of an already running LiveKit deployment when reusing it.
+For a local instance, follow {ref}`start-livekit-server` to create and share an
+API pair. Move `lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip`,
+and `lk_skip_external_ip_validation` from the hub YAML to the LiveKit server
+configuration. For a custom signaling port or host, set `lk_internal_url` in
+the hub YAML to its full URL, for example `ws://127.0.0.1:9885`.
+
+Fetch client tokens from the hub's `/token` endpoint or your deployment's token
+service. DeviceIOHub no longer prints a development JWT on startup. With
+`web_server_tls: false`, the hub's web `/token` response now advertises the
+hub signaling proxy on `web_server_port` (8080 by default) in place of the
+direct LiveKit signaling port. Update the client-facing firewall or reverse
+proxy as needed. LiveKit's WebRTC media ports stay on the LiveKit host.
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

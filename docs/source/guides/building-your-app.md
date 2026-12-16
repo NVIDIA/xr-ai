@@ -188,11 +188,10 @@ The copied `model-servers/` directory is an application-owned preset if you
 choose to maintain it; the commands below reuse the repository's Conversation
 stack without changing its configuration.
 
-The copied DeviceIOHub YAML leaves credentials blank, so the hub generates a
-fresh pair at startup. To use a fixed pair, set `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` in the launch environment. Never put actual keys or tokens
-in source files. Refer to {doc}`/getting_started/credentials` for the supported
-credential sources.
+{ref}`Start LiveKit <start-livekit-server>` before starting the application.
+Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the running server's
+credentials. Never put actual keys or tokens in source files. Refer to
+{doc}`/getting_started/credentials` for the supported credential sources.
 
 Frame selection and vision inference use separate public paths: import
 live-frame selection from `xr_ai_tools.current_frame` and image inference from

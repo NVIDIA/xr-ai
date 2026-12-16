@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Server settings for `uv run livekit_server --config livekit_server.yaml`.
+# Supply both credentials in your environment or a private copy of this file.
+api_key: ""
+api_secret: ""
+
+lk_port_ws: 7880    # WebSocket signaling
+lk_port_tcp: 7881   # WebRTC TCP fallback
+lk_port_udp: 7882   # WebRTC UDP media
+
+# For NAT deployments, see docs/source/getting_started/networking.md.
+# Skip validation only when external IP discovery is enabled.
+lk_use_external_ip: false
+lk_skip_external_ip_validation: false
