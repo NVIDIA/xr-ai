@@ -10,9 +10,9 @@ import jwt
 import pytest
 import yaml
 from device_io_hub._config_loader import load_config
-from device_io_hub.livekit_server._docker import _render_livekit_config
-from device_io_hub.livekit_server.config import load_server_config
 from device_io_hub.transport.livekit._token import make_client_token
+from livekit_server._docker import _render_livekit_config
+from livekit_server.config import load_server_config
 from loguru import logger
 
 
@@ -222,6 +222,43 @@ def test_load_config_accepts_livekit_credentials_from_environment(
     assert cfg.enable_web_server is False
 
 
+def test_public_dev_credentials_require_a_local_signaling_endpoint(tmp_path, monkeypatch):
+    _reset_argv(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "device_io_hub.yaml").write_text("lk_internal_url: wss://livekit.example.test\n")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
+
+    with pytest.raises(ValueError, match="development credentials require a loopback lk_internal_url"):
+        load_config()
+
+
+@pytest.mark.parametrize("field", ["web_server_host", "token_server_host"])
+def test_explicit_non_loopback_listener_conflicts_with_public_credentials(tmp_path, monkeypatch, field):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(f"{field}: 0.0.0.0\n")
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
+
+    with pytest.raises(ValueError, match=f"development credentials require a loopback {field}"):
+        load_config()
+
+    path.write_text(f"{field}: localhost\n")
+    assert getattr(load_config(), field) == "localhost"
+
+
+@pytest.mark.parametrize("field", ["web_server_host", "token_server_host"])
+@pytest.mark.parametrize("value", [None, "", " "])
+def test_yaml_rejects_empty_listener_hosts(tmp_path, monkeypatch, field, value):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({field: value}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    with pytest.raises(ValueError, match=f"{field} must be a non-empty host name or address") as caught:
+        load_config()
+    assert str(path) in str(caught.value)
+
+
 def test_load_config_strips_livekit_credentials(tmp_path, monkeypatch) -> None:
     config_path = tmp_path / "device_io_hub.yaml"
     config_path.write_text(
@@ -337,7 +374,8 @@ def test_shipped_hub_config_accepts_environment_credentials(monkeypatch, config_
     root = Path(__file__).resolve().parents[1]
     config_path = root / config_path
     data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    assert data["api_key"] == data["api_secret"] == ""
+    expected = ("devkey", "secret") if "agent-samples" in config_path.parts else ("", "")
+    assert (data["api_key"], data["api_secret"]) == expected
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
@@ -347,8 +385,24 @@ def test_shipped_hub_config_accepts_environment_credentials(monkeypatch, config_
 
     config = load_config()
 
-    assert config.api_key
-    assert config.api_secret
+    assert (config.api_key, config.api_secret) == ("key", "secret")
+    assert config.web_server_host == data.get("web_server_host", "0.0.0.0")
+    assert config.token_server_host == data.get("token_server_host", "0.0.0.0")
+
+
+@pytest.mark.parametrize(
+    "path", sorted(Path(__file__).resolve().parents[1].glob("agent-samples/*/yaml/device_io_hub.yaml")),
+)
+def test_shipped_samples_use_loopback_with_public_dev_credentials(monkeypatch, path):
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+
+    config = load_config()
+
+    assert (config.api_key, config.api_secret) == ("devkey", "secret")
+    assert config.lk_internal_url == "ws://127.0.0.1:7880"
+    assert config.web_server_host == config.token_server_host == "127.0.0.1"
 
 
 @pytest.fixture

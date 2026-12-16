@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
 _DEFAULT_RETURN_AUDIO_MAX_BUFFER_S = 3.0
 _DEFAULT_INCOMING_FILE_MAX_BYTES = 16 * 1024 * 1024
 _DEFAULT_INCOMING_FILE_MAX_CONCURRENT = 8
@@ -99,7 +101,7 @@ class LiveKitConnectorConfig:
     identity: str = "xr-hub-connector"
 
     # ── Token server (browser-facing HTTPS proxy) ─────────────────────────────
-    token_server_host: str = "0.0.0.0"
+    token_server_host: str | None = None
     token_server_port: int = 8000
     # URL returned in token responses so the browser knows where to connect.
     # Omit to derive from token_server_port; an explicit URL is preserved.
@@ -132,7 +134,7 @@ class LiveKitConnectorConfig:
 
     # ── Web server (serves a static web client + /token endpoint) ────────────
     enable_web_server: bool = False
-    web_server_host:   str  = "0.0.0.0"
+    web_server_host:   str | None = None
     web_server_port:   int  = 8080
     # Absolute path to the web client directory. Set via device_io_hub.yaml.
     web_client_dir:    str  = ""
@@ -190,6 +192,16 @@ class LiveKitConnectorConfig:
                 "api_secret values in device_io_hub.yaml, or set "
                 "LIVEKIT_API_KEY and LIVEKIT_API_SECRET"
             )
+        dev_credentials = (self.api_key, self.api_secret) == ("devkey", "secret")
+        if dev_credentials and urlsplit(self.lk_internal_url).hostname not in _LOOPBACK_HOSTS:
+            raise ValueError("LiveKit development credentials require a loopback lk_internal_url")
+        default_host = "127.0.0.1" if dev_credentials else "0.0.0.0"
+        for name in ("web_server_host", "token_server_host"):
+            host = getattr(self, name)
+            if host is None:
+                setattr(self, name, default_host)
+            elif dev_credentials and host not in _LOOPBACK_HOSTS:
+                raise ValueError(f"LiveKit development credentials require a loopback {name}")
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(
             self.return_audio_max_buffer_s
         )

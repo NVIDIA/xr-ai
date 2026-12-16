@@ -14,6 +14,12 @@ viewer.
 
 ## Required ports
 
+Before connecting a client from another machine, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` steps. The
+public local development pair binds the hub web and token listeners to
+loopback by default. The port rules below apply to network-accessible
+deployments.
+
 DeviceIOHub, CloudXR, and optional application viewers use the following
 ports. Open only the externally reachable ports required by the deployment.
 

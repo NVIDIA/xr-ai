@@ -79,7 +79,7 @@ def test_config_catalog_preserves_source_and_language() -> None:
         "agent-samples/simple-vlm-example/yaml/device_io_hub.yaml",
         "agent-samples/xr-render-demo/yaml/device_io_hub.yaml",
     ):
-        assert "# Use the API key and secret configured on the running LiveKit server." in configs[path].content
+        assert "# Local development defaults for LiveKit --dev." in configs[path].content
 
     for config in configs.values():
         assert config.content == (_ROOT / config.path).read_text(encoding="utf-8")

@@ -17,15 +17,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 import yaml
-from device_io_hub._errors import StartupError
-from device_io_hub.livekit_server import __main__ as server_main
-from device_io_hub.livekit_server import _docker as _docker_mod
-from device_io_hub.livekit_server._docker import (
+from livekit_server import __main__ as server_main
+from livekit_server import _docker as _docker_mod
+from livekit_server._docker import (
     LiveKitDocker,
+    StartupError,
     _render_livekit_config,
     _write_livekit_config,
 )
-from device_io_hub.livekit_server.config import LiveKitServerConfig, load_server_config
+from livekit_server.config import LiveKitServerConfig, load_server_config
 
 import _helpers_subprocess
 
@@ -131,6 +131,26 @@ def test_docker_run_uses_pinned_image(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not any(arg.endswith(":latest") for arg in argv)
 
 
+async def test_dev_mode_uses_native_livekit_defaults_on_loopback(monkeypatch):
+    proc = SimpleNamespace(pid=123, stdout=None, returncode=0, wait=AsyncMock(return_value=0))
+    spawned = AsyncMock(return_value=proc)
+    monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawned)
+    monkeypatch.setattr(_docker_mod, "_signaling_port_open", AsyncMock(return_value=False))
+    server = LiveKitDocker(None)
+    ready = AsyncMock()
+    monkeypatch.setattr(server, "_wait_ready", ready)
+    try:
+        await server.start()
+    finally:
+        await server.stop()
+    ready.assert_awaited_once_with(7880)
+    arguments = spawned.await_args.args
+    assert arguments[arguments.index(_docker_mod._LIVEKIT_IMAGE) + 1:] == (
+        "--dev", "--bind", "127.0.0.1",
+    )
+    assert "-v" not in arguments
+
+
 def _mock_service(monkeypatch):
     docker = SimpleNamespace(start=AsyncMock(), wait=AsyncMock(return_value=7), stop=AsyncMock())
     handlers = {}
@@ -140,6 +160,54 @@ def _mock_service(monkeypatch):
     monkeypatch.setattr(loop, "add_signal_handler", handlers.__setitem__)
     monkeypatch.setattr(loop, "remove_signal_handler", handlers.pop)
     return docker, handlers
+
+
+async def test_service_main_dev_skips_credential_configuration(monkeypatch):
+    docker, handlers = _mock_service(monkeypatch)
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+
+    async def wait():
+        handlers[signal.SIGTERM]()
+
+    docker.wait.side_effect = wait
+    await asyncio.wait_for(server_main.main(None, dev=True), timeout=1)
+
+    server_main.load_server_config.assert_not_called()
+    server_main.LiveKitDocker.assert_called_once_with(None)
+    docker.stop.assert_awaited_once()
+
+
+@pytest.mark.parametrize("credential_var", ["LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"])
+def test_dev_cli_rejects_credential_environment(monkeypatch, credential_var, capsys):
+    monkeypatch.setattr(server_main, "setup_logging", Mock())
+    load = Mock()
+    spawn = Mock()
+    monkeypatch.setattr(server_main, "load_server_config", load)
+    monkeypatch.setattr(server_main, "LiveKitDocker", spawn)
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.setenv(credential_var, "configured-value")
+    monkeypatch.setattr(sys, "argv", ["livekit_server", "--dev"])
+
+    with pytest.raises(SystemExit) as caught:
+        server_main.run()
+
+    assert caught.value.code == 1
+    assert "unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET" in capsys.readouterr().err
+    load.assert_not_called()
+    spawn.assert_not_called()
+
+
+def test_service_cli_rejects_dev_with_config(monkeypatch, capsys):
+    main = AsyncMock()
+    monkeypatch.setattr(server_main, "main", main)
+    monkeypatch.setattr(sys, "argv", ["livekit_server", "--dev", "--config", "server.yaml"])
+    with pytest.raises(SystemExit) as caught:
+        server_main.run()
+    assert caught.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
+    main.assert_not_called()
 
 
 async def test_service_reports_unexpected_docker_exit(monkeypatch):
@@ -254,5 +322,13 @@ def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
 def test_server_config_loads_reference_yaml(monkeypatch):
     monkeypatch.setenv("LIVEKIT_API_KEY", "key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
-    path = Path(__file__).resolve().parents[1] / "services/device-io-hub/livekit_server.yaml"
+    path = Path(__file__).resolve().parents[1] / "services/livekit-server/livekit_server.yaml"
     assert load_server_config(path) == LiveKitServerConfig("key", "secret")
+
+
+def test_server_yaml_utf8_error_names_the_file(tmp_path):
+    path = tmp_path / "server.yaml"
+    path.write_bytes(b"api_key: \xff\n")
+    with pytest.raises(ValueError, match="configuration must be UTF-8 encoded") as caught:
+        load_server_config(path)
+    assert str(path) in str(caught.value)

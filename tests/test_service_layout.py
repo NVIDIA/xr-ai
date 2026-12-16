@@ -16,6 +16,7 @@ from device_io_hub.capture.config import load_capture_config
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REQUIRED_SERVICES = {
+    "livekit-server",
     "cloudxr-runtime",
     "embedding-server",
     "magpie-tts",
@@ -418,7 +419,6 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
         "device_io_capture": "device_io_hub.capture.__main__:run",
         "device_io_capture_render": "device_io_hub.capture._render_cli:run",
         "device_io_hub": "device_io_hub.__main__:run",
-        "livekit_server": "device_io_hub.livekit_server.__main__:run",
     }
     assert metadata["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
         "device_io_hub"
@@ -426,6 +426,14 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
     assert (_HUB_PROJECT / "device_io_hub" / "__main__.py").is_file()
     assert (_HUB_PROJECT / "device_io_hub" / "capture" / "__main__.py").is_file()
     assert (_HUB_PROJECT / "device_io_hub" / "capture" / "_render_cli.py").is_file()
+
+
+def test_standalone_livekit_project_installs_without_the_hub() -> None:
+    project = _ROOT / "services/livekit-server"
+    metadata = tomllib.loads((project / "pyproject.toml").read_text())["project"]
+    assert metadata["scripts"] == {"livekit_server": "livekit_server.__main__:run"}
+    assert "device-io-hub" not in metadata["dependencies"]
+    assert (project / "livekit_server/__main__.py").is_file()
 
 
 def test_sample_process_projects_resolve() -> None:

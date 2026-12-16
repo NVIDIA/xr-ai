@@ -21,8 +21,6 @@ from pathlib import Path
 import yaml
 from loguru import logger
 
-from device_io_hub._errors import StartupError
-
 from .config import LiveKitServerConfig
 
 _STOP_TIMEOUT = 10.0          # seconds to wait for graceful SIGTERM before SIGKILL
@@ -55,8 +53,12 @@ def _write_livekit_config(path: Path, cfg: LiveKitServerConfig) -> None:
         cfg_file.write(_render_livekit_config(cfg))
 
 
+class StartupError(RuntimeError):
+    """User-facing LiveKit server startup or runtime failure."""
+
+
 class LiveKitDocker:
-    def __init__(self, cfg: LiveKitServerConfig) -> None:
+    def __init__(self, cfg: LiveKitServerConfig | None) -> None:
         self._cfg    = cfg
         self._tmpdir: tempfile.TemporaryDirectory | None = None
         self._cidfile: Path | None = None
@@ -66,25 +68,29 @@ class LiveKitDocker:
         self._log_task: asyncio.Task | None = None
 
     async def start(self) -> None:
-        if await _signaling_port_open(self._cfg.lk_port_ws):
+        port = 7880 if self._cfg is None else self._cfg.lk_port_ws
+        if await _signaling_port_open(port):
             hint = await asyncio.to_thread(_name_conflict_hint)
-            raise StartupError(f"LiveKit signaling port {self._cfg.lk_port_ws} is already in use.{hint}")
+            raise StartupError(f"LiveKit signaling port {port} is already in use.{hint}")
         self._tmpdir = tempfile.TemporaryDirectory(prefix="xr_livekit_")
-        cfg_path = Path(self._tmpdir.name) / "livekit.yaml"
-        _write_livekit_config(cfg_path, self._cfg)
+        directory = Path(self._tmpdir.name)
+        self._cidfile = directory / "container.id"
+        if self._cfg is None:
+            container_args = [_LIVEKIT_IMAGE, "--dev", "--bind", "127.0.0.1"]
+        else:
+            config_path = directory / "livekit.yaml"
+            _write_livekit_config(config_path, self._cfg)
+            container_args = ["-v", f"{config_path}:/etc/livekit.yaml:ro",
+                              _LIVEKIT_IMAGE, "--config", "/etc/livekit.yaml"]
 
-        self._cidfile = cfg_path.with_name("container.id")
-
-        logger.info("Starting LiveKit container (port {})…", self._cfg.lk_port_ws)
+        logger.info("Starting LiveKit container (port {})…", port)
         try:
             launch = asyncio.create_task(asyncio.create_subprocess_exec(
                 "docker", "run", "--rm",
                 "--name", _CONTAINER_NAME,
                 "--cidfile", str(self._cidfile),
                 "--network", "host",
-                "-v", f"{cfg_path}:/etc/livekit.yaml:ro",
-                _LIVEKIT_IMAGE,
-                "--config", "/etc/livekit.yaml",
+                *container_args,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
             ))
@@ -102,13 +108,13 @@ class LiveKitDocker:
 
         self._log_task = asyncio.create_task(self._drain_logs(), name="livekit-logs")
         try:
-            await self._wait_ready(self._cfg.lk_port_ws)
+            await self._wait_ready(port)
         except StartupError:
             await self.stop()
             raise
         logger.info(
             "LiveKit container ready on port {}  pid={}",
-            self._cfg.lk_port_ws, self._proc.pid,
+            port, self._proc.pid,
         )
 
     async def wait(self) -> int:

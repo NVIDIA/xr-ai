@@ -31,11 +31,10 @@ from livekit import rtc
 
 from _helpers_subprocess import pick_free_port, pick_free_udp_port
 from device_io_hub.ipc                       import ConnectorEndpoint
-from device_io_hub._errors import StartupError
-from device_io_hub.livekit_server import _docker as _docker_mod
+from livekit_server import _docker as _docker_mod
 from device_io_hub.transport.livekit         import _tls as _tls_mod
-from device_io_hub.livekit_server._docker import LiveKitDocker
-from device_io_hub.livekit_server.config import LiveKitServerConfig
+from livekit_server._docker import LiveKitDocker, StartupError
+from livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit._token import make_client_token
 from device_io_hub.transport.livekit._web_server import WebServer

@@ -6,21 +6,22 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import signal
 from pathlib import Path
 
 from xr_ai_logging import setup_logging
 
-from device_io_hub._errors import StartupError
-
-from ._docker import LiveKitDocker
-from .config import load_server_config
+from ._docker import LiveKitDocker, StartupError
+from .config import LIVEKIT_CREDENTIAL_ENV, load_server_config
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
-async def main(config: Path | None) -> None:
-    docker = LiveKitDocker(load_server_config(config))
+async def main(config: Path | None, *, dev: bool = False) -> None:
+    if dev and any(name in os.environ for name in LIVEKIT_CREDENTIAL_ENV):
+        raise StartupError("For --dev, unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET to use the built-in pair.")
+    docker = LiveKitDocker(None if dev else load_server_config(config))
     loop = asyncio.get_running_loop()
     stopping = asyncio.Event()
     for sig in _STOP_SIGNALS:
@@ -52,11 +53,13 @@ async def main(config: Path | None) -> None:
 
 def run() -> None:
     parser = argparse.ArgumentParser(description="Start a local LiveKit server in Docker.")
-    parser.add_argument("--config", type=Path, help="YAML file with server ports and LiveKit credentials")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--config", type=Path, help="YAML file with server ports and LiveKit credentials")
+    options.add_argument("--dev", action="store_true", help="start LiveKit in loopback development mode")
     args = parser.parse_args()
     setup_logging("livekit")
     try:
-        asyncio.run(main(args.config))
+        asyncio.run(main(args.config, dev=args.dev))
     except (OSError, StartupError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
 

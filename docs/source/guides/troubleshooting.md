@@ -549,8 +549,10 @@ they can also appear on successful starts.
 
 **Status:** known issue, no workaround currently.
 
-**Workaround:** use a native client (Quest 3, Vision Pro) on the same LAN, or
-the IWER emulator built into the web client itself for desktop dev.
+**Workaround:** use the IWER emulator built into the web client for desktop
+development. For a native client such as Quest 3 or Vision Pro on the same
+LAN, follow the {ref}`configured LiveKit server <configured-livekit-server>`
+steps before starting the sample.
 
 ### vLLM cold start takes 3–8 minutes
 

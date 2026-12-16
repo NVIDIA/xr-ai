@@ -409,7 +409,6 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `device_io_capture` → `device_io_hub.capture.__main__:run`
   - `device_io_capture_render` → `device_io_hub.capture._render_cli:run`
   - `device_io_hub` → `device_io_hub.__main__:run`
-  - `livekit_server` → `device_io_hub.livekit_server.__main__:run`
 
 #### `embedding-server` — [`services/embedding-server/`](services/embedding-server/)
 
@@ -438,6 +437,19 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands:
   - `embedding_server` → `embedding_server.__main__:run`
+
+#### `xr-ai-livekit-server` — [`services/livekit-server/`](services/livekit-server/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `loguru`
+  - `pyyaml>=6.0`
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `livekit_server` → `livekit_server.__main__:run`
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
@@ -1010,6 +1022,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-voice` → [`xr-ai-voice`](agent-sdk/xr-ai-voice/) (local, editable)
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
+  - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)

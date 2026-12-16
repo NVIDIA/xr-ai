@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Settings shared by the LiveKit service and the hub connection."""
+"""Configuration helpers for the hub's LiveKit connection."""
 from __future__ import annotations
 
 import os

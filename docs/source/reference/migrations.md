@@ -23,7 +23,12 @@ Before updating, stop the sample or hub from the old checkout so it releases
 its LiveKit container and signaling port. On `v0.4.0-beta`, running a sample
 started LiveKit and generated credentials when the API pair was blank. On the
 updated checkout, start LiveKit separately, then run the same sample command.
-For example, from the repository root:
+For same-machine development, start the bundled service with `--dev` to use
+the public pair in the shipped sample YAML. This makes the hub reachable
+only from the machine running the sample. For headsets and other clients
+on the network, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` steps. The
+commands below show the configured flow from the repository root:
 
 ```bash
 # v0.4.0-beta
@@ -33,7 +38,7 @@ uv run --project agent-samples/simple-vlm-example simple_vlm_example
 ```bash
 # Updated checkout: set the same LiveKit API pair in both terminals.
 # LiveKit terminal
-uv run --project services/device-io-hub livekit_server
+uv run --project services/livekit-server livekit_server
 # Sample terminal, after LiveKit reports ready
 uv run --project agent-samples/simple-vlm-example simple_vlm_example
 ```

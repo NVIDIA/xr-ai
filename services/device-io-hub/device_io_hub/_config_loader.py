@@ -89,6 +89,9 @@ def load_config() -> LiveKitConnectorConfig:
     base = config_path.parent
     valid = {f.name for f in dataclasses.fields(LiveKitConnectorConfig)}
     _warn_unknown_keys(data, valid, config_path, "top-level")
+    for name in ("web_server_host", "token_server_host"):
+        if name in data and (not isinstance(data[name], str) or not data[name].strip()):
+            raise ValueError(f"{config_path}: {name} must be a non-empty host name or address")
     recording = data.get("video_recording")
     if recording is not None:
         if not isinstance(recording, dict):

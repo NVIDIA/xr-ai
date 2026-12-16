@@ -394,9 +394,11 @@ agent.
 
 ## Same-origin wss proxy
 
-The bundled `livekit_server` runs plaintext `ws://` on port 7880 by default. Its
-host-networked container and generated configuration listen on host
-interfaces. Use deployment firewalls to control direct access.
+The bundled `livekit_server` runs plaintext `ws://` on port 7880 by default.
+With `--dev`, the signaling listener binds to loopback. For a
+{ref}`configured LiveKit server <configured-livekit-server>`, the bundled
+service uses host networking and listens on host interfaces. Use deployment
+firewalls to control direct access.
 Browser, web-xr, Android, iOS, and visionOS clients connect through the
 same-origin `wss://` URL exposed by the hub's web server. The native C++ client
 may connect directly to port 7880 only as a local or source-restricted trusted

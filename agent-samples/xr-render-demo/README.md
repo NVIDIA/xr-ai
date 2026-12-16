@@ -60,9 +60,13 @@ every checked-in field and example value.
 
 [Start LiveKit](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#start-livekit-server)
 before launching the sample. For a local server, run
-`uv run --project ../../services/device-io-hub livekit_server` from the sample
-directory in a separate terminal. Set the same `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` in the LiveKit and sample launch environments.
+`uv run --project ../../services/livekit-server livekit_server --dev` from the
+sample directory in a separate terminal. The shipped sample config uses the
+local dev credentials and serves clients on loopback. For clients on another
+machine, follow the
+[configured LiveKit server setup](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server).
+Start the bundled server without `--dev` and use its configured credentials in
+the sample launch environment.
 
 Run all commands from `agent-samples/xr-render-demo/`. Start the local models
 first:

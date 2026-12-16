@@ -29,7 +29,7 @@ shared model services.
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
 | hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy) |
-| LiveKit | independently started | `services/device-io-hub/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC) |
+| LiveKit | independently started | `services/livekit-server/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
 | cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |
@@ -83,9 +83,10 @@ NV_DEVICE_PROFILE=auto-native uv run xr_render_demo
 The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
-static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on the
-hub, so the Apple Vision Pro app's default
-`https://<host>:8080/token` request continues to work.
+static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on
+the hub. To reach `https://<host>:8080/token` from Apple Vision Pro, use a
+{ref}`configured LiveKit server <configured-livekit-server>` when starting
+the sample.
 
 ## GPU pinning for the XR side
 
@@ -437,7 +438,10 @@ the highest-leakage failure modes carry explicit contrast examples.
 ## XR session lifecycle
 
 CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until
-a streaming client connects. LOVR cannot start before then.
+a streaming client connects. LOVR cannot start before then. For a client on
+another device, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` steps first.
+Use `localhost` for the web client on the sample host in development mode.
 
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions

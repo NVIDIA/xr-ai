@@ -32,25 +32,49 @@ The remainder of this quickstart is the manual path.
 Start a LiveKit server before launching any sample or DeviceIOHub. If you
 already have one, {ref}`configure the hub to use it <existing-livekit-server>`.
 
-For local development, complete {ref}`docker-host-setup` and set a key and
-secret. For example, generate a local pair once:
+### Same-machine development
+
+Complete {ref}`docker-host-setup`. Keep `LIVEKIT_API_KEY` and
+`LIVEKIT_API_SECRET` unset in the server and sample launch environments to
+use the shipped dev pair. Start the bundled service from the repository root:
+
+```bash
+uv run --project services/livekit-server livekit_server --dev
+```
+
+Wait for `LiveKit container ready`, then run the sample command as shown
+below. Shipped sample YAML uses the built-in development credentials and
+the endpoint `ws://127.0.0.1:7880`. With those credentials the hub serves
+browsers and token requests on loopback.
+
+(configured-livekit-server)=
+### Configured LiveKit server
+
+Use this setup for clients on another machine, including phones and headsets
+on the same LAN. Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the pair
+configured on the server before starting the sample. If its endpoint differs
+from `ws://127.0.0.1:7880`, set `lk_internal_url` in a private hub YAML and
+pass that file with `--hub-config`. Refer to {ref}`existing-livekit-server`.
+
+To start the bundled service with your own credentials, generate a secret once
+with `openssl rand -hex 32`. Put that value in a private environment file and
+source the same file in both terminals before starting either process:
 
 ```bash
 export LIVEKIT_API_KEY="xr-ai-local"
-export LIVEKIT_API_SECRET="$(openssl rand -hex 32)"
+export LIVEKIT_API_SECRET="<the generated secret>"
 ```
 
-Use that exact pair in the sample's launch environment too. You can source
-the same private environment file in both terminals. From the repository
-root, start the bundled service in its own terminal:
+Start the service from the repository root:
 
 ```bash
-uv run --project services/device-io-hub livekit_server
+uv run --project services/livekit-server livekit_server
 ```
 
-Wait for `LiveKit container ready`, then continue below in the sample terminal.
-The default endpoint is `ws://127.0.0.1:7880`. Use `--config PATH` with a private
-copy of `services/device-io-hub/livekit_server.yaml` to change server settings.
+Wait for `LiveKit container ready` before starting the sample. Use
+`--config PATH` with a private copy of
+`services/livekit-server/livekit_server.yaml` to change server settings.
+
 LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
 its own terminal when the connected samples have exited.
 
@@ -362,7 +386,9 @@ Speak to the web client and a sphere in the streamed scene tracks your voice —
 radius follows loudness, colour and position follow spoken commands ("make it
 red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or Vision
 Pro on the same LAN, or the IWER emulator built into the web client for desktop
-dev.
+dev. Before using a headset on the LAN, start a
+{ref}`configured LiveKit server <configured-livekit-server>` and use its
+credentials in the sample launch environment.
 
 Under the hood, the orchestrator launches the hub, CloudXR runtime, typed
 capability processes, and the worker alongside the reused model endpoints. The
@@ -466,7 +492,10 @@ not select or own model deployment profiles.
 
 ## Hub only (standalone)
 
-{ref}`Start LiveKit first <start-livekit-server>`. Then run the hub.
+Follow the {ref}`configured LiveKit server <configured-livekit-server>`
+steps. The reference hub YAML expects the running server's credentials
+and uses network-accessible listeners. Set its credential pair in the hub
+launch environment before running these commands.
 
 ```bash
 cd services/device-io-hub

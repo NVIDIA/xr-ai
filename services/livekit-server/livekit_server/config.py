@@ -4,10 +4,13 @@
 """Configuration for a locally launched LiveKit server."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from device_io_hub._livekit_settings import livekit_credentials, read_yaml_mapping
+import yaml
+
+LIVEKIT_CREDENTIAL_ENV = ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
 
 
 @dataclass(frozen=True)
@@ -31,11 +34,34 @@ class LiveKitServerConfig:
 
 
 def load_server_config(path: Path | None) -> LiveKitServerConfig:
-    data = read_yaml_mapping(path) if path is not None else {}
-    key, secret = livekit_credentials(data)
+    data: dict = {}
+    if path is not None:
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{path}: configuration must be UTF-8 encoded") from exc
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise ValueError(f"{path}: top-level configuration must be a YAML mapping")
     settings = {field.name for field in fields(LiveKitServerConfig)} - {"api_key", "api_secret"}
     unknown = data.keys() - settings - {"api_key", "api_secret"}
     if unknown:
         names = ", ".join(sorted(map(str, unknown)))
         raise ValueError(f"{path}: unknown LiveKit server settings: {names}")
-    return LiveKitServerConfig(key, secret, **{name: data[name] for name in settings & data.keys()})
+    api_key, api_secret = _credentials(data)
+    return LiveKitServerConfig(api_key, api_secret, **{name: data[name] for name in settings & data.keys()})
+
+
+def _credentials(data: dict) -> tuple[str, str]:
+    key_var, secret_var = LIVEKIT_CREDENTIAL_ENV
+    if key_var in os.environ or secret_var in os.environ:
+        key, secret = os.environ.get(key_var, ""), os.environ.get(secret_var, "")
+    else:
+        key, secret = data.get("api_key"), data.get("api_secret")
+    if not isinstance(key, str) or not key.strip() or not isinstance(secret, str) or not secret.strip():
+        raise ValueError(
+            "LiveKit credentials are required. Set LIVEKIT_API_KEY and LIVEKIT_API_SECRET "
+            "or non-empty api_key and api_secret in the server YAML."
+        )
+    return key.strip(), secret.strip()

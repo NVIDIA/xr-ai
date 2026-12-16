@@ -45,8 +45,10 @@ existing services.
 Follow the "Start LiveKit" section of the quickstart before launching the
 sample. Reuse the selected LiveKit endpoint with its existing credentials, or
 start the local `livekit_server` in a separate managed terminal and supply
-the same API pair to both processes. Record the LiveKit stop handle for a
-server started during this run. Keep keys out of chat and logs.
+the same API pair to both processes. For a browser on the same machine, the
+local `livekit_server --dev` command works with the credentials in the
+shipped sample YAML. Record the LiveKit stop handle for a server started
+during this run. Keep keys out of chat and logs.
 
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the
