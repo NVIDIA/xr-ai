@@ -1706,7 +1706,7 @@ workflow.</p></li>
 <span class="w">    </span><span class="nt">initial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="w">  </span><span class="nt">steeping_started_at_us</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">integer</span>
-<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Start time returned by clock__now.</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Epoch microseconds recorded by the workflow when immersion is confirmed.</span>
 <span class="w">  </span><span class="nt">steeping_started</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">boolean</span>
 <span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Whether tea is immersed and its start time is recorded.</span>
@@ -1867,34 +1867,30 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">interval_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">      </span><span class="nt">arguments</span><span class="p">:</span>
 <span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">          </span><span class="no">Look for two separately visible facts in one vessel: a water surface</span>
-<span class="w">          </span><span class="no">or level; and a tea bag, infuser, or leaves entering or immersed in</span>
-<span class="w">          </span><span class="no">that water. If either water or tea-water contact is not visible, say</span>
-<span class="w">          </span><span class="no">it is unconfirmed. Note hazards.</span>
+<span class="w">          </span><span class="no">Describe any visible liquid surface or level in the vessel and</span>
+<span class="w">          </span><span class="no">whether a tea bag, infuser, or leaves touch that same liquid. Report</span>
+<span class="w">          </span><span class="no">a visibly dry interior or a clear gap between the tea and liquid.</span>
+<span class="w">          </span><span class="no">Say what is unclear if you cannot see the liquid or contact. Note</span>
+<span class="w">          </span><span class="no">any visible hazards.</span>
 <span class="w">      </span><span class="nt">result_field</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">answer</span>
 <span class="w">    </span><span class="nt">evidence</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">clef</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">        </span><span class="no">Judge when steeping starts, not when it finishes. Treat unconfirmed,</span>
-<span class="w">        </span><span class="no">unknown, unclear, or missing visual evidence as a hard stop: do not call</span>
-<span class="w">        </span><span class="no">clock__now, and commit empty updates and message with unknown evidence.</span>
-<span class="w">        </span><span class="no">Only when the fresh caption explicitly confirms both visible liquid and</span>
-<span class="w">        </span><span class="no">tea visibly contacting that liquid inside the same vessel, first call</span>
-<span class="w">        </span><span class="no">clock__now. Nearby, above, or outside the liquid does not count. Then</span>
-<span class="w">        </span><span class="no">commit exactly its epoch_us as steeping_started_at_us with</span>
-<span class="w">        </span><span class="no">steeping_started true. For any other caption, do not infer contact from</span>
-<span class="w">        </span><span class="no">context or prior state; commit empty updates and message. Never invent or</span>
-<span class="w">        </span><span class="no">replace a start time.</span>
-<span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">clock__now</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="no">Judge tea and liquid contact from the fresh caption alone. Choose</span>
+<span class="w">        </span><span class="no">positive when a tea bag, infuser, or leaves visibly touch liquid in</span>
+<span class="w">        </span><span class="no">the same vessel. Choose negative when the caption clearly describes</span>
+<span class="w">        </span><span class="no">a dry vessel or a visible gap between the tea and liquid. Choose</span>
+<span class="w">        </span><span class="no">unknown when the caption does not establish contact, a dry interior,</span>
+<span class="w">        </span><span class="no">or a gap. Mere co-presence and steam do not establish contact.</span>
+<span class="w">        </span><span class="no">Use the visible details described in the caption.</span>
 <span class="w">    </span><span class="nt">voice</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">        </span><span class="no">Give instructions or verify with current_view. A report or tea item in</span>
-<span class="w">        </span><span class="no">a vessel is not confirmation. Require both visible water and visible</span>
-<span class="w">        </span><span class="no">tea-water contact. The observation loop, not this answer, starts the</span>
-<span class="w">        </span><span class="no">timer.</span>
+<span class="w">        </span><span class="no">Give instructions or verify with current_view. Ask whether the tea</span>
+<span class="w">        </span><span class="no">visibly touches liquid in the same vessel. Report what the view shows</span>
+<span class="w">        </span><span class="no">and say when contact is unclear. The observation loop starts the timer.</span>
 <span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">current_view</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">complete_when</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">steeping_started</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">next</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">steep_timer</span>
