@@ -62,6 +62,7 @@ steps:
       pattern: "^accepted$"
       consecutive: 1
     agent:
+      mode: tools
       prompt: >-
         Identify tea only from the current caption, never state or RAG.
         If the tea name is unreadable, commit empty updates; do not retrieve or
@@ -103,25 +104,32 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Describe the visible interior and contents of the kettle or pot.
-          State whether water is visible inside and what supports that reading.
-          If the contents are unclear, say so. Never infer.
+          Inspect the physical target kettle or pot directly in view. Describe
+          any visible liquid surface or level inside it. If the interior is
+          clearly visible and dry, say so. If you cannot establish a direct
+          view of the physical vessel or its contents, say the result is unknown.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
+      mode: clef
       prompt: >-
-        Judge the fresh caption semantically without requiring particular
-        words. Set water_filled true when it reasonably shows water inside the
-        vessel. Otherwise commit empty updates and message.
+        Judge the fresh caption for water inside the physical target kettle
+        or pot in direct view. A visible liquid surface or level inside that
+        vessel establishes water. A clear view of an empty or dry interior
+        contradicts this requirement. A depiction, an obscured interior, or
+        any view that cannot establish the physical vessel or its contents
+        leaves the result unknown.
       tools: []
     voice:
       prompt: >-
-        Give instructions or verify with current_view. A user report is not
-        visual confirmation. Confirm filled only from state water_filled or a
-        current view showing the vessel interior and concrete water cues;
-        otherwise say it is not yet visually confirmed.
+        If asked to look for water, call current_view with this question: Describe
+        visible liquid inside the physical target vessel in direct view. If the
+        vessel or its contents cannot be established, say unknown.
+        Answer what the view shows. Separately, report whether the guide has
+        confirmed from state.water_filled in the user message. When false, say the
+        guide is still checking. When true, say the guide has confirmed water.
       tools: [current_view]
     complete_when: {water_filled: true}
     next: heat_water
@@ -148,6 +156,7 @@ steps:
       pattern: "^accepted$"
       consecutive: 2
     agent:
+      mode: tools
       prompt: >-
         This step detects that heating is underway; it does not wait for the tea
         target temperature. Ignore target_temperature_c when deciding this
@@ -194,6 +203,7 @@ steps:
       pattern: "^accepted$"
       consecutive: 2
     agent:
+      mode: tools
       prompt: >-
         Judge when steeping starts, not when it finishes. Treat unconfirmed,
         unknown, unclear, or missing visual evidence as a hard stop: do not call
@@ -234,6 +244,7 @@ steps:
         started_at_us: $state.steeping_started_at_us
         duration_s: $state.steep_duration_s
     agent:
+      mode: tools
       prompt: >-
         Copy the fresh clock__timer expired boolean: set steeping_complete true
         only when expired is true. While false, commit empty updates/message.

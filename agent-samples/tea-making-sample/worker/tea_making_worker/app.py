@@ -13,7 +13,14 @@ from pathlib import Path
 import nemo_relay
 from loguru import logger
 from xr_ai_logging import setup_logging
-from xr_ai_models import load_models_config, make_llm, make_tts, make_vlm
+from xr_ai_models import (
+    DecisionService,
+    ModelsConfig,
+    load_models_config,
+    make_llm,
+    make_tts,
+    make_vlm,
+)
 from xr_ai_runtime import AgentRuntime
 from xr_ai_tools.rag import RAGTools
 from xr_ai_tools.vision import ImageQueryTool
@@ -34,7 +41,8 @@ from .file_output import FileOutputAgent
 from .foreground import ForegroundAgent
 from .guidance_voice import GuidanceVoiceAgent
 from .images import ParticipantImageAgent
-from .spec import load_workflow
+from .observation_decisions import _make_observation_decisions
+from .spec import Workflow, load_workflow
 from .transcript import TranscriptAgent
 from .video_log import VideoLogAgent
 from .web_events import TeaWebEventsAgent
@@ -104,11 +112,30 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
 
     setup_logging("worker")
     models = load_models_config(config.models_config)
+    workflow = load_workflow(config.workflow_config)
+    decisions = _make_observation_decisions(workflow, models)
+    try:
+        await _run_worker(config, models, workflow, decisions, ready_file)
+    finally:
+        if decisions is not None:
+            await decisions.close()
+
+
+async def _run_worker(
+    config: WorkerConfig,
+    models: ModelsConfig,
+    workflow: Workflow,
+    decisions: DecisionService | None,
+    ready_file: Path | None,
+) -> None:
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     llm = make_llm(models, "llm")
     vlm = make_vlm(models, "vlm")
     tts = make_tts(models, "tts")
     rag = RAGTools(config.rag_endpoint)
+    probes = {"rag": rag.health}
+    if decisions is not None:
+        probes["clef"] = decisions.health
     transport = HubVoiceTransport()
     voice = VoiceAgent.from_models(
         query_topic=USER_QUERY_TOPIC,
@@ -120,7 +147,7 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
             silero_threshold=config.silero_threshold,
         ),
         voice_gate=voice_gate,
-        probes={"rag": rag.health},
+        probes=probes,
         ready_file=ready_file,
         closeables=(llm, vlm, rag),
         text_topic=_CLIENT_TEXT_TOPIC,
@@ -166,7 +193,7 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
     guidance = runtime.register(
         "guidance",
         GuidanceAgent(
-            workflow=load_workflow(config.workflow_config),
+            workflow=workflow,
             llm=llm,
             current_frame=images.get_current_frame,
             image_query=ImageQueryTool(
@@ -175,6 +202,7 @@ async def run_app(config: WorkerConfig, *, ready_file: Path | None = None) -> No
                 system_prompt=_CURRENT_VIEW_PROMPT,
             ),
             rag=rag,
+            decisions=decisions,
             vlm_timeout_s=config.vlm_timeout_s,
         ),
     )

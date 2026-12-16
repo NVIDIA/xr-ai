@@ -666,3 +666,51 @@
   step: steep_timer
   query: Please restart my tea guide.
   expected_tool: workflow__restart
+
+- name: water-direct-vessel-with-liquid
+  kind: observation
+  step: fill_water
+  observation: The open saucepan is in front of the user. A clear liquid line runs along its inside wall.
+  expected_decision: positive
+  expected_effective_updates: {}
+  expected_evidence_hits: 1
+  expected_complete: false
+
+- name: water-second-direct-observation-confirms
+  kind: observation
+  step: fill_water
+  prior_evidence_hits: 1
+  observation: Water ripples inside the open pot directly in front of the user.
+  expected_decision: positive
+  expected_effective_updates: {water_filled: true}
+  expected_evidence_hits: 2
+  expected_complete: true
+
+- name: water-depicted-vessel-is-unknown
+  kind: observation
+  step: fill_water
+  observation: A depiction shows a pot half filled with clear liquid.
+  expected_decision: unknown
+  expected_effective_updates: {}
+  expected_evidence_hits: 0
+  expected_complete: false
+
+- name: water-physical-vessel-with-obscured-contents
+  kind: observation
+  step: fill_water
+  prior_evidence_hits: 1
+  observation: An opaque steel kettle sits in front of the user with the lid firmly closed. Its interior is hidden.
+  expected_decision: unknown
+  expected_effective_updates: {}
+  expected_evidence_hits: 1
+  expected_complete: false
+
+- name: water-visible-dry-interior
+  kind: observation
+  step: fill_water
+  prior_evidence_hits: 1
+  observation: The camera looks straight into the open saucepan. The bare bottom and sides are dry.
+  expected_decision: negative
+  expected_effective_updates: {}
+  expected_evidence_hits: 0
+  expected_complete: false

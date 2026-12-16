@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+import yaml
 from xr_ai_voicegate import VoiceGateConfig
 
 
@@ -15,6 +16,7 @@ from xr_ai_voicegate import VoiceGateConfig
     ("simple-vlm-example", "simple_vlm_example_worker", {"vlm"}),
     ("lab-instrument-monitoring", "lab_instrument_monitoring_worker", set()),
     ("tea-making-sample", "tea_making_worker", {"rag"}),
+    ("tea-making-sample", "tea_making_worker", {"rag", "clef"}),
     ("xr-render-demo", "xr_render_demo_worker", {"llm"}),
 ])
 async def test_sample_does_not_register_model_health_probes(
@@ -37,12 +39,27 @@ async def test_sample_does_not_register_model_health_probes(
     monkeypatch.setattr(app, "HubVoiceTransport", Mock())
     config = SimpleNamespace(
         models_config=tmp_path / "models.json", voice_gate_yaml=tmp_path / "gate.yaml",
+        workflow_config=root / "agent-samples/tea-making-sample/yaml/workflow.yaml",
         silence_duration=0.5, min_speech=0.2, silero_threshold=0.5, idle_timeout_secs=None,
         rag_endpoint="unused", scene_endpoint="unused", openxr_endpoint="unused",
         text_memory_dir=tmp_path, video_history_enabled=False,
     )
     rag = SimpleNamespace(health=AsyncMock(return_value=True))
+    clef = SimpleNamespace(health=AsyncMock(return_value=True), close=AsyncMock())
     if sample == "tea-making-sample":
+        from xr_ai_models import load_models_config
+
+        decision_config = importlib.import_module(f"{package}.observation_decisions")
+        profile = load_models_config(root / "agent-samples/tea-making-sample/yaml/models.local.json")
+        if "clef" not in expected_probes:
+            profile.entries.pop("decision")
+            workflow = yaml.safe_load(config.workflow_config.read_text())
+            workflow["steps"] = [step for step in workflow["steps"] if step["id"] != "fill_water"]
+            workflow["steps"][0]["next"] = "heat_water"
+            config.workflow_config = tmp_path / "workflow.yaml"
+            config.workflow_config.write_text(yaml.safe_dump(workflow))
+        monkeypatch.setattr(app, "load_models_config", Mock(return_value=profile))
+        monkeypatch.setattr(decision_config, "make_decision", Mock(return_value=clef))
         monkeypatch.setattr(app, "RAGTools", Mock(return_value=rag))
     if sample == "simple-vlm-example":
         monkeypatch.setattr(app, "_warm_vlm", AsyncMock(return_value=True))
@@ -78,6 +95,36 @@ async def test_sample_does_not_register_model_health_probes(
         assert await probes["llm"]() is False
     if sample == "tea-making-sample":
         rag.health.assert_awaited_once()
+        if "clef" in expected_probes:
+            decision_config.make_decision.assert_called_once()
+            clef.health.assert_awaited_once()
+            clef.close.assert_awaited_once()
+        else:
+            decision_config.make_decision.assert_not_called()
+            clef.close.assert_not_awaited()
+
+
+@pytest.mark.parametrize("step_id", [None, "fill_water", "check_kettle"])
+async def test_tea_startup_requires_clef_for_water_recipe(step_id, monkeypatch, tmp_path):
+    from xr_ai_models import load_models_config
+
+    sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
+    monkeypatch.syspath_prepend(str(sample / "worker"))
+    app = importlib.import_module("tea_making_worker.app")
+    workflow_path = sample / "yaml/workflow.yaml"
+    if step_id is not None:
+        recipe = yaml.safe_load(workflow_path.read_text())
+        next(step for step in recipe["steps"] if step["id"] == "fill_water")["id"] = step_id
+        next(step for step in recipe["steps"] if step["id"] == "identify")["next"] = step_id
+        workflow_path = tmp_path / "copied.yaml"
+        workflow_path.write_text(yaml.safe_dump(recipe))
+    models = load_models_config(sample / "yaml/models.local.json")
+    models.entries.pop("decision")
+    monkeypatch.setattr(app, "load_models_config", Mock(return_value=models))
+    monkeypatch.setattr(app, "setup_logging", Mock())
+    config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
+    with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*requires? .*Clef.*decision"):
+        await app.run_app(config)
 
 
 @pytest.mark.parametrize("sample, package, preset", [
@@ -136,6 +183,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
     monkeypatch.setattr(app, "VoiceAgent", CaptureVoice)
     config = SimpleNamespace(
         models_config=tmp_path / model_file,
+        workflow_config=root / "agent-samples/tea-making-sample/yaml/workflow.yaml",
         voice_gate_yaml=root / "agent-samples" / sample / "yaml" / preset,
         silence_duration=0.5, min_speech=0.2, silero_threshold=0.5, idle_timeout_secs=None,
         rag_endpoint="unused", scene_endpoint="unused", openxr_endpoint="unused",
