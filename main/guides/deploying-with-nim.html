@@ -679,9 +679,10 @@ application latency in the deployment environment.</p>
 Use the current sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> and the same explicit
 <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> used at startup. Refer to
 <a class="reference internal" href="customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for the stop/start workflow.</p>
-<p>Keep copies of the sample’s active local JSON and selected voice-gate YAML. Replace its model entries with
-the roles required for native deployment in the table below, including the
-explicit <code class="docutils literal notranslate"><span class="pre">stt</span></code> entry for ordinary Riva speech. This worked example adapts the
+<p>Keep copies of the sample’s active local JSON and selected voice-gate YAML.
+Replace the NIM inference roles listed in the table below, including the
+explicit <code class="docutils literal notranslate"><span class="pre">stt</span></code> entry for ordinary Riva speech. Keep existing decision-service
+entries. This worked example adapts the
 deprecated Simple VLM sample and is retained for existing users. For new
 voice-and-vision applications, start from
 <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">conversation-example</span></a> and adapt its
@@ -696,7 +697,10 @@ Run the legacy example from the repository root after validation:</p>
 <span class="s">target = Path('agent-samples/simple-vlm-example/yaml/models.json')</span>
 <span class="s">gate_path = Path('agent-samples/simple-vlm-example/yaml/voice_gate.yaml')</span>
 <span class="s">active = json.loads(target.read_text())</span>
-<span class="s">active['models'] = {name: source[name] for name in active['models']}</span>
+<span class="s">active['models'] = {</span>
+<span class="s">    name: entry if entry.get('category') == 'decision' else source[name]</span>
+<span class="s">    for name, entry in active['models'].items()</span>
+<span class="s">}</span>
 <span class="s">active['models']['stt'] = source['stt']</span>
 <span class="s">gate = yaml.safe_load(gate_path.read_text())</span>
 <span class="s">gate['speaker']['enabled'] = False</span>
@@ -744,7 +748,7 @@ uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> <
 </tr>
 <tr class="row-odd"><td><p>Tea making</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">yaml/models.local.json</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">llm</span></code>, <code class="docutils literal notranslate"><span class="pre">vlm</span></code>, <code class="docutils literal notranslate"><span class="pre">stt</span></code>, <code class="docutils literal notranslate"><span class="pre">tts</span></code>, <code class="docutils literal notranslate"><span class="pre">embedding</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">llm</span></code>, <code class="docutils literal notranslate"><span class="pre">vlm</span></code>, <code class="docutils literal notranslate"><span class="pre">stt</span></code>, <code class="docutils literal notranslate"><span class="pre">tts</span></code>, <code class="docutils literal notranslate"><span class="pre">embedding</span></code>, plus the existing <code class="docutils literal notranslate"><span class="pre">decision</span></code> service</p></td>
 </tr>
 </tbody>
 </table>
@@ -753,22 +757,21 @@ uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> <
 <code class="docutils literal notranslate"><span class="pre">models.json</span></code> beside their worker YAML. Tea making’s worker and RAG YAML each select <code class="docutils literal notranslate"><span class="pre">models_config</span></code>;
 update both when choosing a different profile path. Paths are relative to the
 respective YAML. Keep application-specific extra roles when adapting other
-samples. No sample launcher option or model-serving process is needed.</p>
-<p>The conversation example also requires its Clef <code class="docutils literal notranslate"><span class="pre">router</span></code> entry. Keep that entry
-when replacing the inference roles: the NIM reference profile does not provide
-a replacement decision service. Stopping the conversation model stack also
-stops its local Clef service. After stopping the stack, restart Clef separately
-from the repository root before starting the conversation worker:</p>
+samples.</p>
+<p>Keep the Clef <code class="docutils literal notranslate"><span class="pre">router</span></code> entry for Conversation example and the Clef <code class="docutils literal notranslate"><span class="pre">decision</span></code>
+entry for Tea making. The NIM reference profile has no decision-service
+replacement. Stopping either sample’s model stack also stops its local Clef
+service. After stopping the stack, restart Clef separately from the repository
+root before starting the worker:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--config<span class="w"> </span>services/clef-server/clef_server.yaml
 </pre></div>
 </div>
-<p>Alternatively, configure the <code class="docutils literal notranslate"><span class="pre">router</span></code> entry for an independently operated
-compatible endpoint. Keep its address aligned with the service configuration;
-refer to <a class="reference internal" href="../reference/clef-flash.html"><span class="doc">Clef-Flash local decision server</span></a> for operation and readiness. Validate only
-the NIM roles with <code class="docutils literal notranslate"><span class="pre">smoke_test.py</span></code>; the smoke check rejects a profile containing
-<code class="docutils literal notranslate"><span class="pre">router</span></code>. The worker separately checks the decision service’s health during
-startup.</p>
+<p>Alternatively, configure the decision entry for an independently operated
+compatible endpoint. Keep its address aligned with the service configuration.
+Refer to <a class="reference internal" href="../reference/clef-flash.html"><span class="doc">Clef-Flash local decision server</span></a> for operation and readiness. Pass a profile
+containing only NIM roles to <code class="docutils literal notranslate"><span class="pre">smoke_test.py</span></code>. The worker checks the decision
+service’s health separately during startup.</p>
 <p>Use the worker’s selected <code class="docutils literal notranslate"><span class="pre">voice_gate_yaml</span></code> path for <code class="docutils literal notranslate"><span class="pre">gate_path</span></code> (Tea making
 defaults to <code class="docutils literal notranslate"><span class="pre">voice_gate.yaml</span></code>). Disable speaker ASR in that file, and back up
 and restore the same file. Interaction

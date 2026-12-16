@@ -1451,6 +1451,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="nt">embedding</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
+<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1474,6 +1475,7 @@ workflow.</p></li>
 <span class="nt">embedding</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
+<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1500,6 +1502,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="c1"># NGC 26.09 had incompatible FlashAttention kernels on GB10 SM121/driver 580.</span>
 <span class="w">  </span><span class="c1"># Retain Triton on this profile with the inherited NGC 26.11 image.</span>
 <span class="w">  </span><span class="nt">attention_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TRITON_ATTN</span>
+<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1567,6 +1570,11 @@ workflow.</p></li>
 <span class="w">    </span><span class="nt">"tts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"adapter"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pocket_tts"</span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"endpoint"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"base_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://localhost:8105"</span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"decision"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"decision"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"adapter"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"systemone"</span><span class="p">,</span><span class="w"> </span><span class="nt">"model_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cloudflare/clef-flash"</span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"endpoint"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"base_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://localhost:8120"</span><span class="p">}</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
@@ -1727,6 +1735,7 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
 <span class="w">        </span><span class="no">Identify tea only from the current caption, never state or RAG.</span>
 <span class="w">        </span><span class="no">If the tea name is unreadable, commit empty updates; do not retrieve or</span>
@@ -1768,25 +1777,32 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">interval_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">      </span><span class="nt">arguments</span><span class="p">:</span>
 <span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">          </span><span class="no">Describe the visible interior and contents of the kettle or pot.</span>
-<span class="w">          </span><span class="no">State whether water is visible inside and what supports that reading.</span>
-<span class="w">          </span><span class="no">If the contents are unclear, say so. Never infer.</span>
+<span class="w">          </span><span class="no">Inspect the physical target kettle or pot directly in view. Describe</span>
+<span class="w">          </span><span class="no">any visible liquid surface or level inside it. If the interior is</span>
+<span class="w">          </span><span class="no">clearly visible and dry, say so. If you cannot establish a direct</span>
+<span class="w">          </span><span class="no">view of the physical vessel or its contents, say the result is unknown.</span>
 <span class="w">      </span><span class="nt">result_field</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">answer</span>
 <span class="w">    </span><span class="nt">evidence</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">clef</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">        </span><span class="no">Judge the fresh caption semantically without requiring particular</span>
-<span class="w">        </span><span class="no">words. Set water_filled true when it reasonably shows water inside the</span>
-<span class="w">        </span><span class="no">vessel. Otherwise commit empty updates and message.</span>
+<span class="w">        </span><span class="no">Judge the fresh caption for water inside the physical target kettle</span>
+<span class="w">        </span><span class="no">or pot in direct view. A visible liquid surface or level inside that</span>
+<span class="w">        </span><span class="no">vessel establishes water. A clear view of an empty or dry interior</span>
+<span class="w">        </span><span class="no">contradicts this requirement. A depiction, an obscured interior, or</span>
+<span class="w">        </span><span class="no">any view that cannot establish the physical vessel or its contents</span>
+<span class="w">        </span><span class="no">leaves the result unknown.</span>
 <span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[]</span>
 <span class="w">    </span><span class="nt">voice</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">        </span><span class="no">Give instructions or verify with current_view. A user report is not</span>
-<span class="w">        </span><span class="no">visual confirmation. Confirm filled only from state water_filled or a</span>
-<span class="w">        </span><span class="no">current view showing the vessel interior and concrete water cues;</span>
-<span class="w">        </span><span class="no">otherwise say it is not yet visually confirmed.</span>
+<span class="w">        </span><span class="no">If asked to look for water, call current_view with this question: Describe</span>
+<span class="w">        </span><span class="no">visible liquid inside the physical target vessel in direct view. If the</span>
+<span class="w">        </span><span class="no">vessel or its contents cannot be established, say unknown.</span>
+<span class="w">        </span><span class="no">Answer what the view shows. Separately, report whether the guide has</span>
+<span class="w">        </span><span class="no">confirmed from state.water_filled in the user message. When false, say the</span>
+<span class="w">        </span><span class="no">guide is still checking. When true, say the guide has confirmed water.</span>
 <span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">current_view</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">complete_when</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">water_filled</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">next</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">heat_water</span>
@@ -1813,6 +1829,7 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
 <span class="w">        </span><span class="no">This step detects that heating is underway; it does not wait for the tea</span>
 <span class="w">        </span><span class="no">target temperature. Ignore target_temperature_c when deciding this</span>
@@ -1859,6 +1876,7 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
 <span class="w">        </span><span class="no">Judge when steeping starts, not when it finishes. Treat unconfirmed,</span>
 <span class="w">        </span><span class="no">unknown, unclear, or missing visual evidence as a hard stop: do not call</span>
@@ -1899,6 +1917,7 @@ workflow.</p></li>
 <span class="w">        </span><span class="nt">started_at_us</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$state.steeping_started_at_us</span>
 <span class="w">        </span><span class="nt">duration_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$state.steep_duration_s</span>
 <span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
 <span class="w">        </span><span class="no">Copy the fresh clock__timer expired boolean: set steeping_complete true</span>
 <span class="w">        </span><span class="no">only when expired is true. While false, commit empty updates/message.</span>
