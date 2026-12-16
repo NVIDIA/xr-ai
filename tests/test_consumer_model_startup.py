@@ -54,8 +54,12 @@ async def test_sample_does_not_register_model_health_probes(
         if "clef" not in expected_probes:
             profile.entries.pop("decision")
             workflow = yaml.safe_load(config.workflow_config.read_text())
-            workflow["steps"] = [step for step in workflow["steps"] if step["id"] != "fill_water"]
+            workflow["steps"] = [
+                step for step in workflow["steps"]
+                if step["id"] not in {"fill_water", "start_steeping", "steep_timer"}
+            ]
             workflow["steps"][0]["next"] = "heat_water"
+            workflow["steps"][-1].pop("next")
             config.workflow_config = tmp_path / "workflow.yaml"
             config.workflow_config.write_text(yaml.safe_dump(workflow))
         monkeypatch.setattr(app, "load_models_config", Mock(return_value=profile))
@@ -105,7 +109,7 @@ async def test_sample_does_not_register_model_health_probes(
 
 
 @pytest.mark.parametrize("step_id", [None, "fill_water", "check_kettle"])
-async def test_tea_startup_requires_clef_for_water_recipe(step_id, monkeypatch, tmp_path):
+async def test_tea_startup_requires_clef_for_water_and_immersion(step_id, monkeypatch, tmp_path):
     from xr_ai_models import load_models_config
 
     sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
@@ -123,7 +127,7 @@ async def test_tea_startup_requires_clef_for_water_recipe(step_id, monkeypatch, 
     monkeypatch.setattr(app, "load_models_config", Mock(return_value=models))
     monkeypatch.setattr(app, "setup_logging", Mock())
     config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
-    with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*requires? .*Clef.*decision"):
+    with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*start_steeping.*requires? .*Clef.*decision"):
         await app.run_app(config)
 
 

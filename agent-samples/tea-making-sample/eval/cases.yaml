@@ -714,3 +714,42 @@
   expected_effective_updates: {}
   expected_evidence_hits: 0
   expected_complete: false
+
+- name: immersion-does-not-infer-contact-from-co-presence
+  kind: observation
+  step: start_steeping
+  prior_evidence_hits: 1
+  observation: A real glass cup has a visible water line. A tea bag is visible, but its position relative to the water is unclear.
+  expected_decision: unknown
+  expected_effective_updates: {}
+  expected_evidence_hits: 1
+  expected_complete: false
+
+- name: immersion-rejects-visible-gap
+  kind: observation
+  step: start_steeping
+  prior_evidence_hits: 1
+  observation: A real tea bag hangs above the visible water surface, with a clear gap between the bag and the water.
+  expected_decision: negative
+  expected_effective_updates: {}
+  expected_evidence_hits: 0
+  expected_complete: false
+
+- name: immersion-rejects-visibly-dry-vessel
+  kind: observation
+  step: start_steeping
+  prior_evidence_hits: 1
+  observation: The glass cup on the table has a fully visible dry bottom and dry sides.
+  expected_decision: negative
+  expected_effective_updates: {}
+  expected_evidence_hits: 0
+  expected_complete: false
+
+- name: immersion-first-confirmation-from-photo-caption
+  kind: observation
+  step: start_steeping
+  observation: The photo shows a glass cup on the table with a clear liquid line. A tea bag crosses that line and is partly submerged.
+  expected_decision: positive
+  expected_effective_updates: {}
+  expected_evidence_hits: 1
+  expected_complete: false

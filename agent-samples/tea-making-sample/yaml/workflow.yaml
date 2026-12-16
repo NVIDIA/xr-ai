@@ -33,7 +33,7 @@ state:
     initial: false
   steeping_started_at_us:
     type: integer
-    description: Start time returned by clock__now.
+    description: Epoch microseconds recorded by the workflow when immersion is confirmed.
   steeping_started:
     type: boolean
     description: Whether tea is immersed and its start time is recorded.
@@ -194,34 +194,30 @@ steps:
       interval_s: 2
       arguments:
         question: >-
-          Look for two separately visible facts in one vessel: a water surface
-          or level; and a tea bag, infuser, or leaves entering or immersed in
-          that water. If either water or tea-water contact is not visible, say
-          it is unconfirmed. Note hazards.
+          Describe any visible liquid surface or level in the vessel and
+          whether a tea bag, infuser, or leaves touch that same liquid. Report
+          a visibly dry interior or a clear gap between the tea and liquid.
+          Say what is unclear if you cannot see the liquid or contact. Note
+          any visible hazards.
       result_field: answer
     evidence:
       pattern: "^accepted$"
       consecutive: 2
     agent:
-      mode: tools
+      mode: clef
       prompt: >-
-        Judge when steeping starts, not when it finishes. Treat unconfirmed,
-        unknown, unclear, or missing visual evidence as a hard stop: do not call
-        clock__now, and commit empty updates and message with unknown evidence.
-        Only when the fresh caption explicitly confirms both visible liquid and
-        tea visibly contacting that liquid inside the same vessel, first call
-        clock__now. Nearby, above, or outside the liquid does not count. Then
-        commit exactly its epoch_us as steeping_started_at_us with
-        steeping_started true. For any other caption, do not infer contact from
-        context or prior state; commit empty updates and message. Never invent or
-        replace a start time.
-      tools: [clock__now]
+        Judge tea and liquid contact from the fresh caption alone. Choose
+        positive when a tea bag, infuser, or leaves visibly touch liquid in
+        the same vessel. Choose negative when the caption clearly describes
+        a dry vessel or a visible gap between the tea and liquid. Choose
+        unknown when the caption does not establish contact, a dry interior,
+        or a gap. Mere co-presence and steam do not establish contact.
+        Use the visible details described in the caption.
     voice:
       prompt: >-
-        Give instructions or verify with current_view. A report or tea item in
-        a vessel is not confirmation. Require both visible water and visible
-        tea-water contact. The observation loop, not this answer, starts the
-        timer.
+        Give instructions or verify with current_view. Ask whether the tea
+        visibly touches liquid in the same vessel. Report what the view shows
+        and say when contact is unclear. The observation loop starts the timer.
       tools: [current_view]
     complete_when: {steeping_started: true}
     next: steep_timer
