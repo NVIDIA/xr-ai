@@ -12,8 +12,10 @@ from __future__ import annotations
 from ._hub import FakeHub, HubEvent, HubListener
 from ._models import FakeCall, FakeModels, ScriptExhausted, ToolCall
 from ._session import TestSession, test_session
+from .contract import LIFECYCLE_RULES, run_lifecycle_contract, run_lifecycle_rule
 
 __all__ = [
+    "LIFECYCLE_RULES",
     "FakeCall",
     "FakeHub",
     "FakeModels",
@@ -22,5 +24,7 @@ __all__ = [
     "ScriptExhausted",
     "TestSession",
     "ToolCall",
+    "run_lifecycle_contract",
+    "run_lifecycle_rule",
     "test_session",
 ]
