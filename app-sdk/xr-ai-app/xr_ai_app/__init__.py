@@ -30,16 +30,20 @@ from __future__ import annotations
 from ._base.enrollment import PerConnection, Persistent
 from ._base.frames import Frame, FrameStream
 from ._base.participant import Participant, Session, Turn, current_turn
+from ._base.profiles import Decision, Role, StructuredOutputError
 from .output import Sink, TextSink, output_started
 
 __all__ = [
+    "Decision",
     "Frame",
     "FrameStream",
     "Participant",
     "PerConnection",
     "Persistent",
+    "Role",
     "Session",
     "Sink",
+    "StructuredOutputError",
     "TextSink",
     "Turn",
     "current_turn",
