@@ -26,9 +26,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from xr_ai_dev_tls import (
+    ensure_development_certificates,
+    prepared_development_certificates,
+    read_public_root_ca,
+)
 
 from . import _lk_proxy
-from ._tls import _read_public_root_ca, ensure_development_certificates
 from ._token_server import _proxy_client_lifespan, _token_response, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
 
@@ -112,12 +116,15 @@ class WebServer:
             cert = self._cfg.cert_file or None
             key  = self._cfg.key_file  or None
             if not cert or not key:
-                # Off-loop: cert generation does RSA keygen and network probes.
-                cert, key, root_ca = await asyncio.to_thread(
-                    ensure_development_certificates, self._cfg.web_server_extra_sans
-                )
+                prepared = prepared_development_certificates()
+                if prepared is None:
+                    # Off-loop: cert generation does RSA keygen and network probes.
+                    prepared = await asyncio.to_thread(
+                        ensure_development_certificates, self._cfg.web_server_extra_sans
+                    )
+                cert, key, root_ca = prepared
                 self._served_development_leaf = pathlib.Path(cert).read_bytes()
-                logger.info("TLS: using auto-generated server leaf {}", cert)
+                logger.info("TLS: using development server leaf {}", cert)
             else:
                 logger.info(
                     "TLS: using externally supplied server certificate {}; /cert is disabled "
@@ -130,7 +137,7 @@ class WebServer:
             # development root ever has to be replaced.
             if root_ca is not None:
                 try:
-                    cert_bytes = _read_public_root_ca(root_ca)
+                    cert_bytes = read_public_root_ca(root_ca)
                 except ValueError as exc:
                     logger.warning(
                         "TLS: cannot expose root CA at {} through /cert: {}", root_ca, exc
@@ -193,7 +200,7 @@ class WebServer:
             ensure_development_certificates, self._cfg.web_server_extra_sans
         )
         leaf_bytes = pathlib.Path(cert).read_bytes()
-        root_bytes = _read_public_root_ca(root_ca)
+        root_bytes = read_public_root_ca(root_ca)
         if leaf_bytes != self._served_development_leaf:
             ssl_context = self._server.config.ssl if self._server is not None else None
             if ssl_context is None:

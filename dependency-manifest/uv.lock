@@ -622,6 +622,7 @@ version = "0.1.0"
 source = { editable = "../services/clef-server" }
 dependencies = [
     { name = "accelerate" },
+    { name = "einops" },
     { name = "fastapi" },
     { name = "huggingface-hub" },
     { name = "opentelemetry-api" },
@@ -640,6 +641,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", specifier = ">=1.2.0" },
+    { name = "einops", specifier = ">=0.8.1" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "huggingface-hub", specifier = ">=0.32.0" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
@@ -1324,7 +1326,6 @@ name = "device-io-hub"
 version = "0.1.0"
 source = { editable = "../services/device-io-hub" }
 dependencies = [
-    { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "livekit" },
@@ -1341,13 +1342,13 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "websockets", version = "15.0.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "xr-ai-dev-tls" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-logging" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", specifier = ">=42.0" },
     { name = "fastapi", specifier = ">=0.111" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "livekit", specifier = ">=1.1.16" },
@@ -1363,6 +1364,7 @@ requires-dist = [
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
     { name = "websockets", specifier = ">=12.0" },
+    { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
 ]
@@ -5085,7 +5087,7 @@ wheels = [
 
 [[package]]
 name = "pocket-tts"
-version = "3.1.0"
+version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
@@ -5100,14 +5102,15 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-25-xr-ai-dependency-manifest-repository') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-25-xr-ai-dependency-manifest-repository') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "sentencepiece" },
+    { name = "tokenizers" },
     { name = "torch" },
     { name = "typer" },
     { name = "typing-extensions" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b4/4d/2c97117deb4ce79adeaffa0d1aaf6d31dfd902b539fb48b211998fbb8eb5/pocket_tts-3.1.0.tar.gz", hash = "sha256:7991e312a36a5150da639d5cb1eda8ed3a5faf915dc725a51044564478c32580", size = 779123, upload-time = "2026-09-03T16:00:52.147Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/03/a5/e787a6b68ad100c1f33539e3f9108b32a08d65d94d18996927a3562cdd38/pocket_tts-4.0.1.tar.gz", hash = "sha256:bf3eb338bc5f80793afcff438cbbde33c62b8d1d43f7188a74df8b64c620a6fd", size = 912980, upload-time = "2026-10-21T13:15:19.116Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/52/83feb14ac0f70a433a4f360087c96536f60393764325a4fa17dae1c22fc7/pocket_tts-3.1.0-py3-none-any.whl", hash = "sha256:956d111e04387af6018b5cdcc44947ee576479b9c2772e574204867ec5de59c0", size = 77912, upload-time = "2026-09-03T16:00:50.553Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/33/e95df6d67fac720836b8240cb2512a253c0e64da85b9c485df31aad0ce71/pocket_tts-4.0.1-py3-none-any.whl", hash = "sha256:a6baf5fd9195399a632d7ef1cb75d4ee772b8d3534c85b90164b39c687a69961", size = 100708, upload-time = "2026-10-21T13:15:17.127Z" },
 ]
 
 [[package]]
@@ -5136,7 +5139,7 @@ requires-dist = [
     { name = "hf-xet", specifier = ">=1.1.2,<2.0.0" },
     { name = "huggingface-hub", specifier = ">=0.32.0" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
-    { name = "pocket-tts", specifier = "==3.1.0" },
+    { name = "pocket-tts", specifier = "==4.0.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "torch", specifier = ">=2.5.0" },
@@ -8111,10 +8114,12 @@ repository = [
     { name = "tea-making-worker" },
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-conversation" },
+    { name = "xr-ai-dev-tls" },
     { name = "xr-ai-gpu" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
     { name = "xr-ai-launcher" },
+    { name = "xr-ai-livekit-server" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-model-server-stack" },
     { name = "xr-ai-models", extra = ["riva", "speaker"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -8171,10 +8176,12 @@ requires-dist = [
     { name = "vlm-server", marker = "extra == 'vllm'", editable = "../services/vlm-server" },
     { name = "xr-ai-agent-runtime", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-conversation", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-conversation" },
+    { name = "xr-ai-dev-tls", marker = "extra == 'repository'", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-gpu", marker = "extra == 'repository'", editable = "../utils/xr-ai-gpu" },
     { name = "xr-ai-hub-client", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-interaction" },
     { name = "xr-ai-launcher", marker = "extra == 'repository'", editable = "../utils/xr-ai-launcher" },
+    { name = "xr-ai-livekit-server", marker = "extra == 'repository'", editable = "../services/livekit-server" },
     { name = "xr-ai-logging", marker = "extra == 'repository'", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-model-server-stack", marker = "extra == 'repository'", editable = "../utils/xr-ai-model-server-stack" },
     { name = "xr-ai-models", extras = ["riva", "speaker"], marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-models" },
@@ -8196,6 +8203,23 @@ requires-dist = [
     { name = "xr-video-memory-service", marker = "extra == 'repository'", editable = "../services/video-memory-service" },
 ]
 provides-extras = ["repository", "vllm"]
+
+[[package]]
+name = "xr-ai-dev-tls"
+version = "0.1.0"
+source = { editable = "../utils/xr-ai-dev-tls" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "loguru" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=42.0" },
+    { name = "loguru" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
 
 [[package]]
 name = "xr-ai-gpu"
@@ -8238,6 +8262,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "xr-ai-gpu", editable = "../utils/xr-ai-gpu" }]
+
+[[package]]
+name = "xr-ai-livekit-server"
+version = "0.1.0"
+source = { editable = "../services/livekit-server" }
+dependencies = [
+    { name = "loguru" },
+    { name = "pyyaml" },
+    { name = "xr-ai-logging" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "loguru" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+]
 
 [[package]]
 name = "xr-ai-logging"
@@ -8345,10 +8386,12 @@ dependencies = [
     { name = "pyyaml" },
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-conversation" },
+    { name = "xr-ai-dev-tls" },
     { name = "xr-ai-gpu" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
     { name = "xr-ai-launcher" },
+    { name = "xr-ai-livekit-server" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-model-server-stack" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -8381,10 +8424,12 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-conversation", editable = "../agent-sdk/xr-ai-conversation" },
+    { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-gpu", editable = "../utils/xr-ai-gpu" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
     { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
+    { name = "xr-ai-livekit-server", editable = "../services/livekit-server" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },

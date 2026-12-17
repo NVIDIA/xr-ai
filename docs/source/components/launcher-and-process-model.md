@@ -185,9 +185,10 @@ With `start_local_livekit=True`, the launcher probes `127.0.0.1:7880` for the
 stock hub configuration. If the endpoint is free, it starts the standalone
 LiveKit process before the declared stack. When both credential variables are
 unset, it passes one generated credential pair to LiveKit and the hub via
-`Process.environment`. During shutdown it stops the LiveKit process it started
-after the other owned processes. An existing server stays running when the
-sample exits. See {ref}`start-livekit-server` for sample setup.
+`Process.environment`. Before starting either service, the launcher prepares
+cached TLS files if the hub uses development HTTPS. At shutdown, it stops the
+LiveKit process it started after the other owned processes. An existing server
+stays running when the sample exits. See {ref}`start-livekit-server` for setup.
 
 ### The `--ready-file` protocol
 

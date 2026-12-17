@@ -6,11 +6,16 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import fcntl
+import json
 import shutil
 import ssl
 import stat
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
@@ -18,9 +23,11 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from device_io_hub.transport.livekit import _tls, _web_server
+from device_io_hub.transport.livekit import _web_server
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from loguru import logger
+from xr_ai_dev_tls import __main__ as _tls_cli
+from xr_ai_dev_tls import _certificates as _tls
 
 from _helpers_subprocess import pick_free_port
 
@@ -254,10 +261,104 @@ def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     root_pem = Path(root_path).read_bytes()
     root_key_pem = Path(_tls._ROOT_KEY_FILE).read_bytes()
     Path(root_path).write_bytes(root_pem + root_key_pem)
-    exposed = _tls._read_public_root_ca(root_path)
+    exposed = _tls.read_public_root_ca(root_path)
 
     assert exposed == root_pem
     assert b"PRIVATE KEY" not in exposed
+
+
+@pytest.mark.parametrize("web_config", [
+    "",
+    "enable_web_server: false",
+    "enable_web_server: true\nweb_server_tls: false",
+    "enable_web_server: true\ncert_file: custom.crt\nkey_file: custom.key",
+])
+def test_preflight_skips_hubs_without_development_https(cert_env: Path, web_config: str) -> None:
+    config = cert_env / "device_io_hub.yaml"
+    config.write_text(web_config)
+
+    assert _tls_cli.prepare_for_hub(config) is None
+    assert not _tls._ROOT_CERT_FILE.exists()
+
+
+def test_preflight_cli_handles_keyboard_interrupt(monkeypatch, capsys) -> None:
+    def interrupt(_config):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_tls_cli, "prepare_for_hub", interrupt)
+    monkeypatch.setattr(sys, "argv", ["xr_ai_dev_tls", "--config", "device_io_hub.yaml"])
+
+    with pytest.raises(SystemExit) as caught:
+        _tls_cli.run()
+
+    assert caught.value.code == 130
+    assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["not json", '["/cert", "/key"]', '["relative", "/key", "/ca"]'])
+def test_prepared_tls_rejects_invalid_paths(monkeypatch, value) -> None:
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", value)
+
+    with pytest.raises(ValueError, match="Invalid prepared development TLS paths"):
+        _tls.prepared_development_certificates()
+
+
+def test_cache_provisioning_waits_for_another_owner(cert_env: Path, monkeypatch) -> None:
+    lock_attempted = Event()
+    real_flock = fcntl.flock
+    expected = ("cert", "key", "ca")
+
+    def observe_flock(lock, flags):
+        lock_attempted.set()
+        real_flock(lock, flags)
+
+    monkeypatch.setattr(_tls.fcntl, "flock", observe_flock)
+    monkeypatch.setattr(_tls, "_ensure_cached_certificates", lambda _sans: expected)
+    with (cert_env / "development-tls.lock").open("a") as lock, ThreadPoolExecutor() as pool:
+        real_flock(lock, fcntl.LOCK_EX)
+        try:
+            pending = pool.submit(_tls.ensure_development_certificates)
+            assert lock_attempted.wait(timeout=2)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.05)
+        finally:
+            real_flock(lock, fcntl.LOCK_UN)
+        assert pending.result(timeout=2) == expected
+
+
+async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
+    cert_env: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = cert_env / "device_io_hub.yaml"
+    config.write_text("enable_web_server: true\nweb_server_extra_sans: dev.example.com\n")
+    paths = _tls_cli.prepare_for_hub(config)
+    assert paths is not None
+    leaf_path, _, root_path = paths
+    assert "dev.example.com" in _tls._cert_san_entries(_cert(leaf_path))
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps(paths))
+    monkeypatch.setattr(
+        _web_server,
+        "ensure_development_certificates",
+        lambda *_: pytest.fail("the stock hub must use the prepared certificate on startup"),
+    )
+    port = pick_free_port(8080)
+    cfg = LiveKitConnectorConfig(
+        api_key="test-key",
+        api_secret="test-secret-at-least-32-bytes-long",
+        web_server_host="127.0.0.1",
+        web_server_port=port,
+    )
+    server = _web_server.WebServer(cfg)
+    await server.start()
+    try:
+        context = ssl.create_default_context(cafile=root_path)
+        async with httpx.AsyncClient(verify=context, trust_env=False) as client:
+            response = await client.get(f"https://localhost:{port}/cert")
+    finally:
+        await server.stop()
+
+    assert response.status_code == 200
+    assert response.content == Path(root_path).read_bytes()
 
 
 async def test_external_certificates_terminate_https_without_exposing_leaf(

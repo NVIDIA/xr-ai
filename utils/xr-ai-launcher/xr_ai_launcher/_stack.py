@@ -216,6 +216,19 @@ def _strip_conflicting_cudnn(ld_library_path: str | None) -> tuple[str | None, l
     return (os.pathsep.join(kept) if kept else None), dropped
 
 
+def _project_command(project: Path, command: str) -> list[str]:
+    if shutil.which("uv"):
+        # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
+        return ["uv", "run", "--quiet", "--project", str(project), command]
+    return [sys.executable, "-m", command]
+
+
+def _child_environment(proc: Process) -> dict[str, str]:
+    env = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
+    env.update(proc.environment)
+    return env
+
+
 def _spawn(
     proc: Process,
     base: Path,
@@ -227,11 +240,7 @@ def _spawn(
 ) -> subprocess.Popen:
     project = (base / proc.project).resolve()
 
-    if shutil.which("uv"):
-        # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
-        cmd: list[str] = ["uv", "run", "--quiet", "--project", str(project), proc.command]
-    else:
-        cmd = [sys.executable, "-m", proc.command]
+    cmd = _project_command(project, proc.command)
 
     config_path = (base / proc.config).resolve() if proc.config is not None else None
     if config_path is not None:
@@ -244,8 +253,7 @@ def _spawn(
         config_path=config_path,
     )
 
-    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-    env.update(proc.environment)
+    env = _child_environment(proc)
     # The child can record this launcher's dedicated session without creating
     # a nested session that would escape _shutdown's SIGKILL escalation.
     env[_PROCESS_GROUP_OWNER_ENV] = proc.command
@@ -636,20 +644,56 @@ def _local_livekit(enabled: bool) -> Iterator[Process | None]:
         yield process
 
 
-def _with_local_livekit(
-    processes: Sequence[Process | Parallel], livekit: Process,
+def _prepare_development_tls(base: Path, hub: Process, cancellation: _Cancellation) -> dict[str, str]:
+    if hub.config is None:
+        return {}
+    command = _project_command((base / hub.project).resolve(), "xr_ai_dev_tls")
+    command += ["--config", str((base / hub.config).resolve())]
+    try:
+        proc = subprocess.Popen(
+            command, env=_child_environment(hub), stdout=subprocess.PIPE, text=True, start_new_session=True,
+        )
+    except OSError as exc:
+        cancellation.check()
+        raise SystemExit(f"Could not prepare the development TLS certificate: {exc}") from None
+
+    try:
+        while True:
+            cancellation.check()
+            try:
+                output, _ = proc.communicate(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                continue
+            break
+        cancellation.check()
+    except BaseException:
+        _shutdown({"development TLS": proc})
+        raise
+    finally:
+        proc.stdout.close()
+
+    if proc.returncode != 0:
+        raise SystemExit(f"Could not prepare the development TLS certificate (status {proc.returncode}).")
+    paths = output.strip()
+    return {"_XR_AI_PREPARED_DEV_TLS": paths} if paths else {}
+
+
+def _with_sample_livekit(
+    processes: Sequence[Process | Parallel],
+    livekit: Process | None,
+    hub_environment: dict[str, str],
 ) -> Sequence[Process | Parallel]:
-    def with_credentials(process: Process) -> Process:
+    def with_environment(process: Process) -> Process:
         if process.command != "device_io_hub":
             return process
-        return replace(process, environment={**process.environment, **livekit.environment})
+        return replace(process, environment={**process.environment, **hub_environment})
 
-    prepared: list[Process | Parallel] = [livekit]
+    prepared: list[Process | Parallel] = [livekit] if livekit is not None else []
     for item in processes:
         if isinstance(item, Parallel):
-            prepared.append(Parallel([with_credentials(process) for process in item.processes]))
+            prepared.append(Parallel([with_environment(process) for process in item.processes]))
         else:
-            prepared.append(with_credentials(item))
+            prepared.append(with_environment(item))
     return prepared
 
 
@@ -681,6 +725,8 @@ def run_stack(
     separate LiveKit service before the hub. It generates one credential
     pair for both processes when neither credential variable is set. The
     launcher stops the owned service after the other owned processes.
+    Before spawning either service, it prepares the development HTTPS
+    certificate described by the stock hub config.
 
     Pass ``health_port`` as an integer TCP port (1–65535) to expose
     ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
@@ -760,8 +806,15 @@ def run_stack(
         tempfile.TemporaryDirectory(prefix="xr-ai-") as _tmpdir,
     ):
         tmpdir = Path(_tmpdir)
-        if local_livekit is not None:
-            processes = _with_local_livekit(processes, local_livekit)
+        if start_local_livekit:
+            cancellation.check()
+            hub = next((
+                p for p in declared if p.command == "device_io_hub" and p.launch_mode != "reuse"
+            ), None)
+            hub_environment = _prepare_development_tls(base, hub, cancellation) if hub is not None else {}
+            if local_livekit is not None:
+                hub_environment.update(local_livekit.environment)
+            processes = _with_sample_livekit(processes, local_livekit, hub_environment)
         try:
             for item in processes:
                 cancellation.check()

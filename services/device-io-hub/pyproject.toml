@@ -37,7 +37,7 @@ dependencies = [
     # Config file
     "pyyaml>=6.0",
     # TLS certificate generation
-    "cryptography>=42.0",
+    "xr-ai-dev-tls",
     # NVENC video recording (opt-in at runtime via video_recording.enabled in YAML)
     "PyNvVideoCodec>=2.2",
 ]
@@ -49,6 +49,7 @@ device_io_capture_render = "device_io_hub.capture._render_cli:run"
 
 [tool.uv.sources]
 xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
+xr-ai-dev-tls = { path = "../../utils/xr-ai-dev-tls", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 
 [tool.hatch.build.targets.wheel]

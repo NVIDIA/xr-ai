@@ -250,11 +250,13 @@ It is also the supported native C++ path when the executable runs with
 `--secure --port 8080`. The native executable's port 7880 default is an
 insecure debugging exception.
 
-On first run DeviceIOHub generates a stable development root CA and a server
-leaf signed by that root under `~/.local/share/xr-ai/`:
+With a stock hub configuration, the sample launcher prepares the development
+root CA and its signed server leaf before starting either service. Otherwise,
+DeviceIOHub prepares the files at startup if it needs them. Both use the same
+cache under `~/.local/share/xr-ai/`.
 
-- `root-ca.crt` and `root-ca.key` are the stable trust anchor. Only the public
-  certificate is available from `/cert`; the private key never leaves the hub.
+- `root-ca.crt` and `root-ca.key` are the stable trust anchor. The `/cert`
+  endpoint serves the public certificate. The private key stays in the cache.
 - `web-server.crt` and `web-server.key` are the CA-signed server leaf and its
   private key. The web server presents this leaf for HTTPS and WSS.
 

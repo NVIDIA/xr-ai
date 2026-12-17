@@ -4,6 +4,7 @@
 """Unit tests for xr_ai_launcher._stack data structures and pure helpers."""
 from __future__ import annotations
 
+import json
 import os
 import signal
 import socket
@@ -194,8 +195,8 @@ class _FakePopen:
         return None
 
 
-@pytest.mark.parametrize("parallel", [False, True])
-def test_stock_sample_starts_local_livekit_and_shares_ephemeral_credentials(monkeypatch, tmp_path, parallel):
+@pytest.mark.parametrize(("parallel", "use_tls"), [(False, True), (True, True), (False, False)])
+def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_path, parallel, use_tls):
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
@@ -204,6 +205,23 @@ def test_stock_sample_starts_local_livekit_and_shares_ephemeral_credentials(monk
     monkeypatch.setattr(_stack, "_monitor", Mock(return_value=None))
     events = []
     specs = []
+
+    tls_paths = tuple(str(tmp_path / name) for name in ("web-server.crt", "web-server.key", "root-ca.crt"))
+
+    def prepare_tls(command, **kwargs):
+        assert command == [
+            "uv", "run", "--quiet", "--project", str(tmp_path / "hub"),
+            "xr_ai_dev_tls", "--config", str(tmp_path / "yaml/device_io_hub.yaml"),
+        ]
+        assert kwargs["start_new_session"]
+        assert kwargs["env"]["XR_AI_TEST_HUB_SETTING"] == "hub-only"
+        events.append("prepare TLS")
+        process = Mock(returncode=0)
+        process.communicate.return_value = (json.dumps(tls_paths) if use_tls else "", None)
+        return process
+
+    monkeypatch.setattr(_stack.shutil, "which", lambda _name: "/usr/bin/uv")
+    monkeypatch.setattr(_stack.subprocess, "Popen", prepare_tls)
 
     def spawn(process, *_args, **_kwargs):
         specs.append(process)
@@ -219,7 +237,10 @@ def test_stock_sample_starts_local_livekit_and_shares_ephemeral_credentials(monk
     monkeypatch.setattr(_stack, "_spawn", spawn)
     monkeypatch.setattr(_stack, "_wait_ready", ready)
     monkeypatch.setattr(_stack, "_shutdown", shutdown)
-    hub = _stack.Process("hub", "hub", "device_io_hub")
+    hub = _stack.Process(
+        "hub", "hub", "device_io_hub", config="yaml/device_io_hub.yaml",
+        environment={"XR_AI_TEST_HUB_SETTING": "hub-only"},
+    )
     worker = _stack.Process("worker", "worker", "worker")
 
     def parallel_ready(group, *_args, **_kwargs):
@@ -235,13 +256,63 @@ def test_stock_sample_starts_local_livekit_and_shares_ephemeral_credentials(monk
         ["start hub", "start worker", "ready hub", "ready worker"] if parallel
         else ["start hub", "ready hub", "start worker", "ready worker"]
     )
-    assert events == ["start livekit", "ready livekit", *child_order, "stop hub, worker", "stop livekit"]
+    assert events == ["prepare TLS", "start livekit", "ready livekit", *child_order, "stop hub, worker", "stop livekit"]
     livekit, launched_hub, launched_worker = specs
-    assert livekit.environment == launched_hub.environment
     assert livekit.environment.keys() == {"LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"}
+    expected_hub_environment = {**hub.environment, **livekit.environment}
+    if use_tls:
+        expected_hub_environment["_XR_AI_PREPARED_DEV_TLS"] = json.dumps(tls_paths)
+    assert launched_hub.environment == expected_hub_environment
     assert len(livekit.environment["LIVEKIT_API_SECRET"]) >= 32
-    assert not launched_worker.environment and not hub.environment
+    assert not launched_worker.environment
+    assert hub.environment == {"XR_AI_TEST_HUB_SETTING": "hub-only"}
     assert "LIVEKIT_API_KEY" not in os.environ and "LIVEKIT_API_SECRET" not in os.environ
+
+
+def test_failed_development_tls_preflight_starts_no_children(monkeypatch, tmp_path):
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
+    monkeypatch.setattr(_stack, "load_credentials", Mock())
+    preflight = Mock(returncode=1)
+    preflight.communicate.return_value = ("", None)
+    monkeypatch.setattr(_stack.subprocess, "Popen", Mock(return_value=preflight))
+    spawn = Mock()
+    monkeypatch.setattr(_stack, "_spawn", spawn)
+    hub = _stack.Process("hub", "hub", "device_io_hub", config="yaml/device_io_hub.yaml")
+
+    with pytest.raises(SystemExit, match="Could not prepare the development TLS certificate"):
+        _stack.run_stack([hub], tmp_path, start_local_livekit=True)
+
+    spawn.assert_not_called()
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
+@pytest.mark.parametrize("child_exits", [False, True])
+def test_interrupted_development_tls_preflight_preserves_exit_status(monkeypatch, tmp_path, signum, child_exits):
+    preflight = Mock(returncode=1)
+    shutdown = Mock()
+    monkeypatch.setattr(_stack.subprocess, "Popen", Mock(return_value=preflight))
+    monkeypatch.setattr(_stack, "_shutdown", shutdown)
+    hub = _stack.Process("hub", "hub", "device_io_hub", config="yaml/device_io_hub.yaml")
+
+    def interrupt(*, timeout):
+        if preflight.communicate.call_count > 1:
+            raise AssertionError("polled the preflight again after cancellation")
+        signal.raise_signal(signum)
+        if child_exits:
+            return "", None
+        raise subprocess.TimeoutExpired("xr_ai_dev_tls", timeout)
+
+    preflight.communicate.side_effect = interrupt
+    with _stack._Cancellation() as cancellation:
+        with pytest.raises(SystemExit) as caught:
+            _stack._prepare_development_tls(tmp_path, hub, cancellation)
+
+    assert caught.value.code == 128 + signum
+    shutdown.assert_called_once_with({"development TLS": preflight})
+    preflight.stdout.close.assert_called_once()
 
 
 def test_local_livekit_selection_reuses_listener_and_honors_explicit_server(monkeypatch, tmp_path):

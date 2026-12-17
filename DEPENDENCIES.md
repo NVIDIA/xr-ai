@@ -262,6 +262,19 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 ### Utilities
 
+#### `xr-ai-dev-tls` — [`utils/xr-ai-dev-tls/`](utils/xr-ai-dev-tls/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `cryptography>=42.0`
+  - `loguru`
+  - `pyyaml>=6.0`
+- Optional dependency groups: none
+- Commands:
+  - `xr_ai_dev_tls` → `xr_ai_dev_tls.__main__:run`
+
 #### `xr-ai-gpu` — [`utils/xr-ai-gpu/`](utils/xr-ai-gpu/)
 
 - Python: `>=3.11,<3.15`
@@ -402,7 +415,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `websockets>=12.0`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
-  - `cryptography>=42.0`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
   - `PyNvVideoCodec>=2.2`
 - Optional dependency groups: none
 - Commands:
@@ -1023,6 +1036,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
   - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
@@ -1089,6 +1103,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `clef-server` → [`clef-server`](services/clef-server/) (local, editable)
     - `cloudxr-runtime` → [`cloudxr-runtime`](services/cloudxr-runtime/) (local, editable)
     - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
+    - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
     - `magpie-tts-server` → [`magpie-tts-server`](services/magpie-tts/) (local, editable)
     - `xr-openxr-service` → [`xr-openxr-service`](services/openxr-service/) (local, editable)
     - `pocket-tts-server` → [`pocket-tts-server`](services/pocket-tts/) (local, editable)
@@ -1096,6 +1111,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `stt-server` → [`stt-server`](services/stt-server/) (local, editable)
     - `xr-video-memory-service` → [`xr-video-memory-service`](services/video-memory-service/) (local, editable)
     - `xr-ai-tests` → [`xr-ai-tests`](tests/) (local, editable)
+    - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
     - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
     - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
     - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -1180,6 +1196,8 @@ Keep non-obvious fan-out in the same change:
 
 - `utils/xr-ai-gpu/` has zero runtime dependencies and uses only the standard library.
 - `utils/xr-ai-launcher/` depends only on `xr-ai-gpu`; neither pulls in service dependencies.
+  It runs the development TLS CLI in a subprocess using the hub project.
+- `utils/xr-ai-dev-tls/` depends only on `cryptography`, `loguru`, and `pyyaml`.
 - `utils/xr-ai-logging/` depends only on `loguru`.
 - `utils/xr-ai-vllm/` depends only on `xr-ai-launcher`. Adding other dependencies would
   defeat docker mode by pulling vLLM-side packages into the wrapper environment.

@@ -405,11 +405,12 @@ network debugging path. Refer to {doc}`/getting_started/networking`.
 
 The web server (`_web_server.py`) mounts `/rtc` and proxies LiveKit
 signaling to `lk_internal_url` (`_lk_proxy.py`). It terminates TLS on
-`web_server_port` (8080 by default) when `web_server_tls` is enabled. On first
-run, it generates a stable development root CA and a signed `CA:FALSE`
-server leaf (SAN coverage and rotation:
-[Networking](../getting_started/networking.md)); supply `cert_file` and
-`key_file` to use your own.
+`web_server_port` (8080 by default) when `web_server_tls` is enabled. The
+launcher prepares the development root CA and signed `CA:FALSE` leaf before
+starting a sample with its stock hub configuration. DeviceIOHub prepares the
+same cached files at startup if it needs them. See
+[Networking](../getting_started/networking.md) for SAN coverage and renewal.
+Set `cert_file` and `key_file` to use your own certificate.
 The proxy handles versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths.
 It forwards SDK authentication such as the LiveKit Swift SDK's
 `Authorization: Bearer` and keeps browser cookies on the hub origin.

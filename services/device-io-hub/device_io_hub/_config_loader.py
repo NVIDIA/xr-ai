@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 
 from loguru import logger
+from xr_ai_dev_tls import normalize_extra_sans
 
 from device_io_hub._livekit_settings import livekit_credentials, read_yaml_mapping
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
@@ -112,14 +113,7 @@ def load_config() -> LiveKitConnectorConfig:
             data[key] = _resolve_path(data[key], base)
 
     if "web_server_extra_sans" in data:
-        sans = data["web_server_extra_sans"]
-        if sans is None:
-            data["web_server_extra_sans"] = []
-        elif isinstance(sans, str):
-            data["web_server_extra_sans"] = [sans]
-        elif not isinstance(sans, list):
-            logger.warning("web_server_extra_sans must be a list of strings; ignoring {!r}", sans)
-            data["web_server_extra_sans"] = []
+        data["web_server_extra_sans"] = normalize_extra_sans(data["web_server_extra_sans"])
 
     filtered = {k: v for k, v in data.items() if k in valid}
 
