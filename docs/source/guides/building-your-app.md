@@ -226,8 +226,8 @@ Follow {doc}`/guides/deploying-with-nim` to configure and validate the STT, LLM,
 VLM, and TTS roles in the application's `yaml/models.json`. Retain the `router`
 role and start Clef separately or use a compatible decision endpoint as that
 guide describes. Keep a copy of the local profile before replacing its entries.
-Apply the guide's voice-gate settings for hosted speech to disable the copied
-local speaker backend. Start the application after endpoint validation.
+Replace the copied `speaker_stt` entry with the hosted `stt` entry, as the
+guide describes, to select hosted speech. Start the application after endpoint validation.
 
 ### Start the application
 
@@ -259,7 +259,7 @@ targets before handing the application to its user.
 
 The application launcher owns only DeviceIOHub, the worker, and any other
 application processes. The separate model-server launcher owns shared model
-startup and readiness. The voice runtime checks required speaker ASR
+startup and readiness. The voice runtime checks speaker ASR
 readiness, and the copied worker checks LLM, router, and VLM health before
 announcing readiness; it does not perform VLM inference as a startup warmup.
 Adapt those probes to the capabilities the application retains. When a model

@@ -99,6 +99,30 @@ for the default English artifact revisions.
 Restart the model stack before workers. Refer to
 {doc}`/guides/customizing-model-servers` for model startup and shutdown.
 
+(speaker-asr-model-profile-migration)=
+### Speaker ASR selected by the model profile
+
+The model profile now selects speech input and holds the speaker-ASR address;
+the voice-gate YAML only tunes speaker ASR. Remove `enabled`, `backend`, and
+`base_url` from the voice-gate `speaker` mapping. They now fail at load with a
+message naming their replacement. Keep only `diagnostics`, `timeout_s`,
+`activity_threshold`, `silence_duration`, and `max_utterance_s` there, and move
+any conversation controls to `conversation`. To use speaker ASR, add this entry
+to the worker's model profile:
+
+```json
+"speaker_stt": {
+  "adapter": {"preset": "speaker_stt"},
+  "endpoint": {"base_url": "http://127.0.0.1:8102"}
+}
+```
+
+`VoiceAgent.from_models` selects speaker ASR for a `speaker_stt` entry and
+batch STT for an `stt` entry; it raises `ValueError` for both or neither.
+Speaker ASR always waits for its service; the former `backend: auto` fallback to
+batch STT is removed. Direct `VoiceAgent` callers pass exactly one of `stt` or
+`speaker_base_url`.
+
 ## Earlier releases
 
 (changes-since-v0-3-0-beta)=

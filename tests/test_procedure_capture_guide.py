@@ -183,7 +183,6 @@ def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
     assert services["stt"].command == "stt_server"
     assert Path(services["stt"].project) == _SAMPLE.parents[1] / "services/stt-server"
     gate = load_voice_gate_config(config.voice_gate_yaml)
-    assert gate._speaker is None
     assert gate._conversation is None
 
     stopped = []

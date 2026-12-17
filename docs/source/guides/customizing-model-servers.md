@@ -54,15 +54,15 @@ embeddings. XR rendering uses one Omni server for its LLM roles and does not
 need embeddings. Hubs, workers, RAG, scene, and rendering processes remain in
 the agent launcher; the model launcher brings up inference servers only.
 
-The conversation example, Simple VLM, lab monitoring, tea making, and XR render
-workers require speaker ASR on port 8102. They do not contain a batch-STT model
-role or automatically fall back to the batch server on 8103. Procedure capture
-and guide uses batch STT on port 8103 with speaker selection disabled.
-For explicit batch speech, replace `speaker-stt` with `stt` in the sample's
-launcher service list and every selected hardware YAML, add the existing
-batch adapter under `models.stt` in the worker profile, and disable
-`speaker.enabled` in the selected voice-gate YAML. To use automatic selection,
-retain both servers and a real batch client. Refer to
+The worker's model profile selects its speech input. The conversation example,
+Simple VLM, lab monitoring, tea making, and XR render workers have a
+`speaker_stt` entry for speaker ASR on port 8102 and no batch-STT `stt` entry;
+they never fall back to the batch server on 8103. Procedure capture and guide
+has an `stt` entry for batch STT on port 8103. For explicit batch speech,
+replace `speaker-stt` with `stt` in the sample's launcher service list and every
+selected hardware YAML, and replace the `speaker_stt` entry in the worker
+profile with the existing batch adapter under `models.stt`. A profile with both
+entries fails at worker construction. Refer to
 {doc}`/reference/agent-sdk-voice` for backend policy.
 
 ## Start, develop, and stop

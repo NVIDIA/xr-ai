@@ -47,11 +47,12 @@ def test_sample_stack_matches_required_worker_speech(sample, services, tmp_path)
     assert cfg["host"] == "127.0.0.1"
     assert Path(cfg["model_cache"]) == _ROOT / "models"
     model_file = "models.local.json" if sample == "tea-making-sample" else "models.json"
-    assert "stt" not in load_models_config(base / "yaml" / model_file).entries
+    models = load_models_config(base / "yaml" / model_file)
+    # The worker's speech input is speaker ASR at the launched service's address.
+    assert "stt" not in models.entries
+    assert models.stt("speaker_stt").base_url == f"http://{cfg['host']}:{cfg['port']}"
     for gate_file in (base / "yaml").glob("voice_gate*.yaml"):
-        gate = load_voice_gate_config(gate_file)
-        assert gate._speaker.backend == "required"
-        assert gate._speaker.base_url == f"http://{cfg['host']}:{cfg['port']}"
+        load_voice_gate_config(gate_file)
 
 
 def test_explicit_batch_selection_remains_independent(tmp_path, monkeypatch):

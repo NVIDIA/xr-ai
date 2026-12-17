@@ -9,8 +9,9 @@
 # A sample's own models.json remains authoritative for that sample.
 # YAML is supported by the worker-side SDK; launcher deployment profiles must
 # remain JSON. Do not replace a launcher's models.json with this file.
-# Speaker-conditioned ASR is configured separately in voice_gate.yaml; the stt
-# role below is ordinary batch STT, needed only when the application uses it.
+# VoiceAgent.from_models takes speech input from exactly one of two roles:
+# speaker_stt (speaker-conditioned streaming ASR) or stt (ordinary batch STT).
+# Keep one of them; voice_gate.yaml tunes speaker ASR but does not select it.
 
 models:
   # Logical role names are application-defined; use the same names in make_*.
@@ -48,6 +49,13 @@ models:
       preset: parakeet_stt
     endpoint:
       base_url: http://127.0.0.1:8103
+  # Speaker ASR has no make_stt client; its timeout is speaker.timeout_s in
+  # voice_gate.yaml, and the endpoint takes no api_key_env.
+  speaker_stt:
+    adapter:
+      preset: speaker_stt
+    endpoint:
+      base_url: http://127.0.0.1:8102  # HTTP origin with a port, no path.
   tts:
     adapter:
       preset: pocket_tts

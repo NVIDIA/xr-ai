@@ -41,7 +41,7 @@ def _build_voice_pipeline(
     on_final_transcript: Callable[[str, str, int], Awaitable[None]] | None = None,
     text_topic: str = "agent.response",
     idle_timeout_secs: float | None = None,
-    use_speaker_asr: bool = False,
+    speaker_base_url: str | None = None,
 ) -> tuple[Pipeline, PipelineWorker]:
     """Assemble the unified voice pipeline.
 
@@ -65,9 +65,13 @@ def _build_voice_pipeline(
     rather than inheriting pipecat's default, which is ``cancel_on_idle_timeout
     =True`` at ``IDLE_TIMEOUT_SECS`` — i.e. on by default upstream, which would
     silently drop idle sessions.
+
+    ``speaker_base_url`` selects speaker ASR at that address; otherwise the
+    pipeline transcribes with batch ``stt``.
     """
-    voice_gate_proc = VoiceGateProcessor(cfg=voice_gate_cfg, tts=tts)
-    voice_gate_proc._use_speaker_asr = use_speaker_asr
+    voice_gate_proc = VoiceGateProcessor(
+        cfg=voice_gate_cfg, tts=tts, use_speaker_asr=speaker_base_url is not None,
+    )
     # Control phrases and closed-session speech must not reach caption sinks.
     if voice_gate_cfg._conversation is not None:
         voice_gate_proc._on_conversation_transcript = on_final_transcript
@@ -81,13 +85,12 @@ def _build_voice_pipeline(
     voice_gate_proc.set_tts_response_active_probe(
         streaming_tts.has_active_response,
     )
-    if use_speaker_asr:
-        if voice_gate_cfg._speaker is None:
-            raise ValueError("speaker ASR needs speaker configuration")
+    if speaker_base_url is not None:
         speaker_cfg = replace(voice_gate_cfg._speaker, silence_duration=vad_cfg.silence_duration)
         speaker_cfg._validate()
         vad_stt = _SpeakerSttProcessor(
             cfg=speaker_cfg,
+            base_url=speaker_base_url,
             on_partial_transcript=(
                 voice_gate_proc.handle_partial_transcript
                 if voice_gate_cfg._conversation is not None else None

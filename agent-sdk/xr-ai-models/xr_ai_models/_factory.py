@@ -4,7 +4,7 @@
 """``make_*`` constructors that dispatch a :class:`Spec` to a concrete client."""
 from __future__ import annotations
 
-from ._config import KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, ModelsConfig
+from ._config import KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SPEAKER_STREAM, KIND_SYSTEMONE, ModelsConfig
 from ._ocr import NemotronOCR
 from ._openai_compat import (
     OpenAICompatEmbedding,
@@ -171,6 +171,11 @@ def make_stt(config: ModelsConfig, name: str) -> STTService:
             language=adapter.language,
             timeout=endpoint.timeout,
             health_check=endpoint.health_check,
+        )
+    if adapter.kind == KIND_SPEAKER_STREAM:
+        raise ValueError(
+            f"{name!r} is a speaker_stream entry, not batch STT; "
+            "VoiceAgent.from_models streams it when the entry is named 'speaker_stt'"
         )
     raise ValueError(f"unsupported STT kind: {adapter.kind!r}")
 

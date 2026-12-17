@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeVar
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -19,7 +20,7 @@ from ._utils import merge_dicts
 Category = Literal["llm", "vlm", "stt", "tts", "embedding", "decision", "ocr"]
 """A model role supported by :class:`ModelsConfig`."""
 
-ModelKind = Literal["openai_compat", "riva_grpc", "systemone", "nemotron_ocr"]
+ModelKind = Literal["openai_compat", "riva_grpc", "systemone", "nemotron_ocr", "speaker_stream"]
 """A supported model-service adapter implementation."""
 
 Readiness = Literal["health", "none"]
@@ -31,6 +32,12 @@ KIND_RIVA_GRPC: ModelKind = "riva_grpc"
 """The adapter kind for Riva gRPC speech clients (the ``riva`` extra)."""
 KIND_SYSTEMONE: ModelKind = "systemone"
 """The adapter kind for typed Clef SystemOne decision endpoints."""
+KIND_SPEAKER_STREAM: ModelKind = "speaker_stream"
+"""The adapter kind for the speaker-conditioned streaming ASR service.
+
+``VoiceAgent.from_models`` reads it from the ``speaker_stt`` entry; it has no
+``make_stt`` client.
+"""
 
 
 @dataclass(frozen=True)
@@ -784,7 +791,9 @@ def _construct(category: Category, body: dict[str, Any]) -> Spec:
         raise ValueError("systemone is a decision kind; use it for decision only")
     if category == "decision" and kind != KIND_SYSTEMONE:
         raise ValueError("decision category requires the systemone adapter kind")
-    if kind not in (KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, "nemotron_ocr"):
+    if kind == KIND_SPEAKER_STREAM:
+        _check_speaker_stream(category, body)
+    if kind not in (KIND_OPENAI_COMPAT, KIND_RIVA_GRPC, KIND_SYSTEMONE, "nemotron_ocr", KIND_SPEAKER_STREAM):
         raise ValueError(f"unsupported adapter kind: {kind!r}")
 
     endpoint = EndpointSpec(
@@ -839,6 +848,31 @@ def _construct(category: Category, body: dict[str, Any]) -> Spec:
             deployment=deployment,
         )
     raise AssertionError(category)
+
+
+def _check_speaker_stream(category: Category, body: dict[str, Any]) -> None:
+    if category != "stt":
+        raise ValueError("speaker_stream is a speech-input kind; use it for stt only")
+    if "api_key_env" in body:
+        raise ValueError("speaker_stream endpoints take no api_key_env")
+    if "timeout" in body:
+        raise ValueError("speaker_stream takes its timeout from voice_gate.yaml speaker.timeout_s")
+    base_url = body.get("base_url")
+    parsed = urlsplit(base_url) if isinstance(base_url, str) else None
+    if (
+        parsed is None
+        or parsed.scheme != "http"
+        or parsed.hostname is None
+        or parsed.port is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "speaker_stream base_url must be an HTTP origin with a port, such as http://127.0.0.1:8102"
+        )
 
 
 def _readiness(body: dict[str, Any]) -> Readiness:
