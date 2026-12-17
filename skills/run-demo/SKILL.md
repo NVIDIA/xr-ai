@@ -42,13 +42,11 @@ existing services, reuse requirements, replacement behavior, and shutdown
 scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
-Follow the "Start LiveKit" section of the quickstart before launching the
-sample. Reuse the selected LiveKit endpoint with its existing credentials, or
-start the local `livekit_server` in a separate managed terminal and supply
-the same API pair to both processes. For a browser on the same machine, the
-local `livekit_server --dev` command works with the credentials in the
-shipped sample YAML. Record the LiveKit stop handle for a server started
-during this run. Keep keys out of chat and logs.
+Follow the Quickstart's LiveKit section. The stock sample starts local LiveKit
+when the signaling port is free. It generates matching credentials when both
+credential variables are unset. For a running or configured server, supply its
+credentials and record any LiveKit process started separately for this run. Keep
+keys out of chat and logs.
 
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the
@@ -77,9 +75,9 @@ actions, one interaction from the quickstart, verification status, any
 configuration edits, and how to stop this run. Leave the demo running for the
 user. In the stop instructions, identify the recorded launcher task or PID and
 explain how to send it Ctrl+C (SIGINT) or SIGTERM so it cleans up its children
-when the user is finished. For a local LiveKit server started for this demo,
-include its stop handle and stop it after the sample exits. Keep preexisting
-LiveKit services running.
+when the user is finished. The sample stops the local LiveKit instance it owns.
+For a separately started LiveKit process, include its stop handle and stop it
+after the sample exits. Keep preexisting LiveKit services running.
 
 Give model shutdown instructions from the model-server guide using the launch
 checkout and GPU profile, explaining their whole-stack scope. If services

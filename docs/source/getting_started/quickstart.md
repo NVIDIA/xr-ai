@@ -29,32 +29,26 @@ The remainder of this quickstart is the manual path.
 (start-livekit-server)=
 ## Start LiveKit
 
-Start a LiveKit server before launching any sample or DeviceIOHub. If you
-already have one, {ref}`configure the hub to use it <existing-livekit-server>`.
+### Automatic LiveKit for shipped samples
 
-### Same-machine development
+Complete {ref}`docker-host-setup` and run the sample command below. With the
+shipped hub YAML and an unused local signaling port, the sample launcher starts
+LiveKit as a separate service before DeviceIOHub. It generates one credential
+pair for both processes when the environment pair is unset. The automatically
+started server listens on host interfaces for LAN clients. The sample stops its
+LiveKit server after shutting down the hub.
 
-Complete {ref}`docker-host-setup`. Keep `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` unset in the server and sample launch environments to
-use the shipped dev pair. Start the bundled service from the repository root:
-
-```bash
-uv run --project services/livekit-server livekit_server --dev
-```
-
-Wait for `LiveKit container ready`, then run the sample command as shown
-below. Shipped sample YAML uses the built-in development credentials and
-the endpoint `ws://127.0.0.1:7880`. With those credentials the hub serves
-browsers and token requests on loopback.
+For an already running server or an explicit `--hub-config`, use the
+configured-server setup below.
 
 (configured-livekit-server)=
 ### Configured LiveKit server
 
-Use this setup for clients on another machine, including phones and headsets
-on the same LAN. Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the pair
-configured on the server before starting the sample. If its endpoint differs
-from `ws://127.0.0.1:7880`, set `lk_internal_url` in a private hub YAML and
-pass that file with `--hub-config`. Refer to {ref}`existing-livekit-server`.
+Use this setup for an independently running server or a custom hub YAML. Set
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the server's credentials before
+starting the sample. For an endpoint other than `ws://127.0.0.1:7880`, set
+`lk_internal_url` in a private hub YAML and pass it with `--hub-config`. See
+{ref}`existing-livekit-server` for details on connecting to your server.
 
 To start the bundled service with your own credentials, generate a secret once
 with `openssl rand -hex 32`. Put that value in a private environment file and
@@ -386,9 +380,9 @@ Speak to the web client and a sphere in the streamed scene tracks your voice —
 radius follows loudness, colour and position follow spoken commands ("make it
 red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or Vision
 Pro on the same LAN, or the IWER emulator built into the web client for desktop
-dev. Before using a headset on the LAN, start a
-{ref}`configured LiveKit server <configured-livekit-server>` and use its
-credentials in the sample launch environment.
+dev. For LAN clients, use automatic LiveKit startup or a
+{ref}`configured LiveKit server <configured-livekit-server>` with a private
+credential pair.
 
 Under the hood, the orchestrator launches the hub, CloudXR runtime, typed
 capability processes, and the worker alongside the reused model endpoints. The

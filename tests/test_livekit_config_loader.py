@@ -374,8 +374,7 @@ def test_shipped_hub_config_accepts_environment_credentials(monkeypatch, config_
     root = Path(__file__).resolve().parents[1]
     config_path = root / config_path
     data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    expected = ("devkey", "secret") if "agent-samples" in config_path.parts else ("", "")
-    assert (data["api_key"], data["api_secret"]) == expected
+    assert data["api_key"] == data["api_secret"] == ""
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
@@ -393,10 +392,10 @@ def test_shipped_hub_config_accepts_environment_credentials(monkeypatch, config_
 @pytest.mark.parametrize(
     "path", sorted(Path(__file__).resolve().parents[1].glob("agent-samples/*/yaml/device_io_hub.yaml")),
 )
-def test_shipped_samples_use_loopback_with_public_dev_credentials(monkeypatch, path):
+def test_samples_use_loopback_with_explicit_public_dev_credentials(monkeypatch, path):
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
 
     config = load_config()
 

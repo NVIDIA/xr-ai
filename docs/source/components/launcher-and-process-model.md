@@ -155,15 +155,18 @@ the launcher:
 1. Resolves the project directory and YAML configuration from the sample root (`base`
    — all relative paths in `Process.project` and `Process.config` are resolved
    against it).
-2. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>`
+2. Applies `Process.environment` overrides to the spawned child's environment.
+   The launcher omits this field from the `Process` representation to keep
+   credential values out of it.
+3. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>`
    in a new process group, so the whole group (`uv` plus its children) can be
    torn down together rather than leaving orphans.
-3. Waits for the process to create *<f>* (the ready file), recording a DEBUG
+4. Waits for the process to create *<f>* (the ready file), recording a DEBUG
    progress line every five seconds. It is visible with `XR_AI_VERBOSE` and in
    the per-run log. Every launched child remains supervised during startup;
    only a ready `persist` process under `exit_after_ready=True` may exit with
    status 0. All other exits abort startup.
-4. Once all processes are ready, monitors them: any exit triggers a graceful
+5. Once all processes are ready, monitors them: any exit triggers a graceful
    shutdown of the rest (SIGTERM, escalating to SIGKILL after a timeout).
 
 Each spawned process is responsible for creating its own ready file at the
@@ -177,6 +180,14 @@ orchestrator (e.g. `model-servers`). For a persistent process, this also tells
 a bootstrap that reused an already-running service that it may exit after
 signaling readiness. Without `exit_after_ready=True`, the bootstrap remains
 alive so the launcher can continue monitoring it.
+
+With `start_local_livekit=True`, the launcher probes `127.0.0.1:7880` for the
+stock hub configuration. If the endpoint is free, it starts the standalone
+LiveKit process before the declared stack. When both credential variables are
+unset, it passes one generated credential pair to LiveKit and the hub via
+`Process.environment`. During shutdown it stops the LiveKit process it started
+after the other owned processes. An existing server stays running when the
+sample exits. See {ref}`start-livekit-server` for sample setup.
 
 ### The `--ready-file` protocol
 

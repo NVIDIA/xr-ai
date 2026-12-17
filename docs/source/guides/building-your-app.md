@@ -188,9 +188,11 @@ The copied `model-servers/` directory is an application-owned preset if you
 choose to maintain it; the commands below reuse the repository's Conversation
 stack without changing its configuration.
 
-{ref}`Start LiveKit <start-livekit-server>` before starting the application.
-Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the running server's
-credentials. Never put actual keys or tokens in source files. Refer to
+The copied launcher can {ref}`start LiveKit <start-livekit-server>`
+automatically with its stock hub YAML. For an existing server, set
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to its credentials before starting
+the application. If you change `lk_internal_url`, pass the YAML with
+`--hub-config`. Keep credentials out of source files. See
 {doc}`/getting_started/credentials` for the supported credential sources.
 
 Frame selection and vision inference use separate public paths: import

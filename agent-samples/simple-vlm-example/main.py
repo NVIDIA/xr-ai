@@ -91,7 +91,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     setup_logging("orchestrator", namespace="simple-vlm-example")
     run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-              health_port=args.health_port)
+              health_port=args.health_port, start_local_livekit=hub_config is None)
 
 
 if __name__ == "__main__":

@@ -234,10 +234,10 @@ telemetry service is involved.
 (the-connect-flow)=
 ## Shared connection flow
 
-The shipped local development pair limits hub access to the machine running
-the sample. For phones, headsets, and remote browsers, follow the
-{ref}`configured LiveKit server <configured-livekit-server>` steps before
-starting the sample.
+A sample with automatic LiveKit startup can serve clients on the network. With
+an existing server, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` steps. The optional
+public LiveKit development pair allows only same-machine clients.
 
 The hub prints the signaling URL, room, and web-client URL at startup.
 Browser, Android, and Apple clients connect to the hub's web-server port `8080`,

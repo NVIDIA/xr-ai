@@ -591,7 +591,7 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
     launches = []
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sample, "setup_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(sample, "run_stack", lambda processes, base, **kwargs: launches.append(processes))
+    monkeypatch.setattr(sample, "run_stack", lambda processes, base, **kwargs: launches.append((processes, kwargs)))
     if sample_name == "xr-render-demo":
         monkeypatch.setattr(sample, "read_device_profile", lambda path: "webrtc")
         monkeypatch.setattr(sample, "_ensure_web_vendor", lambda: None)
@@ -600,7 +600,9 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
     sample.run(extra)
     argument = selected.relative_to(tmp_path) if relative else selected
     sample.run([*extra, "--hub-config", str(argument)])
-    defaults, configured = launches
+    (defaults, default_options), (configured, configured_options) = launches
+    assert default_options["start_local_livekit"] is True
+    assert configured_options["start_local_livekit"] is False
     assert next(p for p in defaults if p.name == "hub").config == "yaml/device_io_hub.yaml"
     assert next(p for p in configured if p.name == "hub").config == selected
     assert [(p.name, p.project, p.command) for p in configured] == [
@@ -643,7 +645,7 @@ def test_sample_passes_explicit_health_port(sample_name, extra, port, monkeypatc
         sample._parser().parse_args(["--health-port", "invalid"])
     assert error.value.code == 2
     sample.run([*extra, *(["--health-port", str(port)] if port is not None else [])])
-    assert launches == [{"health_port": port}]
+    assert launches == [{"health_port": port, "start_local_livekit": True}]
 
 
 def test_render_custom_hub_keeps_browser_assets_deployment_owned(tmp_path, monkeypatch):

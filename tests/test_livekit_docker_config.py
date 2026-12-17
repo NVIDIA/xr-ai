@@ -228,9 +228,10 @@ def test_service_cli_uses_nonzero_exit_for_docker_failure(monkeypatch, capsys):
     assert capsys.readouterr().err == "container exited\n"
 
 
-async def test_service_signal_during_startup_cancels_start_and_stops_container(monkeypatch):
+async def test_service_signal_during_startup_cancels_start_and_stops_container(monkeypatch, tmp_path):
     docker, handlers = _mock_service(monkeypatch)
     cancelled = asyncio.Event()
+    ready_file = tmp_path / "livekit.ready"
 
     async def start():
         handlers[signal.SIGHUP]()
@@ -240,22 +241,26 @@ async def test_service_signal_during_startup_cancels_start_and_stops_container(m
             cancelled.set()
 
     docker.start.side_effect = start
-    await asyncio.wait_for(server_main.main(None), timeout=1)
+    await asyncio.wait_for(server_main.main(None, ready_file=ready_file), timeout=1)
     assert cancelled.is_set()
+    assert not ready_file.exists()
     docker.wait.assert_not_awaited()
     docker.stop.assert_awaited_once()
     assert not handlers
 
 
-async def test_service_signal_after_start_returns_cleanly(monkeypatch):
+async def test_service_signal_after_start_returns_cleanly(monkeypatch, tmp_path):
     docker, handlers = _mock_service(monkeypatch)
 
+    ready_file = tmp_path / "livekit.ready"
+
     async def wait():
+        assert ready_file.is_file()
         handlers[signal.SIGTERM]()
         return 0
 
     docker.wait.side_effect = wait
-    await asyncio.wait_for(server_main.main(None), timeout=1)
+    await asyncio.wait_for(server_main.main(None, ready_file=ready_file), timeout=1)
     docker.start.assert_awaited_once()
     docker.wait.assert_awaited_once()
     docker.stop.assert_awaited_once()
@@ -324,6 +329,24 @@ def test_server_config_loads_reference_yaml(monkeypatch):
     monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     path = Path(__file__).resolve().parents[1] / "services/livekit-server/livekit_server.yaml"
     assert load_server_config(path) == LiveKitServerConfig("key", "secret")
+
+
+@pytest.mark.parametrize("source", ["env", "yaml"])
+def test_server_config_refuses_public_dev_pair_outside_dev_mode(tmp_path, monkeypatch, source):
+    path = None
+    if source == "env":
+        monkeypatch.setenv("LIVEKIT_API_KEY", " devkey ")
+        monkeypatch.setenv("LIVEKIT_API_SECRET", " secret ")
+    else:
+        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+        path = tmp_path / "server.yaml"
+        path.write_text("api_key: ' devkey '\napi_secret: ' secret '\n")
+
+    with pytest.raises(ValueError, match="development credentials require loopback mode") as caught:
+        load_server_config(path)
+
+    assert "uv run --project services/livekit-server livekit_server --dev" in str(caught.value)
 
 
 def test_server_yaml_utf8_error_names_the_file(tmp_path):

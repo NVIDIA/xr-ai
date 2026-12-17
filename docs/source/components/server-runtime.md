@@ -14,8 +14,8 @@ separate.
 
 ## Run DeviceIOHub
 
-Start a {ref}`LiveKit server <start-livekit-server>` first. Then run
-DeviceIOHub from the repository root:
+{ref}`Start LiveKit <configured-livekit-server>` first. Then run DeviceIOHub
+from the repository root:
 
 ```
 uv run --project services/device-io-hub device_io_hub \
@@ -395,10 +395,9 @@ agent.
 ## Same-origin wss proxy
 
 The bundled `livekit_server` runs plaintext `ws://` on port 7880 by default.
-With `--dev`, the signaling listener binds to loopback. For a
-{ref}`configured LiveKit server <configured-livekit-server>`, the bundled
-service uses host networking and listens on host interfaces. Use deployment
-firewalls to control direct access.
+With `--dev`, the signaling listener binds to loopback. Without `--dev`, the
+service uses host networking and listens on host interfaces. This includes
+automatic startup by a sample. Control direct access with deployment firewalls.
 Browser, web-xr, Android, iOS, and visionOS clients connect through the
 same-origin `wss://` URL exposed by the hub's web server. The native C++ client
 may connect directly to port 7880 only as a local or source-restricted trusted

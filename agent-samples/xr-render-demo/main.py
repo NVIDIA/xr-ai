@@ -332,7 +332,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             _ensure_web_vendor()
     _ensure_lovr_bin()
     run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-              health_port=args.health_port)
+              health_port=args.health_port, start_local_livekit=hub_config is None)
 
 
 if __name__ == "__main__":

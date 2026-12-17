@@ -13,15 +13,27 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-The shipped sample YAML files use LiveKit's public development pair for
-same-machine testing. While this pair is selected, DeviceIOHub accepts a
-loopback LiveKit URL and uses loopback for the web and token servers. Signing
-with this pair may emit a short-key warning in some PyJWT versions.
+When a sample starts its own LiveKit server, it passes the same credential pair
+to LiveKit and DeviceIOHub. To use your own private pair for automatic startup,
+set both `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` together. When both
+variables are unset, the launcher generates a fresh pair for that run.
 
-Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the hub's launch environment,
-or set `api_key` and `api_secret` in a private `device_io_hub.yaml`. Use the
-credentials from the running LiveKit server. If either environment variable is
-set, supply both. The environment pair takes precedence over the YAML pair.
+To use the public development pair, start LiveKit from the repository root
+without credential environment overrides.
+
+```bash
+uv run --project services/livekit-server livekit_server --dev
+```
+
+In the sample environment, set `LIVEKIT_API_KEY` to `devkey` and
+`LIVEKIT_API_SECRET` to `secret`. This pair limits hub web and token access to
+loopback. Some PyJWT versions emit a short-key warning when signing with it.
+
+For a server you started separately, provide its credentials to the hub. Set
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the hub's environment, or put
+`api_key` and `api_secret` in a private `device_io_hub.yaml` and pass it to the
+sample with `--hub-config`. Supply both variables if you use the environment.
+The environment pair takes precedence over the YAML pair.
 
 The bundled {ref}`standalone LiveKit service <start-livekit-server>` accepts the
 same environment variables or a private `livekit_server.yaml`. Outside its

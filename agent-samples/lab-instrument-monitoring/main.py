@@ -132,7 +132,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             expose_web_events=args.expose_web_events,
         )
         run_stack(_build_processes(worker_config, capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+                  health_port=args.health_port, start_local_livekit=hub_config is None)
 
 
 if __name__ == "__main__":

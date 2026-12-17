@@ -64,4 +64,11 @@ def _credentials(data: dict) -> tuple[str, str]:
             "LiveKit credentials are required. Set LIVEKIT_API_KEY and LIVEKIT_API_SECRET "
             "or non-empty api_key and api_secret in the server YAML."
         )
-    return key.strip(), secret.strip()
+    key, secret = key.strip(), secret.strip()
+    if (key, secret) == ("devkey", "secret"):
+        raise ValueError(
+            "The public LiveKit development credentials require loopback mode. "
+            "Run `uv run --project services/livekit-server livekit_server --dev` from the repository "
+            "root without credential overrides, or configure a private pair."
+        )
+    return key, secret

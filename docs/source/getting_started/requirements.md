@@ -182,13 +182,13 @@ setups:
   and subject to the port-8000 collision below).
 - **For that same-machine browser under NAT, localhost forwarding is TCP
   only**: signaling works via `localhost` but WebRTC media silently fails.
-  For a browser on Windows, use the
-  {ref}`configured LiveKit server <configured-livekit-server>` setup and
-  open the web client at the WSL distribution's `eth0` address. The address
-  can change across reboots. Microphone capture needs a secure context.
-  Prefer the hub's default HTTPS web server (`https://<eth0-ip>:8080`): an HTTPS
-  origin is a secure context once you trust the hub's development root CA
-  (download it from `https://<eth0-ip>:8080/cert`, or copy
+  For a browser on Windows, use automatic LiveKit startup or a
+  {ref}`configured LiveKit server <configured-livekit-server>` with private
+  credentials. Open the web client at the WSL distribution's `eth0` address,
+  which may change across reboots. Microphone capture needs a secure context.
+  Prefer the hub's default HTTPS web server (`https://<eth0-ip>:8080`). The
+  HTTPS origin is secure once you trust the hub's development root CA (download
+  it from `https://<eth0-ip>:8080/cert`, or copy
   `~/.local/share/xr-ai/root-ca.crt` out of the WSL filesystem via
   `\\wsl$\`, then install it into the Windows certificate store) or click through
   the browser warning. On a plain-HTTP path (the legacy token server, or

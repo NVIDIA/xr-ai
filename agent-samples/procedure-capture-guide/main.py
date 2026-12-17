@@ -100,7 +100,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     setup_logging("orchestrator", namespace="procedure-capture-guide")
     if args.mode == "capture" and args.output_root is None:
         run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+                  health_port=args.health_port, start_local_livekit=hub_config is None)
         return
     # Pass the override without rewriting the user's YAML or relocating its
     # relative model and voice configuration paths. Keep it until workers exit.
@@ -113,7 +113,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             "output_root": str(args.output_root.expanduser().resolve()) if args.output_root is not None else None,
         }), encoding="utf-8")
         run_stack(_build_processes(worker_config=request, capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+                  health_port=args.health_port, start_local_livekit=hub_config is None)
 
 
 if __name__ == "__main__":

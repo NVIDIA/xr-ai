@@ -18,7 +18,7 @@ from .config import LIVEKIT_CREDENTIAL_ENV, load_server_config
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
-async def main(config: Path | None, *, dev: bool = False) -> None:
+async def main(config: Path | None, *, dev: bool = False, ready_file: Path | None = None) -> None:
     if dev and any(name in os.environ for name in LIVEKIT_CREDENTIAL_ENV):
         raise StartupError("For --dev, unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET to use the built-in pair.")
     docker = LiveKitDocker(None if dev else load_server_config(config))
@@ -34,6 +34,8 @@ async def main(config: Path | None, *, dev: bool = False) -> None:
         if stop_task in done:
             return
         await start_task
+        if ready_file is not None:
+            ready_file.touch()
         wait_task = asyncio.create_task(docker.wait())
         done, _ = await asyncio.wait((wait_task, stop_task), return_when=asyncio.FIRST_COMPLETED)
         if wait_task in done and not stopping.is_set():
@@ -56,10 +58,11 @@ def run() -> None:
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--config", type=Path, help="YAML file with server ports and LiveKit credentials")
     options.add_argument("--dev", action="store_true", help="start LiveKit in loopback development mode")
+    parser.add_argument("--ready-file", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     setup_logging("livekit")
     try:
-        asyncio.run(main(args.config, dev=args.dev))
+        asyncio.run(main(args.config, dev=args.dev, ready_file=args.ready_file))
     except (OSError, StartupError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
 

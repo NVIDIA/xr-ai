@@ -84,9 +84,10 @@ The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
 static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on
-the hub. To reach `https://<host>:8080/token` from Apple Vision Pro, use a
-{ref}`configured LiveKit server <configured-livekit-server>` when starting
-the sample.
+the hub. To reach `https://<host>:8080/token` from Apple Vision Pro, use
+automatic LiveKit startup or a
+{ref}`configured LiveKit server <configured-livekit-server>` with private
+credentials.
 
 ## GPU pinning for the XR side
 
@@ -439,9 +440,9 @@ the highest-leakage failure modes carry explicit contrast examples.
 
 CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until
 a streaming client connects. LOVR cannot start before then. For a client on
-another device, follow the
-{ref}`configured LiveKit server <configured-livekit-server>` steps first.
-Use `localhost` for the web client on the sample host in development mode.
+another device, use automatic LiveKit startup or a
+{ref}`configured LiveKit server <configured-livekit-server>` with private
+credentials.
 
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions

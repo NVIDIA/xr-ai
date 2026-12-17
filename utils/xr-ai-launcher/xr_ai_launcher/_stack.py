@@ -37,16 +37,19 @@ import glob
 import logging
 import os
 import re
+import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Sequence, Union
+from typing import Iterator, Sequence, Union
 
 from ._credentials import load_credentials
 from ._failure import FailureContext, emit_failure_summary, failure_exit_status
@@ -58,6 +61,7 @@ _KILL_TIMEOUT = 5.0
 _OUTPUT_DRAIN_TIMEOUT = 1.0
 _PROCESS_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
 _READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
+_LOCAL_LIVEKIT_LOCK = Path("/tmp/xr-ai-sample-livekit.lock")
 
 # Launcher logging uses the standard library, so this module uses
 # ``logging.getLogger`` rather than loguru. The orchestrator's
@@ -111,6 +115,8 @@ class Process:
     Use this for processes that interleave native C/C++ output with Python
     loguru records. All output remains available in the per-process log file.
     """
+    environment: dict[str, str] = field(default_factory=dict, hash=False, repr=False)
+    """Overrides for this child process environment."""
 
 
 @dataclass(frozen=True)
@@ -239,6 +245,7 @@ def _spawn(
     )
 
     env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env.update(proc.environment)
     # The child can record this launcher's dedicated session without creating
     # a nested session that would escape _shutdown's SIGKILL escalation.
     env[_PROCESS_GROUP_OWNER_ENV] = proc.command
@@ -335,7 +342,11 @@ class _Cancellation:
             raise SystemExit(128 + self.signum)
 
     def __enter__(self):
-        self._original = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        self._original = {sig: signal.getsignal(sig) for sig in signals}
+        if self._original[signal.SIGHUP] == signal.SIG_IGN:
+            # Preserve the disposition set by nohup or an ignoring parent.
+            del self._original[signal.SIGHUP]
         for sig in self._original:
             signal.signal(sig, self._request)
         return self
@@ -429,7 +440,7 @@ def _monitor(
     procs: dict[str, subprocess.Popen],
     cancellation: _Cancellation,
 ) -> tuple[str, subprocess.Popen] | None:
-    """Return the first exited process, or ``None`` after SIGINT / SIGTERM."""
+    """Return the first exited process, or ``None`` after a shutdown signal."""
     while cancellation.signum is None:
         for name, p in procs.items():
             if p.poll() is not None:
@@ -547,6 +558,101 @@ def _print_ready_banner(names: list[str]) -> None:
     print(f"{dim}{bar}{off}\n",                  file=sys.stderr, flush=True)
 
 
+def _open_local_livekit_lock(path: Path) -> int:
+    # In sticky /tmp, open an existing file without O_CREAT so other users
+    # can take the same lock under Linux fs.protected_regular.
+    flags = os.O_RDONLY | os.O_NOFOLLOW
+    try:
+        try:
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            return os.open(path, flags)
+        with ExitStack() as on_failure:
+            on_failure.callback(os.close, fd)
+            # A restrictive umask must not block the next user.
+            os.fchmod(fd, 0o644)
+            on_failure.pop_all()
+        return fd
+    except PermissionError as exc:
+        try:
+            owner = f"UID {path.lstat().st_uid}"
+        except OSError:
+            owner = "unknown"
+        raise SystemExit(
+            f"Cannot open local LiveKit launch lock {path} (owner: {owner}): {exc.strerror}. "
+            "Ask the owner to make the file readable."
+        ) from None
+
+
+@contextmanager
+def _local_livekit(enabled: bool) -> Iterator[Process | None]:
+    if not enabled:
+        yield None
+        return
+
+    import fcntl
+
+    # Serialize stock sample launches across the port probe and owned service
+    # lifetime. The hub keeps its own lock for standalone and configured runs.
+    with os.fdopen(_open_local_livekit_lock(_LOCAL_LIVEKIT_LOCK)) as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(
+                "A sample already holds the local LiveKit launch lock. "
+                "Stop it with Ctrl-C and retry. "
+                f"To find it, run: fuser -v {_LOCAL_LIVEKIT_LOCK}"
+            ) from None
+
+        credential_names = ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+        has_credentials = any(name in os.environ for name in credential_names)
+        try:
+            connection = socket.create_connection(("127.0.0.1", 7880), timeout=0.25)
+        except OSError:
+            if tuple(os.environ.get(name, "").strip() for name in credential_names) == ("devkey", "secret"):
+                raise SystemExit(
+                    "No LiveKit server is listening at 127.0.0.1:7880. To use the public pair, run "
+                    "`uv run --project services/livekit-server livekit_server --dev` from the repository "
+                    "root without credential overrides. To let the sample generate a private pair, "
+                    "unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET."
+                ) from None
+            credentials = {}
+            if not has_credentials:
+                credentials = {
+                    "LIVEKIT_API_KEY": "xr-ai-" + secrets.token_hex(16),
+                    "LIVEKIT_API_SECRET": "xr-ai-" + secrets.token_hex(32),
+                }
+            process = Process("livekit", "../../services/livekit-server", "livekit_server", environment=credentials)
+        else:
+            connection.close()
+            if not has_credentials:
+                raise SystemExit(
+                    "A listener is already using 127.0.0.1:7880. Set LIVEKIT_API_KEY and "
+                    "LIVEKIT_API_SECRET to the running server's credentials. If a leftover "
+                    "xr-ai-livekit-server container owns the port, run: docker stop xr-ai-livekit-server"
+                )
+            log.info("Found a listener at the local LiveKit endpoint 127.0.0.1:7880")
+            process = None
+        yield process
+
+
+def _with_local_livekit(
+    processes: Sequence[Process | Parallel], livekit: Process,
+) -> Sequence[Process | Parallel]:
+    def with_credentials(process: Process) -> Process:
+        if process.command != "device_io_hub":
+            return process
+        return replace(process, environment={**process.environment, **livekit.environment})
+
+    prepared: list[Process | Parallel] = [livekit]
+    for item in processes:
+        if isinstance(item, Parallel):
+            prepared.append(Parallel([with_credentials(process) for process in item.processes]))
+        else:
+            prepared.append(with_credentials(item))
+    return prepared
+
+
 # ── public API ─────────────────────────────────────────────────────────────────
 
 def run_stack(
@@ -555,6 +661,7 @@ def run_stack(
     *,
     exit_after_ready: bool = False,
     health_port: int | None = None,
+    start_local_livekit: bool = False,
 ) -> None:
     """
     Start *processes* in declaration order, waiting for each item to signal
@@ -568,6 +675,12 @@ def run_stack(
     it must ``Path(ready_file).touch()`` to signal the launcher.  Progress
     is printed every five seconds so model-loading or CloudXR start-up
     remains visible.
+
+    Shipped samples can pass ``start_local_livekit=True`` with their stock hub
+    config. If there is no local signaling listener, the launcher starts a
+    separate LiveKit service before the hub. It generates one credential
+    pair for both processes when neither credential variable is set. The
+    launcher stops the owned service after the other owned processes.
 
     Pass ``health_port`` as an integer TCP port (1–65535) to expose
     ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
@@ -589,9 +702,9 @@ def run_stack(
     unexpected zero exit to 1.
     Startup failure or cancellation stops owned processes and persistent
     processes that have not signaled readiness. Already-ready persistent
-    processes and reused services are left running. SIGINT or SIGTERM during
-    startup exits with ``128 + signal``. After readiness, signals follow
-    normal shutdown.
+    processes and reused services are left running. SIGINT, SIGTERM, or
+    SIGHUP during startup exits with ``128 + signal``. After readiness,
+    signals follow normal shutdown.
     Spawn errors, readiness failures, and unexpected monitored exits print a
     concise summary with the constructed command and an existing configured
     run-log directory when available. Pass
@@ -641,11 +754,14 @@ def run_stack(
         health_port = None
 
     with (
+        _local_livekit(start_local_livekit) as local_livekit,
         stack_health(launched, health_port, unchecked_reuse) as initialized,
         _Cancellation() as cancellation,
         tempfile.TemporaryDirectory(prefix="xr-ai-") as _tmpdir,
     ):
         tmpdir = Path(_tmpdir)
+        if local_livekit is not None:
+            processes = _with_local_livekit(processes, local_livekit)
         try:
             for item in processes:
                 cancellation.check()
@@ -759,7 +875,12 @@ def run_stack(
                     name for name in _no_kill
                     if (tmpdir / f"{name}.ready").exists()
                 }
-            _shutdown(launched, no_kill=no_kill)
+            livekit = launched.pop(local_livekit.name, None) if local_livekit is not None else None
+            try:
+                _shutdown(launched, no_kill=no_kill)
+            finally:
+                if livekit is not None:
+                    _shutdown({"livekit": livekit})
 
     if failure_status is not None:
         sys.exit(failure_status)

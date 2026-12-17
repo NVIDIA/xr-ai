@@ -42,15 +42,11 @@ for commands, coverage, and result interpretation.
 
 ## Run
 
-[Start LiveKit](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#start-livekit-server)
-before launching the sample. For a local server, run
-`uv run --project ../../services/livekit-server livekit_server --dev` from the
-sample directory in a separate terminal. The shipped sample config uses the
-local dev credentials and serves clients on loopback. For clients on another
-machine, follow the
-[configured LiveKit server setup](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server).
-Start the bundled server without `--dev` and use its configured credentials in
-the sample launch environment.
+Complete the [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+for automatic LiveKit startup. With the stock hub YAML and port 7880 free, the
+sample starts a separate service and generates a credential pair when both
+environment variables are unset. For a running server or custom hub YAML, use
+the [configured LiveKit server setup](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server).
 
 Run all commands from `agent-samples/procedure-capture-guide/`. Start the sample's model
 servers and wait for them to report ready:

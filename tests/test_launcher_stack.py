@@ -7,8 +7,9 @@ from __future__ import annotations
 import os
 import signal
 import socket
+import stat
 import subprocess
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -193,6 +194,167 @@ class _FakePopen:
         return None
 
 
+@pytest.mark.parametrize("parallel", [False, True])
+def test_stock_sample_starts_local_livekit_and_shares_ephemeral_credentials(monkeypatch, tmp_path, parallel):
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
+    monkeypatch.setattr(_stack, "load_credentials", Mock())
+    monkeypatch.setattr(_stack, "_monitor", Mock(return_value=None))
+    events = []
+    specs = []
+
+    def spawn(process, *_args, **_kwargs):
+        specs.append(process)
+        events.append(f"start {process.name}")
+        return _FakePopen(process.name)
+
+    def ready(name, *_args, **_kwargs):
+        events.append(f"ready {name}")
+
+    def shutdown(processes, **_kwargs):
+        events.append(f"stop {', '.join(processes)}")
+
+    monkeypatch.setattr(_stack, "_spawn", spawn)
+    monkeypatch.setattr(_stack, "_wait_ready", ready)
+    monkeypatch.setattr(_stack, "_shutdown", shutdown)
+    hub = _stack.Process("hub", "hub", "device_io_hub")
+    worker = _stack.Process("worker", "worker", "worker")
+
+    def parallel_ready(group, *_args, **_kwargs):
+        for name, *_rest in group:
+            ready(name)
+
+    monkeypatch.setattr(_stack, "_wait_ready_parallel", parallel_ready)
+    processes = [_stack.Parallel([hub, worker])] if parallel else [hub, worker]
+
+    _stack.run_stack(processes, tmp_path, start_local_livekit=True)
+
+    child_order = (
+        ["start hub", "start worker", "ready hub", "ready worker"] if parallel
+        else ["start hub", "ready hub", "start worker", "ready worker"]
+    )
+    assert events == ["start livekit", "ready livekit", *child_order, "stop hub, worker", "stop livekit"]
+    livekit, launched_hub, launched_worker = specs
+    assert livekit.environment == launched_hub.environment
+    assert livekit.environment.keys() == {"LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"}
+    assert len(livekit.environment["LIVEKIT_API_SECRET"]) >= 32
+    assert not launched_worker.environment and not hub.environment
+    assert "LIVEKIT_API_KEY" not in os.environ and "LIVEKIT_API_SECRET" not in os.environ
+
+
+def test_local_livekit_selection_reuses_listener_and_honors_explicit_server(monkeypatch, tmp_path):
+    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    connection = Mock()
+    probe = Mock(return_value=connection)
+    monkeypatch.setattr(_stack.socket, "create_connection", probe)
+
+    with _stack._local_livekit(False) as configured:
+        assert configured is None
+    probe.assert_not_called()
+
+    with _stack._local_livekit(True) as running:
+        assert running is None
+    probe.assert_called_once_with(("127.0.0.1", 7880), timeout=0.25)
+    connection.close.assert_called_once()
+
+
+def test_local_livekit_requires_existing_listener_credentials(monkeypatch, tmp_path):
+    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    connection = Mock()
+    monkeypatch.setattr(_stack.socket, "create_connection", Mock(return_value=connection))
+
+    with pytest.raises(SystemExit, match=r"listener is already using 127\.0\.0\.1:7880") as caught:
+        with _stack._local_livekit(True):
+            pytest.fail("reused a listener without credentials")
+
+    assert "LIVEKIT_API_KEY and LIVEKIT_API_SECRET" in str(caught.value)
+    connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize("secret", [None, "a-private-secret"])
+def test_local_livekit_leaves_explicit_credentials_to_the_service(monkeypatch, tmp_path, secret):
+    monkeypatch.setenv("LIVEKIT_API_KEY", "private-key")
+    if secret is None:
+        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("LIVEKIT_API_SECRET", secret)
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
+
+    with _stack._local_livekit(True) as process:
+        assert process is not None
+        assert process.environment == {}
+
+
+def test_local_livekit_refuses_to_serve_public_dev_credentials(monkeypatch, tmp_path):
+    monkeypatch.setenv("LIVEKIT_API_KEY", " devkey ")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", " secret ")
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
+
+    with pytest.raises(SystemExit, match="uv run --project services/livekit-server livekit_server --dev"):
+        with _stack._local_livekit(True):
+            pytest.fail("started a non-dev server with the public pair")
+
+
+def test_local_livekit_lock_permission_error_names_file_and_owner(monkeypatch, tmp_path):
+    path = tmp_path / "livekit.lock"
+    path.touch()
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", path)
+    error = PermissionError(13, "Permission denied")
+    open_file = Mock(side_effect=[FileExistsError, error])
+    monkeypatch.setattr(_stack.os, "open", open_file)
+    probe = Mock()
+    monkeypatch.setattr(_stack.socket, "create_connection", probe)
+
+    with pytest.raises(SystemExit, match="Cannot open local LiveKit launch lock") as caught:
+        with _stack._local_livekit(True):
+            pytest.fail("entered without acquiring the lock")
+
+    assert str(path) in str(caught.value)
+    assert f"owner: UID {path.stat().st_uid}" in str(caught.value)
+    flags = os.O_RDONLY | os.O_NOFOLLOW
+    assert open_file.call_args_list == [
+        call(path, flags | os.O_CREAT | os.O_EXCL, 0o644),
+        call(path, flags),
+    ]
+    probe.assert_not_called()
+
+
+def test_local_livekit_lock_is_readable_under_restrictive_umask(tmp_path):
+    path = tmp_path / "livekit.lock"
+    old_umask = os.umask(0o077)
+    try:
+        fd = _stack._open_local_livekit_lock(path)
+    finally:
+        os.umask(old_umask)
+
+    try:
+        assert stat.S_IMODE(os.fstat(fd).st_mode) == 0o644
+    finally:
+        os.close(fd)
+
+
+def test_local_livekit_launch_lock_prevents_competing_sample_starts(monkeypatch, tmp_path):
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    probe = Mock(side_effect=ConnectionRefusedError)
+    monkeypatch.setattr(_stack.socket, "create_connection", probe)
+    with _stack._local_livekit(True):
+        with pytest.raises(SystemExit, match="already holds the local LiveKit launch lock") as caught:
+            with _stack._local_livekit(True):
+                pytest.fail("second launcher acquired ownership")
+
+    assert "Stop it with Ctrl-C and retry." in str(caught.value)
+    assert f"fuser -v {_stack._LOCAL_LIVEKIT_LOCK}" in str(caught.value)
+    probe.assert_called_once()
+
+
 class TestRunStackShutdownContract:
     """run_stack abort vs clean-exit shutdown semantics.
 
@@ -205,7 +367,7 @@ class TestRunStackShutdownContract:
     def stub_stack(self, monkeypatch, tmp_path):
         original_handlers = {
             sig: _stack.signal.getsignal(sig)
-            for sig in (_stack.signal.SIGINT, _stack.signal.SIGTERM)
+            for sig in (_stack.signal.SIGINT, _stack.signal.SIGTERM, _stack.signal.SIGHUP)
         }
         # load_credentials reads real ~/.config/~/.cache — neutralize it.
         monkeypatch.setattr(_stack, "load_credentials", lambda: None)
@@ -241,6 +403,32 @@ class TestRunStackShutdownContract:
         assert {
             sig: _stack.signal.getsignal(sig) for sig in original_handlers
         } == original_handlers
+
+    def test_livekit_runtime_exit_stops_the_hub_before_reaping_livekit(
+        self, stub_stack, tmp_path, monkeypatch,
+    ):
+        local = _stack.Process("livekit", "livekit", "livekit_server")
+        monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+        monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
+        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+        monkeypatch.setattr(_stack, "_wait_ready", Mock())
+        monkeypatch.setattr(_stack, "_emit_failure_summary", Mock())
+        shutdowns = []
+        monkeypatch.setattr(_stack, "_shutdown", lambda procs, **_kwargs: shutdowns.append(tuple(procs)))
+
+        def monitor(launched, _cancellation):
+            livekit = launched[local.name]
+            livekit.returncode = 7
+            return local.name, livekit
+
+        monkeypatch.setattr(_stack, "_monitor", monitor)
+        hub = _stack.Process("hub", "hub", "device_io_hub")
+        with pytest.raises(SystemExit) as caught:
+            _stack.run_stack([hub], tmp_path, start_local_livekit=True)
+
+        assert caught.value.code == 7
+        assert shutdowns == [("hub",), ("livekit",)]
 
     def test_abort_during_startup_kills_unready_persist(
         self, stub_stack, tmp_path, monkeypatch, capsys,
@@ -476,7 +664,19 @@ class TestRunStackShutdownContract:
         assert stub_stack["no_kill"] == set()
 
 
-def test_monitor_prefers_cancellation_over_same_tick_child_exit(monkeypatch):
+def test_cancellation_preserves_ignored_sighup():
+    old_handler = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        with _stack._Cancellation() as cancellation:
+            signal.raise_signal(signal.SIGHUP)
+            assert cancellation.signum is None
+        assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, old_handler)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_monitor_prefers_cancellation_over_same_tick_child_exit(monkeypatch, signum):
     handlers = {}
     monkeypatch.setattr(_stack.signal, "getsignal", lambda _sig: None)
     monkeypatch.setattr(
@@ -489,7 +689,7 @@ def test_monitor_prefers_cancellation_over_same_tick_child_exit(monkeypatch):
         returncode = 9
 
         def poll(self):
-            handlers[_stack.signal.SIGINT](_stack.signal.SIGINT, None)
+            handlers[signum](signum, None)
             return self.returncode
 
     with _stack._Cancellation() as cancellation:

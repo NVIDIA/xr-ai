@@ -21,34 +21,19 @@ If upgrading from an older release, first apply
 
 Before updating, stop the sample or hub from the old checkout so it releases
 its LiveKit container and signaling port. On `v0.4.0-beta`, running a sample
-started LiveKit and generated credentials when the API pair was blank. On the
-updated checkout, start LiveKit separately, then run the same sample command.
-For same-machine development, start the bundled service with `--dev` to use
-the public pair in the shipped sample YAML. This makes the hub reachable
-only from the machine running the sample. For headsets and other clients
-on the network, follow the
-{ref}`configured LiveKit server <configured-livekit-server>` steps. The
-commands below show the configured flow from the repository root:
+started LiveKit and generated credentials when the API pair was blank. The
+updated sample command still starts LiveKit for a stock configuration. The
+sample launcher owns the separate server process and shares its generated
+credentials with the hub.
 
-```bash
-# v0.4.0-beta
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
-```
-
-```bash
-# Updated checkout: set the same LiveKit API pair in both terminals.
-# LiveKit terminal
-uv run --project services/livekit-server livekit_server
-# Sample terminal, after LiveKit reports ready
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
-```
-
-Use the credentials of an already running LiveKit deployment when reusing it.
-For a local instance, follow {ref}`start-livekit-server` to create and share an
-API pair. Move `lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip`,
-and `lk_skip_external_ip_validation` from the hub YAML to the LiveKit server
-configuration. For a custom signaling port or host, set `lk_internal_url` in
-the hub YAML to its full URL, for example `ws://127.0.0.1:9885`.
+For an independently running server or a custom `--hub-config`, start LiveKit
+before the hub and use its credentials. The
+{ref}`configured LiveKit server <configured-livekit-server>` steps show both
+commands and the shared credential setup. Move `lk_port_ws`, `lk_port_tcp`,
+`lk_port_udp`, `lk_use_external_ip`, and `lk_skip_external_ip_validation` from
+the hub YAML to the LiveKit server configuration. For a custom signaling port or
+host, set `lk_internal_url` in the hub YAML to its full URL, for example
+`ws://127.0.0.1:9885`.
 
 Fetch client tokens from the hub's `/token` endpoint or your deployment's token
 service. DeviceIOHub no longer prints a development JWT on startup. With

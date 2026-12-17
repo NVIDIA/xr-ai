@@ -86,7 +86,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     setup_logging("orchestrator", namespace="conversation-example")
     run_stack(
         _build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-        health_port=args.health_port,
+        health_port=args.health_port, start_local_livekit=hub_config is None,
     )
 
 
