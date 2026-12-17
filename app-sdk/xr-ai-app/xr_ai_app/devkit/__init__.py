@@ -21,20 +21,32 @@ Roles are scripted (``FakeModels``) unless real models are asked for explicitly.
 from __future__ import annotations
 
 from .device import LocalDevice, Output, fakes_from_file, image_frame, load_app
+from .exercise import Exercise, Probe, Unit, components, exercise, resolve_target, target_kind
+from .runner import Report, StepResult, run_scenario
 from .scenario import Scenario, Step
 from .server import serve
 from .virtual_time import LatencyProfile, VirtualTimeLoop, run_virtual
 
 __all__ = [
+    "Exercise",
     "LocalDevice",
     "Output",
+    "Probe",
+    "Report",
     "Scenario",
     "Step",
+    "StepResult",
     "LatencyProfile",
     "VirtualTimeLoop",
+    "Unit",
+    "components",
+    "exercise",
     "fakes_from_file",
     "image_frame",
     "load_app",
+    "resolve_target",
+    "run_scenario",
     "run_virtual",
     "serve",
+    "target_kind",
 ]
