@@ -1095,6 +1095,42 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `vlm-server` → [`vlm-server`](services/vlm-server/) (local, editable)
 - Commands: none
 
+### App Samples
+
+#### `xr-ai-app-samples-single-multimodal-model-examples` — [`app-samples/single-multimodal-model-examples/`](app-samples/single-multimodal-model-examples/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `single-multimodal-model-examples` → `launch:main`
+
+#### `xr-ai-app-samples-single-multimodal-model-servers` — [`app-samples/single-multimodal-model-examples/model-servers/`](app-samples/single-multimodal-model-examples/model-servers/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `single_multimodal_model_servers` → `main:run`
+
+#### `xr-ai-app-sample-simple-vlm` — [`app-samples/single-multimodal-model-examples/simple-vlm/`](app-samples/single-multimodal-model-examples/simple-vlm/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-app` → [`xr-ai-app`](app-sdk/xr-ai-app/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `simple_vlm_app` → `app:main`
+
 ### App Sdk
 
 #### `xr-ai-app` — [`app-sdk/xr-ai-app/`](app-sdk/xr-ai-app/)

@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# What this sample needs from the repository and from PyPI. Its group's
+# launcher (../launch.py) runs it as `simple_vlm_app`; see ../README.md.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xr-ai-app-sample-simple-vlm"
+version = "0.1.0"
+description = "Voice and text questions about the current camera view, on the xr-ai-app core."
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "xr-ai-app",
+]
+
+[dependency-groups]
+# `uv run pytest`
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[tool.uv.sources]
+xr-ai-app = { path = "../../../app-sdk/xr-ai-app", editable = true }
+
+[project.scripts]
+simple_vlm_app = "app:main"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["app.py"]

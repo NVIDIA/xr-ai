@@ -22,6 +22,7 @@ class whose public names the package README lists.
 | Path | What |
 |---|---|
 | [`xr-ai-app`](xr-ai-app/README.md) | the SDK: import `xr_ai_app`; the `xr-ai-dev` local device |
+| [`../app-samples`](../app-samples/README.md) | apps on the SDK, each with its own launcher and model servers; its README lists every sample and what it shows |
 
 Each sample is its own uv project: its `pyproject.toml` names the packages
 here (and from PyPI) that it needs, and `uv run ...` from the sample's
