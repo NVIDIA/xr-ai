@@ -27,16 +27,20 @@ Context                 ContextLog, ContextValue
 
 from __future__ import annotations
 
+from ._base.component import Component
 from ._base.enrollment import PerConnection, Persistent
 from ._base.frames import Frame, FrameStream
+from ._base.hub import Hub
 from ._base.participant import Participant, Session, Turn, current_turn
 from ._base.profiles import Decision, Role, StructuredOutputError
 from .output import Sink, TextSink, output_started
 
 __all__ = [
+    "Component",
     "Decision",
     "Frame",
     "FrameStream",
+    "Hub",
     "Participant",
     "PerConnection",
     "Persistent",

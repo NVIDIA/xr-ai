@@ -9,11 +9,18 @@ pytest modules, or set ``__test__ = False`` on the alias.
 
 from __future__ import annotations
 
+from ._hub import FakeHub, HubEvent, HubListener
 from ._models import FakeCall, FakeModels, ScriptExhausted, ToolCall
+from ._session import TestSession, test_session
 
 __all__ = [
     "FakeCall",
+    "FakeHub",
     "FakeModels",
+    "HubEvent",
+    "HubListener",
     "ScriptExhausted",
+    "TestSession",
     "ToolCall",
+    "test_session",
 ]
