@@ -27,6 +27,7 @@ Context                 ContextLog, ContextValue
 
 from __future__ import annotations
 
+from ._base.app import App
 from ._base.component import Component
 from ._base.enrollment import PerConnection, Persistent
 from ._base.frames import Frame, FrameStream
@@ -36,6 +37,7 @@ from ._base.profiles import Decision, Role, StructuredOutputError
 from .output import Sink, TextSink, output_started
 
 __all__ = [
+    "App",
     "Component",
     "Decision",
     "Frame",
