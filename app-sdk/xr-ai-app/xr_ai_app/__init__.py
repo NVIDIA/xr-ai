@@ -34,11 +34,15 @@ from ._base.frames import Frame, FrameStream
 from ._base.hub import Hub
 from ._base.participant import Participant, Session, Turn, current_turn
 from ._base.profiles import Decision, Role, StructuredOutputError
+from ._base.tools import tool
+from .context import ContextLog, ContextValue
 from .output import Sink, TextSink, output_started
 
 __all__ = [
     "App",
     "Component",
+    "ContextLog",
+    "ContextValue",
     "Decision",
     "Frame",
     "FrameStream",
@@ -54,4 +58,5 @@ __all__ = [
     "Turn",
     "current_turn",
     "output_started",
+    "tool",
 ]
