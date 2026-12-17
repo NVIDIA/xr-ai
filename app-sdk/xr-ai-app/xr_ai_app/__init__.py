@@ -27,5 +27,21 @@ Context                 ContextLog, ContextValue
 
 from __future__ import annotations
 
+from ._base.enrollment import PerConnection, Persistent
+from ._base.frames import Frame, FrameStream
+from ._base.participant import Participant, Session, Turn, current_turn
+from .output import Sink, TextSink, output_started
+
 __all__ = [
+    "Frame",
+    "FrameStream",
+    "Participant",
+    "PerConnection",
+    "Persistent",
+    "Session",
+    "Sink",
+    "TextSink",
+    "Turn",
+    "current_turn",
+    "output_started",
 ]
