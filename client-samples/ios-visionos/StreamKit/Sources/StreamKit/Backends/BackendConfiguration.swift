@@ -20,7 +20,7 @@ import Foundation
 ///
 /// ```swift
 /// // Built-in LiveKit backend
-/// let liveKitURL = URL(string: "wss://192.168.1.100:7883")!
+/// let liveKitURL = URL(string: "wss://192.168.1.100:8080")!
 /// let session = StreamSession(.liveKit(LiveKitConfig(token: jwt, liveKitURL: liveKitURL)))
 ///
 /// // Custom backend (e.g. your own streaming SDK)
@@ -54,7 +54,7 @@ public struct LiveKitConfig: Sendable {
     /// DNS hostname without underscores or IP address, used when `liveKitURL` is omitted.
     public var host: String
 
-    /// LiveKit WSS port for `host`, defaulting to the bundled service's 7883.
+    /// LiveKit WSS port for `host`, defaulting to the stock sample's 8080.
     public var port: Int
 
     /// Full LiveKit WSS URL, including any deployment path. WSS is required even on loopback.
@@ -83,7 +83,7 @@ public struct LiveKitConfig: Sendable {
 
     public init(
         host: String = "",
-        port: Int = 7883,
+        port: Int = 8080,
         token: String? = nil,
         tokenURL: URL? = nil,
         hubIdentity: String? = "xr-hub-connector",

@@ -39,10 +39,10 @@ with server ports when changing configuration. Refer to
 {doc}`/guides/customizing-model-servers` for the shared launch workflow.
 
 Wait for the shared models to be ready before starting the sample. Open the
-authenticated web-client URL printed by DeviceIOHub, enable the microphone,
-and connect. Say **start capture**, demonstrate and narrate, then say
-**stop capture**. Say **start capture** again for another task packet without
-reconnecting. The worker logs each finalized packet's path and status.
+sample client URL printed by the launcher, enable the microphone, and connect.
+Say **start capture**, demonstrate and narrate, then say **stop capture**. Say
+**start capture** again for another task packet without reconnecting. The
+worker logs each finalized packet's path and status.
 
 Use live video or on-demand image capture. Speak commands directly, without a
 wake phrase. After **start capture**, the worker says "Capture started."

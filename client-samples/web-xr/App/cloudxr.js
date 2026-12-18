@@ -124,8 +124,8 @@ export class CloudXRStream {
    * "streaming" arrives via onStateChange('streaming') when the first
    * frame lands. Rejects if WebXR/WebGL setup fails.
    *
-   * @param {string} host   CloudXR server IP/hostname (WSS proxy endpoint).
-   * @param {number} port   WSS proxy port (48322 by default on HTTPS pages).
+   * @param {string} host   CloudXR signaling host.
+   * @param {number} port   CloudXR signaling port (48322 when none is configured).
    */
   async startXR(host, port) {
     if (this._xrSession) throw new Error('XR session already running');

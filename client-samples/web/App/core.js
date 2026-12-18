@@ -430,6 +430,25 @@ export async function loadConnectionDefaults(model) {
     model.tokenServerURL = config.tokenURL.replace('{host}', () => host);
     model.defaultTokenURL = model.tokenServerURL;
   }
+  return config;
+}
+
+export function isSharedCloudXROrigin(page, host, port) {
+  return page.protocol === 'https:'
+    && host.toLowerCase() === page.hostname.toLowerCase()
+    && port === Number(page.port || 443);
+}
+
+export function cloudXRConnectionOptions(page, configuredPort, hostInput, portInput, sameOriginOnly = false) {
+  const host = hostInput.trim() || page.hostname || 'localhost';
+  const pagePort = Number(page.port || 443);
+  const validPort = (value) => Number.isInteger(value) && value >= 1 && value <= 65535;
+  const defaultPort = validPort(configuredPort) ? configuredPort : 48322;
+  const typedPort = Number(portInput);
+  const port = validPort(typedPort) ? typedPort : defaultPort;
+  const certificate = isSharedCloudXROrigin(page, host, port) ? 'shared'
+    : sameOriginOnly && port === pagePort ? 'page-host' : 'separate';
+  return { host, port, certificate };
 }
 
 /**

@@ -478,6 +478,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands:
   - `livekit_server` → `livekit_server.__main__:run`
+  - `xr_ai_sample_https` → `livekit_server._sample_https:run`
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
@@ -1213,7 +1214,8 @@ Keep non-obvious fan-out in the same change:
 
 - `utils/xr-ai-gpu/` has zero runtime dependencies and uses only the standard library.
 - `utils/xr-ai-launcher/` depends on `xr-ai-gpu` alone. It runs the development
-  TLS CLI in a subprocess using the hub project.
+  TLS CLI from the hub project and the sample HTTPS listener and its preflight
+  from the LiveKit server project in subprocesses.
 - `utils/xr-ai-dev-tls/` depends only on `cryptography`, `loguru`, and `pyyaml`.
 - `utils/xr-ai-livekit-http/` depends only on `fastapi`, `httpx`, `livekit-api`,
   `loguru`, and `websockets`. It imports no service packages.

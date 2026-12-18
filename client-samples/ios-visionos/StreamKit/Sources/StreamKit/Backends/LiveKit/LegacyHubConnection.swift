@@ -8,7 +8,6 @@ import Foundation
 public enum LegacyHubConnection {
     public enum Notice: Equatable {
         case enterEndpoints
-        case replaceIssuer
     }
 
     public static func hubURL(host: String?, port: String?) -> URL? {
@@ -22,18 +21,27 @@ public enum LegacyHubConnection {
         return url
     }
 
-    public static func isRetiredIssuer(_ value: String, legacyHubURL: URL) -> Bool {
-        guard let issuer = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
-              issuer.scheme == "https", ["/token", "/token/"].contains(issuer.path) else { return false }
-        return issuer.host?.lowercased() == legacyHubURL.host?.lowercased()
-            && (issuer.port ?? 443) == (legacyHubURL.port ?? 443)
+    public static func endpoints(
+        hubURL: URL?, savedSignaling: String?, savedIssuer: String?
+    ) -> (signaling: String?, issuer: String?) {
+        (
+            savedSignaling ?? signalingURL(for: hubURL)?.absoluteString,
+            savedIssuer ?? hubURL?.appendingPathComponent("token").absoluteString
+        )
+    }
+
+    private static func signalingURL(for hubURL: URL?) -> URL? {
+        guard let hubURL, var components = URLComponents(url: hubURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        components.scheme = "wss"
+        return components.url
     }
 
     public static func notice(
         legacyHubURL: URL?, completed: Bool, signaling: String, issuer: String, hasJWT: Bool
     ) -> Notice? {
-        guard let legacyHubURL, !completed else { return nil }
-        if !hasJWT && isRetiredIssuer(issuer, legacyHubURL: legacyHubURL) { return .replaceIssuer }
+        guard legacyHubURL != nil, !completed else { return nil }
         if signaling.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || (!hasJWT && issuer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             return .enterEndpoints

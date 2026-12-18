@@ -13,15 +13,13 @@ lk_internal_url: ws://127.0.0.1:7880
 lk_token_url: http://127.0.0.1:7884/token
 
 # ── Web client server ─────────────────────────────────────────────────────────
-# The page serves both stacks: LiveKit (agent audio/data over the WSS proxy on
-# this port) AND CloudXR (one-tap Launch XR → WebXR over wss://<host>:48322).
-# Because both live in the same JS context, entering XR does not drop the
-# agent connection.
+# The sample HTTPS listener serves this page and both signaling endpoints.
 enable_web_server: true
 web_server_port:   8080
 web_client_dir:    ../../../client-samples/web-xr
-web_client_livekit_url: "wss://{host}:7883"
-web_client_token_url: "https://{host}:7883/token"
+web_client_cloudxr_port: 8080
+web_client_livekit_url: "wss://{host}:8080"
+web_client_token_url: "https://{host}:8080/token"
 
 # ── Video recording ──────────────────────────────────────────────────────────
 # Disabled: xr-render-demo obtains current frames through LiveFrameSource.

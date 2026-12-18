@@ -33,19 +33,23 @@ The remainder of this quickstart is the manual path.
 
 Complete {ref}`docker-host-setup` and run the sample command below. With the
 shipped hub YAML and an unused local signaling port, the launcher starts LiveKit
-before DeviceIOHub. A reused service needs signaling on TCP 7880 and a token
-issuer on loopback TCP 7884. A separately started server needs its own TLS
-configuration for the browser defaults on TCP 7883. The service generates a
-signing pair for tokens issued to DeviceIOHub. With development HTTPS enabled,
-it also serves client tokens and WSS signaling on TCP 7883. The launcher stops
-its LiveKit service after shutting down the hub.
+before DeviceIOHub. The sample launcher prepares one development certificate
+and serves the page, tokens, and signaling on HTTPS port 8080. The launcher
+stops the LiveKit process it owns after shutting down the hub.
+
+To reuse a compatible local service with the stock hub YAML, it must provide
+signaling on TCP 7880, client HTTPS on TCP 7883 with the shared development
+CA, and the hub token issuer on loopback TCP 7884.
 
 (configured-livekit-server)=
 ### Configured LiveKit server
 
 For an independently running server or a custom hub YAML, start LiveKit and its
 token issuer before DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the
-hub YAML and pass it to the sample with `--hub-config`. See
+hub YAML and pass it to the sample with `--hub-config`. Replace any stock
+`web_client_livekit_url`, `web_client_token_url`, and `web_client_cloudxr_port`
+values with the public endpoints for your deployment. The stock 8080 values
+assume the stock launch with development TLS. See
 {ref}`existing-livekit-server` for URL and issuer requirements.
 
 To start the bundled service independently, run from the repository root:
@@ -140,13 +144,13 @@ uv sync
 uv run conversation_example
 ```
 
-Open the authenticated web-client URL printed by DeviceIOHub and select
-**Connect**. Choose **Live video** or **On-demand images** under **Camera Mode**,
-then select **Start Microphone** and grant camera and microphone access when
-prompted. After the agent reports ready, say
-“Start talking to me,” then ask “What is in front of me?” while
-pointing the camera at an object. Typed questions also work without opening a
-voice conversation. Refer to {doc}`clients` for other client platforms.
+Open the sample client URL printed by the launcher and select **Connect**.
+Choose **Live video** or **On-demand images** under **Camera Mode**, then select
+**Start Microphone** and grant camera and microphone access when prompted.
+After the agent reports ready, say “Start talking to me,” then ask “What is in
+front of me?” while pointing the camera at an object. Typed questions also work
+without opening a voice conversation. Refer to {doc}`clients` for other client
+platforms.
 
 Press Ctrl+C to stop the sample. Its local model services remain running;
 stop them separately from the same sample directory:
@@ -200,30 +204,31 @@ Alternatively, run the source file directly after synchronization:
 uv run main.py
 ```
 
-Only DeviceIOHub and the worker start. For the worker's startup warmup, refer
-to {doc}`/reference/simple-vlm-example`. For readiness and required deployment
-order, refer to {ref}`consumer-model-readiness`.
-The hub prints:
+The sample starts DeviceIOHub, the HTTPS listener, and the worker. It starts
+LiveKit if a compatible local service is absent. For the worker's startup
+warmup, refer to {doc}`/reference/simple-vlm-example`. For readiness and
+deployment order, refer to {ref}`consumer-model-readiness`.
+The launcher prints:
 
 ```
-[hub]   Browser LiveKit : wss://{host}:7883
+[hub]   Browser LiveKit : wss://{host}:8080 (ready when the sample client URL appears)
 [hub]   Browser Token   : configured
 [hub]   Hub LiveKit     : ws://127.0.0.1:7880
 [hub]   Room            : xr-room
-[hub]   Web client      : https://localhost:8080
+[hub]   Hub web backend : loopback TCP 18080 behind the sample client URL
+[sample-https] Sample HTTPS listening on 0.0.0.0:8080
+[sample-https] Sample client: https://localhost:8080
 ```
 
-This banner appears as soon as the hub itself is ready, while the worker
-is still starting. Clients can connect as soon as it
-appears, but the agent answers queries only after the launcher prints its
-`All processes ready` banner.
+The sample client URL appears when the agent and its services are ready.
 
 ### Step 2 — Connect a client
 
 Open `https://localhost:8080` in a browser. The stock page fills in the two
 LiveKit connection fields. If the browser rejects the development certificate,
 install the shared CA from the hub's `/cert` endpoint as described in
-{ref}`tls-for-the-web-client`. It also covers LiveKit on port 7883.
+{ref}`tls-for-the-web-client`. The browser uses the same HTTPS origin for the
+page and LiveKit.
 
 Click **Connect**, set **Camera Mode** to **Live video**, and allow camera
 access. For a spoken interaction, click **Start Microphone** and allow
@@ -450,11 +455,10 @@ the scene process and LOVR inherit from that file. Refer to the
 
 ### Step 3 — Connect and meet the agent
 
-Open the web-client URL printed by DeviceIOHub. Trust the shared development CA,
-use the prefilled LiveKit and token URLs, and click **Connect**. Wait for the
-agent status to report ready, then click **Start Microphone**. In the **XR
-Stream** section, follow the **accept the CloudXR cert** link to accept the
-second development certificate, return to the client, and click **Launch XR**.
+Open the sample client URL printed by the launcher. Use the prefilled LiveKit
+and token URLs and click **Connect**. Wait for the agent status to report
+ready, then click **Start Microphone** and **Launch XR**. The page, LiveKit,
+and CloudXR signaling share the sample's development certificate.
 
 After saying “Start talking to me,” ordinary finalized speech is
 dispatched without a wake phrase; stop commands interrupt the response without

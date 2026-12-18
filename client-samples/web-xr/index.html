@@ -598,7 +598,6 @@
           >
         </div>
 
-        <!-- XR port (CloudXR WSS proxy default: 48322) -->
         <div class="field-row">
           <label class="field-label" for="xr-port-input">Port</label>
           <input
@@ -607,7 +606,6 @@
             type="number"
             min="1"
             max="65535"
-            placeholder="48322"
           >
         </div>
 
@@ -616,6 +614,9 @@
           <button id="xr-launch-btn" class="btn btn-primary btn-full">Launch XR</button>
         </div>
 
+        <p id="xr-host-hint" class="field-hint" hidden>
+          This XR port is served by the page's own HTTPS listener; use the page host name.
+        </p>
         <!-- Cert-accept hint. services/cloudxr-runtime serves the WSS proxy with a
              self-signed cert; the browser must accept it once before Launch
              XR can complete. The link opens in a new tab; on returning

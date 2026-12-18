@@ -109,7 +109,10 @@ def with_sample_config(cfg: LiveKitServerConfig) -> LiveKitServerConfig:
         room = data.get("room_name", room)
         hub_identity = data.get("identity", hub_identity)
     try:
-        return replace(cfg, cert_file=cert, key_file=key, room_name=room, hub_identity=hub_identity)
+        return replace(
+            cfg, cert_file=cert, key_file=key, room_name=room, hub_identity=hub_identity,
+            https_host="127.0.0.1" if hub_yaml else cfg.https_host,
+        )
     except ValueError as exc:
         if hub_yaml:
             raise ValueError(f"{hub_yaml}: {exc}") from exc

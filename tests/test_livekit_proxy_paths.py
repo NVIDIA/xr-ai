@@ -53,13 +53,17 @@ def ws_targets(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, str
     targets = []
 
     class _ClosedUpstream:
+        subprotocol = None
+        close_code = 1000
+        close_reason = ""
+
         def __aiter__(self):
             return self
 
         async def __anext__(self):
             raise StopAsyncIteration
 
-        async def close(self) -> None:
+        async def close(self, code=1000, reason="") -> None:
             pass
 
     @asynccontextmanager

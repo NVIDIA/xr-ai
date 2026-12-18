@@ -25,11 +25,13 @@ ports. Open only the externally reachable ports required by the deployment.
 | 7880 | TCP | Plaintext signaling behind the HTTPS endpoints (also available for trusted native-client debugging) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
-| 7883 | TCP | Default HTTPS tokens and WSS signaling for stock clients |
+| 7883 | TCP | Standalone LiveKit HTTPS and WSS (loopback in stock samples) |
 | 7884 | TCP | Loopback-only token issuer used by DeviceIOHub |
-| 8080 | TCP | Web page, public connection settings, and development CA download |
+| 8080 | TCP | Stock sample page, development CA, LiveKit tokens and WSS, and WebXR signaling |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
-| 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
+| 18080 | TCP | Loopback hub HTTPS in stock samples |
+| 47998 | UDP | CloudXR WebXR media (XR Render) |
+| 48322 | TCP | Standalone CloudXR WebSocket proxy for WebRTC profiles |
 
 (onnx-runtime-telemetry)=
 ## ONNX Runtime telemetry
@@ -68,9 +70,7 @@ and [environment opt-out handling](https://github.com/microsoft/onnxruntime/blob
 ```bash
 sudo ufw allow 7881/tcp     # WebRTC TCP fallback
 sudo ufw allow 7882/udp     # WebRTC UDP media
-sudo ufw allow 7883/tcp     # LiveKit HTTPS tokens and WSS
-sudo ufw allow 8080/tcp     # Hub web page and CA download
-sudo ufw allow 48322/tcp    # CloudXR (xr-render-demo)
+sudo ufw allow 8080/tcp     # Sample HTTPS, tokens, and signaling
 sudo ufw reload
 ```
 
@@ -80,9 +80,13 @@ plaintext listener can accept connections on the host's network interfaces.
 Merely omitting an allow rule protects it only when the host firewall and any
 cloud security group reject other inbound traffic.
 
-Stock clients using direct LiveKit need TCP 7883. Restrict access to trusted
-development clients because the bundled service issues client tokens without
-client authentication.
+In XR Render's WebXR mode, allow UDP 47998 for
+[CloudXR media](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#web-client-ports).
+Native Apple CloudXR uses
+[native signaling and media ports](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#apple-native-client-ports).
+
+Restrict sample HTTPS access to trusted development clients because the
+bundled service issues client tokens without client authentication.
 
 The bundled issuer on loopback TCP 7884 trusts any local process to request a
 hub token. On shared hosts, use a separate issuer that authenticates the hub.
@@ -193,9 +197,7 @@ clients can reach the LiveKit host.
 ```bash
 sudo firewall-cmd --permanent --add-port=7881/tcp
 sudo firewall-cmd --permanent --add-port=7882/udp
-sudo firewall-cmd --permanent --add-port=7883/tcp
 sudo firewall-cmd --permanent --add-port=8080/tcp
-sudo firewall-cmd --permanent --add-port=48322/tcp
 sudo firewall-cmd --reload
 ```
 
@@ -248,10 +250,15 @@ viewer behind an authenticated TLS reverse proxy.
 (tls-for-the-web-client)=
 ## TLS for clients
 
-DeviceIOHub serves the web page on HTTPS port 8080 by default. Stock Web and
-WebXR clients connect directly to LiveKit over WSS on port 7883. LiveKit also
-serves their tokens. The native C++ client's plaintext port 7880 is reserved for
-trusted direct debugging.
+Stock samples expose the page, development CA, LiveKit token endpoint, and
+signaling on a single HTTPS origin on TCP 8080. XR Render also uses that
+origin for WebXR signaling. LiveKit and CloudXR media use their own ports.
+DeviceIOHub serves the page through the sample listener. The native C++
+client's plaintext port 7880 is reserved for trusted direct debugging.
+
+To change the stock public listener, set `web_server_host` and
+`web_server_port` in the sample's hub YAML. Update the `{host}` URL templates
+and WebXR port to match the listener.
 
 Set `web_client_token_url` and `web_client_livekit_url` to provide independent
 browser defaults. Each can use `{host}` to reuse the hostname of the served
@@ -267,11 +274,12 @@ cache under `~/.local/share/xr-ai/`.
 - `root-ca.crt` and `root-ca.key` are the stable trust anchor. The `/cert`
   endpoint serves the public certificate. The private key stays in the cache.
 - `web-server.crt` and `web-server.key` are the CA-signed server leaf and its
-  private key. The hub presents it for HTTPS, and the bundled LiveKit service
-  presents it for HTTPS and WSS.
+  private key. With stock startup, the sample HTTPS listener presents the leaf
+  to clients. The hub and bundled LiveKit service use it on loopback. With an
+  explicit hub YAML using development TLS, the hub presents the leaf directly.
 
 To use your own certificate, set `cert_file` and `key_file` in
-`device_io_hub.yaml`. Externally managed TLS continues to work unchanged;
+`device_io_hub.yaml`. The hub serves the page with your certificate.
 `/cert` returns 404 because DeviceIOHub does not own that certificate's root.
 
 The generated leaf covers `localhost`, the hostname, and automatically
@@ -292,8 +300,9 @@ reinstall the root after a Brev public-IP change.
 DeviceIOHub checks the generated certificates daily. It renews the server leaf
 30 days before expiration and reloads it for new HTTPS connections without
 restarting the hub. The LiveKit HTTPS listener loads the leaf on startup.
-Restart the sample, or restart a separately running LiveKit service, after
-changing or renewing the shared certificate.
+The sample HTTPS listener loads the leaf at startup. Relaunch the sample
+after the leaf is reissued, including when it changes to cover a new address.
+Restart a separately running LiveKit service that uses the reissued leaf.
 
 If `root-ca.crt` or `root-ca.key` is missing, unreadable, mismatched, or within
 30 days of expiration, DeviceIOHub replaces the root and server leaf and logs a
@@ -301,9 +310,16 @@ warning. Previously enrolled clients reject the new chain. Reinstall the new
 `root-ca.crt` on every client using the platform-specific steps below; `/cert`
 serves the current root after the replacement.
 
-For an HTTP page on `localhost`, set `web_server_tls: false`. The stock launcher
-then supplies no certificate to LiveKit. The loopback issuer on 7884 issues hub
-tokens only, so choose one of these client setups.
+The stock 8080 browser defaults require the stock launch with development
+TLS. When TLS is disabled, you supply a certificate, or you use
+`--hub-config`, set `web_client_livekit_url`, `web_client_token_url`, and
+`web_client_cloudxr_port` (for WebXR) to the actual public endpoints. The
+Android and Apple sample apps also default to 8080. Enter your deployment's
+LiveKit and token URLs in those clients when the addresses differ.
+
+For an HTTP page on `localhost`, set `web_server_tls: false`. The stock
+launcher then supplies no certificate to LiveKit. The loopback issuer on
+7884 issues hub tokens only, so choose one of these client setups.
 
 - Paste a pre-issued JWT and enter the reachable LiveKit signaling URL.
 - Set `cert_file` and `key_file` in `livekit_server.yaml` and start LiveKit

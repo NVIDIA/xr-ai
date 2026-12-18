@@ -22,6 +22,7 @@ dependencies = [
 
 [project.scripts]
 livekit_server = "livekit_server.__main__:run"
+xr_ai_sample_https = "livekit_server._sample_https:run"
 
 [tool.uv.sources]
 xr-ai-dev-tls = { path = "../../utils/xr-ai-dev-tls", editable = true }

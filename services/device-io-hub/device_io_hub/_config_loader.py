@@ -130,6 +130,11 @@ def load_config() -> LiveKitConnectorConfig:
         _warn_unknown_keys(recording, recording_keys, config_path, "video_recording")
     if _web_client_disabled():
         data["web_client_dir"] = ""
+    # The sample HTTPS listener uses the YAML's public address, so the hub
+    # binds its private listener to the loopback port supplied by the launcher.
+    if sample_web_port := os.environ.get("_XR_AI_SAMPLE_HUB_WEB_PORT"):
+        data["web_server_host"] = "127.0.0.1"
+        data["web_server_port"] = int(sample_web_port)
 
     # Resolve any relative path fields relative to the YAML file's directory.
     for key in ("web_client_dir", "cert_file", "key_file"):

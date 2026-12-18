@@ -186,12 +186,20 @@ stock hub configuration. If the endpoint is free, it starts the standalone
 LiveKit service before the declared stack. The service generates its signing key
 and secret and issues room tokens to the hub on loopback TCP 7884. Before
 starting either service, the launcher prepares cached TLS files if the hub uses
-development HTTPS. LiveKit uses those files to serve HTTPS on port 7883 and
-signals readiness after its container and listeners start. At shutdown, the
-launcher stops the LiveKit process it started after the other owned processes.
-An existing server stays running when the sample exits. A reused server must
-serve the stock loopback issuer on TCP 7884 and needs its own TLS configuration
-for browser connections on TCP 7883. See {ref}`start-livekit-server` for setup.
+development HTTPS. Before starting any child service, it validates the listener
+address, same-host URL templates, and WebXR port, checks for reserved ports, and
+tries binding the configured address. The sample HTTPS listener on the hub
+YAML's `web_server_port` forwards the page and public CA to DeviceIOHub, client
+token requests and signaling to LiveKit, and WebXR signaling to CloudXR when
+enabled. DeviceIOHub serves HTTPS on loopback TCP 18080. LiveKit uses loopback
+TCP 7883 for client HTTPS. The sample HTTPS listener starts after the declared
+services are ready.
+
+At shutdown, the launcher stops the LiveKit process it started after the other
+owned processes. A reused server stays running. It must provide the stock
+loopback issuer on TCP 7884. With development HTTPS, the launcher verifies the
+server on `127.0.0.1:7883` with a TLS handshake using the shared development CA
+before starting services. See {ref}`start-livekit-server` for setup.
 
 The local LiveKit launch lock allows one stock sample at a time. A second stock
 sample exits. Use `sudo fuser -v /tmp/xr-ai-sample-livekit.lock` to identify the

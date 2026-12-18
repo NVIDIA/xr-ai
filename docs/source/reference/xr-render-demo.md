@@ -28,10 +28,11 @@ shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
-| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (web page and CA download) |
-| LiveKit | independently started | `services/livekit-server/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (client HTTPS and WSS), 7884 (local issuer) |
+| sample HTTPS | sample | `services/livekit-server/` | `xr_ai_sample_https` | 8080 (page, CA, tokens, and WebXR and LiveKit signaling) |
+| hub | sample | `services/device-io-hub/` | `device_io_hub` | 18080 (loopback page and CA) |
+| LiveKit | sample or reused | `services/livekit-server/` | `livekit_server` or existing deployment | 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (loopback client HTTPS), 7884 (loopback hub issuer) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
-| cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
+| cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 49100 (CloudXR Runtime signaling), 47998/UDP ([WebXR media](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#web-client-ports)); native profiles use the CloudXR native ports |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |
 | tts | reused | `services/pocket-tts/` | `pocket_tts_server` | 8105 |
 | omni | reused | `services/nemotron-omni-llm/` | `nemotron_omni_llm_server` | 8108 (LLM) |
@@ -84,7 +85,7 @@ The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
 static web page and its npm build. The hub provides `/cert` for native clients.
-For Apple Vision Pro, use `wss://<host>:7883` and `https://<host>:7883/token`
+For Apple Vision Pro, use `wss://<host>:8080` and `https://<host>:8080/token`
 with stock LiveKit startup. For a separate deployment, use the URLs from the
 {ref}`configured LiveKit service <configured-livekit-server>` and its issuer.
 

@@ -147,6 +147,7 @@ class LiveKitConnectorConfig:
     web_client_dir:    str  = ""
     web_client_livekit_url: str | None = None
     web_client_token_url: str | None = None
+    web_client_cloudxr_port: int | None = None
     # HTTPS keeps browser camera and microphone access available on the LAN.
     # A development root CA and signed server leaf are auto-generated in
     # ~/.local/share/xr-ai/ on first run. Supply cert_file/key_file to use your
@@ -187,6 +188,9 @@ class LiveKitConnectorConfig:
             _validate_web_client_url(
                 self.web_client_token_url, "web_client_token_url", ("http", "https"), allow_query=True,
             )
+        cloudxr_port = self.web_client_cloudxr_port
+        if cloudxr_port is not None and (type(cloudxr_port) is not int or not 1 <= cloudxr_port <= 65535):
+            raise ValueError("web_client_cloudxr_port must be an integer port from 1 to 65535")
         if self.web_server_host is None:
             self.web_server_host = "0.0.0.0"
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(

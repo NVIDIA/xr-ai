@@ -59,7 +59,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Keep TCP ports 7880, 7883, and 7884 free.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
+and 18080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -91,7 +92,7 @@ audio, and data-channel traffic, opt in explicitly:
 uv run conversation_example --session-recording
 ```
 
-Open the authenticated web-client URL printed by DeviceIOHub and select
+Open the sample client URL printed by the launcher and select
 **Connect**. Choose **Live video** or **On-demand images** under **Camera Mode**,
 then select **Start Microphone** and grant camera and microphone access when
 prompted. After the agent reports ready, say

@@ -72,12 +72,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Connection settings ────────────────────────────────────────────────────
 
-    var liveKitURL by mutableStateOf("wss://192.168.1.100:7883")
+    var liveKitURL by mutableStateOf("wss://192.168.1.100:8080")
     var hubURL by mutableStateOf("https://192.168.1.100:8080")
     /** Pre-signed JWT token (alternative to tokenServerURL). */
     var tokenInput by mutableStateOf("")
     /** Client token issuer URL. Required when no JWT is supplied. */
-    var tokenServerURL by mutableStateOf("")
+    var tokenServerURL by mutableStateOf("https://192.168.1.100:8080/token")
     var identity by mutableStateOf("android-client")
 
     // ── Camera settings ────────────────────────────────────────────────────────

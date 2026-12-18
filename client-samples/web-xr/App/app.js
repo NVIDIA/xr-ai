@@ -16,7 +16,7 @@
 import { CloudXRStream } from '/App/cloudxr.js';
 import {
   $,
-  createBaseModel, loadConnectionDefaults, renderBase,
+  createBaseModel, loadConnectionDefaults, cloudXRConnectionOptions, renderBase,
   enumerateCameras  as _enumerateCameras,
   connect           as _connect,
   disconnect        as _disconnect,
@@ -37,7 +37,9 @@ const model = {
   ...createBaseModel(),
   // CloudXR state
   xrHost:  window.location.hostname || 'localhost',
-  xrPort:  48322,
+  xrPort:  '',
+  xrConfiguredPort: null,
+  xrSameOriginOnly: false,
   /** @type {'idle'|'connecting'|'streaming'|'stopping'|'error'} */
   xrState: 'idle',
   /** @type {string|null} */
@@ -172,10 +174,16 @@ function render() {
 
   const xrCertLink = $('xr-cert-link');
   if (xrCertLink) {
-    const certHost = (model.xrHost || '').trim() || window.location.hostname || 'localhost';
-    const certPort = Number(model.xrPort) || 48322;
-    const url = `https://${certHost}:${certPort}/`;
-    if (xrCertLink.href !== url) {
+    const { host, port, certificate } = cloudXRConnectionOptions(
+      window.location, model.xrConfiguredPort, model.xrHost, model.xrPort, model.xrSameOriginOnly,
+    );
+    const url = `https://${host}:${port}/`;
+    $('xr-cert-hint').hidden = certificate !== 'separate';
+    $('xr-host-hint').hidden = certificate !== 'page-host';
+    if (certificate !== 'separate') {
+      _certVerifyAbort?.abort();
+      xrCertLink.removeAttribute('href');
+    } else if (xrCertLink.href !== url) {
       xrCertLink.href = url;
       _setCertAccepted(false);
       verifyCert(url);
@@ -242,8 +250,13 @@ async function verifyCert(url) {
 async function startXR() {
   if (!xrStream) return;
   model.xrError = null;
-  const host = model.xrHost.trim() || window.location.hostname || 'localhost';
-  const port = Number(model.xrPort) || 48322;
+  const { host, port, certificate } = cloudXRConnectionOptions(
+    window.location, model.xrConfiguredPort, model.xrHost, model.xrPort, model.xrSameOriginOnly,
+  );
+  if (certificate === 'page-host') {
+    showError($('xr-host-hint').textContent.trim());
+    return;
+  }
   try {
     await xrStream.startXR(host, port);
   } catch (err) {
@@ -281,9 +294,10 @@ function wireEvents() {
   const xrPortInput = $('xr-port-input');
   xrHostInput.value = model.xrHost;
   xrPortInput.value = model.xrPort;
+  xrPortInput.placeholder = String(model.xrPort);
 
   xrHostInput.addEventListener('input', (e) => { model.xrHost = e.target.value; render(); });
-  xrPortInput.addEventListener('input', (e) => { model.xrPort = Number(e.target.value) || 48322; render(); });
+  xrPortInput.addEventListener('input', (e) => { model.xrPort = e.target.value; render(); });
 
   xrStream = new CloudXRStream({
     canvasId: 'xr-canvas',
@@ -314,10 +328,13 @@ function wireEvents() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 try {
-  await loadConnectionDefaults(model);
+  const config = await loadConnectionDefaults(model);
+  model.xrConfiguredPort = config?.cloudXRPort ?? null;
+  model.xrSameOriginOnly = config?.cloudXRSameOrigin === true;
 } catch (error) {
   showError(error instanceof Error ? error.message : String(error));
 }
+model.xrPort = cloudXRConnectionOptions(window.location, model.xrConfiguredPort, model.xrHost, '').port;
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => { wireEvents(); render(); });

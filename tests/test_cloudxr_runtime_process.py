@@ -436,11 +436,13 @@ def test_sdk_failure_exits_before_starting_an_event_loop(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("outcome", ["early_exit", "native", "proxy_error"])
+@pytest.mark.parametrize("outcome", ["early_exit", "native", "gateway", "proxy_error"])
 async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatch, outcome):
     from cloudxr_runtime import __main__ as main
 
     calls = []
+    if outcome == "gateway":
+        monkeypatch.setenv("_XR_AI_SAMPLE_CLOUDXR_GATEWAY", "1")
     process = SimpleNamespace(poll=lambda: 3 if outcome == "early_exit" else None)
     loop = asyncio.get_running_loop()
     monkeypatch.setattr(loop, "add_signal_handler", lambda *_: None)
@@ -450,7 +452,7 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
     monkeypatch.setattr(main, "read_device_profile", lambda *_: "auto-native" if outcome == "native" else "auto-webrtc")
 
     async def ready(_child, stop, _sentinel):
-        if outcome == "native":
+        if outcome in {"native", "gateway"}:
             stop.set_result(None)
         return outcome != "early_exit"
 

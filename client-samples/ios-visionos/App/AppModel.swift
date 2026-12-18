@@ -62,8 +62,15 @@ final class AppModel {
 
     // MARK: - Connection settings (persisted across launches via UserDefaults)
 
-    var liveKitURL: String = AppModel.defaults.string(forKey: Keys.liveKitURL)
-        ?? (AppModel.legacyHubURL == nil ? "wss://192.168.1.100:7883" : "") {
+    private static var initialEndpoints: (signaling: String?, issuer: String?) {
+        LegacyHubConnection.endpoints(
+            hubURL: legacyHubURL, savedSignaling: defaults.string(forKey: Keys.liveKitURL),
+            savedIssuer: defaults.string(forKey: Keys.tokenServerURL)
+        )
+    }
+
+    var liveKitURL: String = AppModel.initialEndpoints.signaling
+        ?? "wss://192.168.1.100:8080" {
         didSet { AppModel.defaults.set(liveKitURL, forKey: Keys.liveKitURL) }
     }
     var hubURL: String = AppModel.defaults.string(forKey: Keys.hubURL)
@@ -90,11 +97,8 @@ final class AppModel {
             hasJWT: !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         ) {
         case .some(.enterEndpoints):
-            return "Your Hub URL was kept. Signaling and tokens moved from the hub to the LiveKit service. " +
-                "For a stock sample, use LiveKit and Token URLs on port 7883, or paste a JWT in place of the Token URL."
-        case .some(.replaceIssuer):
-            return "The saved Token URL points to the old hub endpoint. Enter the LiveKit service's Token URL " +
-                "(port 7883 for a stock sample), or paste a JWT."
+            return "Your Hub URL was kept. Enter the LiveKit and Token URLs for your deployment. " +
+                "Stock samples use port 8080 for both. You can also paste a JWT in place of the Token URL."
         case nil:
             return nil
         }
@@ -102,7 +106,8 @@ final class AppModel {
 
     /// Bearer token bypass — intentionally not persisted.
     var token: String = ""
-    var tokenServerURL: String = AppModel.defaults.string(forKey: Keys.tokenServerURL) ?? "" {
+    var tokenServerURL: String = AppModel.initialEndpoints.issuer
+        ?? "https://192.168.1.100:8080/token" {
         didSet { AppModel.defaults.set(tokenServerURL, forKey: Keys.tokenServerURL) }
     }
     var identity: String = AppModel.defaults.string(forKey: Keys.identity) ?? "ios-client" {
@@ -389,11 +394,7 @@ final class AppModel {
 
         do {
             try await newSession.connect(config: SessionConfig(identity: identity))
-            if let legacyHubURL = Self.legacyHubURL, !connectionUpgradeComplete {
-                if !trimmedToken.isEmpty,
-                   LegacyHubConnection.isRetiredIssuer(tokenServerURL, legacyHubURL: legacyHubURL) {
-                    tokenServerURL = ""
-                }
+            if Self.legacyHubURL != nil, !connectionUpgradeComplete {
                 connectionUpgradeComplete = true
             }
         } catch {

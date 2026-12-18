@@ -406,10 +406,11 @@ WSS on port 7883. Outside `--dev`, it also starts the loopback issuer on TCP
 processes to request a token for the configured hub identity and room. The
 public GET endpoint issues client tokens and reserves the hub identity.
 
-DeviceIOHub serves the web page on HTTPS port 8080 and provides the public token
-and signaling URLs at `/connection-config.json`. Omitted fields are left blank
-in the browser. Clients connect to LiveKit while DeviceIOHub joins the room as
-the agent transport.
+DeviceIOHub serves the web page and provides the public token and signaling URLs
+at `/connection-config.json`. Omitted fields are left blank in the browser. In
+stock samples, an HTTPS listener on TCP 8080 forwards the page and public CA
+to DeviceIOHub and tokens and signaling to LiveKit. With custom hub YAML,
+configure the URLs for the deployed services independently.
 
 For stock sample configurations, the launcher prepares a shared development CA
 and signed server leaf before starting LiveKit and the hub. DeviceIOHub serves

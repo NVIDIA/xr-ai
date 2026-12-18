@@ -29,6 +29,8 @@ const {
   createBaseModel,
   connect: connectApp,
   loadConnectionDefaults,
+  isSharedCloudXROrigin,
+  cloudXRConnectionOptions,
   disconnect: disconnectApp,
   setCameraMode,
   startCamera: startAppCamera,
@@ -143,13 +145,13 @@ test('the page fetches its token and connects to the exact configured LiveKit UR
   t.mock.method(globalThis, 'fetch', async url => {
     requests.push(url.toString());
     if (requests.length === 1) {
-      return Response.json({ liveKitURL, tokenURL });
+      return Response.json({ liveKitURL, tokenURL, cloudXRPort: 8080 });
     }
     return Response.json({ token: 'test-token', url: 'wss://wrong.example' });
   });
 
   const model = createBaseModel();
-  await loadConnectionDefaults(model);
+  assert.deepEqual(await loadConnectionDefaults(model), { liveKitURL, tokenURL, cloudXRPort: 8080 });
   const room = makeRoom();
   const roomConnect = t.mock.method(room, 'connect');
   const oldRoom = globalThis.__livekitRoom;
@@ -306,10 +308,36 @@ test('secure browser pages allow loopback signaling and reject remote plaintext'
   }
 });
 
-test('host-only configuration uses the bundled WSS port', () => {
+test('CloudXR signaling shares the certificate only on the page origin', () => {
+  assert.equal(isSharedCloudXROrigin(new URL('https://example.test:8080/'), 'EXAMPLE.TEST', 8080), true);
+  assert.equal(isSharedCloudXROrigin(new URL('https://example.test/'), 'example.test', 443), true);
+  assert.equal(isSharedCloudXROrigin(new URL('https://example.test:8080/'), 'example.test', 48322), false);
+  assert.equal(isSharedCloudXROrigin(new URL('http://example.test:8080/'), 'example.test', 8080), false);
+});
+
+test('CloudXR retains the configured port and gives host-specific certificate guidance', () => {
+  const page = new URL('https://example.test:8080/');
+  assert.deepEqual(cloudXRConnectionOptions(page, 8080, '', ''), {
+    host: 'example.test', port: 8080, certificate: 'shared',
+  });
+  for (const typedPort of ['not-a-port', '70000', '-1', '1.5']) {
+    assert.equal(cloudXRConnectionOptions(page, 8080, '', typedPort).port, 8080);
+  }
+  assert.equal(cloudXRConnectionOptions(page, 8080, '', '65535').port, 65535);
+  assert.equal(cloudXRConnectionOptions(page, 8080, '192.168.1.100', '', true).certificate, 'page-host');
+  assert.equal(cloudXRConnectionOptions(page, 8080, '192.168.1.100', '').certificate, 'separate');
+  assert.equal(cloudXRConnectionOptions(page, 8080, '192.168.1.100', '48322', true).certificate, 'separate');
+  for (const invalidPort of [null, '8080', 0, 65536]) {
+    assert.equal(cloudXRConnectionOptions(page, invalidPort, '', '').port, 48322);
+  }
+  assert.equal(cloudXRConnectionOptions(new URL('https://example.test'), 443, 'other.test', '', true).certificate,
+    'page-host');
+});
+
+test('host-only configuration uses the stock sample WSS port', () => {
   const secure = new LiveKitConfig({ host: 'localhost', token: 'jwt' });
   assert.equal(secure.secure, true);
-  assert.equal(secure.port, 7883);
+  assert.equal(secure.port, 8080);
 
   const plaintext = new LiveKitConfig({ host: 'localhost', secure: false, token: 'jwt' });
   assert.equal(plaintext.secure, false);

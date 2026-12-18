@@ -181,13 +181,17 @@ async def test_standalone_signaling_uses_direct_websocket_without_browser_cookie
     connections = []
 
     class ClosedUpstream:
+        subprotocol = None
+        close_code = 1000
+        close_reason = ""
+
         def __aiter__(self):
             return self
 
         async def __anext__(self):
             raise StopAsyncIteration
 
-        async def close(self):
+        async def close(self, code=1000, reason="") -> None:
             pass
 
     @asynccontextmanager

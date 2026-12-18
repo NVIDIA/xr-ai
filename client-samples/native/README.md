@@ -12,7 +12,7 @@ Use LiveKit C++ SDK v1.10.2 or newer.
 ```bash
 cmake -S . -B build -DLIVEKIT_SDK_ROOT=/path/to/livekit-cpp-sdk
 cmake --build build
-./build/bin/streamkit_sample --host 192.168.1.100 --port 7883 \
+./build/bin/streamkit_sample --host 192.168.1.100 --port 8080 \
   --secure --token <jwt>
 ```
 

@@ -420,7 +420,7 @@ async def test_standalone_https_reports_an_occupied_port(standalone_https_config
         port = listener.getsockname()[1]
         endpoint = _https.LiveKitHTTPS(replace(standalone_https_config, https_port=port))
         try:
-            with pytest.raises(StartupError, match=f"Could not bind.*{port}"):
+            with pytest.raises(StartupError, match=f"Could not bind.*{port}.*sudo fuser -v {port}/tcp"):
                 await endpoint.start()
             assert endpoint._task is None
         finally:

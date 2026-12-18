@@ -665,7 +665,7 @@ class CameraPublicationTests {
     }
 
     @Test(timeout = 60_000) fun defaultWssPortPointsToLiveKit(): Unit = runBlocking {
-        assertConnectEndpoint(null, "wss://test:7883")
+        assertConnectEndpoint(null, "wss://test:8080")
     }
 
     private suspend fun assertConnectEndpoint(endpoint: String?, expected: String) {

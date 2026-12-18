@@ -166,7 +166,7 @@ function isBlockedOnSecurePage(url) {
  * import { BackendConfiguration, LiveKitConfig } from '../../Config/BackendConfiguration.js';
  *
  * const session = await StreamSession.create(
- *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: jwt }))
+ *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:8080', token: jwt }))
  * );
  */
 export class LiveKitBackend {

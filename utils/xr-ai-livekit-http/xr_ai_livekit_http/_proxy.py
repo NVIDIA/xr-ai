@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterable
+from contextlib import suppress
 from wsgiref.util import is_hop_by_hop
 
 import httpx
 import websockets
-from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from loguru import logger
+from starlette.websockets import WebSocketState
 
 # Keep client-origin cookies local and let the proxy negotiate WebSocket framing.
 # wsgiref.util.is_hop_by_hop covers RFC 7230 Connection/Upgrade/Keep-Alive/etc.
@@ -30,6 +32,8 @@ def _forward_headers(items: Iterable[tuple[str, str]]) -> dict[str, str]:
     }
 
 
+# RFC 6455 reserves these codes for local reporting.
+_RESERVED_CLOSE_CODES = {1005, 1006, 1015}
 _RTC_PATHS = {"": "/rtc", "v1": "/rtc/v1"}
 
 
@@ -48,7 +52,13 @@ async def proxy_validate(
 ) -> Response:
     qs = str(request.url.query)
     headers = _forward_headers(request.headers.items())
-    r = await client.get(f"{lk_internal_http}{_rtc_path(tail)}/validate?{qs}", headers=headers)
+    # Build an explicit request to keep the shared client's cookie jar out of the relay.
+    request = httpx.Request("GET", f"{lk_internal_http}{_rtc_path(tail)}/validate?{qs}", headers=headers)
+    try:
+        r = await client.send(request)
+    except httpx.RequestError as exc:
+        logger.warning("LiveKit validation upstream {} failed: {}", lk_internal_http, type(exc).__name__)
+        return Response("LiveKit validation is unavailable.", status_code=502)
     return Response(
         content=r.content,
         status_code=r.status_code,
@@ -66,50 +76,75 @@ async def pump_rtc_ws(
         return
     qs = client_ws.scope.get("query_string", b"").decode()
     target = f"{lk_internal_ws}{_RTC_PATHS[tail]}?{qs}"
-    fwd_headers = _forward_headers(client_ws.headers.items())
-    await client_ws.accept()
+    await proxy_signaling_websocket(client_ws, target)
+
+
+async def proxy_signaling_websocket(
+    client: WebSocket, target: str, *, ping_interval: float | None = 20, ping_timeout: float | None = 20,
+) -> None:
+    """Relay signaling frames and close codes between a client and its upstream."""
+    headers = _forward_headers(client.headers.items())
+    close_code, close_reason = 1000, ""
     try:
         async with websockets.connect(
-            target, additional_headers=fwd_headers, max_size=None, proxy=None,
-        ) as lk_ws:
+            target, additional_headers=headers, subprotocols=client.scope["subprotocols"] or None,
+            max_size=None, proxy=None, compression=None, ping_interval=ping_interval, ping_timeout=ping_timeout,
+        ) as upstream:
+            try:
+                await client.accept(subprotocol=upstream.subprotocol)
+            except OSError:
+                return
 
-            async def c2l() -> None:
-                try:
+            async def forward_client() -> None:
+                with suppress(websockets.ConnectionClosed):
                     while True:
-                        msg = await client_ws.receive()
-                        msg_type = msg.get("type")
-                        if msg_type == "websocket.disconnect":
-                            break
-                        # Only websocket.receive carries a payload to forward.
-                        if msg_type != "websocket.receive":
-                            continue
-                        if msg.get("bytes"):
-                            await lk_ws.send(msg["bytes"])
-                        elif msg.get("text"):
-                            await lk_ws.send(msg["text"])
-                except Exception as exc:
-                    logger.debug("WS proxy /rtc c2l ended: {}", exc)
-                finally:
-                    await lk_ws.close()
+                        message = await client.receive()
+                        if message["type"] == "websocket.disconnect":
+                            code = message["code"]
+                            if code not in _RESERVED_CLOSE_CODES:
+                                await upstream.close(code, message.get("reason") or "")
+                            return
+                        data = message.get("text")
+                        await upstream.send(data if data is not None else message["bytes"])
 
-            async def l2c() -> None:
-                try:
-                    async for frame in lk_ws:
-                        if isinstance(frame, bytes):
-                            await client_ws.send_bytes(frame)
+            async def forward_upstream() -> None:
+                with suppress(websockets.ConnectionClosed, WebSocketDisconnect):
+                    async for data in upstream:
+                        if isinstance(data, bytes):
+                            await client.send_bytes(data)
                         else:
-                            await client_ws.send_text(frame)
-                except Exception as exc:
-                    logger.debug("WS proxy /rtc l2c ended: {}", exc)
+                            await client.send_text(data)
 
-            await asyncio.gather(c2l(), l2c(), return_exceptions=True)
-    except Exception as exc:
-        logger.debug("WS proxy /rtc error: {}", exc)
+            tasks = [asyncio.create_task(forward_client()), asyncio.create_task(forward_upstream())]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                close_code = upstream.close_code or 1000
+                close_reason = upstream.close_reason or ""
+                if close_code in _RESERVED_CLOSE_CODES:
+                    close_code, close_reason = (1000 if close_code == 1005 else 1011), ""
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+    except WebSocketDisconnect:
+        return
+    except (OSError, websockets.WebSocketException) as exc:
+        # LiveKit signaling requests can include a bearer token in the query.
+        address = target.partition("?")[0]
+        status = exc.response.status_code if isinstance(exc, websockets.InvalidStatus) else None
+        if status is not None and status < 500:
+            logger.debug("Signaling upstream {} rejected the handshake: HTTP {}", address, status)
+            close_code = 1008
+        else:
+            reason = f"HTTP {status}" if status is not None else type(exc).__name__
+            logger.warning("Signaling upstream {} failed: {}", address, reason)
+            close_code = 1013
+            if client.application_state is WebSocketState.CONNECTING:
+                with suppress(WebSocketDisconnect, OSError):
+                    await client.accept()
     finally:
-        try:
-            await client_ws.close()
-        except Exception:
-            pass  # already closed
+        with suppress(RuntimeError, OSError, WebSocketDisconnect):
+            await client.close(close_code, close_reason)
 
 
 def mount_rtc_proxy(

@@ -405,8 +405,8 @@ client reports an empty reply.
 HTTPS is enabled by default. Check the URL scheme against the hub's launch
 output.
 
-**Fix:** open the full URL printed by DeviceIOHub, including `https://` and the
-configured web-server port. For example, the default HTTPS listener uses
+**Fix:** open the sample client URL printed by the launcher, including
+`https://` and the port. For example, the default sample listener uses
 `https://<host>:8080`. Refer to {ref}`tls-for-the-web-client` for trusting the
 development certificate on the client device. If the configured URL still
 fails, inspect the hub's log using the failed-run procedure above.
@@ -433,10 +433,9 @@ an HTTPS page.
 WebSocket signaling.
 
 **Fix:** use a WSS base URL for LiveKit. Stock Web and WebXR get
-`wss://<host>:7883` from `connection-config.json`. If token fetching fails,
-check that TCP 7883 is reachable from the browser and install the shared
-development CA from `https://<host>:8080/cert`. For a custom deployment, check
-the two public URLs independently.
+`wss://<host>:8080` from `connection-config.json`. If token fetching fails,
+check that the stock sample is ready and that the client trusts its HTTPS
+certificate. For a custom deployment, check the two public URLs independently.
 
 ### Android — connection fails with TLS or certificate errors
 
@@ -504,7 +503,7 @@ If TLS succeeds and LiveKit responds with HTTP 401 or "no permissions to access
 the room", check that the client token was issued for the configured LiveKit
 deployment and room. A reverse proxy in front of LiveKit must preserve the SDK's
 `Authorization: Bearer` header during validation and signaling. The bundled
-HTTPS listener on port 7883 forwards that header.
+HTTPS listener on port 8080 forwards that header for stock samples.
 
 Repeat the install step per hub host, or replace the auto-generated certificate
 with a public-CA certificate via `cert_file` and `key_file` in `device_io_hub.yaml`

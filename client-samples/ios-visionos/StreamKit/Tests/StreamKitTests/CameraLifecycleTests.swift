@@ -159,10 +159,10 @@ struct CameraLifecycleTests {
         try await f.backend.disconnect()
     }
 
-    @Test func hostOnlyConfigurationUsesStandaloneLiveKitPort() async throws {
+    @Test func hostOnlyConfigurationUsesStockSamplePort() async throws {
         let f = CameraLifecycleFixture()
         try await f.backend.connect(config: .default)
-        #expect(f.connectedURL == "wss://test:7883")
+        #expect(f.connectedURL == "wss://test:8080")
         try await f.backend.disconnect()
     }
 

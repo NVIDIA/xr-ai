@@ -64,7 +64,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Keep TCP ports 7880, 7883, and 7884 free.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
+and 18080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -96,7 +97,7 @@ audio, and data-channel traffic, opt in explicitly:
 uv run xr_render_demo --session-recording
 ```
 
-Open the authenticated client URL printed by DeviceIOHub and connect. Press
+Open the sample client URL printed by the launcher and connect. Press
 Ctrl+C to stop the demo stack; do not stop its individual child processes.
 With `--session-recording`, each connection is recorded under
 `~/.local/share/xr-ai/captures/xr-render-demo/`. For a captioned MP4, disconnect

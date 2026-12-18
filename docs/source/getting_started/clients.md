@@ -239,9 +239,9 @@ an existing server, follow the
 {ref}`configured LiveKit server <configured-livekit-server>` setup.
 
 For a stock sample, open the page at `https://<host>:8080`. The browser fetches
-a token from `https://<host>:7883/token` and connects to `wss://<host>:7883`.
+a token from `https://<host>:8080/token` and connects to `wss://<host>:8080`.
 Android and Apple clients take these values in their connection settings. The
-native C++ client takes a pre-issued JWT and can use `--secure --port 7883`.
+native C++ client takes a pre-issued JWT and can use `--secure --port 8080`.
 
 StreamKit accepts a JSON object containing `token` or a plain JWT. Each token
 encodes the room and participant identity. A pasted JWT skips the fetch.
@@ -266,17 +266,25 @@ separately, serve `connection-config.json` beside `index.html`.
 ```json
 {
   "liveKitURL": "wss://livekit.example.com/tenant-a",
-  "tokenURL": "https://issuer.example.com/rooms/demo/token"
+  "tokenURL": "https://issuer.example.com/rooms/demo/token",
+  "cloudXRPort": 48322
 }
 ```
 
 Use the LiveKit base URL. The SDK adds its signaling route to that base.
-Configure the token issuer and LiveKit endpoint to allow the web page's origin
-where needed. The page leaves omitted settings blank for manual entry, and
-accepts a pre-issued JWT instead of a token URL. Android and Apple clients
-require WSS for signaling and HTTPS for token requests, including loopback.
+The stock 8080 token endpoint is for the page served from that origin. A
+separately hosted page needs an issuer that allows its origin, such as a
+configured standalone LiveKit HTTPS endpoint on 7883. The page leaves omitted
+settings blank for manual entry and accepts a pre-issued JWT in the token field.
+Android and Apple clients require WSS for signaling and HTTPS for token
+requests, including loopback.
 
 ## Web-XR (xr-render-demo)
+
+In stock XR Render, keep the **XR Host** and port on the page's host and port
+for CloudXR signaling. The optional `cloudXRPort` field sets the initial port.
+The stock launcher marks its CloudXR route as `cloudXRSameOrigin`. Omit that
+field when writing your own `connection-config.json`.
 
 The Web-XR page uses same-origin bundles under
 `client-samples/web-xr/vendor/`. The xr-render orchestrator builds missing
@@ -325,8 +333,8 @@ cd client-samples/android
 ### Connect and permissions
 
 Enter the full **LiveKit URL**, a unique identity, and either the full **Token
-URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883` and
-`https://<host>:7883/token`. To install the stock development CA, enter
+URL** or a pasted JWT. For a stock sample, use `wss://<host>:8080` and
+`https://<host>:8080/token`. To install the stock development CA, enter
 `https://<host>:8080` in **Hub URL** and tap **Install hub certificate**.
 Android opens the system certificate-install flow.
 
@@ -404,8 +412,8 @@ camera license.
 ### Connect and trust the certificate
 
 Enter the full **LiveKit URL**, a unique identity, and either a full **Token
-URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883` and
-`https://<host>:7883/token`. `SessionConfig` holds the participant identity.
+URL** or a pasted JWT. For a stock sample, use `wss://<host>:8080` and
+`https://<host>:8080/token`. `SessionConfig` holds the participant identity.
 Incoming data callbacks receive `(topic, data)`, with `_agent.status` delivered
 through the status callback.
 
@@ -442,10 +450,9 @@ connection. LiveKit uses its own endpoint. Connecting or stopping XR does not
 disconnect the LiveKit agent session. Closing the immersive space or leaving the
 hub stops the XR session and releases its render components.
 
-In `auto-native` mode, CloudXR does not use the web client's port 48322 WSS
-proxy and needs no additional certificate installation. CloudXRKit's native
-transport provides its own encryption without a user-facing trust prompt. The
-shared development CA provides trust for the stock LiveKit endpoint.
+In `auto-native` mode, CloudXR connects through its native signaling and media
+ports. The stock app uses the shared development CA for LiveKit on port 8080.
+The native CloudXR connection uses the SDK's local mode.
 
 ## Native C++
 
@@ -456,15 +463,15 @@ newer. The SDK root must use its official `include/` and `lib/` layout.
 cd client-samples/native
 cmake -S . -B build -DLIVEKIT_SDK_ROOT=/path/to/livekit-cpp-sdk
 cmake --build build
-./build/bin/streamkit_sample --host 192.168.1.100 --port 7883 \
+./build/bin/streamkit_sample --host 192.168.1.100 --port 8080 \
   --secure --token <jwt>
 ```
 
 Install the hub certificate in the native host's trust store before connecting.
 Refer to {ref}`linux-native-certificate-trust` for the Ubuntu and Debian
-procedure. The command uses the bundled WSS endpoint on port 7883. Insecure port
-7880 is a direct LiveKit debugging path; do not expose it outside the XR AI host
-or a trusted development network.
+procedure. The command uses the stock sample's WSS endpoint on port 8080.
+Plaintext port 7880 is a direct LiveKit debugging path; do not expose it
+outside the XR AI host or a trusted development network.
 
 Without `LIVEKIT_SDK_ROOT`, it builds in stub mode and reports a connected state
 without opening a network session. Build the standalone assertion-based tests

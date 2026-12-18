@@ -53,7 +53,7 @@ uv sync
 uv run tea_making_sample
 ```
 
-Open the authenticated web-client URL printed by DeviceIOHub, trust the shared
+Open the sample client URL printed by the launcher, trust the shared
 development CA, allow camera and microphone access, and connect. Conversation
 mode is the default. Say “Start talking to me” once, then try:
 

@@ -237,12 +237,11 @@ After the selected model environment is ready, start the application from
 uv --config-file ../../uv.toml run my_app
 ```
 
-Open the full web-client URL printed by DeviceIOHub, including its scheme and
-port. For a client on another device, replace `localhost` with the XR AI host's
-IP address or hostname reachable by that device. HTTPS is enabled by default.
-Refer to {ref}`tls-for-the-web-client` for certificate trust on the client
-device and {ref}`web-client-empty-response` if the browser reports an empty
-response.
+Open the sample client URL printed by the launcher. For a client on another
+device, replace `localhost` with the XR AI host's IP address or hostname
+reachable by that device. HTTPS is enabled by default. Refer to
+{ref}`tls-for-the-web-client` for certificate trust on the client device and
+{ref}`web-client-empty-response` if the browser reports an empty response.
 
 For the copied voice-and-vision application, select **Connect**, grant camera
 and microphone access, choose **On-demand images** or **Live video** under

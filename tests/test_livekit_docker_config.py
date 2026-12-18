@@ -443,6 +443,15 @@ def test_stock_https_uses_the_prepared_certificate_and_hub_room(monkeypatch, tmp
     cfg = with_sample_config(LiveKitServerConfig("test-key", "test-secret"))
     assert (cfg.cert_file, cfg.key_file) == (leaf, key)
     assert (cfg.room_name, cfg.hub_identity) == (room, identity)
+    assert cfg.https_host == "127.0.0.1"
+
+
+def test_prepared_certificate_without_sample_config_preserves_https_host(monkeypatch, tmp_path):
+    leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
+    monkeypatch.delenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", raising=False)
+    cfg = with_sample_config(LiveKitServerConfig("test-key", "test-secret", https_host="192.0.2.1"))
+    assert (cfg.cert_file, cfg.https_host) == (leaf, "192.0.2.1")
 
 
 def test_plain_mode_leaves_the_config_unchanged(monkeypatch):
@@ -476,6 +485,7 @@ async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatc
         server_main.load_server_config.return_value,
         cert_file=leaf,
         key_file=key,
+        https_host="127.0.0.1",
         room_name="app-room",
         hub_identity="app-hub",
     ))

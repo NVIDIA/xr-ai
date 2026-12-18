@@ -431,9 +431,13 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
 def test_standalone_livekit_project_installs_without_the_hub() -> None:
     project = _ROOT / "services/livekit-server"
     metadata = tomllib.loads((project / "pyproject.toml").read_text())["project"]
-    assert metadata["scripts"] == {"livekit_server": "livekit_server.__main__:run"}
+    assert metadata["scripts"] == {
+        "livekit_server": "livekit_server.__main__:run",
+        "xr_ai_sample_https": "livekit_server._sample_https:run",
+    }
     assert "device-io-hub" not in metadata["dependencies"]
     assert (project / "livekit_server/__main__.py").is_file()
+    assert (project / "livekit_server/_sample_https.py").is_file()
 
 
 def test_sample_process_projects_resolve() -> None:

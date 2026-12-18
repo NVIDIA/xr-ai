@@ -22,8 +22,8 @@ If upgrading from an older release, first apply
 Before updating, stop the old sample or hub so it releases its LiveKit container
 and signaling port. Stock sample commands start LiveKit automatically. The
 standalone service generates its own signing credentials and issues hub tokens
-on loopback TCP 7884. Development HTTPS also uses TCP 7883 for WSS and client
-tokens. To change these ports, follow the separately
+on loopback TCP 7884. Stock samples use HTTPS port 8080 for the page, client
+tokens and signaling. To configure independent endpoints, follow the separately
 {ref}`configured LiveKit server <configured-livekit-server>` setup and pass your
 hub YAML with `--hub-config`.
 
@@ -45,38 +45,39 @@ Remove `enable_token_server`, `token_server_host`, `token_server_port`,
 `LiveKitConnectorConfig`. The hub rejects YAML with any of these keys, and
 Python raises `TypeError` for the retired arguments. Use `web_client_dir` for
 browser assets and replace old hub URLs with reachable LiveKit and issuer
-addresses. Keep port 8080 available for the page and public CA if you serve them
-from the hub. For C++, switch from the hub proxy to `--secure --port 7883` with
-a pre-issued JWT from the bundled LiveKit service.
+addresses. A stock sample automatically provides the public routes on port
+8080. The C++ sample can use `--secure --port 8080` with a pre-issued JWT.
 
-Web and WebXR load token and LiveKit URLs from `connection-config.json`. Stock
-samples fetch the token and open WSS on TCP 7883. Permit that port for trusted
-clients in your firewall, cloud security group, or port forward. Install the
-shared development CA from the hub's `/cert` URL for both ports. A browser
-exception for 8080 may not cover the 7883 endpoint. The page opens on 8080. With
-a custom hub YAML, set `web_client_token_url` and `web_client_livekit_url`. The
-browser leaves each omitted field blank for manual entry.
+Web and WebXR load endpoints from `connection-config.json`. The stock
+sample uses one HTTPS origin on 8080 for the page, tokens, and signaling.
+Keep loopback TCP 18080 free for the hub. The old TCP 48322 WebXR proxy rule
+can be removed for this stock path. Native CloudXR still uses its own ports.
+A separately hosted page needs a token issuer that allows its origin, such
+as the standalone LiveKit HTTPS service on 7883. In the stock YAML,
+`web_server_host` and `web_server_port` set the public listener. A `{host}` URL
+template on another port stops startup. When the listener serves WebXR
+signaling, `web_client_cloudxr_port` must also match its port.
 
-On Android, iOS, and visionOS, replace the old Host and Port fields with
-**LiveKit URL** and **Hub URL**. For example, for a stock sample at
-`192.168.1.100`, enter `wss://192.168.1.100:7883` for LiveKit and
-`https://192.168.1.100:8080` for the hub. Enter
-`https://192.168.1.100:7883/token` in **Token URL**, or paste a JWT. Replace any
-saved URLs that point at the former hub proxy or token relay before connecting.
-On Apple, an upgrade from legacy Host and Port settings keeps the Hub URL for
-certificate installation. Enter the separate LiveKit and token URLs when those
-fields are blank, or paste a JWT in place of the token URL.
+On Android, iOS, and visionOS, enter the full LiveKit and token URLs for the
+deployment. At `192.168.1.100`, a stock sample uses
+`wss://192.168.1.100:8080` for LiveKit, `https://192.168.1.100:8080` for
+**Hub URL**, and `https://192.168.1.100:8080/token` for **Token URL**. A pasted
+JWT can replace the token URL.
 
-With hub TLS disabled, the stock launcher supplies no certificate to LiveKit.
-Use a pre-issued JWT, a separately configured LiveKit TLS listener, or an
-external issuer. See {ref}`tls-for-the-web-client` for setup details.
+On Apple, an upgrade from legacy Host and Port settings retains the Hub URL
+and fills any unset LiveKit and token URLs from that address. For a custom
+deployment, update the resulting endpoints as needed.
 
-StreamKit callers can use `LiveKitConfig.liveKitURL` with a complete signaling
-URL. On Apple and Android, the `host` initializer now defaults to WSS port 7883
-instead of the hub's port 8080. JavaScript now defaults to WSS port 7883 for a
-host-only configuration or `secure: true` without an explicit port. If an
-existing JavaScript client sets a plaintext port and omits `secure`, add
-`secure: false` to retain the plaintext connection.
+The stock 8080 defaults require the stock launch with development TLS.
+With TLS off, your own certificate, or `--hub-config`, set
+`web_client_livekit_url`, `web_client_token_url`, and, for WebXR,
+`web_client_cloudxr_port` to the deployment's actual endpoints. See
+{ref}`tls-for-the-web-client` for token and certificate options.
+
+StreamKit's host-only secure configuration uses port 8080 in JavaScript,
+Swift, and Kotlin. Set an explicit port or complete signaling URL when
+connecting to another endpoint. In JavaScript, keep `secure: false` for
+existing plaintext configurations; the plaintext default port is 7880.
 
 Native token URLs require HTTPS and platform certificate trust, including on
 loopback. Exhaustive Swift `StreamError` switches need cases for

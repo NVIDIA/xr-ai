@@ -78,7 +78,8 @@ class _Endpoint:
     ) -> None:
         self._name = name
         self._ready_message = ready_message
-        self._address = f"{config.host}:{config.port}"
+        host = f"[{config.host}]" if ":" in config.host else config.host
+        self._address = f"{host}:{config.port}"
         self._upstream = upstream
         self._server = _ManagedServer(config)
         self._task: asyncio.Task | None = None
@@ -109,7 +110,10 @@ class _Endpoint:
         try:
             sock = config.bind_socket()
         except SystemExit as exc:
-            raise StartupError(f"Could not bind the {self._name} endpoint at {self._address}") from exc
+            raise StartupError(
+                f"Could not bind the {self._name} endpoint at {self._address}. "
+                f"Check for a listener with 'sudo fuser -v {config.port}/tcp'."
+            ) from exc
         try:
             sock.listen(config.backlog)
         except OSError as exc:
@@ -135,7 +139,7 @@ class _Endpoint:
                     await asyncio.sleep(0.05)
         except TimeoutError as exc:
             raise StartupError(f"Timed out starting {self._name} at {self._address}") from exc
-        logger.info("{} ready on {}", self._ready_message, self._address)
+        logger.info("{} {}", self._ready_message, self._address)
 
     async def wait(self) -> None:
         assert self._task is not None
@@ -175,7 +179,7 @@ class LiveKitHTTPS(_Endpoint):
             lifespan="off",
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
-        super().__init__("LiveKit HTTPS", "LiveKit signaling and token issuer", config, upstream)
+        super().__init__("LiveKit HTTPS", "LiveKit signaling and token issuer ready on", config, upstream)
 
 
 class LocalTokenIssuer(_Endpoint):
@@ -192,4 +196,4 @@ class LocalTokenIssuer(_Endpoint):
             lifespan="off",
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
-        super().__init__("LiveKit local token issuer", "LiveKit local token issuer", config)
+        super().__init__("LiveKit local token issuer", "LiveKit local token issuer ready on", config)

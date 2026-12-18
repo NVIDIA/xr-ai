@@ -73,6 +73,5 @@
 "tests/test_gpu_video_recorder.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "tests/test_gpu_vlm_server.py" = ["BLE001", "S110"]  # BLE001=1 S110=1
 "utils/xr-ai-launcher/xr_ai_launcher/_stack.py" = ["BLE001", "S110"]  # BLE001=5 S110=2
-"utils/xr-ai-livekit-http/xr_ai_livekit_http/_proxy.py" = ["BLE001", "S110"]  # BLE001=4 S110=1
 "utils/xr-ai-vllm/xr_ai_vllm/_config.py" = ["BLE001"]  # BLE001=2
 "utils/xr-ai-vllm/xr_ai_vllm/_lifecycle.py" = ["BLE001"]  # BLE001=1

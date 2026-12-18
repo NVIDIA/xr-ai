@@ -17,7 +17,9 @@ token_issuer_port: 7884  # Loopback HTTP token issuer for DeviceIOHub.
 # hub_identity: xr-hub-connector
 
 # Configure both files to serve HTTPS /token and WSS signaling on this listener.
-# Stock samples obtain the shared development certificate from their launcher.
+# The sample listener serves public HTTPS on the hub YAML's web_server_port
+# (8080 in stock samples).
+# The stock launch binds this LiveKit HTTPS endpoint to loopback.
 # https_host: 0.0.0.0
 # https_port: 7883
 # cert_file: tls/server.crt

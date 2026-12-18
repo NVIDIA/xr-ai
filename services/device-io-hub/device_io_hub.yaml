@@ -46,6 +46,8 @@ web_client_dir:    ../../client-samples/web
 # port and token path for every value you supply.
 # web_client_livekit_url: "wss://{host}:7883"
 # web_client_token_url: "https://{host}:7883/token"
+# Optional default signaling port for the Web-XR page.
+# web_client_cloudxr_port: 48322
 # HTTPS is on by default. A stable development root CA and a signed server
 # leaf are auto-generated on first run under ~/.local/share/xr-ai/.
 # Set web_server_tls: false when a reverse proxy terminates TLS or the page

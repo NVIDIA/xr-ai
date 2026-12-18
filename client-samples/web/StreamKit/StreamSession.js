@@ -23,7 +23,7 @@
  * import { SessionConfig } from './StreamKit/Config/SessionConfig.js';
  *
  * const session = await StreamSession.create(
- *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: myJwt }))
+ *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:8080', token: myJwt }))
  * );
  *
  * session.onConnectionStateChanged = (state) => console.log('state:', state);
@@ -124,7 +124,7 @@ export class StreamSession {
    *
    * @example
    * const session = await StreamSession.create(
-   *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: jwt }))
+   *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:8080', token: jwt }))
    * );
    */
   static async create(backendConfig) {

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import pathlib
 
 import uvicorn
@@ -96,12 +97,16 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
 
     @app.get("/connection-config.json")
     async def connection_config() -> JSONResponse:
-        defaults: dict[str, str | bool | None] = {
-            "liveKitURL": cfg.web_client_livekit_url, "tokenURL": cfg.web_client_token_url,
+        defaults: dict[str, str | int | bool | None] = {
+            "liveKitURL": cfg.web_client_livekit_url,
+            "tokenURL": cfg.web_client_token_url,
+            "cloudXRPort": cfg.web_client_cloudxr_port,
         }
         defaults = {name: value for name, value in defaults.items() if value is not None}
         if app.state.development_root_ca is not None:
             defaults["developmentCA"] = True
+        if os.environ.get("_XR_AI_SAMPLE_CLOUDXR_GATEWAY") == "1":
+            defaults["cloudXRSameOrigin"] = True
         return JSONResponse(
             defaults,
             headers={"Cache-Control": "no-store"},
@@ -113,7 +118,7 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
     async def _close_ws(ws: WebSocket, path: str = "") -> None:
         await ws.accept()
         await ws.close(
-            code=1008, reason="Connect to the LiveKit URL (port 7883 for stock samples).",
+            code=1008, reason="Connect to the configured LiveKit URL.",
         )
 
     if cfg.web_client_dir:
@@ -206,9 +211,10 @@ class WebServer:
                 f"Web server failed to start on {self._cfg.web_server_host}:{port} "
                 "— port already in use, or startup timed out."
             ) from self._serve_error
+        listener = "Hub loopback backend" if os.environ.get("_XR_AI_SAMPLE_HUB_WEB_PORT") else "Web server"
         logger.info(
-            "Web server → {}://{}:{}  client={!r}",
-            scheme, self._cfg.web_server_host, port,
+            "{} → {}://{}:{}  client={!r}",
+            listener, scheme, self._cfg.web_server_host, port,
             self._cfg.web_client_dir or "<no static dir>",
         )
         if root_ca is not None:
