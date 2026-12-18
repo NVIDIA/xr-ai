@@ -115,14 +115,27 @@ affected project's gitignored `uv.lock` locally. New source files outside
 (dependency-qualification)=
 ## Dependency qualification
 
-The root `uv.toml` records the repository's dependency qualification cutoff.
-Repository CI passes it explicitly to uv, so fresh resolutions ignore
-package-index artifacts uploaded after that timestamp while normal
-compatibility ranges stay in package metadata. Standalone nested projects do
-not always inherit the root file: uv stops upward config discovery at a nearer
-`[tool.uv]` table, and most projects define `[tool.uv.sources]`. Run uv from the
-repository root with `--config-file uv.toml` as shown above. To qualify newer
-dependencies, advance the cutoff in a dedicated change, resolve every project
+The root `uv.toml` records the repository's dependency qualification cutoff
+and per-package exceptions. Generated settings in each repository project's
+`pyproject.toml` apply that policy to ordinary `uv sync`, `uv run`, and `uv lock`
+commands, including processes launched from samples. Projects retain their own
+environments, dependency constraints, sources, and indexes. Compatibility ranges
+stay in package metadata; the cutoff limits package-index artifact upload dates.
+
+After adding a project or changing the root policy, synchronize the generated
+settings:
+
+```bash
+uv run --script .github/scripts/sync_dependency_cutoffs.py
+```
+
+Pre-commit updates these settings, and CI rejects drift. Do not edit the marked
+blocks by hand or add a project-local `uv.toml`, which would shadow them.
+Application projects under `apps/` manage their own policy. The committed
+`dependency-manifest/` remains a separate qualification snapshot.
+
+To qualify newer dependencies, advance the root cutoff in a dedicated change,
+synchronize the project settings, resolve every project
 with `uv --config-file uv.toml lock --upgrade --project <directory>`, and run
 the full test suite. The generated per-project lockfiles are validation
 artifacts and remain gitignored. The same change regenerates the committed

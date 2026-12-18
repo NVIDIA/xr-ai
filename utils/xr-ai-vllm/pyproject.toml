@@ -21,3 +21,19 @@ xr-ai-launcher = { path = "../xr-ai-launcher", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["xr_ai_vllm"]
+
+[tool.uv]
+# BEGIN GENERATED DEPENDENCY CUTOFFS
+# Generated from root uv.toml by .github/scripts/sync_dependency_cutoffs.py.
+exclude-newer = "2026-10-22T21:39:43Z"
+exclude-newer-package."dnspython" = "2026-11-03T23:56:54Z"
+exclude-newer-package."flashinfer-python" = "2026-10-23T18:49:36Z"
+exclude-newer-package."humming-kernels" = "2026-10-30T19:30:58Z"
+exclude-newer-package."opentelemetry-api" = "2026-10-29T17:29:38Z"
+exclude-newer-package."opentelemetry-sdk" = "2026-10-29T17:29:55Z"
+exclude-newer-package."opentelemetry-semantic-conventions" = "2026-10-29T17:29:56Z"
+exclude-newer-package."pipecat-ai" = "2026-10-24T01:24:20.438725Z"
+exclude-newer-package."pydantic" = "2026-11-19T12:57:40Z"
+exclude-newer-package."pydantic-core" = "2026-11-19T12:56:39Z"
+exclude-newer-package."vllm" = "2026-11-02T10:13:43Z"
+# END GENERATED DEPENDENCY CUTOFFS
