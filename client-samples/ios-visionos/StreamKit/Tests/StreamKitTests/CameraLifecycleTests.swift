@@ -44,6 +44,7 @@ private enum CameraBoundaryFailure: Error { case stop, unpublish, frameAllocatio
 private final class CameraLifecycleFixture {
     var backend: LiveKitBackend!
     var rooms: [Room] = []
+    var connectedURL: String?
     var tracks: [LocalVideoTrack] = []
     var starts: [LocalVideoTrack] = []
     var connectGate: CameraBoundaryGate?
@@ -59,7 +60,7 @@ private final class CameraLifecycleFixture {
     var disconnectCount = 0
     var states: [StreamKit.ConnectionState] = []
 
-    init() {
+    init(liveKitURL: URL? = nil) {
         var operations = LiveKitBackend.SDKOperations()
         operations.start = { [weak self] track in
             guard let self else { return }
@@ -71,9 +72,10 @@ private final class CameraLifecycleFixture {
             }
             try await track.start()
         }
-        operations.connect = { [weak self] room, _, _, _, _ in
+        operations.connect = { [weak self] room, url, _, _, _ in
             guard let self else { return }
             self.rooms.append(room)
+            self.connectedURL = url
             await self.connectGate?.hold()
             room._state.mutate { $0.connectionState = .connected }
         }
@@ -121,7 +123,8 @@ private final class CameraLifecycleFixture {
             }
             try await track.stop()
         }
-        backend = LiveKitBackend(config: LiveKitConfig(host: "test", token: "test", hubIdentity: nil), sdk: operations)
+        let config = LiveKitConfig(host: "test", token: "test", hubIdentity: nil, liveKitURL: liveKitURL)
+        backend = LiveKitBackend(config: config, sdk: operations)
         backend.onConnectionStateChanged = { [weak self] state in
             Task { @MainActor in self?.states.append(state) }
         }
@@ -148,6 +151,56 @@ private final class CameraLifecycleFixture {
 @Suite("Camera backend lifecycle", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct CameraLifecycleTests {
+    @Test func explicitLiveKitURLPreservesItsDeploymentPathWithPreissuedToken() async throws {
+        let url = try #require(URL(string: "wss://livekit.example:9443/tenant/livekit"))
+        let f = CameraLifecycleFixture(liveKitURL: url)
+        try await f.backend.connect(config: .default)
+        #expect(f.connectedURL == url.absoluteString)
+        try await f.backend.disconnect()
+    }
+
+    @Test func tokenRequestPreservesIssuerPathAndQuery() throws {
+        let original = try #require(URL(
+            string: "https://[2001:db8::1]:9443/team%20demo/token?region=eu%2Bwest&identity=stale"
+        ))
+        let (request, display) = try LiveKitBackend.tokenRequestURLs(from: original, identity: "head set")
+        let components = try #require(URLComponents(url: request, resolvingAgainstBaseURL: false))
+        #expect(components.percentEncodedPath == "/team%20demo/token")
+        #expect(components.queryItems == [
+            URLQueryItem(name: "region", value: "eu+west"),
+            URLQueryItem(name: "identity", value: "head set"),
+        ])
+        #expect(display.absoluteString == "https://[2001:db8::1]:9443/team%20demo/token")
+    }
+
+    @Test func missingAndInvalidEndpointsFailBeforeSDKConnect() async throws {
+        let signaling = try #require(URL(string: "wss://livekit.example"))
+        var attempts: [(LiveKitConfig, StreamError)] = [(LiveKitConfig(liveKitURL: signaling), .missingToken)]
+        for value in [
+            "ws://127.0.0.1", "https://livekit.example", "wss://user@livekit.example",
+            "wss://livekit.example#fragment", "wss://livekit.example:65536", "wss://under_score.example",
+        ] {
+            let invalid = try #require(URL(string: value))
+            attempts.append((LiveKitConfig(liveKitURL: invalid), .invalidLiveKitURL))
+        }
+        for value in [
+            "http://127.0.0.1/token", "https://user@issuer.example/token",
+            "https://issuer.example/token#fragment", "https://issuer.example:65536/token",
+        ] {
+            let invalid = try #require(URL(string: value))
+            attempts.append((LiveKitConfig(tokenURL: invalid, liveKitURL: signaling), .invalidTokenURL))
+        }
+        for (config, expected) in attempts {
+            let backend = LiveKitBackend(config: config)
+            do {
+                try await backend.connect(config: .default)
+                Issue.record("Expected the endpoint validation to fail")
+            } catch {
+                #expect(error.localizedDescription == expected.localizedDescription)
+            }
+        }
+    }
+
     @Test func releasedBoundaryGateStaysOpenForCounterexampleCleanup() async {
         let gate = CameraBoundaryGate()
         gate.release()

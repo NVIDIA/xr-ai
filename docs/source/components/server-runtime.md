@@ -397,17 +397,18 @@ The bundled `livekit_server` runs plaintext `ws://` on port 7880 by default.
 With `--dev`, the signaling listener binds to loopback. Without `--dev`, the
 service uses host networking and listens on host interfaces. This includes
 automatic startup by a sample. Control direct access with deployment firewalls.
-Browser, web-xr, Android, iOS, and visionOS clients connect through the
-same-origin `wss://` URL exposed by the hub's web server. The native C++ client
-may connect directly to port 7880 only as a local or source-restricted trusted
-network debugging path. Refer to {doc}`/getting_started/networking`.
+The stock web samples connect directly to LiveKit over WSS on port 7883. Android
+and Apple clients take their own full WSS and token URLs. The native C++ client
+can use port 7880 for local or source-restricted trusted network debugging.
+Refer to {doc}`/getting_started/networking`.
 
 When stock samples launch LiveKit with development HTTPS, the service exposes
 secure signaling and client `GET /token` on port 7883 using the prepared leaf.
-DeviceIOHub uses the local issuer on `127.0.0.1:7884`. The issuer signs for
-the sample's configured room and reserves the hub identity for local service
-requests. LiveKit signals readiness after its container and listeners start.
-The hub's client `/token` routes forward to `lk_token_url`.
+DeviceIOHub uses the local issuer on `127.0.0.1:7884`. The issuer signs for the
+sample's configured room and reserves the hub identity for local service
+requests. LiveKit signals readiness after its container and listeners start. The
+hub's client `/token` routes forward to `lk_token_url`. Its
+`/connection-config.json` route gives web clients the two public endpoints.
 
 The hub web server (`_web_server.py`) mounts `/rtc` from `xr_ai_livekit_http`
 and forwards signaling to `lk_internal_url`. It terminates TLS on
@@ -421,12 +422,11 @@ versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths. It forwards SDK
 authentication such as the LiveKit Swift SDK's `Authorization: Bearer` and keeps
 browser cookies on the hub origin.
 
-The web server's `/token` endpoint returns a signed LiveKit JWT together with
-the client connection URL. With TLS on, that URL is the same-origin
-`wss://<host>:<web_server_port>` — so the client SDK never needs a
-per-deployment toggle. The hub's identity is reserved for the connector. A
-`/cert` endpoint serves only the auto-generated public root CA as an
-installable client profile; neither private key is exposed.
+The compatibility `/token` response advertises the hub proxy URL. Web and WebXR
+get their actual signaling and token endpoints from `/connection-config.json`.
+The hub's identity is reserved for the connector. A `/cert` endpoint serves only
+the auto-generated public root CA as an installable client profile; neither
+private key is exposed.
 
 Set `web_server_tls: false` for the two cases where the hub does not
 terminate TLS itself: a TLS-terminating reverse proxy (nginx, Caddy,

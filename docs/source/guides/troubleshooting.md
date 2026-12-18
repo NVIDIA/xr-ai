@@ -415,9 +415,9 @@ fails, inspect the hub's log using the failed-run procedure above.
 
 **Most common cause:** firewall blocking WebRTC media on UDP 7882 (LiveKit).
 
-**Fix:** open ports per {doc}`/getting_started/networking`. The web client
-will appear to connect (signaling through the port 8080 proxy succeeds) but
-media frames are silently dropped without 7882.
+**Fix:** open ports per {doc}`/getting_started/networking`. The web client will
+appear to connect (LiveKit signaling succeeds) but media frames are silently
+dropped without 7882.
 
 **Audio-only cause:** the browser's autoplay policy blocked the remote audio
 track. Use the **Connect** button to open the session. If the session is already
@@ -429,15 +429,14 @@ playback from a user gesture.
 **Symptom:** the LiveKit JS SDK logs a mixed-content error connecting to
 `ws://<host>:7880/…` from an HTTPS page.
 
-**Cause:** a stale client build (or a hand-rolled configuration) is pointing at
-LiveKit's native 7880 instead of the same-origin `wss://<host>:8080/rtc`
-proxy the DeviceIOHub exposes.
+**Cause:** the web page uses HTTPS and its configured LiveKit URL uses plain
+WebSocket signaling.
 
-**Fix:** rebuild against the current `client-samples/web` or `web-xr` —
-both auto-detect the page's protocol and use the wss proxy. If you're
-holding a `LiveKitConfig` directly, set `port` to the hub's
-`web_server_port` (8080) and let the SDK build `wss://host:8080`. Android,
-iOS, and visionOS use wss only; there is no `secure` toggle.
+**Fix:** use a WSS base URL for LiveKit. Stock Web and WebXR get
+`wss://<host>:7883` from `connection-config.json`. If token fetching fails,
+check that TCP 7883 is reachable from the browser and install the shared
+development CA from `https://<host>:8080/cert`. For a custom deployment, check
+the two public URLs independently.
 
 ### Android — connection fails with TLS or certificate errors
 
@@ -450,10 +449,10 @@ as iOS.
 
 **Fix:** install the hub's certificate via the in-app button before connecting:
 
-1. In the **Connection** section, tap **Install hub certificate** (enabled once
-   **Host** is non-empty).
-2. The app fetches the public root CA from `https://<host>:<port>/cert` and opens
-   the system certificate-install dialog.
+1. In **Connection**, enter the HTTPS **Hub URL** and tap **Install hub
+   certificate**.
+2. Android fetches the public root CA from that address with `/cert` appended
+   and opens the system certificate-install dialog.
 3. Confirm the install. After install, tap **Connect** — validation succeeds
    automatically.
 

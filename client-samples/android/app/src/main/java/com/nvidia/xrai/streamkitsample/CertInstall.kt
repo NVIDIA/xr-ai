@@ -7,6 +7,7 @@ import android.content.Intent
 import android.security.KeyChain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.URI
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
@@ -20,12 +21,13 @@ import javax.net.ssl.X509TrustManager
  * failure. The fetch uses a single-connection trust-all SSLSocketFactory because the cert being
  * downloaded is the one that is not yet trusted.
  */
-internal suspend fun fetchCertInstallIntent(
-    host: String,
-    port: String,
-): Intent? = withContext(Dispatchers.IO) {
-    val url = "https://$host:$port/cert"
-    val conn = (URL(url).openConnection() as HttpsURLConnection).apply {
+internal suspend fun fetchCertInstallIntent(hubURL: String): Intent? = withContext(Dispatchers.IO) {
+    val base = runCatching { URI(hubURL.trim()) }.getOrNull() ?: return@withContext null
+    if (base.scheme != "https" || base.host == null || base.userInfo != null ||
+        base.rawQuery != null || base.fragment != null
+    ) return@withContext null
+    val url = URL(base.toString().trimEnd('/') + "/cert")
+    val conn = (url.openConnection() as HttpsURLConnection).apply {
         connectTimeout = 8_000
         readTimeout    = 8_000
         // Single-connection trust-all: the cert being fetched is exactly the one

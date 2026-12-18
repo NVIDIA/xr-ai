@@ -51,7 +51,7 @@ import kotlinx.coroutines.CancellationException
  * Continuations force the original interleaving without sleeps or a device.
  */
 class CameraPublicationTests {
-    private class Fixture(token: String? = null) {
+    private class Fixture(token: String? = null, liveKitURL: String? = null) {
         val participant = Mockito.mock(LocalParticipant::class.java)
         val room = Mockito.mock(Room::class.java)
         var factoryRoom: Room = room
@@ -61,7 +61,7 @@ class CameraPublicationTests {
         val events = BroadcastEventBus<RoomEvent>()
         val callbackFailures = mutableListOf<Throwable>()
         val callbackFailureObserved = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val backend = LiveKitBackend(LiveKitConfig(host = "test", token = token), Mockito.mock(Context::class.java),
+        val backend = LiveKitBackend(LiveKitConfig(host = "test", token = token, liveKitURL = liveKitURL), Mockito.mock(Context::class.java),
             createRoom = { factoryRoom }, eventContext = Dispatchers.Unconfined + CoroutineExceptionHandler { _, error ->
                 callbackFailures.add(error)
                 callbackFailureObserved.complete(Unit)
@@ -657,6 +657,63 @@ class CameraPublicationTests {
         try { f.backend.connect(SessionConfig.DEFAULT); fail("Transport fault cannot be hidden as camera quarantine") }
         catch (_: IllegalStateException) {}
         Mockito.verify(f.room, Mockito.times(2)).disconnect()
+    }
+
+    @Test(timeout = 60_000) fun explicitLiveKitURLPreservesItsDeploymentPathWithPreissuedToken(): Unit = runBlocking {
+        assertConnectEndpoint("wss://livekit.example:9443/tenant/livekit", "wss://livekit.example:9443/tenant/livekit")
+        assertConnectEndpoint("wss://[2001:db8::1]:9443/tenant/livekit", "wss://[2001:db8::1]:9443/tenant/livekit")
+    }
+
+    private suspend fun assertConnectEndpoint(endpoint: String?, expected: String) {
+        val f = Fixture(token = "test", liveKitURL = endpoint)
+        f.beforeConnect()
+        val sdkBoundary = IllegalStateException("SDK boundary")
+        var connection: Pair<String, String>? = null
+        Mockito.doAnswer {
+            connection = it.getArgument<String>(0) to it.getArgument<String>(1)
+            throw sdkBoundary
+        }.`when`(f.room).connect(Mockito.anyString(), Mockito.anyString(),
+            Mockito.any(ConnectOptions::class.java) ?: ConnectOptions())
+        try { f.backend.connect(SessionConfig.DEFAULT); fail("Expected SDK boundary") }
+        catch (error: IllegalStateException) { assertSame(sdkBoundary, error) }
+        assertEquals(expected to "test", connection)
+        f.backend.disconnect()
+    }
+
+    @Test fun tokenRequestPreservesIssuerPathAndQuery() {
+        val (request, display) = LiveKitBackend.tokenRequestURL(
+            "https://[2001:db8::1]:9443/team%20demo/token?region=eu%2Bwest&identity=stale",
+            "head set",
+        )
+        assertEquals("https://[2001:db8::1]:9443/team%20demo/token?region=eu%2Bwest&identity=head+set", request.toString())
+        assertEquals("https://[2001:db8::1]:9443/team%20demo/token", display)
+    }
+
+    @Test(timeout = 60_000) fun malformedSignalingAndTokenURLsFailBeforeSDKConnect(): Unit = runBlocking {
+        for (url in listOf(
+            "ws://livekit.example", "https://livekit.example", "wss://livekit.example?a=1",
+            "wss://user@example.com", "wss://livekit.example#fragment", "wss://example:0/path",
+            "wss://example:65536", "wss://under_score.example", "wss://example/a b",
+        )) {
+            val f = Fixture(token = "test", liveKitURL = url)
+            f.beforeConnect()
+            try { f.backend.connect(SessionConfig.DEFAULT); fail("Expected invalid signaling URL") }
+            catch (error: StreamError) { assertSame(StreamError.InvalidLiveKitURL, error) }
+            finally { f.backend.disconnect() }
+        }
+        for (url in listOf(
+            "http://127.0.0.1/token", "https://user@issuer.example/token",
+            "https://issuer.example/token#fragment", "https://issuer.example:65536/token",
+        )) {
+            val backend = LiveKitBackend(
+                LiveKitConfig(liveKitURL = "wss://livekit.example", tokenURL = url),
+                Mockito.mock(Context::class.java),
+                createRoom = { error("Invalid token URL reached SDK") },
+            )
+            try { backend.connect(SessionConfig.DEFAULT); fail("Expected invalid token URL") }
+            catch (error: StreamError) { assertSame(StreamError.InvalidTokenURL, error) }
+            finally { backend.disconnect() }
+        }
     }
 
     @Test(timeout = 60_000) fun preconnectCallbackFailureAndEarlySDKFailureDoNotInventTerminalPromises() = runBlocking {

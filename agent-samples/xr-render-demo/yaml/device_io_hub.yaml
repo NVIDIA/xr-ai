@@ -20,6 +20,8 @@ lk_token_url: http://127.0.0.1:7884/token
 enable_web_server: true
 web_server_port:   8080
 web_client_dir:    ../../../client-samples/web-xr
+web_client_livekit_url: "wss://{host}:7883"
+web_client_token_url: "https://{host}:7883/token"
 
 # ── Optional: token server ────────────────────────────────────────────────────
 enable_token_server: true

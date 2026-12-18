@@ -149,6 +149,13 @@ function fileStreamOptions(options, size, defaultName, defaultMimeType, hubIdent
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+function isBlockedOnSecurePage(url) {
+  const host = url.hostname;
+  const loopback = host === '[::1]' || /^(?:.+\.)?localhost\.?$/.test(host)
+    || /^127(?:\.\d+){3}$/.test(host);
+  return globalThis.location?.protocol === 'https:' && !loopback;
+}
+
 /**
  * Implements {@link StreamingBackend} over LiveKit WebRTC.
  *
@@ -159,7 +166,7 @@ function fileStreamOptions(options, size, defaultName, defaultMimeType, hubIdent
  * import { BackendConfiguration, LiveKitConfig } from '../../Config/BackendConfiguration.js';
  *
  * const session = await StreamSession.create(
- *   BackendConfiguration.liveKit(new LiveKitConfig({ host: '192.168.1.100', token: jwt }))
+ *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: jwt }))
  * );
  */
 export class LiveKitBackend {
@@ -265,7 +272,7 @@ export class LiveKitBackend {
    *
    * @param {import('../../Config/SessionConfig.js').SessionConfig} sessionConfig
    * @returns {Promise<void>}
-   * @throws {StreamError} `invalidHost` | `missingToken` | `tokenFetchFailed`
+   * @throws {StreamError} If the signaling URL or token is invalid, or the token fetch fails.
    */
   async connect(sessionConfig) {
     // Tear down any existing session cleanly before starting a new one.
@@ -273,25 +280,10 @@ export class LiveKitBackend {
 
     this.#sessionConfig = sessionConfig;
 
-    // ── Validate host & build WebSocket URL ───────────────────────────────────
-    const { host, port, secure } = this.#config;
-    if (!host || typeof host !== 'string' || host.trim() === '') {
-      throw StreamError.invalidHost(host);
+    const wsURL = this.#signalingURL();
+    if (wsURL.startsWith('ws:') && isBlockedOnSecurePage(new URL(wsURL))) {
+      throw StreamError.insecureLiveKitURL();
     }
-
-    // Reject strings that already contain a scheme or look structurally wrong.
-    let cleanHost;
-    try {
-      // Temporarily add a scheme so URL can parse the authority part.
-      const probe = new URL(`ws://${host}`);
-      cleanHost = probe.hostname;
-      if (!cleanHost) throw new Error('empty hostname');
-    } catch {
-      throw StreamError.invalidHost(host);
-    }
-
-    const scheme = secure ? 'wss' : 'ws';
-    const wsURL = `${scheme}://${cleanHost}:${port}`;
 
     // Prime playback while handling the user's Connect click, before token and
     // network awaits can outlive the browser's activation window. Tracks that
@@ -793,6 +785,33 @@ export class LiveKitBackend {
     });
   }
 
+  #signalingURL() {
+    const { host, port, secure, liveKitURL } = this.#config;
+    if (liveKitURL != null) {
+      try {
+        if (!/^wss?:\/\//i.test(liveKitURL)) throw new Error('Missing WebSocket scheme');
+        const url = new URL(liveKitURL);
+        if (!['ws:', 'wss:'].includes(url.protocol) || !url.hostname || url.port === '0'
+            || url.username || url.password || url.href.includes('?') || url.href.includes('#')) {
+          throw new Error('Invalid signaling URL');
+        }
+        return url.href;
+      } catch {
+        throw StreamError.invalidLiveKitURL();
+      }
+    }
+
+    if (typeof host !== 'string' || !host.trim()) throw StreamError.invalidHost(host);
+    try {
+      const hostname = new URL('ws://' + host).hostname;
+      if (!hostname) throw new Error('Empty hostname');
+      const scheme = secure ? 'wss' : 'ws';
+      return scheme + '://' + hostname + ':' + port;
+    } catch {
+      throw StreamError.invalidHost(host);
+    }
+  }
+
   /**
    * Fetches a LiveKit JWT from a token endpoint.
    *
@@ -808,18 +827,28 @@ export class LiveKitBackend {
    * @throws {StreamError} `tokenFetchFailed` on any network or parse error.
    */
   async #fetchToken(tokenURL, identity) {
-    let response;
+    let url;
     try {
-      const url = new URL(tokenURL);
-      url.searchParams.set('identity', identity);
-      response = await fetch(url.toString());
-    } catch (err) {
-      throw StreamError.tokenFetchFailed(tokenURL);
+      url = new URL(tokenURL, globalThis.location?.href);
+    } catch {
+      throw StreamError.invalidTokenURL();
+    }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
+        || url.href.includes('#') || url.port === '0') {
+      throw StreamError.invalidTokenURL();
     }
 
-    if (!response.ok) {
-      throw StreamError.tokenFetchFailed(tokenURL);
+    if (url.protocol === 'http:' && isBlockedOnSecurePage(url)) {
+      throw StreamError.insecureTokenURL();
     }
+    url.searchParams.set('identity', identity);
+    let response;
+    try {
+      response = await fetch(url.href);
+    } catch (err) {
+      throw StreamError.tokenFetchFailed(url, err);
+    }
+    if (!response.ok) throw StreamError.tokenFetchFailed(url);
 
     const text = await response.text();
 
@@ -839,6 +868,6 @@ export class LiveKitBackend {
       return trimmed;
     }
 
-    throw StreamError.tokenFetchFailed(tokenURL);
+    throw StreamError.tokenFetchFailed(url);
   }
 }

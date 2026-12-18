@@ -5,6 +5,7 @@
 Web server — serves the standalone web client and a token endpoint.
 
 Serves:
+  GET  /connection-config.json - browser token and signaling defaults
   GET  /token           — signed LiveKit JWT; returns {token, url, room}
   GET  /cert            — development root CA as an installable profile
   GET  /rtc[/*]/validate — proxied to LiveKit HTTP (token pre-check)
@@ -23,7 +24,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from xr_ai_dev_tls import (
@@ -67,6 +68,19 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
             content=root_ca,
             media_type="application/x-x509-ca-cert",
             headers={"Content-Disposition": 'attachment; filename="xr-ai-hub.crt"'},
+        )
+
+    @app.get("/connection-config.json")
+    async def connection_config() -> JSONResponse:
+        defaults: dict[str, str | bool | None] = {
+            "liveKitURL": cfg.web_client_livekit_url, "tokenURL": cfg.web_client_token_url,
+        }
+        defaults = {name: value for name, value in defaults.items() if value is not None}
+        if app.state.development_root_ca is not None:
+            defaults["developmentCA"] = True
+        return JSONResponse(
+            defaults,
+            headers={"Cache-Control": "no-store"},
         )
 
     @app.get("/token")

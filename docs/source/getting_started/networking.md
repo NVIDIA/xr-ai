@@ -15,21 +15,20 @@ viewer.
 ## Required ports
 
 For a client on another machine, use automatic sample startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with private
-credentials. The optional public development pair limits hub web and token
-access to loopback.
+{ref}`configured LiveKit server <configured-livekit-server>` with a token
+issuer.
 
 DeviceIOHub, CloudXR, and optional application viewers use the following
 ports. Open only the externally reachable ports required by the deployment.
 
 | Port | Protocol | Purpose |
 |------|----------|---------|
-| 7880 | TCP | Plaintext LiveKit signaling (used behind the hub's `/rtc` proxy; optional direct native-client debugging path) |
+| 7880 | TCP | Plaintext signaling behind the HTTPS endpoints (also available for trusted native-client debugging) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
-| 7883 | TCP | Standalone LiveKit HTTPS client tokens and WSS signaling for direct clients |
+| 7883 | TCP | Default HTTPS tokens and WSS signaling for stock clients |
 | 7884 | TCP | Loopback-only token issuer used by DeviceIOHub |
-| 8080 | TCP | Web client, token server, and `wss://` `/rtc` proxy (HTTPS; the normal LiveKit signaling entry point for shipped clients) |
+| 8080 | TCP | Web page, development CA download, and compatibility token and signaling routes |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
 
@@ -70,7 +69,8 @@ and [environment opt-out handling](https://github.com/microsoft/onnxruntime/blob
 ```bash
 sudo ufw allow 7881/tcp     # WebRTC TCP fallback
 sudo ufw allow 7882/udp     # WebRTC UDP media
-sudo ufw allow 8080/tcp     # https + wss entry point
+sudo ufw allow 7883/tcp     # LiveKit HTTPS tokens and WSS
+sudo ufw allow 8080/tcp     # Hub web page and CA download
 sudo ufw allow 48322/tcp    # CloudXR (xr-render-demo)
 sudo ufw reload
 ```
@@ -79,12 +79,11 @@ These rules intentionally omit port 7880. The generated LiveKit configuration
 does not set `bind_addresses`, and the container uses host networking, so the
 plaintext listener can accept connections on the host's network interfaces.
 Merely omitting an allow rule protects it only when the host firewall and any
-cloud security group reject other inbound traffic. Shipped clients use the
-same-origin `wss://<host>:8080/rtc` proxy by default.
+cloud security group reject other inbound traffic.
 
-Open TCP 7883 only for clients configured for standalone LiveKit over WSS.
-Restrict access to that port to trusted development clients because the
-bundled service issues client tokens without client authentication.
+Stock clients using direct LiveKit need TCP 7883. Restrict access to trusted
+development clients because the bundled service issues client tokens without
+client authentication.
 
 The bundled issuer on loopback TCP 7884 trusts any local process to request a
 hub token. On a shared host, configure a separate issuer that authenticates
@@ -260,13 +259,17 @@ viewer behind an authenticated TLS reverse proxy.
 (tls-for-the-web-client)=
 ## TLS for clients
 
-TLS is **on by default** — `web_server_tls: true` is the built-in default. The
-web server terminates HTTPS on `web_server_port` (8080 by default) and also
-exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards LiveKit
-signaling to `lk_internal_url`. Browsers and mobile clients use only this path.
-It is also the supported native C++ path when the executable runs with
-`--secure --port 8080`. The native executable's port 7880 default is an
-insecure debugging exception.
+DeviceIOHub serves the web page on HTTPS port 8080 by default. Stock Web and
+WebXR clients connect directly to LiveKit over WSS on port 7883. The hub's
+compatibility `/rtc` proxy forwards to `lk_internal_url`. The native C++
+client's plaintext port 7880 is reserved for trusted direct debugging.
+
+Set `web_client_token_url` and `web_client_livekit_url` to provide independent
+browser defaults. Each can use `{host}` to reuse the hostname of the served
+page. Deployments can supply full paths and separate hostnames or ports. The
+browser loads the configured values from `connection-config.json` and uses its
+current origin for either omitted field. With TLS termination ahead of the hub,
+those defaults follow the browser's public HTTPS origin.
 
 With a stock hub configuration, the sample launcher prepares the development
 root CA and its signed server leaf before starting either service. Otherwise,
@@ -299,8 +302,10 @@ reinstall the root after a Brev public-IP change.
 
 DeviceIOHub checks the generated certificates daily. It renews the server leaf
 30 days before expiration and reloads it for new HTTPS and WSS connections
-without restarting the hub; the root CA remains unchanged. Existing connections
-can finish using the certificate negotiated when they connected.
+without restarting the hub. Existing hub connections can finish using the
+certificate they negotiated. The LiveKit HTTPS listener loads the leaf on
+startup. Restart the sample, or restart a separately running LiveKit service,
+after changing or renewing the shared certificate.
 
 If `root-ca.crt` or `root-ca.key` is missing, unreadable, mismatched, or within
 30 days of expiration, DeviceIOHub replaces the root and server leaf and logs a
@@ -308,25 +313,25 @@ warning. Previously enrolled clients reject the new chain. Reinstall the new
 `root-ca.crt` on every client using the platform-specific steps below; `/cert`
 serves the current root after the replacement.
 
-To **disable** TLS for `localhost`-only dev where the certificate warning is
-noise, set `web_server_tls: false`. With TLS off, the same-origin proxy
-serves plain `ws://` instead of `wss://`, and `localhost` is the only
-context where camera and mic permissions are granted without HTTPS.
+For plain HTTP development on `localhost`, set `web_server_tls: false` and omit
+the two stock `web_client_*_url` values to use the hub's local HTTP and
+WebSocket endpoints. Browser camera and mic permissions require a secure context
+such as HTTPS or `localhost`.
 
 To **trust the development root CA** so you stop seeing the warning:
 
-- **Chrome or Edge**: navigate to `https://<host>:8080`, click **Advanced →
-  Proceed to … (unsafe)**.
-- **Firefox**: click **Advanced → Accept the Risk and Continue**.
+- **Desktop browsers**: download the public CA from
+  `https://<host>:8080/cert` and install it in the trust store used by the
+  browser. The same CA covers the hub and the bundled LiveKit service.
 - **Android**: tap **Install hub certificate** in the app's Connection
   section (visible before the first connection). The app fetches the
-  public root CA from `https://<host>:<port>/cert` and opens the system install
+  public root CA from the configured **Hub URL** and opens the system install
   dialog. After confirming, connect normally — the LiveKit SDK validates
   against the system + user CA store automatically.
 
 - **iOS, iPadOS, and visionOS**: tap **Install hub certificate** in the
   app's Connection section. This opens Safari at
-  `https://<host>:<port>/cert`. In Safari: tap **Show Details → visit
+  the configured **Hub URL** with `/cert` appended. In Safari, tap **Show Details → visit
   this website** past the certificate warning → **Download Configuration
   Profile** → **Allow** → install via **Settings → General → VPN &
   Device Management** → enable **Settings → General → About →

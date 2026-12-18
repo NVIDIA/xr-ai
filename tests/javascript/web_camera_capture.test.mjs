@@ -16,7 +16,7 @@ const { cameraPublishOptions } = await import(
 const { StreamSession } = await import(
   '../../client-samples/web/StreamKit/StreamSession.js'
 );
-const { CameraConfig, CameraEncodingConfig } = await import(
+const { CameraConfig, CameraEncodingConfig, LiveKitConfig } = await import(
   '../../client-samples/web/StreamKit/index.js'
 );
 const { INTERNAL_SEND_BYTE_STREAM } = await import(
@@ -27,6 +27,8 @@ const { ConnectionState } = await import(
 );
 const {
   createBaseModel,
+  connect: connectApp,
+  loadConnectionDefaults,
   disconnect: disconnectApp,
   setCameraMode,
   startCamera: startAppCamera,
@@ -128,6 +130,238 @@ async function connectedBackend(t, publishTrack, options = {}) {
   await backend.connect({ identity: 'browser-test' });
   return { backend, room };
 }
+
+test('the page fetches its token and connects to the exact configured LiveKit URL', async t => {
+  const page = new URL('https://hub.example:8080/sample/index.html');
+  const liveKitURL = 'wss://livekit.example:8443/team-a/signal';
+  const tokenURL = 'https://issuer.example:9443/team-b/token?deployment=local';
+  const requests = [];
+  const originalWindow = globalThis.window;
+  t.after(() => { globalThis.window = originalWindow; });
+  globalThis.window = { location: page };
+
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url.toString());
+    if (requests.length === 1) {
+      return Response.json({ liveKitURL, tokenURL });
+    }
+    return Response.json({ token: 'test-token', url: 'wss://wrong.example' });
+  });
+
+  const model = createBaseModel();
+  await loadConnectionDefaults(model);
+  const room = makeRoom();
+  const roomConnect = t.mock.method(room, 'connect');
+  const oldRoom = globalThis.__livekitRoom;
+  t.after(() => { globalThis.__livekitRoom = oldRoom; });
+  globalThis.__livekitRoom = room;
+  t.after(() => disconnectApp(model, () => {}));
+  model.identity = 'browser-test';
+
+  await connectApp(model, { render() {}, showError: assert.fail });
+  assert.deepEqual(requests, [
+    'https://hub.example:8080/sample/connection-config.json',
+    tokenURL + '&identity=browser-test',
+  ]);
+  assert.deepEqual(roomConnect.mock.calls[0].arguments.slice(0, 2), [liveKitURL, 'test-token']);
+});
+
+test('partial defaults expand the page host and retain the other field', async t => {
+  const previousWindow = globalThis.window;
+  t.after(() => { globalThis.window = previousWindow; });
+  globalThis.window = { location: new URL('https://[2001:db8::1]:8080/index.html') };
+  const load = t.mock.method(globalThis, 'fetch', async () => {
+    return Response.json({ tokenURL: 'https://{host}:7883/tenant/token' });
+  });
+  const model = createBaseModel();
+  await loadConnectionDefaults(model);
+  assert.equal(model.liveKitURL, 'wss://[2001:db8::1]:8080');
+  assert.equal(model.tokenServerURL, 'https://[2001:db8::1]:7883/tenant/token');
+  assert.equal(load.mock.calls.length, 1);
+});
+
+test('host templates substitute dollar characters literally', async t => {
+  const oldWindow = globalThis.window;
+  t.after(() => { globalThis.window = oldWindow; });
+  globalThis.window = { location: new URL('https://demo$&.example/index.html') };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    liveKitURL: 'wss://{host}:7883',
+    tokenURL: 'https://{host}:7883/token',
+  }));
+  const model = createBaseModel();
+  await loadConnectionDefaults(model);
+  assert.equal(model.liveKitURL, 'wss://demo$&.example:7883');
+  assert.equal(model.tokenServerURL, 'https://demo$&.example:7883/token');
+});
+
+test('missing, non-JSON, or timed-out browser config keeps the page defaults', async t => {
+  const previousWindow = globalThis.window;
+  t.after(() => { globalThis.window = previousWindow; });
+  globalThis.window = { location: new URL('http://localhost:8080/index.html') };
+  const signal = AbortSignal.abort();
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => signal);
+  const model = createBaseModel();
+  for (const behavior of [
+    () => new Response(null, { status: 404 }),
+    () => new Response('{"liveKitURL":"wss://wrong.example"}', { headers: { 'content-type': 'text/html' } }),
+    (_url, { signal }) => { signal.throwIfAborted(); },
+  ]) {
+    const fetch = t.mock.method(globalThis, 'fetch', behavior);
+    await loadConnectionDefaults(model);
+    assert.equal(fetch.mock.calls[0].arguments[1].signal, signal);
+    fetch.mock.restore();
+    assert.equal(model.liveKitURL, 'ws://localhost:8080');
+    assert.equal(model.tokenServerURL, 'http://localhost:8080/token');
+  }
+  assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[3000], [3000], [3000]]);
+});
+
+test('Connect requires both fields or a pasted JWT', async t => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { location: new URL('https://hub.example/') };
+  t.after(() => { globalThis.window = previousWindow; });
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('JWT must bypass the issuer'));
+  const room = makeRoom();
+  const roomConnect = t.mock.method(room, 'connect');
+  const previousRoom = globalThis.__livekitRoom;
+  t.after(() => { globalThis.__livekitRoom = previousRoom; });
+  globalThis.__livekitRoom = room;
+  const errors = [];
+  const opts = { render() {}, showError: message => errors.push(message) };
+  const model = createBaseModel();
+  model.liveKitURL = '';
+  model.tokenServerURL = '';
+  model.defaultTokenURL = '';
+  t.after(() => disconnectApp(model, opts.render));
+
+  await connectApp(model, opts);
+  model.liveKitURL = 'wss://livekit.example:7883';
+  await connectApp(model, opts);
+  assert.deepEqual(errors, ['Enter a LiveKit URL.', 'Enter a Token URL or paste a JWT.']);
+  assert.equal(model.connectionState, ConnectionState.DISCONNECTED);
+
+  model.token = 'pasted-jwt';
+  model.tokenServerURL = 'https://unused.example/token';
+  await connectApp(model, opts);
+  assert.equal(fetch.mock.calls.length, 0);
+  assert.deepEqual(roomConnect.mock.calls[0].arguments.slice(0, 2), [new URL(model.liveKitURL).href, 'pasted-jwt']);
+});
+
+test('Connect prefers an entered issuer and uses the configured default when blank', async t => {
+  const oldWindow = globalThis.window;
+  const oldRoom = globalThis.__livekitRoom;
+  t.after(() => {
+    globalThis.window = oldWindow;
+    globalThis.__livekitRoom = oldRoom;
+  });
+  globalThis.window = { location: new URL('https://hub.example/nested/') };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('failed to fetch');
+  });
+  const model = createBaseModel();
+  model.liveKitURL = 'wss://livekit.example';
+  model.identity = 'browser-test';
+  model.defaultTokenURL = 'https://issuer.example/default?private=redacted';
+  model.tokenServerURL = 'https://issuer.example/entered?private=redacted';
+  const errors = [];
+  const opts = { render() {}, showError: message => errors.push(message) };
+
+  globalThis.__livekitRoom = makeRoom();
+  await connectApp(model, opts);
+  model.tokenServerURL = '';
+  model.developmentCA = true;
+  globalThis.__livekitRoom = makeRoom();
+  await connectApp(model, opts);
+
+  assert.deepEqual(fetch.mock.calls.map(call => new URL(call.arguments[0]).pathname), ['/entered', '/default']);
+  assert.match(errors[0], /issuer.example\/entered.*CORS/);
+  assert.doesNotMatch(errors[0], /redacted|\/cert/);
+  assert.match(errors[1], /issuer.example\/default.*https:\/\/hub.example\/nested\/cert/);
+  assert.doesNotMatch(errors[1], /redacted/);
+});
+
+test('secure browser pages allow loopback signaling and reject remote plaintext', async t => {
+  const oldLocation = globalThis.location;
+  const oldWindow = globalThis.window;
+  const oldRoom = globalThis.__livekitRoom;
+  t.after(() => {
+    globalThis.location = oldLocation;
+    globalThis.window = oldWindow;
+    globalThis.__livekitRoom = oldRoom;
+  });
+  globalThis.location = new URL('https://hub.example');
+  globalThis.window = { location: globalThis.location };
+  globalThis.__livekitRoom = makeRoom();
+  const roomConnect = t.mock.method(globalThis.__livekitRoom, 'connect');
+  const model = createBaseModel();
+  model.token = 'jwt';
+  t.after(() => disconnectApp(model, () => {}));
+  const errors = [];
+  const opts = { render() {}, showError: message => errors.push(message) };
+  model.liveKitURL = 'ws://remote.example:7880';
+  await connectApp(model, opts);
+  assert.match(errors[0], /Use a wss:\/\/ LiveKit URL/);
+  model.liveKitURL = 'wss://remote.example:7883';
+  model.token = '';
+  model.tokenServerURL = 'http://issuer.example/token';
+  await connectApp(model, opts);
+  assert.match(errors[1], /Use an HTTPS Token URL/);
+  for (const host of ['127.0.0.1', '127.2.3.4', 'client.localhost', '[::1]']) {
+    model.liveKitURL = 'ws://' + host + ':7880';
+    model.token = 'jwt';
+    await connectApp(model, opts);
+    assert.deepEqual(roomConnect.mock.calls.at(-1).arguments.slice(0, 2), [new URL(model.liveKitURL).href, 'jwt']);
+    await disconnectApp(model, opts.render);
+  }
+});
+
+test('host-only configuration uses the bundled WSS port', () => {
+  const secure = new LiveKitConfig({ host: 'localhost', token: 'jwt' });
+  assert.equal(secure.secure, true);
+  assert.equal(secure.port, 7883);
+
+  const plaintext = new LiveKitConfig({ host: 'localhost', secure: false, token: 'jwt' });
+  assert.equal(plaintext.secure, false);
+  assert.equal(plaintext.port, 7880);
+});
+
+test('browser config reports malformed JSON and invalid fields', async t => {
+  const previousWindow = globalThis.window;
+  t.after(() => { globalThis.window = previousWindow; });
+  globalThis.window = { location: new URL('https://localhost:8080/index.html') };
+  for (const [response, error] of [
+    [new Response(null, { status: 500 }), /Could not load/],
+    [new Response('{', { headers: { 'content-type': 'application/json' } }), /valid JSON/],
+    [Response.json({ tokenURL: 7883 }), /configured endpoint/],
+  ]) {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => response);
+    await assert.rejects(loadConnectionDefaults(createBaseModel()), error);
+    fetch.mock.restore();
+  }
+});
+
+test('browser rejects malformed signaling and token URLs before connecting', async t => {
+  for (const liveKitURL of [
+    'example.com', 'wss:example.com', 'https://example.com', 'wss://user@example.com',
+    'wss://example.com?a=1', 'wss://example.com#fragment', 'wss://example.com:0',
+  ]) {
+    const backend = new LiveKitBackend({ liveKitURL, token: 'test-token' });
+    await assert.rejects(backend.connect({}), { code: 'invalidLiveKitURL' });
+  }
+  const oldRoom = globalThis.__livekitRoom;
+  t.after(() => { globalThis.__livekitRoom = oldRoom; });
+  globalThis.__livekitRoom = makeRoom();
+  const backend = new LiveKitBackend({
+    liveKitURL: 'wss://livekit.example',
+    tokenURL: 'https://private:secret@issuer.example/token',
+  });
+  await assert.rejects(backend.connect({}), error => {
+    assert.equal(error.code, 'invalidTokenURL');
+    assert.doesNotMatch(error.message, /secret/);
+    return true;
+  });
+  await backend.disconnect();
+});
 
 function installMediaDevices(getUserMedia) {
   Object.defineProperty(globalThis, 'navigator', {
@@ -578,7 +812,7 @@ test('returns a rejection response when image capture is unavailable', async () 
 test('camera modes are exclusive and survive disconnect', async () => {
   const saved = new Map();
   globalThis.window = {
-    location: { hostname: 'localhost', port: '8080', protocol: 'https:' },
+    location: new URL('https://localhost:8080/'),
     localStorage: {
       getItem: key => saved.get(key) ?? null,
       setItem: (key, value) => saved.set(key, value),

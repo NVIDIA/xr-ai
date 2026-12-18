@@ -98,6 +98,68 @@ def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field,
             load_config()
 
 
+@pytest.mark.parametrize(("field", "url"), [
+    ("web_client_livekit_url", "https://livekit.example"),
+    ("web_client_livekit_url", "wss://{host}.example.com"),
+    ("web_client_livekit_url", "wss://livekit.example/{host}"),
+    ("web_client_livekit_url", "wss://{host}:7883/{extra}"),
+    ("web_client_livekit_url", "wss://livekit.example/tenant?a=1"),
+    ("web_client_livekit_url", "ws://{host}:7883"),
+    ("web_client_token_url", "http://{host}:7883/token"),
+    ("web_client_token_url", "http://livekit.example:7883/token"),
+    ("web_client_token_url", "https://user:private@issuer.example/token"),
+    ("web_client_token_url", "https://issuer.example/token#{host}"),
+])
+def test_web_connection_config_rejects_invalid_urls(tmp_path, monkeypatch, field, url):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({field: url}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+
+    with pytest.raises(ValueError, match=field):
+        load_config()
+
+
+@pytest.mark.parametrize(("overrides", "expected"), [
+    ({}, {}),
+    (
+        {"web_client_livekit_url": "wss://{host}:7883/rtc-base"},
+        {"liveKitURL": "wss://{host}:7883/rtc-base"},
+    ),
+    (
+        {"web_client_token_url": "https://{host}:7883/deployment/token"},
+        {"tokenURL": "https://{host}:7883/deployment/token"},
+    ),
+    (
+        {"web_client_livekit_url": "wss://signaling.example:8443/tenant",
+         "web_client_token_url": "https://issuer.example:9443/mint?room=team"},
+        {"liveKitURL": "wss://signaling.example:8443/tenant",
+         "tokenURL": "https://issuer.example:9443/mint?room=team"},
+    ),
+])
+async def test_hub_serves_configured_web_endpoints_without_deriving_other_urls(overrides, expected, tmp_path):
+    from device_io_hub.transport.livekit._web_server import _build_app
+    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+
+    (tmp_path / "connection-config.json").write_text('{"stale": true}')
+    cfg = LiveKitConnectorConfig(
+        lk_internal_url="ws://127.0.0.1:7880",
+        lk_token_url="http://127.0.0.1:7884/token",
+        web_client_dir=str(tmp_path),
+        **overrides,
+    )
+    app = _build_app(cfg, None)
+    transport = httpx.ASGITransport(app=app, client=("192.0.2.5", 1111))
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=transport, base_url="http://hub-internal:8080") as client:
+            response = await client.get("/connection-config.json", headers={
+                "Host": "[bad", "X-Forwarded-Proto": "https",
+            })
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == expected
+
+
 @pytest.mark.parametrize("retired", ["lk_port_ws", "lk_port_tcp", "lk_port_udp",
                                      "lk_use_external_ip", "lk_skip_external_ip_validation"])
 def test_hub_yaml_rejects_moved_livekit_server_settings(tmp_path, monkeypatch, retired):

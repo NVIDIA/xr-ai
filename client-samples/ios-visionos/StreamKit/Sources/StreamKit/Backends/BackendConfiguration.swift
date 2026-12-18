@@ -20,7 +20,8 @@ import Foundation
 ///
 /// ```swift
 /// // Built-in LiveKit backend
-/// let session = StreamSession(.liveKit(LiveKitConfig(host: "192.168.1.100", token: jwt)))
+/// let liveKitURL = URL(string: "wss://192.168.1.100:7883")!
+/// let session = StreamSession(.liveKit(LiveKitConfig(token: jwt, liveKitURL: liveKitURL)))
 ///
 /// // Custom backend (e.g. your own streaming SDK)
 /// let session = StreamSession(backend: MyCustomBackend())
@@ -50,15 +51,15 @@ extension BackendConfiguration {
 /// Exactly one of ``token`` or ``tokenURL`` must be provided.
 public struct LiveKitConfig: Sendable {
 
-    /// IP address or hostname of the xr-ai hub (e.g. `"192.168.1.100"`).
+    /// DNS hostname without underscores or IP address, used when `liveKitURL` is omitted.
     public var host: String
 
-    /// Hub web-server port. Defaults to `8080`.
-    ///
-    /// The client connects to `wss://<host>:<port>`; the hub serves a
-    /// same-origin /rtc proxy that forwards LiveKit signaling internally.
-    /// This is *not* LiveKit's native signaling port (7880).
+    /// Signaling port used with `host`.
     public var port: Int
+
+    /// Full LiveKit WSS URL, including any deployment path. WSS is required even on loopback.
+    /// Use a hostname without underscores or an IP address.
+    public var liveKitURL: URL?
 
     /// A pre-signed LiveKit JWT token.
     /// The token must encode the room name and participant identity.
@@ -69,6 +70,7 @@ public struct LiveKitConfig: Sendable {
     /// The SDK appends `?identity=<identity>` as a query parameter. The endpoint
     /// selects the room and encodes it in the returned token.
     /// The endpoint must return either a plain JWT string or `{ "token": "eyJ…" }`.
+    /// Token requests use HTTPS, including on loopback.
     public var tokenURL: URL?
 
     /// Identity of the server-side hub participant the agent publishes through
@@ -80,14 +82,16 @@ public struct LiveKitConfig: Sendable {
     public var hubIdentity: String?
 
     public init(
-        host: String,
+        host: String = "",
         port: Int = 8080,
         token: String? = nil,
         tokenURL: URL? = nil,
-        hubIdentity: String? = "xr-hub-connector"
+        hubIdentity: String? = "xr-hub-connector",
+        liveKitURL: URL? = nil
     ) {
         self.host = host
         self.port = port
+        self.liveKitURL = liveKitURL
         self.token = token
         self.tokenURL = tokenURL
         self.hubIdentity = hubIdentity

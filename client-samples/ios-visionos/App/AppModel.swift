@@ -62,11 +62,22 @@ final class AppModel {
 
     // MARK: - Connection settings (persisted across launches via UserDefaults)
 
-    var host: String = AppModel.defaults.string(forKey: Keys.host) ?? "192.168.1.100" {
-        didSet { AppModel.defaults.set(host, forKey: Keys.host) }
+    var liveKitURL: String = AppModel.defaults.string(forKey: Keys.liveKitURL)
+        ?? AppModel.savedHubAuthority.map { "wss://\($0)" } ?? "wss://192.168.1.100:7883" {
+        didSet { AppModel.defaults.set(liveKitURL, forKey: Keys.liveKitURL) }
     }
-    var port: String = AppModel.defaults.string(forKey: Keys.port) ?? "8080" {
-        didSet { AppModel.defaults.set(port, forKey: Keys.port) }
+    var hubURL: String = AppModel.defaults.string(forKey: Keys.hubURL)
+        ?? "https://\(AppModel.savedHubAuthority ?? "192.168.1.100:8080")" {
+        didSet { AppModel.defaults.set(hubURL, forKey: Keys.hubURL) }
+    }
+
+    var hubAddress: URL? {
+        let value = hubURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = Self.parseEndpoint(value), url.scheme == "https",
+              let host = url.host, !host.contains("_"),
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              (1...65535).contains(url.port ?? 443) else { return nil }
+        return url
     }
     /// Bearer token bypass — intentionally not persisted.
     var token: String = ""
@@ -102,9 +113,20 @@ final class AppModel {
 
     private static let defaults = UserDefaults.standard
 
+    private static func parseEndpoint(_ value: String) -> URL? {
+        guard value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        return URL(string: value)
+    }
+
+    private static var savedHubAuthority: String? {
+        guard let host = defaults.string(forKey: "settings.host"), !host.isEmpty else { return nil }
+        let name = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return "\(name):\(defaults.string(forKey: "settings.port") ?? "8080")"
+    }
+
     private enum Keys {
-        static let host           = "settings.host"
-        static let port           = "settings.port"
+        static let liveKitURL     = "settings.liveKitURL"
+        static let hubURL         = "settings.hubURL"
         static let tokenServerURL = "settings.tokenServerURL"
         static let identity       = "settings.identity"
         static let audioMode      = "settings.audioMode"
@@ -235,17 +257,21 @@ final class AppModel {
         }
         receivedMessages.removeAll()
 
-        let portNumber = Int(port) ?? 8080
+        guard let signalingURL = Self.parseEndpoint(liveKitURL.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            lastError = StreamError.invalidLiveKitURL.localizedDescription
+            return
+        }
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedTokenURL = tokenServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedTokenURL = trimmedTokenURL.isEmpty
-            ? URL(string: "https://\(host):\(portNumber)/token")
-            : URL(string: trimmedTokenURL)
+        let issuer = tokenServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let issuerURL = trimmedToken.isEmpty && !issuer.isEmpty ? Self.parseEndpoint(issuer) : nil
+        if trimmedToken.isEmpty && !issuer.isEmpty && issuerURL == nil {
+            lastError = StreamError.invalidTokenURL.localizedDescription
+            return
+        }
         let lkConfig = LiveKitConfig(
-            host: host,
-            port: portNumber,
             token: trimmedToken.isEmpty ? nil : trimmedToken,
-            tokenURL: resolvedTokenURL
+            tokenURL: issuerURL,
+            liveKitURL: signalingURL
         )
 
         let newSession = StreamSession(.liveKit(lkConfig))
@@ -689,6 +715,10 @@ final class AppModel {
         isStartingXR = true
         defer { isStartingXR = false }
 
+        guard let host = hubAddress?.host else {
+            lastError = "Enter the Hub URL to connect to CloudXR."
+            return
+        }
         var cxrConfig = CloudXRKit.Config()
         cxrConfig.connectionType = .local(ip: host)
         // Per-eye stream size; the framework default produces 4096² eyes that OOM the server compositor.

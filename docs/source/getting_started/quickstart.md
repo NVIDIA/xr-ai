@@ -64,8 +64,10 @@ signing pair, set `credentials_file` as described in
 
 To expose client tokens and WSS signaling over HTTPS, set `cert_file` and
 `key_file` in the service YAML. The service exposes client `GET /token` on
-`https_port` (7883 by default). Use it when the service reports
-`LiveKit signaling and token issuer ready`.
+`https_port` (7883 by default). After the service reports
+`LiveKit signaling and token issuer ready`, point `web_client_livekit_url` and
+`web_client_token_url` at the public endpoints. For plain localhost development,
+omit the stock browser URLs as described in {ref}`tls-for-the-web-client`.
 
 LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
 its own terminal when the connected samples have exited.
@@ -217,16 +219,13 @@ appears, but the agent answers queries only after the launcher prints its
 
 ### Step 2 — Connect a client
 
-Open `https://localhost:8080` in a browser. The samples ship with HTTPS on by
-default (a development root CA and signed server leaf are generated on first
-run under `~/.local/share/xr-ai/`), so you'll see a "Your connection is not
-private" warning the first time — click **Advanced → Proceed** (Chrome or Edge) or
-**Accept the Risk and Continue** (Firefox). Refer to the networking guide for
-trusting the certificate permanently or running over plain HTTP instead.
+Open `https://localhost:8080` in a browser. The stock page fills in the two
+LiveKit connection fields. If the browser rejects the development certificate,
+install the shared CA from the hub's `/cert` endpoint as described in
+{ref}`tls-for-the-web-client`. It also covers LiveKit on port 7883.
 
-Leave **Token URL** blank — the web client fetches a token from the server
-automatically. Click **Connect**, then set **Camera Mode** to **Live video**
-and allow camera access. For a spoken interaction, click **Start Microphone** and allow
+Click **Connect**, set **Camera Mode** to **Live video**, and allow camera
+access. For a spoken interaction, click **Start Microphone** and allow
 microphone access.
 
 ### Step 3 — Meet the agent
@@ -343,13 +342,13 @@ Alternatively, run the source file directly after synchronization:
 uv run main.py
 ```
 
-Open the DeviceIOHub connection page at `https://localhost:8080`, accept the
-development certificate on first use, allow camera and microphone access, and
-connect. Say “Start talking to me” to open the conversation, then
-speak naturally; say “Stop talking to me” to close it.
-The Tea sample uses this `conversation` workflow. Set `mode: hybrid` with a wake
-phrase to also ask addressed one-off questions while closed, or `always_on`
-for an explicitly ungated microphone.
+Trust the development CA from the hub's `/cert` endpoint, open
+`https://localhost:8080`, and connect with the prefilled URLs. Allow camera and
+microphone access. Say “Start talking to me” to open the conversation, then
+speak naturally; say “Stop talking to me” to close it. The Tea sample uses this
+`conversation` workflow. Set `mode: hybrid` with a wake phrase to also ask
+addressed one-off questions while closed, or `always_on` for an explicitly
+ungated microphone.
 
 Open `http://127.0.0.1:8092` on the XR-AI host for the live event viewer. To
 view it directly from another trusted machine, add `--expose-web-events` and
@@ -376,11 +375,11 @@ Agent: [Starts the tea guide and presents the first step.]
 
 Speak to the web client and a sphere in the streamed scene tracks your voice —
 radius follows loudness, colour and position follow spoken commands ("make it
-red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or Vision
-Pro on the same LAN, or the IWER emulator built into the web client for desktop
-dev. For LAN clients, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a private
-credential pair.
+red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or
+Vision Pro on the same LAN, or the IWER emulator built into the web client for
+desktop dev. For LAN clients, use automatic LiveKit startup or a
+{ref}`configured LiveKit server <configured-livekit-server>` with a token
+issuer.
 
 Under the hood, the orchestrator launches the hub, CloudXR runtime, typed
 capability processes, and the worker alongside the reused model endpoints. The
@@ -453,12 +452,11 @@ the scene process and LOVR inherit from that file. Refer to the
 
 ### Step 3 — Connect and meet the agent
 
-Open the authenticated web-client URL printed by DeviceIOHub. Accept the
-port-8080 development certificate on first use, leave **Token URL** blank, and
-click **Connect**. Wait for the agent status to report ready, then click **Start
-Microphone**. In the **XR Stream** section, follow the **accept the CloudXR
-cert** link to accept the second development certificate, return to the client,
-and click **Launch XR**.
+Open the web-client URL printed by DeviceIOHub. Trust the shared development CA,
+use the prefilled LiveKit and token URLs, and click **Connect**. Wait for the
+agent status to report ready, then click **Start Microphone**. In the
+**XR Stream** section, follow the **accept the CloudXR cert** link to accept the
+second development certificate, return to the client, and click **Launch XR**.
 
 After saying “Start talking to me,” ordinary finalized speech is
 dispatched without a wake phrase; stop commands interrupt the response without
@@ -484,10 +482,10 @@ not select or own model deployment profiles.
 
 ## Hub only (standalone)
 
-Follow the {ref}`configured LiveKit server <configured-livekit-server>`
-steps. The reference hub YAML expects the running server's credentials
-and uses network-accessible listeners. Set its credential pair in the hub
-launch environment before running these commands.
+Start the {ref}`configured LiveKit service <configured-livekit-server>` before
+starting the hub. Match the service's `room_name` and `hub_identity` to the
+hub's `room_name` and `identity`. The reference hub YAML uses the service's
+local signaling and token endpoints.
 
 ```bash
 cd services/device-io-hub

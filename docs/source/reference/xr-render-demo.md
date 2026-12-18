@@ -28,8 +28,8 @@ shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
-| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy) |
-| LiveKit | independently started | `services/livekit-server/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC) |
+| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (web page and CA download) |
+| LiveKit | independently started | `services/livekit-server/` | `livekit_server` or existing deployment | Local defaults: 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (client HTTPS and WSS), 7884 (local issuer) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
 | cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |
@@ -83,11 +83,10 @@ NV_DEVICE_PROFILE=auto-native uv run xr_render_demo
 The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
-static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on
-the hub. To reach `https://<host>:8080/token` from Apple Vision Pro, use
-automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a token
-issuer.
+static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on the
+hub. For Apple Vision Pro, use `wss://<host>:7883` and
+`https://<host>:7883/token` with stock LiveKit startup, or enter the two URLs
+for a {ref}`configured deployment <configured-livekit-server>`.
 
 ## GPU pinning for the XR side
 

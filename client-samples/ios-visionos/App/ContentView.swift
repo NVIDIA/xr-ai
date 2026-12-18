@@ -99,23 +99,18 @@ struct ContentView: View {
             }
 
             if model.connectionState == .disconnected {
-                TextField("Host / IP", text: $m.host)
+                TextField("LiveKit URL (wss://…)", text: $m.liveKitURL)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     #if os(iOS) || os(visionOS)
-                    .keyboardType(.numbersAndPunctuation)
-                    #endif
-
-                TextField("Port", text: $m.port)
-                    #if os(iOS) || os(visionOS)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.URL)
                     #endif
 
                 TextField("Token (paste JWT directly)", text: $m.token)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
 
-                TextField("Token URL (e.g. https://host:8080/token)", text: $m.tokenServerURL)
+                TextField("Token URL (https://…)", text: $m.tokenServerURL)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .onSubmit {}
@@ -128,12 +123,19 @@ struct ContentView: View {
                     .textInputAutocapitalization(.never)
                     .onSubmit {}
 
+                TextField("Hub URL (https://…)", text: $m.hubURL)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    #if os(iOS) || os(visionOS)
+                    .keyboardType(.URL)
+                    #endif
+
                 Button("Install hub certificate") {
-                    if let url = URL(string: "https://\(m.host):\(m.port)/cert") {
+                    if let url = m.hubAddress?.appendingPathComponent("cert") {
                         UIApplication.shared.open(url)
                     }
                 }
-                .disabled(m.host.isEmpty)
+                .disabled(m.hubAddress == nil)
 
                 Button(model.isConnecting ? "Connecting…" : "Connect") {
                     Task { await model.connect() }
@@ -316,7 +318,7 @@ struct ContentView: View {
                 }
             }
             .buttonStyle(.bordered)
-            .disabled(model.connectionState != .connected || model.host.isEmpty)
+            .disabled(model.connectionState != .connected || model.hubAddress == nil)
 
         case .connecting, .streaming, .stopping:
             Button("Stop", role: .destructive) {

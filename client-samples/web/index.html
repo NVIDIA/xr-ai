@@ -487,30 +487,17 @@
           </div>
         </div>
 
-        <!-- Host -->
         <div class="field-row">
-          <label class="field-label" for="host-input">Host / IP</label>
+          <label class="field-label" for="livekit-url-input">LiveKit URL</label>
           <input
-            id="host-input"
+            id="livekit-url-input"
+            disabled
             class="field-input"
-            type="text"
-            placeholder="192.168.1.100"
+            type="url"
+            placeholder="wss://livekit.example.com"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"
-          >
-        </div>
-
-        <!-- Port -->
-        <div class="field-row">
-          <label class="field-label" for="port-input">Port</label>
-          <input
-            id="port-input"
-            class="field-input"
-            type="number"
-            min="1"
-            max="65535"
-            placeholder="7880"
           >
         </div>
 
@@ -519,6 +506,7 @@
           <label class="field-label" for="token-input">Token</label>
           <input
             id="token-input"
+            disabled
             class="field-input"
             type="text"
             placeholder="Paste JWT directly"
@@ -533,9 +521,10 @@
           <label class="field-label" for="token-url-input">Token URL</label>
           <input
             id="token-url-input"
+            disabled
             class="field-input"
             type="url"
-            placeholder="/token (default)"
+            placeholder="https://issuer.example.com/token"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"
@@ -547,6 +536,7 @@
           <label class="field-label" for="identity-input">Identity</label>
           <input
             id="identity-input"
+            disabled
             class="field-input"
             type="text"
             placeholder="web-client"
@@ -558,7 +548,7 @@
 
         <!-- Connect / Disconnect -->
         <div class="btn-row">
-          <button id="connect-btn" class="btn btn-primary btn-full">Connect</button>
+          <button id="connect-btn" disabled class="btn btn-primary btn-full">Connect</button>
         </div>
 
       </div>

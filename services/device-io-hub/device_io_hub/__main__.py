@@ -134,17 +134,16 @@ async def main(ready_file: Path | None = None) -> None:
             logger.info("Video recording enabled  out_dir={}", rc.out_dir)
 
         web_scheme = "https" if cfg.web_server_tls else "http"
+        if cfg.enable_web_server and cfg.web_client_livekit_url:
+            logger.info("Browser LiveKit : {}", cfg.web_client_livekit_url)
+        if cfg.enable_web_server and cfg.web_client_token_url:
+            logger.info("Browser Token   : configured")
+        logger.info("Hub LiveKit     : {}", cfg.lk_internal_url)
+        logger.info("Room            : {}", cfg.room_name)
         if cfg.enable_web_server:
-            lk_scheme = "wss" if cfg.web_server_tls else "ws"
-            lk_url = f"{lk_scheme}://localhost:{cfg.web_server_port}"
-        else:
-            lk_url = cfg.lk_internal_url
-        logger.info("LiveKit URL : {}", lk_url)
-        logger.info("Room        : {}", cfg.room_name)
-        if cfg.enable_web_server:
-            logger.info("Web client  : {}://localhost:{}", web_scheme, cfg.web_server_port)
+            logger.info("Web client      : {}://localhost:{}", web_scheme, cfg.web_server_port)
         if _recorder is not None:
-            logger.info("Recording   : {}", rc.out_dir)
+            logger.info("Recording       : {}", rc.out_dir)
 
         if ready_file:
             ready_file.touch()

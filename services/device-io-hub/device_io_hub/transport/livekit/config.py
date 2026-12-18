@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -65,9 +66,12 @@ def _positive_float(name: str, value: object) -> float:
     return parsed
 
 
-def _validate_url(url: object, name: str, schemes: tuple[str, str]) -> None:
+def _validate_url(
+    url: object, name: str, schemes: tuple[str, str], *, allow_query: bool = False,
+) -> None:
     first, second = schemes
-    error = f"{name} must be a {first}:// or {second}:// URL without credentials, query, or fragment"
+    excluded = "credentials or fragment" if allow_query else "credentials, query, or fragment"
+    error = f"{name} must be a {first}:// or {second}:// URL without {excluded}"
     if not isinstance(url, str) or any(char.isspace() for char in url):
         raise ValueError(error)
     try:
@@ -80,12 +84,26 @@ def _validate_url(url: object, name: str, schemes: tuple[str, str]) -> None:
         or not parsed.hostname
         or port == 0
         or parsed.username is not None
-        or "?" in url
+        or ("?" in url and not allow_query)
         or "#" in url
     ):
         raise ValueError(error)
     if parsed.scheme == "http" and parsed.hostname not in _LOOPBACK_HOSTS:
         raise ValueError(f"{name} must use HTTPS for a non-loopback issuer")
+
+
+def _validate_web_client_url(value: object, name: str, schemes: tuple[str, str], *, allow_query: bool = False) -> None:
+    url = value
+    if isinstance(url, str) and ("{" in url or "}" in url):
+        scheme, separator, rest = url.partition("://")
+        if not separator or not re.match(r"^\{host\}(?=[:/?]|$)", rest):
+            raise ValueError(f"{name} permits {{host}} only as the hostname")
+        if scheme not in ("https", "wss"):
+            raise ValueError(f"{name} must use HTTPS or WSS with {{host}}")
+        url = f"{scheme}://host.invalid{rest[len('{host}'):]}"
+        if "{" in url or "}" in url:
+            raise ValueError(f"{name} permits {{host}} only as the hostname")
+    _validate_url(url, name, schemes, allow_query=allow_query)
 
 
 @dataclass
@@ -136,6 +154,8 @@ class LiveKitConnectorConfig:
     web_server_port:   int  = 8080
     # Absolute path to the web client directory. Set via device_io_hub.yaml.
     web_client_dir:    str  = ""
+    web_client_livekit_url: str | None = None
+    web_client_token_url: str | None = None
     # HTTPS is on by default — required for camera access from any device that
     # isn't localhost, and required so the same-origin /rtc proxy can carry
     # LiveKit signaling as wss:// without browser mixed-content blocks.
@@ -178,6 +198,12 @@ class LiveKitConnectorConfig:
     def __post_init__(self) -> None:
         _validate_url(self.lk_internal_url, "lk_internal_url", ("ws", "wss"))
         _validate_url(self.lk_token_url, "lk_token_url", ("http", "https"))
+        if self.web_client_livekit_url is not None:
+            _validate_web_client_url(self.web_client_livekit_url, "web_client_livekit_url", ("ws", "wss"))
+        if self.web_client_token_url is not None:
+            _validate_web_client_url(
+                self.web_client_token_url, "web_client_token_url", ("http", "https"), allow_query=True,
+            )
         if self.token_server_url is None:
             self.token_server_url = f"ws://localhost:{self.token_server_port}"
         for name in ("web_server_host", "token_server_host"):

@@ -41,9 +41,13 @@ web_server_host:   "0.0.0.0"
 web_server_port:   8080
 # Path is relative to this file's directory.
 web_client_dir:    ../../client-samples/web
+# Independent browser URLs. Use {host} to copy the web page hostname.
+# Either value can be set alone. Match the public HTTPS port and token path.
+# web_client_livekit_url: "wss://{host}:7883"
+# web_client_token_url: "https://{host}:7883/token"
 # HTTPS is on by default. A stable development root CA and a signed server
-# leaf are auto-generated on first run under ~/.local/share/xr-ai/. Browsers
-# reach LiveKit via the same-origin wss://<host>:web_server_port/rtc proxy.
+# leaf are auto-generated on first run under ~/.local/share/xr-ai/. Omit
+# the URLs above to use the hub compatibility endpoints during development.
 # Set web_server_tls: false only when the hub should *not* terminate TLS
 # itself — either a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
 # Tunnel) sits in front and speaks plain http://+ws:// to the hub on the

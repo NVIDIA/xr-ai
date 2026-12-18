@@ -238,36 +238,42 @@ A sample with automatic LiveKit startup can serve clients on the network. With
 an existing server, follow the
 {ref}`configured LiveKit server <configured-livekit-server>` setup.
 
-The hub prints the signaling URL, room, and web-client URL at startup.
-Browser, Android, and Apple clients connect to the hub's web-server port `8080`,
-which proxies LiveKit on the same origin. The native C++ client also supports
-this TLS path with `--secure --port 8080`. Its port 7880 default is a plaintext
-direct-debugging exception; restrict it to the XR AI host or a trusted source
-subnet as described in {doc}`networking`.
+For a stock sample, open the page at `https://<host>:8080`. The browser fetches
+a token from `https://<host>:7883/token` and connects to `wss://<host>:7883`.
+Android and Apple clients take these values in their connection settings. The
+native C++ client takes a pre-issued JWT and can use `--secure --port 7883`.
 
-Fetch a room-scoped join token from:
+StreamKit accepts either a JSON object containing `token` or a plain JWT. The
+token encodes the room and participant identity. A pasted JWT skips the token
+request.
 
-```text
-GET https://<host>:8080/token?identity=<identity>
-```
-
-The response is a JSON object containing `token`, `room`, and `url`. StreamKit
-token fetchers also accept a plain JWT response. The room is encoded in the
-token; clients do not send a separate room query parameter.
-
-(self-signed-certificate-trust)=
-The default HTTPS server leaf is signed by a development root CA stored under
-`~/.local/share/xr-ai/`. Browsers allow a development click-through; Android
-and Apple devices install the public root from `/cert` using the platform trust
-procedures below. Use a public or managed certificate for production.
+(self-signed-certificate-trust)= The default HTTPS server leaf is signed by a
+development root CA stored under `~/.local/share/xr-ai/`. Install the public
+root from the hub's `/cert` endpoint in the client trust store. Use a public or
+managed certificate for production.
 
 (web-basic-sample)=
 ## Web
 
 The basic page in `client-samples/web/` uses plain ES modules and loads LiveKit
-from jsDelivr. It has no build step. Open `https://<host>:8080`, accept the
-development certificate warning, leave Token URL blank to use `/token`, and
-connect. The camera preview follows the published track's aspect ratio.
+from jsDelivr. Open `https://<host>:8080` and use the prefilled **LiveKit URL**
+and **Token URL**. The camera preview follows the published track's aspect
+ratio.
+
+For Web and WebXR served by DeviceIOHub, set `web_client_livekit_url` and
+`web_client_token_url` independently in the hub YAML. If you host either page
+separately, serve `connection-config.json` beside `index.html`.
+
+```json
+{
+  "liveKitURL": "wss://livekit.example.com/tenant-a",
+  "tokenURL": "https://issuer.example.com/rooms/demo/token"
+}
+```
+
+Use the LiveKit base URL. The SDK adds its signaling route to that base.
+Configure the token issuer and LiveKit endpoint to allow the web page's origin
+where needed.
 
 ## Web-XR (xr-render-demo)
 
@@ -317,9 +323,11 @@ cd client-samples/android
 (clients-connect)=
 ### Connect and permissions
 
-Enter the server host, port `8080`, a unique identity, and either the printed
-token or the default token URL. Tap **Install hub certificate** before the
-first connection; Android opens the system certificate-install flow.
+Enter the full **LiveKit URL**, a unique identity, and either the full
+**Token URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883`
+and `https://<host>:7883/token`. To install the stock development CA, enter
+`https://<host>:8080` in **Hub URL** and tap **Install hub certificate**.
+Android opens the system certificate-install flow.
 
 The app requests microphone permission when starting the microphone and camera
 permission when opening a physical camera. `INTERNET` and
@@ -394,17 +402,17 @@ camera license.
 
 ### Connect and trust the certificate
 
-Enter the host and port `8080`, then use a pasted token or the default `/token`
-endpoint. `SessionConfig` contains only the participant identity; the token
-encodes the room. Incoming data callbacks receive `(topic, data)`, and
-`_agent.status` is delivered separately through the status callback.
+Enter the full **LiveKit URL**, a unique identity, and either a full
+**Token URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883`
+and `https://<host>:7883/token`. `SessionConfig` holds the participant identity.
+Incoming data callbacks receive `(topic, data)`, with `_agent.status` delivered
+through the status callback.
 
-The LiveKit WebSocket requires system trust for the hub certificate. In the
-app, tap **Install hub certificate**, allow Safari to download the profile,
-install it under **Settings → General → VPN & Device Management**, then enable
-full trust under **Settings → General → About → Certificate Trust Settings**.
-Refer to {doc}`/guides/troubleshooting` for certificate regeneration, SAN mismatch,
-401, and media-interruption diagnostics.
+To trust the stock development CA, enter `https://<host>:8080` in **Hub URL**.
+Tap **Install hub certificate**, allow Safari to download the profile, install
+it under **Settings → General → VPN & Device Management**, and enable full trust
+under **Settings → General → About → Certificate Trust Settings**. Refer to
+{doc}`/guides/troubleshooting` for certificate and media diagnostics.
 
 When microphone or camera state appears stuck, filter Console.app by
 `category:MediaSession` to inspect interruption and recovery events. CoreAudio
@@ -428,15 +436,16 @@ NV_DEVICE_PROFILE=auto-native \
 ```
 
 The environment variable overrides the `auto-webrtc` YAML default without a
-checkout edit. LiveKit remains on port 8080 while CloudXRKit uses its native
-transport. Connecting or stopping XR does not disconnect the LiveKit agent
-session. Closing the immersive space or disconnecting from the hub stops the XR
-session so no render component is orphaned.
+checkout edit. Set **Hub URL** to the XR Render host for the separate CloudXR
+connection. LiveKit uses its own endpoint. Connecting or stopping XR does not
+disconnect the LiveKit agent session. Closing the immersive space or
+disconnecting from the hub stops the XR session so no render component is
+orphaned.
 
 In `auto-native` mode, CloudXR does not use the web client's port 48322 WSS
 proxy and needs no additional certificate installation. CloudXRKit's native
 transport provides its own encryption without a user-facing trust prompt. The
-hub certificate on port 8080 remains required for the LiveKit channel.
+shared development CA provides trust for the stock LiveKit endpoint.
 
 ## Native C++
 
@@ -447,13 +456,13 @@ newer. The SDK root must use its official `include/` and `lib/` layout.
 cd client-samples/native
 cmake -S . -B build -DLIVEKIT_SDK_ROOT=/path/to/livekit-cpp-sdk
 cmake --build build
-./build/bin/streamkit_sample --host 192.168.1.100 --port 8080 \
+./build/bin/streamkit_sample --host 192.168.1.100 --port 7883 \
   --secure --token <jwt>
 ```
 
 Install the hub certificate in the native host's trust store before connecting.
 Refer to {ref}`linux-native-certificate-trust` for the Ubuntu and Debian
-procedure. The command uses the supported TLS proxy on port 8080. Insecure port
+procedure. The command uses the bundled WSS endpoint on port 7883. Insecure port
 7880 is a direct LiveKit debugging path; do not expose it outside the XR AI host
 or a trusted development network.
 
@@ -501,8 +510,8 @@ controls.
 (adding-a-client-for-a-new-platform)=
 ## Adding another platform
 
-DeviceIOHub uses standard LiveKit. A new client fetches a token, joins through
-the hub's port 8080, publishes microphone and optional camera tracks, plays the
+DeviceIOHub uses standard LiveKit. A new client fetches a token, joins the
+configured LiveKit server, publishes microphone and camera tracks, plays the
 remote audio track, and reads data topics such as `agent.response`. Keep the
 transport-specific SDK behind a StreamKit backend and reuse the same status,
 interruption, and participant-routing contracts.

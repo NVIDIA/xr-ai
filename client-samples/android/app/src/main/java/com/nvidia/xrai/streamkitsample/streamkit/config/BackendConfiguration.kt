@@ -46,19 +46,10 @@ sealed class BackendConfiguration {
  * Mirror of Swift `LiveKitConfig` and web `LiveKitConfig`.
  */
 data class LiveKitConfig(
-    /**
-     * IP address or hostname of the xr-ai hub (e.g. `"192.168.1.100"`).
-     * Do not include a scheme or port.
-     */
-    val host: String,
+    /** DNS hostname without underscores or IP address, used when [liveKitURL] is omitted. */
+    val host: String = "",
 
-    /**
-     * Hub web-server port. Defaults to `8080`.
-     *
-     * The client connects to `wss://<host>:<port>`; the hub serves a
-     * same-origin /rtc proxy that forwards LiveKit signaling internally.
-     * This is *not* LiveKit's native signaling port (7880).
-     */
+    /** Signaling port used with [host] when [liveKitURL] is absent. */
     val port: Int = 8080,
 
     /**
@@ -68,7 +59,7 @@ data class LiveKitConfig(
     val token: String? = null,
 
     /**
-     * URL string of a token-generation endpoint.
+     * HTTPS URL of the token endpoint. Loopback also requires HTTPS.
      * The SDK appends `?identity=<identity>` as a query parameter.
      * The endpoint must return either a plain JWT string or `{ "token": "eyJ…" }`.
      */
@@ -83,4 +74,10 @@ data class LiveKitConfig(
      * room (the pre-isolation behaviour).
      */
     val hubIdentity: String? = "xr-hub-connector",
+
+    /**
+     * Full LiveKit WSS URL, including any deployment path. WSS is required even on loopback.
+     * Use a hostname without underscores or an IP address.
+     */
+    val liveKitURL: String? = null,
 )

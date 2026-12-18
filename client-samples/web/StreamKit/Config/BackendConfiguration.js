@@ -24,10 +24,10 @@
  *
  * @example
  * // Static token (pre-signed JWT)
- * const cfg = new LiveKitConfig({ host: '192.168.1.100', token: myJwt });
+ * const cfg = new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: myJwt });
  *
  * // Token endpoint (the SDK appends ?identity=… automatically)
- * const cfg = new LiveKitConfig({ host: '192.168.1.100', tokenURL: 'https://…/token' });
+ * const cfg = new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', tokenURL: 'https://…/token' });
  */
 export class LiveKitConfig {
   /**
@@ -39,15 +39,18 @@ export class LiveKitConfig {
    */
   host;
 
+  /** @type {string|null} Full ws:// or wss:// URL, including any deployment path. */
+  liveKitURL;
+
   /**
-   * WebSocket port. Defaults to `7880` (LiveKit's default).
+   * WebSocket port. Defaults to 7883 with TLS and 7880 without TLS.
    *
    * @type {number}
    */
   port;
 
   /**
-   * Use `wss://` / `https://`. Set to `false` for local / LAN connections.
+   * Use `wss://` by default. Set `false` for a plaintext development endpoint.
    *
    * @type {boolean}
    */
@@ -86,16 +89,18 @@ export class LiveKitConfig {
 
   /**
    * @param {object}      opts
-   * @param {string}      opts.host
-   * @param {number}      [opts.port=7880]
-   * @param {boolean}     [opts.secure=false]
+   * @param {string}      [opts.host]
+   * @param {string|null} [opts.liveKitURL=null]
+   * @param {number}      [opts.port]
+   * @param {boolean}     [opts.secure=true]
    * @param {string|null} [opts.token=null]
    * @param {string|null} [opts.tokenURL=null]
    * @param {string|null} [opts.hubIdentity='xr-hub-connector']
    */
-  constructor({ host, port = 7880, secure = false, token = null, tokenURL = null,
-                hubIdentity = 'xr-hub-connector' }) {
+  constructor({ host, secure = true, port = secure ? 7883 : 7880, token = null, tokenURL = null,
+                hubIdentity = 'xr-hub-connector', liveKitURL = null }) {
     this.host = host;
+    this.liveKitURL = liveKitURL;
     this.port = port;
     this.secure = secure;
     this.token = token;
@@ -120,7 +125,7 @@ export class LiveKitConfig {
  * ```js
  * // Built-in LiveKit backend
  * const session = new StreamSession(
- *   BackendConfiguration.liveKit(new LiveKitConfig({ host: '192.168.1.100', token: jwt }))
+ *   BackendConfiguration.liveKit(new LiveKitConfig({ liveKitURL: 'wss://192.168.1.100:7883', token: jwt }))
  * );
  *
  * // Custom backend (e.g. your own streaming SDK)

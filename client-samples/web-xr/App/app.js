@@ -16,7 +16,7 @@
 import { CloudXRStream } from '/App/cloudxr.js';
 import {
   $,
-  createBaseModel, renderBase,
+  createBaseModel, loadConnectionDefaults, renderBase,
   enumerateCameras  as _enumerateCameras,
   connect           as _connect,
   disconnect        as _disconnect,
@@ -33,8 +33,6 @@ import {
 // Model state — base fields + XR extensions
 // ─────────────────────────────────────────────────────────────────────────────
 
-// createBaseModel() picks the right host/port/secure from window.location.
-// We only add the XR-specific fields here.
 const model = {
   ...createBaseModel(),
   // CloudXR state
@@ -314,6 +312,12 @@ function wireEvents() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap
 // ─────────────────────────────────────────────────────────────────────────────
+
+try {
+  await loadConnectionDefaults(model);
+} catch (error) {
+  showError(error instanceof Error ? error.message : String(error));
+}
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => { wireEvents(); render(); });

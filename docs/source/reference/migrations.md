@@ -38,12 +38,33 @@ with issuer requests and omit those credential arguments from
 from `http://127.0.0.1:7884/token`. Keep TCP 7884 free for stock startup. See
 {ref}`existing-livekit-server` for the issuer contract.
 
-Fetch client tokens from the hub's `/token` endpoint or your deployment's token
-service. DeviceIOHub no longer prints a development JWT on startup. With
-`web_server_tls: false`, the hub's web `/token` response now advertises the
-hub signaling proxy on `web_server_port` (8080 by default) in place of the
-direct LiveKit signaling port. Update the client-facing firewall or reverse
-proxy as needed. LiveKit's WebRTC media ports stay on the LiveKit host.
+Web and WebXR load token and LiveKit URLs from `connection-config.json`. Stock
+samples fetch the token and open WSS on TCP 7883. Permit that port for trusted
+clients in your firewall, cloud security group, or port forward. Install the
+shared development CA from the hub's `/cert` URL to trust both port 8080 and
+port 7883. The page still opens on 8080. Set independent public URLs with
+`web_client_token_url` and `web_client_livekit_url` for other deployments.
+
+On Android, iOS, and visionOS, replace the old Host and Port fields with
+**LiveKit URL** and **Hub URL**. For example, for a stock sample at
+`192.168.1.100`, enter `wss://192.168.1.100:7883` for LiveKit and
+`https://192.168.1.100:8080` for the hub. Enter
+`https://192.168.1.100:7883/token` in **Token URL**, or paste a JWT. Apple keeps
+its saved hub address and any previously entered token URL. If the token field
+had been left blank, fill it explicitly before connecting.
+
+StreamKit callers can use `LiveKitConfig.liveKitURL` with a complete signaling
+URL. JavaScript now defaults to WSS port 7883 for a
+host-only configuration or `secure: true` without an explicit port. If an
+existing JavaScript client sets a plaintext port and omits `secure`, add
+`secure: false` to retain the plaintext connection.
+
+Native token URLs require HTTPS and platform certificate trust, including on
+loopback. Exhaustive Swift `StreamError` switches need cases for
+`invalidLiveKitURL` and `invalidTokenURL`. The `tokenFetchFailed` case carries
+optional HTTP status or network error detail. Patterns that bind its URL must
+also match the detail. Kotlin `when` expressions on `StreamError` need
+`InvalidLiveKitURL` and `InvalidTokenURL` cases.
 
 ### GPU profile names
 

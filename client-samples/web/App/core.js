@@ -137,19 +137,12 @@ export async function enumerateCameras(model, render) {
  * @returns {object}
  */
 export function createBaseModel() {
-  // Hub serves the page and the wss:// /rtc proxy on the same origin. Default
-  // port + scheme to the page's own so the demo Just Works for both the local
-  // https://localhost:8080 dev flow and a remote https://host:8080 deployment.
-  const isPageSecure = typeof window !== 'undefined'
-    && window.location.protocol === 'https:';
-  const defaultPort = isPageSecure
-    ? (Number(window.location.port) || 443)
-    : 8080;
+  const page = globalThis.window?.location;
+  const signalingScheme = page?.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
-    host:            window.location.hostname || 'localhost',
-    port:            defaultPort,
-    secure:          isPageSecure,
-    tokenServerURL:  '',
+    liveKitURL:      page ? signalingScheme + '//' + page.host : '',
+    tokenServerURL:  page ? new URL('token', page.href).href : '',
+    defaultTokenURL: page ? new URL('token', page.href).href : '',
     token:           '',
     identity:        'web-client',
     audioMode:       MicrophoneMode.VOICE_PROCESSING,
@@ -246,7 +239,7 @@ export function renderBase(model) {
 
   // ── Config inputs ──────────────────────────────────────────────────────────
   const configDisabled = !isDisconnected;
-  for (const id of ['host-input', 'port-input', 'token-input', 'token-url-input', 'identity-input']) {
+  for (const id of ['livekit-url-input', 'token-input', 'token-url-input', 'identity-input']) {
     const el = $(id);
     el.disabled = configDisabled;
     el.closest('.field-row')?.classList.toggle('dimmed', configDisabled);
@@ -402,10 +395,43 @@ export function renderBase(model) {
 // Actions
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** @param {object} model @returns {string} */
-export function resolvedTokenURL(model) {
-  if (model.tokenServerURL.trim() !== '') return model.tokenServerURL.trim();
-  return `${window.location.origin}/token`;
+/**
+ * Load any public endpoints provided by the web host.
+ * @param {object} model The connection form model.
+ */
+export async function loadConnectionDefaults(model) {
+  const page = window.location;
+  const signal = AbortSignal.timeout(3000);
+  let response;
+  try {
+    response = await fetch(new URL('connection-config.json', page.href), { signal });
+  } catch {
+    return;
+  }
+  if (response.status === 404) return;
+  if (!response.ok) throw new Error('Could not load connection-config.json.');
+  if (!response.headers.get('content-type')?.includes('application/json')) return;
+
+  let config;
+  try {
+    config = await response.json();
+  } catch {
+    if (signal.aborted) return;
+    throw new Error('connection-config.json must contain valid JSON.');
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config)
+      || ['liveKitURL', 'tokenURL'].some(key => key in config
+        && (typeof config[key] !== 'string' || !config[key].trim()))) {
+    throw new Error('connection-config.json must contain URLs for any configured endpoint.');
+  }
+
+  const host = new URL(page.href).hostname;
+  model.developmentCA = config.developmentCA === true;
+  if (config.liveKitURL !== undefined) model.liveKitURL = config.liveKitURL.replace('{host}', () => host);
+  if (config.tokenURL !== undefined) {
+    model.tokenServerURL = config.tokenURL.replace('{host}', () => host);
+    model.defaultTokenURL = model.tokenServerURL;
+  }
 }
 
 /**
@@ -430,17 +456,25 @@ export async function connect(model, {
   onStateChange, onDataReceived,
 }) {
   if (model.connectionState !== ConnectionState.DISCONNECTED) return;
+  if (!model.liveKitURL.trim()) {
+    showError('Enter a LiveKit URL.');
+    return;
+  }
+  const token = model.token.trim();
+  const tokenURL = model.tokenServerURL.trim() || model.defaultTokenURL;
+  if (!token && !tokenURL) {
+    showError('Enter a Token URL or paste a JWT.');
+    return;
+  }
   model.connectionState = ConnectionState.CONNECTING;
   model.lastError        = null;
   model.receivedMessages = [];
   render();
 
   const lkConfig = new LiveKitConfig({
-    host:     model.host,
-    port:     Number(model.port),
-    secure:   model.secure ?? false,
-    token:    model.token.trim()  || null,
-    tokenURL: model.token.trim()  ? null : resolvedTokenURL(model),
+    liveKitURL: model.liveKitURL.trim(),
+    token:      token || null,
+    tokenURL:   token ? null : tokenURL,
   });
 
   let newSession;
@@ -566,7 +600,18 @@ export async function connect(model, {
   try {
     await newSession.connect(sessionConfig);
   } catch (err) {
-    showError(err instanceof StreamError ? err.message : String(err));
+    let message = err instanceof StreamError ? err.message : String(err);
+    if (err instanceof StreamError && err.code === 'tokenFetchFailed' && err.cause instanceof TypeError) {
+      const issuer = new URL(lkConfig.tokenURL, window.location.href);
+      if (issuer.protocol === 'https:' && issuer.origin !== window.location.origin) {
+        message += ' Check that the token endpoint is reachable, allows this page through CORS, and uses a trusted certificate.';
+        if (model.developmentCA) {
+          const certificate = new URL('cert', window.location.href);
+          message += ' Install the development CA from ' + certificate + '.';
+        }
+      }
+    }
+    showError(message);
     await newSession.disconnect().catch(() => {});
     model.session         = null;
     model.connectionState = ConnectionState.DISCONNECTED;
@@ -834,14 +879,13 @@ export async function sendCustom(model, text, showError) {
 export function wireBaseEvents(model, actions) {
   const { connect, disconnect, startAudio, stopAudio, setCameraMode, sendCustom } = actions;
 
-  $('host-input').addEventListener('input', (e) => { model.host = e.target.value; });
-  $('port-input').addEventListener('input', (e) => { model.port = Number(e.target.value) || 8080; });
+  $('livekit-url-input').addEventListener('input', (e) => { model.liveKitURL = e.target.value; });
   $('token-input').addEventListener('input', (e) => { model.token = e.target.value; });
   $('token-url-input').addEventListener('input', (e) => { model.tokenServerURL = e.target.value; });
   $('identity-input').addEventListener('input', (e) => { model.identity = e.target.value; });
 
-  $('host-input').value     = model.host;
-  $('port-input').value     = model.port;
+  $('livekit-url-input').value = model.liveKitURL;
+  $('token-url-input').value = model.tokenServerURL;
   $('identity-input').value = model.identity;
 
   const audioModeOptions = [
