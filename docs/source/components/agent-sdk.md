@@ -59,7 +59,9 @@ operational guidance.
 When given the worker's ready file, `VoiceAgent` signals process readiness
 after its private media transport initializes; DeviceIOHub separately owns
 client readiness. `VoiceAgent` also owns hub transport, voice gating, its
-private media pipeline, signal handling, and cleanup. Its transcript
+private media pipeline, signal handling, and cleanup. An application that owns
+SIGINT and SIGTERM passes `install_signal_handlers=False` and stops the agent
+with `request_stop()`. Its transcript
 publication follows the active mode and ASR backend's policy, so only selected
 final pre-gate transcripts are published separately from gate-accepted user
 queries. It can also publish typed participant lifecycle events and consumes

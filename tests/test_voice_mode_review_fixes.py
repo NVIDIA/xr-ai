@@ -34,8 +34,7 @@ def load(tmp_path, raw):
 
 
 def hybrid(tmp_path):
-    return load(tmp_path, {"mode": "hybrid", "magic_phrases": ["hey assistant"],
-                           "speaker": {"enabled": True}, "listening_chime": True})
+    return load(tmp_path, {"mode": "hybrid", "magic_phrases": ["hey assistant"], "listening_chime": True})
 
 
 def speech(text):
@@ -54,25 +53,21 @@ def audio(track="first", size=320):
 @pytest.mark.parametrize("key,value", [("start_phrase", "computer begin"), ("stop_phrase", "computer end"),
                                       ("require_wake_phrase", True), ("phrase_window_s", 9)])
 def test_explicit_mode_rejects_misplaced_controls_instead_of_replacing(tmp_path, mode, key, value):
-    raw = {"mode": mode, "magic_phrases": ["hey assistant"], "speaker": {"enabled": True, key: value}}
+    raw = {"mode": mode, "magic_phrases": ["hey assistant"], "speaker": {key: value}}
     with pytest.raises(ValueError, match="move conversation controls from speaker to conversation"):
         load(tmp_path, raw)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", [None, "conversation", "hybrid"])
+@pytest.mark.parametrize("mode", ["conversation", "hybrid"])
 async def test_custom_controls_preserved_in_supported_location_and_wire(tmp_path, monkeypatch, mode):
     controls = {"start_phrase": "computer begin", "stop_phrase": "computer end",
                 "require_wake_phrase": True, "phrase_window_s": 9}
-    raw = {"magic_phrases": ["computer"], "speaker": {"enabled": True}}
-    if mode is None:
-        raw["speaker"].update(controls)
-    else:
-        raw.update(mode=mode, conversation=controls)
+    raw = {"mode": mode, "magic_phrases": ["computer"], "conversation": controls}
     cfg = load(tmp_path, raw)
     stream = SimpleNamespace(_open=AsyncMock(), _feed=AsyncMock(return_value=[]), _close=AsyncMock())
     monkeypatch.setattr("xr_ai_voice._speaker_client._make_speaker_stream", lambda *_a: stream)
-    client = _SpeakerClient(cfg._speaker)
+    client = _SpeakerClient(cfg._speaker, "http://127.0.0.1:8102")
     await client._feed("a", b"\0\0", 100)
     payload = stream._open.call_args.args[0]
     assert {key: payload[key] for key in controls} == controls
@@ -103,7 +98,7 @@ async def test_intervening_control_consumes_permission_but_not_fragment_matcher(
     gate._use_speaker_asr = speaker
     gate.push_frame, gate._emit_chime = AsyncMock(), AsyncMock()
     selection = _Selection(cfg._speaker)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
+    processor = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker)
     async def forward(frame, *_args):
         await gate.process_frame(frame, D)
     processor.push_frame = forward
@@ -138,11 +133,11 @@ async def test_intervening_control_consumes_permission_but_not_fragment_matcher(
 @pytest.mark.asyncio
 async def test_overload_gap_consumes_wake_permission_without_releasing_enrollment(tmp_path):
     cfg = load(tmp_path, {"mode": "conversation", "magic_phrases": ["hey agent"],
-                          "conversation": {"require_wake_phrase": True}, "speaker": {"enabled": True}})
+                          "conversation": {"require_wake_phrase": True}})
     gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
     gate._use_speaker_asr = True
     gate.push_frame, gate._emit_chime = AsyncMock(), AsyncMock()
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
+    processor = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker)
     entered, release, skipped, gap_forwarded = (asyncio.Event() for _ in range(4))
 
     async def forward(frame, direction=D):
@@ -212,7 +207,7 @@ async def test_batch_hybrid_acknowledges_complete_turn_once(tmp_path, partials, 
 @pytest.mark.parametrize("late", ["one_shot", "enrolled", "transcript", "error"])
 async def test_replacement_revokes_old_response_before_drain_and_resets(tmp_path, replacement, late):
     cfg = hybrid(tmp_path)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
+    processor = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker)
     entered, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     frames = []
     fresh_received = asyncio.Event()
@@ -269,7 +264,7 @@ async def test_replacement_revokes_old_response_before_drain_and_resets(tmp_path
 @pytest.mark.asyncio
 @pytest.mark.parametrize("replacement", ["rejoin", "track"])
 async def test_departure_during_replacement_drain_cannot_readmit(tmp_path, replacement):
-    processor = _SpeakerSttProcessor(cfg=hybrid(tmp_path)._speaker)
+    processor = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=hybrid(tmp_path)._speaker)
     entered, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     async def feed(*_args):
         entered.set()

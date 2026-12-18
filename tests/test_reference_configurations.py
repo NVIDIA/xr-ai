@@ -3,7 +3,7 @@
 
 """Copyable package references exercise the real configuration loaders."""
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,7 +23,7 @@ _MODELS_REFERENCE = _ROOT / "agent-sdk/xr-ai-models/models.yaml.sample"
 def test_voice_reference_preserves_omitted_configuration_defaults():
     config = load_voice_gate_config(_VOICE_REFERENCE)
     assert config == VoiceGateConfig()
-    assert config._speaker is None
+    assert config._speaker == replace(_SpeakerConfig(), mode="always_on")
     assert config._conversation is None
 
     raw = yaml.safe_load(_VOICE_REFERENCE.read_text())
@@ -35,25 +35,19 @@ def test_voice_reference_preserves_omitted_configuration_defaults():
     assert set(raw["speaker"]) == (
         set(asdict(_SpeakerConfig())) - set(asdict(_ConversationConfig()))
         - {"mode", "magic_phrases", "followup_grace_s", "stop_commands_enabled"}
-    ) | {"enabled"}
+    )
 
 
 def test_voice_reference_optional_sections_use_real_parser(tmp_path):
     raw = yaml.safe_load(_VOICE_REFERENCE.read_text())
     raw["mode"] = "conversation"
-    raw["speaker"]["enabled"] = True
     path = tmp_path / "voice_gate.yaml"
     path.write_text(yaml.safe_dump(raw))
     config = load_voice_gate_config(path)
     assert config._conversation == _ConversationConfig()
     assert config._speaker == _SpeakerConfig()
 
-    raw["speaker"]["backend"] = "required"
-    path.write_text(yaml.safe_dump(raw))
-    config = load_voice_gate_config(path)
-    assert config._speaker.backend == "required"
-
-    # Backend and interaction policy are separate.
+    # Speaker behaviour and interaction policy are separate.
     raw["mode"] = "always_on"
     path.write_text(yaml.safe_dump(raw))
     assert load_voice_gate_config(path)._speaker.mode == "always_on"
@@ -67,13 +61,14 @@ def test_models_reference_loads_consumer_roles_with_existing_local_ports(tmp_pat
         "llm": "nemotron-omni-llm/nemotron_omni_llm_server.yaml",
         "vlm": "vlm-server/vlm_server.yaml",
         "stt": "stt-server/stt_server.yaml",
+        "speaker_stt": "speaker-stt/speaker_stt.yaml",
         "tts": "pocket-tts/pocket_tts_server.yaml",
         "embedding": "embedding-server/embedding_server.yaml",
     }
     assert set(config.entries) == set(role_services) | {"decision"}
     assert config.required_credentials == ()
     for role, spec in config.entries.items():
-        assert getattr(config, role)(role) is spec
+        assert getattr(config, "stt" if role == "speaker_stt" else role)(role) is spec
         assert spec.deployment.ownership == "external"
         assert spec.deployment.service is None
         assert spec.endpoint.api_key_env is None
@@ -96,13 +91,38 @@ def test_packaged_voice_defaults_for_missing_or_empty_override(tmp_path, content
 
 @pytest.mark.parametrize("conversation", [{}, {"enabled": True}, {"enabled": False}, None])
 def test_optional_voice_activation_preserves_explicit_controls(tmp_path, conversation):
-    raw = {"speaker": {"enabled": True}, "conversation": conversation}
+    raw = {"speaker": {"diagnostics": True}, "conversation": conversation}
     path = tmp_path / "voice_gate.yaml"
     path.write_text(yaml.safe_dump(raw))
     config = load_voice_gate_config(path)
     enabled = isinstance(conversation, dict) and conversation.get("enabled", True)
     assert (config._conversation is not None) is enabled
-    assert config._speaker is not None
+    assert config._speaker.diagnostics
+
+
+@pytest.mark.parametrize("key, moved_to", [
+    ("base_url", "base_url of the 'speaker_stt' entry in models.json"),
+    ("enabled", "a 'speaker_stt' entry selects speaker ASR, an 'stt' entry batch STT"),
+    ("backend", "models.json selects speech input"),
+])
+def test_moved_speaker_settings_fail_with_their_new_home(tmp_path, key, moved_to):
+    path = tmp_path / "voice_gate.yaml"
+    path.write_text(yaml.safe_dump({"mode": "conversation", "speaker": {key: "x"}}))
+    with pytest.raises(ValueError, match=rf"voice_gate.yaml: speaker.{key} is no longer a voice-gate setting; "):
+        load_voice_gate_config(path)
+    with pytest.raises(ValueError, match=moved_to.replace("(", r"\(")):
+        load_voice_gate_config(path)
+
+
+@pytest.mark.parametrize("raw, message", [
+    ({"speaker": {"start_phrase": "begin"}}, "move conversation controls from speaker to conversation"),
+    ({"speaker": {"mode": "conversation"}}, "interaction policy settings belong at the top level"),
+])
+def test_speaker_mapping_holds_only_speaker_behaviour(tmp_path, raw, message):
+    path = tmp_path / "voice_gate.yaml"
+    path.write_text(yaml.safe_dump(raw))
+    with pytest.raises(ValueError, match=message):
+        load_voice_gate_config(path)
 
 
 def test_packaged_defaults_are_used_by_partial_overrides(tmp_path, monkeypatch):
@@ -115,20 +135,19 @@ def test_packaged_defaults_are_used_by_partial_overrides(tmp_path, monkeypatch):
     (package / "voice_gate.yaml").write_text(yaml.safe_dump(defaults))
     monkeypatch.setattr(voice_config, "files", lambda _package: package)
     path = tmp_path / "override.yaml"
-    path.write_text("magic_phrases: [hello]\nspeaker: {enabled: true, backend: required}\n")
+    path.write_text("mode: conversation\nmagic_phrases: [hello]\nspeaker: {diagnostics: true}\n")
     config = load_voice_gate_config(path)
     assert config.magic_phrases == ("hello",)
     assert config.followup_grace_s == 8.0
     assert config._speaker.timeout_s == 15.0
-    # Speaker-only input still infers conversation, including packaged controls.
-    assert config._conversation.start_phrase == "Begin conversation"
-    assert config._speaker.backend == "required"
+    assert config._speaker.diagnostics
+    assert config._conversation.start_phrase == config._speaker.start_phrase == "Begin conversation"
 
 
 @pytest.mark.parametrize("raw", [
     ["invalid"], {"conversation": False}, {"speaker": []},
     {"conversation": {"typo": True}}, {"speaker": {"typo": True}},
-    {"speaker": {"enabled": False, "backend": "invalid"}},
+    {"speaker": {"timeout_s": 0}}, {"speaker": {"diagnostics": "yes"}},
     {"conversation": {"enabled": False, "phrase_window_s": -1}},
 ])
 def test_packaged_defaults_do_not_hide_invalid_overrides(tmp_path, raw):
@@ -152,16 +171,14 @@ def test_corrupt_packaged_voice_defaults_fail_clearly(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("diagnostics", [False, True])
-def test_voice_reference_diagnostics_uses_real_enabled_speaker_parser(tmp_path, diagnostics):
+def test_voice_reference_diagnostics_uses_real_speaker_parser(tmp_path, diagnostics):
     raw = yaml.safe_load(_VOICE_REFERENCE.read_text())
     assert raw["speaker"]["diagnostics"] is False
     raw["mode"] = "conversation"
-    raw["speaker"].update(enabled=True, backend="required", diagnostics=diagnostics)
+    raw["speaker"].update(diagnostics=diagnostics)
     path = tmp_path / "voice_gate.yaml"
     path.write_text(yaml.safe_dump(raw))
     config = load_voice_gate_config(path)
-    assert config._speaker is not None
-    assert config._speaker.backend == "required"
     assert config._speaker.diagnostics is diagnostics
 
 
@@ -174,7 +191,7 @@ def test_packaged_diagnostics_default_is_used_by_partial_override(tmp_path, monk
     (package / "voice_gate.yaml").write_text(yaml.safe_dump(defaults))
     monkeypatch.setattr(voice_config, "files", lambda _package: package)
     path = tmp_path / "override.yaml"
-    path.write_text("mode: conversation\nspeaker: {enabled: true, backend: required}\n")
+    path.write_text("mode: conversation\nspeaker: {timeout_s: 5.0}\n")
     assert load_voice_gate_config(path)._speaker.diagnostics is True
-    path.write_text("mode: conversation\nspeaker: {enabled: true, backend: required, diagnostics: false}\n")
+    path.write_text("mode: conversation\nspeaker: {diagnostics: false}\n")
     assert load_voice_gate_config(path)._speaker.diagnostics is False
