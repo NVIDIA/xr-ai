@@ -191,7 +191,7 @@ class _Server:
         if len(self.sessions) >= self.max_sessions:
             raise _ProtocolError("speaker session capacity reached")
         try:
-            cfg = _SpeakerConfig._from_yaml({**raw, "enabled": True})
+            cfg = _SpeakerConfig._from_mapping(raw)
         except ValueError as exc:
             raise _ProtocolError(str(exc)) from exc
         session_id = uuid4().hex

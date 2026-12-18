@@ -264,11 +264,10 @@ def test_config_loads_packaged_prompts_and_file_output_defaults() -> None:
             "require_wake_phrase": False,
             "phrase_window_s": 6.0,
         },
-        "speaker": {
-            "enabled": True,
-            "backend": "required",
-            "base_url": "http://127.0.0.1:8102",
-        },
+    }
+    assert models["models"]["speaker_stt"] == {
+        "adapter": {"preset": "speaker_stt"},
+        "endpoint": {"base_url": "http://127.0.0.1:8102"},
     }
     device_1 = config.device_map.resolve(MarkerType.QR_CODE, "device-1")
     device_5 = config.device_map.resolve(MarkerType.QR_CODE, "device-5")

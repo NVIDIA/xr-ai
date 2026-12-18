@@ -16,33 +16,27 @@ from xr_ai_voicegate._speaker import _SpeakerConfig
 from ._readiness import wait_for_services
 
 
-async def _select_speaker_asr(cfg: _SpeakerConfig | None) -> bool:
-    if cfg is None:
-        return False
-    client = _SpeakerClient(cfg)
-    available = await client._available()
-    logger.debug("speaker ASR endpoint={} initial readiness={}", cfg.base_url, available)
-    if available is False and cfg.backend == "auto":
-        return False
-    if available is not True:
-        async def ready() -> bool:
-            return await client._available() is True
+async def _wait_for_speaker_asr(base_url: str, timeout_s: float) -> None:
+    """Wait until the speaker ASR service is ready; an incompatible service fails."""
+    async def ready() -> bool:
+        return await _speaker_available(base_url, timeout_s) is True
+
+    available = await ready()
+    logger.debug("speaker ASR endpoint={} initial readiness={}", base_url, available)
+    if not available:
         await wait_for_services({"speaker ASR": ready})
-    return True
 
 
 class _SpeakerClient:
-    def __init__(self, cfg: _SpeakerConfig) -> None:
+    def __init__(self, cfg: _SpeakerConfig, base_url: str) -> None:
         self._cfg = cfg
+        self._base_url = base_url
         self._sessions: dict[str, _SpeakerStream] = {}
-
-    async def _available(self) -> bool | None:
-        return await _speaker_available(self._cfg.base_url, self._cfg.timeout_s)
 
     async def _feed(self, pid: str, audio: bytes, pts_us: int) -> list[dict]:
         stream = self._sessions.get(pid)
         if stream is None:
-            stream = _make_speaker_stream(self._cfg.base_url, self._cfg.timeout_s)
+            stream = _make_speaker_stream(self._base_url, self._cfg.timeout_s)
             # Store before opening: cancellation after server allocation must
             # still close the connection and release its inference state.
             self._sessions[pid] = stream
