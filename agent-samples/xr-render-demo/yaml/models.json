@@ -4,6 +4,10 @@
       "adapter": {"preset": "nemotron_omni"},
       "endpoint": {"base_url": "http://localhost:8108"}
     },
+    "speaker_stt": {
+      "adapter": {"preset": "speaker_stt"},
+      "endpoint": {"base_url": "http://127.0.0.1:8102"}
+    },
     "tts": {
       "adapter": {"preset": "pocket_tts"},
       "endpoint": {"base_url": "http://localhost:8105"}

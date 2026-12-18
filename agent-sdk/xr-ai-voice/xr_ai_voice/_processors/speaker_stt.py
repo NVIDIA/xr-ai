@@ -41,10 +41,12 @@ _COALESCED_AUDIO_BYTES = 5120
 
 
 class _SpeakerSttProcessor(FrameProcessor):
-    def __init__(self, *, cfg: _SpeakerConfig, on_partial_transcript=None, on_final_transcript=None) -> None:
+    def __init__(
+        self, *, cfg: _SpeakerConfig, base_url: str, on_partial_transcript=None, on_final_transcript=None,
+    ) -> None:
         super().__init__()
         self._cfg = cfg
-        self._client = _SpeakerClient(cfg)
+        self._client = _SpeakerClient(cfg, base_url)
         self._on_partial = on_partial_transcript
         self._on_final = on_final_transcript
         self._enrolled: set[str] = set()

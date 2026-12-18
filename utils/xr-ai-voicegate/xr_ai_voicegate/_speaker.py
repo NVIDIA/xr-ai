@@ -1,21 +1,21 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Private YAML settings and phrase matching for speaker enrollment."""
+"""Private speaker-ASR behaviour settings and the session config sent to the service."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, fields, replace
-from urllib.parse import urlsplit
 
 from ._conversation import _ConversationConfig
+
+_SPEAKER_BEHAVIOUR = ("diagnostics", "timeout_s", "activity_threshold", "silence_duration", "max_utterance_s")
+"""The settings a voice_gate.yaml ``speaker`` mapping may set."""
 
 
 @dataclass(frozen=True)
 class _SpeakerConfig(_ConversationConfig):
-    base_url: str = "http://127.0.0.1:8102"
-    backend: str = "auto"
     diagnostics: bool = False
     timeout_s: float = 10.0
     activity_threshold: float = 0.7
@@ -36,6 +36,8 @@ class _SpeakerConfig(_ConversationConfig):
             raise ValueError("speaker.activity_threshold must be less than one")
         if self.max_utterance_s <= self.silence_duration:
             raise ValueError("speaker.max_utterance_s must exceed silence_duration")
+        if not isinstance(self.diagnostics, bool):
+            raise ValueError("speaker.diagnostics must be a boolean")
 
     def _validate_interaction(self) -> None:
         if not isinstance(self.mode, str) or self.mode not in {"always_on", "wake_only", "conversation", "hybrid"}:
@@ -53,37 +55,14 @@ class _SpeakerConfig(_ConversationConfig):
             raise ValueError("speaker followup_grace_s must be finite and non-negative")
 
     @classmethod
-    def _from_yaml(cls, raw: object) -> _SpeakerConfig | None:
-        if raw is None:
-            return None
+    def _from_mapping(cls, raw: object) -> _SpeakerConfig:
+        """Parse and validate a complete session config, as the service receives it."""
         if not isinstance(raw, dict):
-            raise ValueError("speaker must be a YAML mapping")
-        unknown = raw.keys() - {f.name for f in fields(cls)} - {"enabled"}
+            raise ValueError("speaker config must be a mapping")
+        unknown = raw.keys() - {f.name for f in fields(cls)}
         if unknown:
             raise ValueError(f"unknown speaker settings: {sorted(unknown)}")
-        enabled = raw.get("enabled", False)
-        if not isinstance(enabled, bool):
-            raise ValueError("speaker.enabled must be a boolean")
-        cfg = cls(**{k: v for k, v in raw.items() if k != "enabled"})
+        cfg = cls(**raw)
         cfg._validate()
         cfg._validate_interaction()
-        if not isinstance(cfg.base_url, str):
-            raise ValueError("speaker.base_url must be an HTTP origin")
-        parsed = urlsplit(cfg.base_url)
-        if (
-            parsed.scheme != "http"
-            or parsed.hostname is None
-            or parsed.port is None
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.path not in {"", "/"}
-            or parsed.query
-            or parsed.fragment
-        ):
-            raise ValueError("speaker.base_url must be an HTTP origin")
-        if cfg.backend not in ("auto", "required"):
-            raise ValueError("speaker.backend must be auto or required")
-        cfg = replace(cfg, magic_phrases=tuple(cfg.magic_phrases))
-        if not isinstance(cfg.diagnostics, bool):
-            raise ValueError("speaker.diagnostics must be a boolean")
-        return cfg if enabled else None
+        return replace(cfg, magic_phrases=tuple(cfg.magic_phrases))
