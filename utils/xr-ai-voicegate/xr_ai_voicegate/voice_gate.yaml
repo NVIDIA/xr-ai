@@ -8,7 +8,7 @@
 
 # always_on: every utterance; wake_only: wake-addressed turns only;
 # conversation: exact start/stop controls; hybrid: wake-addressed one-offs
-# while closed, natural conversation after start. Backend choice is separate.
+# while closed, natural conversation after start. Speech input is separate.
 mode: always_on
 
 # Required and non-empty in wake_only and hybrid modes, e.g. ["hey assistant"].
@@ -35,17 +35,11 @@ conversation:
   # Maximum onset window for joining exact control-phrase fragments.
   phrase_window_s: 6.0
 
-# Optional speaker-conditioned streaming ASR. Set speaker.enabled: true in a
-# sample to enable it, independently of mode. The baseline remains off.
+# Speaker-ASR behaviour, used when the model profile selects speaker ASR. A
+# models.json "speaker_stt" entry selects it and gives the service address; an
+# "stt" entry selects batch STT instead. Speaker ASR waits for its service.
 # Keep conversation controls in the mapping above, not duplicated under speaker.
 speaker:
-  enabled: false
-  # HTTP origin including port; no credentials, API path, query, or fragment.
-  base_url: http://127.0.0.1:8102
-  # auto can use the supplied batch STT when speaker ASR is unavailable.
-  # required fails closed instead; choose required for a speaker-only stack.
-  # VoiceAgent.from_models needs a batch STT role unless required is enabled.
-  backend: auto
   # Extra candidate/ignored-speaker display; never authorizes agent queries.
   # After enrollment this adds decoding work and temporary non-owner ASR caches.
   # Accepted-query display does not depend on diagnostics being enabled.

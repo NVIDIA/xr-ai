@@ -26,7 +26,7 @@ from xr_ai_voice._frames import (
 )
 from xr_ai_voice._processors.speaker_stt import _SpeakerSttProcessor
 from xr_ai_voice._processors.voice_gate import VoiceGateProcessor
-from xr_ai_voice._speaker_client import _select_speaker_asr, _SpeakerClient
+from xr_ai_voice._speaker_client import _SpeakerClient, _wait_for_speaker_asr
 from xr_ai_voicegate._speaker import _SpeakerConfig
 
 
@@ -38,7 +38,7 @@ def audio(track="one", pts_us=0):
 
 @pytest.mark.asyncio
 async def test_departure_closes_admission_through_blocked_cleanup_and_rejoin():
-    p = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    p = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=_SpeakerConfig())
     entered, release = asyncio.Event(), asyncio.Event()
     started = asyncio.Queue()
     async def feed(*args):
@@ -74,7 +74,7 @@ async def test_departure_closes_admission_through_blocked_cleanup_and_rejoin():
 
 @pytest.mark.asyncio
 async def test_track_change_reopens_without_join_or_timestamp_gap_heuristic():
-    p = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    p = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=_SpeakerConfig())
     received = asyncio.Queue()
     async def feed(*args):
         await received.put(args)
@@ -136,7 +136,7 @@ async def test_wire_payload_matches_independent_protocol5_service_schema(monkeyp
         await socket.send(json.dumps({"events": []}))
     async with serve(handler, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", diagnostics=diagnostics))
+        client = _SpeakerClient(_SpeakerConfig(diagnostics=diagnostics), f"http://127.0.0.1:{port}")
         assert await client._feed("a", bytes(320), 100) == []
         await client._close()
 
@@ -173,16 +173,16 @@ async def test_http_and_websocket_ignore_ambient_proxy_and_normalize_origin(monk
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("backend,first", [("required", False), ("auto", None)])
-async def test_present_or_required_service_waits_existing_readiness(monkeypatch, backend, first):
+@pytest.mark.parametrize("first", [False, None])
+async def test_absent_or_present_service_waits_existing_readiness(monkeypatch, first):
     probe = AsyncMock(side_effect=[first, None, True])
-    monkeypatch.setattr(_SpeakerClient, "_available", probe)
+    monkeypatch.setattr(_speaker_client, "_speaker_available", probe)
     async def wait(probes):
         assert not await probes["speaker ASR"]()
         assert await probes["speaker ASR"]()
     waiter = AsyncMock(side_effect=wait)
     monkeypatch.setattr(_speaker_client, "wait_for_services", waiter)
-    assert await _select_speaker_asr(_SpeakerConfig(backend=backend)) is True
+    await _wait_for_speaker_asr("http://127.0.0.1:8102", 10.0)
     waiter.assert_awaited_once()
     assert probe.await_count == 3
 
@@ -192,13 +192,13 @@ async def test_bad_status_is_not_unavailable_fallback(monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "get", AsyncMock(return_value=httpx.Response(
         502, request=httpx.Request("GET", "http://localhost/health"))))
     with pytest.raises(httpx.HTTPStatusError):
-        await _select_speaker_asr(_SpeakerConfig())
+        await _wait_for_speaker_asr("http://127.0.0.1:8102", 10.0)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", ["enrolled", "released", "reset"])
 async def test_enrollment_transitions_survive_actual_interrupted_gate_queue(tmp_path, state):
-    gate = VoiceGateProcessor(cfg=_voice_cfg(tmp_path), tts=SimpleNamespace())
+    gate = VoiceGateProcessor(cfg=_voice_cfg(tmp_path), tts=SimpleNamespace(), use_speaker_asr=True)
     gate.push_frame = AsyncMock()
     gate._emit_text_response = AsyncMock()
     if state != "enrolled":
@@ -234,7 +234,7 @@ async def test_enrollment_transitions_survive_actual_interrupted_gate_queue(tmp_
 
 @pytest.mark.asyncio
 async def test_active_reset_interrupts_and_notifies_once(tmp_path):
-    gate = VoiceGateProcessor(cfg=_voice_cfg(tmp_path), tts=SimpleNamespace())
+    gate = VoiceGateProcessor(cfg=_voice_cfg(tmp_path), tts=SimpleNamespace(), use_speaker_asr=True)
     gate.push_frame = AsyncMock()
     gate._emit_text_response = AsyncMock()
     gate._conversation_active.add("a")
