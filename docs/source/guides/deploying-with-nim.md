@@ -291,6 +291,12 @@ Refer to {doc}`/reference/clef-flash` for operation and readiness. Pass a profil
 containing only NIM roles to `smoke_test.py`. The worker checks the decision
 service's health separately during startup.
 
+Tea making's temperature observation requires image chat with JSON schema
+output. For a Cosmos3 Reasoner NIM that supports this request, set
+`models.vlm.adapter.capabilities.json_schema: true` in the tea worker's selected
+model profile. Keep the VLM's other capability settings. See the
+[Cosmos3 Reasoner structured output documentation](https://docs.nvidia.com/nim/cosmos/4.1.0/reasoning.html#structured-output).
+
 Use the worker's selected `voice_gate_yaml` path for `gate_path` (Tea making
 defaults to `voice_gate.yaml`). Disable speaker ASR in that file, and back up
 and restore the same file. Interaction
