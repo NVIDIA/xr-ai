@@ -1494,3 +1494,28 @@ async def test_voice_agent_routes_pending_replacement_without_creating_a_new_upd
         )
     assert session.replacements == [("alice", "quality", "Video is slow.")]
     assert not session.responses
+
+
+@pytest.mark.parametrize("install_signal_handlers", [None, False, True])
+def test_voice_agent_forwards_signal_option_and_external_stop(install_signal_handlers) -> None:
+    from xr_ai_models import load_models_config_from_dict
+
+    options = {} if install_signal_handlers is None else {"install_signal_handlers": install_signal_handlers}
+    models = load_models_config_from_dict({"speaker_stt": {
+        "adapter": {"preset": "speaker_stt"}, "endpoint": {"base_url": "http://127.0.0.1:8102"},
+    }})
+    for construct in (
+        lambda: VoiceAgent(query_topic=QUERY_TOPIC, stt=object(), tts=object(), vad=object(),
+                           voice_gate=object(), **options),  # type: ignore[arg-type]
+        lambda: VoiceAgent.from_models(models=models, query_topic=QUERY_TOPIC, tts=object(), vad=object(),
+                                       voice_gate=object(), **options),  # type: ignore[arg-type]
+    ):
+        stops: list[bool] = []
+        session = _Session()
+        session.request_stop = lambda stops=stops: stops.append(True)  # type: ignore[attr-defined]
+        with patch.object(voice_runtime_module, "_VoiceSession", return_value=session) as session_class:
+            agent = construct()
+        expected = True if install_signal_handlers is None else install_signal_handlers
+        assert session_class.call_args.kwargs["install_signal_handlers"] is expected
+        agent.request_stop()
+        assert stops == [True]

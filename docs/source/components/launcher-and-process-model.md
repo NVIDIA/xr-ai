@@ -101,9 +101,9 @@ sample's model-server stack and wait for its launcher to return before starting
 the sample, or provision and validate external endpoints first. Server wrappers
 perform their own startup and reuse checks.
 
-`VoiceAgent` waits for explicitly supplied `probes`. It also selects the
-configured speaker ASR backend; `speaker.backend: required` waits for that
-service before worker readiness. Endpoint `readiness` and `health_path` settings
+`VoiceAgent` waits for explicitly supplied `probes`. When the model profile
+selects speaker ASR with a `speaker_stt` entry, it also waits for that service
+before worker readiness. Endpoint `readiness` and `health_path` settings
 control explicit `health()` calls and do not enable automatic worker polling.
 Applications that need batch STT and TTS health checks can pass
 `probes={"stt": stt.health, "tts": tts.health}` to `VoiceAgent`.

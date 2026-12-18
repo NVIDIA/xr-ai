@@ -27,7 +27,8 @@ from pipecat.processors.frame_processor import FrameDirection
 from speaker_stt.__main__ import _build_app, _Server
 from speaker_stt._selection import _Selection
 from websockets.asyncio.server import serve
-from xr_ai_models._speaker_stream import _SpeakerStream
+from xr_ai_models._speaker_stream import _speaker_available, _SpeakerStream
+from xr_ai_voice import _speaker_client as speaker_client_module
 from xr_ai_voice._frames import (
     GatedQueryFrame,
     ParticipantJoinedFrame,
@@ -40,18 +41,20 @@ from xr_ai_voice._processors.io import _VoiceIOProcessor
 from xr_ai_voice._processors.speaker_stt import _SpeakerSttProcessor
 from xr_ai_voice._processors.vad_stt import VadConfig, VadSttProcessor
 from xr_ai_voice._processors.voice_gate import _STOP_ACK_TEXT, VoiceGateProcessor
-from xr_ai_voice._speaker_client import _select_speaker_asr, _SpeakerClient
+from xr_ai_voice._speaker_client import _SpeakerClient, _wait_for_speaker_asr
 from xr_ai_voice._transport import HubVoiceTransport
 from xr_ai_voicegate import load_voice_gate_config
 from xr_ai_voicegate._speaker import _SpeakerConfig
+
+_SPEAKER_URL = "http://127.0.0.1:8102"
 
 
 @pytest.mark.asyncio
 async def test_empty_speaker_utterance_invalidates_control_without_dropping_next_query(tmp_path):
     cfg = _voice_cfg(tmp_path)
     selection = _Selection(cfg._speaker)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=cfg._speaker)
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=True)
     gate.push_frame = AsyncMock()
 
     async def to_gate(frame, *_args):
@@ -86,8 +89,8 @@ async def test_empty_speaker_utterance_invalidates_control_without_dropping_next
 async def test_overlapping_start_phrase_enrolls_its_speaker_and_routes_only_owner_queries(tmp_path):
     cfg = _voice_cfg(tmp_path)
     selection = _Selection(cfg._speaker)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=cfg._speaker)
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=True)
     gate._use_speaker_asr = True
     gate.push_frame = AsyncMock()
 
@@ -139,7 +142,7 @@ async def test_overlapping_start_phrase_enrolls_its_speaker_and_routes_only_owne
 async def test_same_step_start_phrase_tie_does_not_enable_voice_gate(tmp_path, speakers):
     cfg = _voice_cfg(tmp_path)
     selection = _Selection(cfg._speaker)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=cfg._speaker)
     processor.push_frame = AsyncMock()
     try:
         events = selection._enroll_completed([
@@ -166,8 +169,8 @@ async def test_candidate_decoding_arbitration_and_voice_gate_with_synthetic_mode
     cfg = _voice_cfg(tmp_path, silence_duration=0.3)
     models, activity, calls, _masks, _allocations, text = _streaming_models
     session = _Session(models, cfg._speaker, audio_origin_us=0)
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=cfg._speaker)
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=True)
     gate._use_speaker_asr = True
     gate.push_frame = AsyncMock()
     recognized = {1: cfg._speaker.start_phrase if tie else "ordinary unrelated speech", 7: cfg._speaker.start_phrase}
@@ -254,7 +257,7 @@ async def test_cancelled_request_closes_connection_and_releases_session(cancel_o
 
     async with serve(handler, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", timeout_s=1))
+        client = _SpeakerClient(_SpeakerConfig(timeout_s=1), f"http://127.0.0.1:{port}")
         feed = asyncio.create_task(client._feed("wearer", bytes(640), 1))
         try:
             await asyncio.wait_for(allocated.wait(), timeout=1)
@@ -292,10 +295,13 @@ async def test_cancelled_stream_close_still_disconnects_the_transport():
 
 def _voice_cfg(tmp_path, **overrides):
     import yaml
+    controls = {k: v for k, v in overrides.items() if k in {"start_phrase", "stop_phrase", "require_wake_phrase",
+                                                             "phrase_window_s"}}
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
-        "magic_phrases": ["hey assistant"], "listening_chime": False,
-        "speaker": {"enabled": True, **overrides},
+        "mode": "conversation", "magic_phrases": ["hey assistant"], "listening_chime": False,
+        "conversation": controls,
+        "speaker": {k: v for k, v in overrides.items() if k not in controls},
     }))
     return load_voice_gate_config(path)
 
@@ -304,7 +310,7 @@ def _voice_cfg(tmp_path, **overrides):
 @pytest.mark.parametrize("require_wake", [False, True])
 async def test_enrollment_interacts_with_wake_gate_and_preserves_typed_input(tmp_path, require_wake):
     cfg = _voice_cfg(tmp_path, require_wake_phrase=require_wake)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=True)
     gate._use_speaker_asr = True
     gate.push_frame = AsyncMock()
     async def speech(pid, text):
@@ -341,7 +347,9 @@ async def test_enrollment_interacts_with_wake_gate_and_preserves_typed_input(tmp
 
 @pytest.mark.asyncio
 async def test_early_stop_never_runs_for_unenrolled_voice_or_control_prefix():
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig(), on_partial_transcript=AsyncMock(return_value=True))
+    processor = _SpeakerSttProcessor(
+        base_url=_SPEAKER_URL, cfg=_SpeakerConfig(), on_partial_transcript=AsyncMock(return_value=True),
+    )
     processor.push_frame = AsyncMock()
     await processor._event("a", {"kind": "partial", "text": "stop"})
     assert not processor.push_frame.called
@@ -363,7 +371,7 @@ async def test_early_stop_never_runs_for_unenrolled_voice_or_control_prefix():
 async def test_enrollment_ending_mid_utterance_stops_the_utterance(end):
     """Speech events are dropped once enrollment ends, so the processor closes
     the open utterance itself; otherwise the participant stays speaking downstream."""
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     processor.push_frame = AsyncMock()
     await processor._event("a", {"kind": "enrolled"})
     await processor._event("a", {"kind": "speech_start"})
@@ -385,7 +393,7 @@ async def test_enrollment_ending_mid_utterance_stops_the_utterance(end):
 
 @pytest.mark.asyncio
 async def test_model_failure_revokes_enrollment_without_batch_stt_fallback():
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     processor._client = SimpleNamespace(_feed=AsyncMock(side_effect=TimeoutError()), _forget=AsyncMock())
     processor.push_frame = AsyncMock()
     processor._enrolled.add("a")
@@ -406,7 +414,7 @@ async def test_model_failure_revokes_enrollment_without_batch_stt_fallback():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("shutdown", ["cancel", "cleanup"])
 async def test_slow_inference_does_not_block_other_participants_and_overload_keeps_enrollment(shutdown):
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     slow = asyncio.Event()
     other = asyncio.Event()
 
@@ -476,7 +484,7 @@ async def test_stream_isolates_participants_and_reconnects_with_new_origin():
 
     async with serve(handler, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", timeout_s=1))
+        client = _SpeakerClient(_SpeakerConfig(timeout_s=1), f"http://127.0.0.1:{port}")
         try:
             assert (await client._feed("a", bytes(640), 1))[0]["text"] == "1"
             assert (await client._feed("b", bytes(640), 2))[0]["text"] == "1"
@@ -510,7 +518,7 @@ async def test_skip_to_an_endpoint_without_it_fails_like_any_service_error():
 
     async with serve(handler, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", timeout_s=1))
+        client = _SpeakerClient(_SpeakerConfig(timeout_s=1), f"http://127.0.0.1:{port}")
         try:
             assert await client._feed("wearer", bytes(640), 1) == []
             with pytest.raises(RuntimeError, match="binary PCM"):
@@ -550,12 +558,12 @@ async def test_voice_client_uses_actual_service_health_and_stream_contract():
     port = listener.getsockname()[1]
     http = uvicorn.Server(uvicorn.Config(_build_app(service, cfg), log_level="error", ws="websockets-sansio"))
     task = asyncio.create_task(http.serve(sockets=[listener]))
-    client = _SpeakerClient(_SpeakerConfig(base_url=f"http://127.0.0.1:{port}", timeout_s=1))
+    client = _SpeakerClient(_SpeakerConfig(timeout_s=1), f"http://127.0.0.1:{port}")
     try:
         async with asyncio.timeout(2):
             while not http.started:
                 await asyncio.sleep(0)
-        assert await client._available()
+        assert await _speaker_available(f"http://127.0.0.1:{port}", 1)
         assert (await client._feed("wearer", bytes(640), 1_000_000))[0]["pts_us"] == 1_000_000
         assert (await client._feed("wearer", bytes(640), 1_020_000))[0]["pts_us"] == 1_020_000
         # Dropped audio keeps the session and advances its media clock.
@@ -576,7 +584,7 @@ async def test_voice_client_uses_actual_service_health_and_stream_contract():
 
 @pytest.mark.asyncio
 async def test_queued_audio_coalesces_after_slow_inference_without_resetting_enrollment():
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     received = asyncio.Queue()
     release = asyncio.Event()
 
@@ -616,7 +624,7 @@ async def test_queued_audio_coalesces_after_slow_inference_without_resetting_enr
 
 @pytest.mark.asyncio
 async def test_audio_coalescing_retains_next_frame_in_order_and_in_backlog():
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     received, permits = asyncio.Queue(), asyncio.Queue()
 
     async def feed(pid, audio, pts_us):
@@ -661,7 +669,7 @@ async def test_audio_coalescing_retains_next_frame_in_order_and_in_backlog():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("skip_fails", [False, True])
 async def test_overload_frame_limit_includes_frame_retained_for_next_batch(monkeypatch, skip_fails):
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     received, permits = asyncio.Queue(), asyncio.Queue()
     stopped = asyncio.Event()
 
@@ -757,7 +765,7 @@ async def test_overload_frame_limit_includes_frame_retained_for_next_batch(monke
 
 @pytest.mark.asyncio
 async def test_web_audio_queue_allows_two_seconds_before_dropping_it():
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig())
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig())
     started = asyncio.Event()
     async def feed(*_args):
         started.set()
@@ -788,55 +796,53 @@ async def test_web_audio_queue_allows_two_seconds_before_dropping_it():
         await processor.cleanup()
 
 
-def _config(tmp_path, *, require_wake=False, conversation=True, speaker=True, stop_enabled=True, backend="auto"):
+def _config(tmp_path, *, require_wake=False, conversation=True, stop_enabled=True):
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
         "magic_phrases": ["hey assistant"], "listening_chime": False,
         "stop_commands_enabled": stop_enabled,
         "conversation": {"enabled": conversation, "require_wake_phrase": require_wake,
                          "start_phrase": "Start talking to me", "phrase_window_s": 6},
-        "speaker": {"enabled": speaker, "backend": backend},
     }))
     return load_voice_gate_config(path)
 
 
-@pytest.mark.parametrize("enabled, backend", [(False, "required"), (False, "auto"), (True, "auto")])
-def test_public_voice_rejects_missing_batch_dependency_before_media(tmp_path, monkeypatch, enabled, backend):
+@pytest.mark.parametrize("speech", [{}, {"stt": Mock(), "speaker_base_url": _SPEAKER_URL}])
+def test_public_voice_needs_exactly_one_speech_input_before_media(tmp_path, monkeypatch, speech):
     from xr_ai_interaction import UserQuery
     from xr_ai_runtime import Topic
     from xr_ai_voice import VoiceAgent, _session
 
     monkeypatch.setattr(_session, "HubVoiceTransport", lambda: pytest.fail("media allocated"))
-    with pytest.raises(ValueError, match="stt is required"):
-        VoiceAgent(query_topic=Topic("test.query", UserQuery), stt=None, tts=Mock(), vad=VadConfig(),
-                   voice_gate=_config(tmp_path, speaker=enabled, backend=backend))
+    with pytest.raises(ValueError, match="exactly one of stt"):
+        VoiceAgent(query_topic=Topic("test.query", UserQuery), tts=Mock(), vad=VadConfig(),
+                   voice_gate=_config(tmp_path), **speech)
 
 
-async def test_required_speaker_without_batch_waits_before_media(tmp_path, monkeypatch):
+async def test_speaker_asr_without_batch_waits_before_media(tmp_path, monkeypatch):
     from xr_ai_interaction import UserQuery
     from xr_ai_runtime import Topic
     from xr_ai_voice import VoiceAgent, _session
 
     waiting = asyncio.Event()
     ready = asyncio.Event()
-    probes = 0
+    probes = []
 
-    async def available(_client):
-        nonlocal probes
-        probes += 1
-        if probes == 1:
+    async def available(base_url, _timeout_s):
+        probes.append(base_url)
+        if len(probes) == 1:
             return False
         waiting.set()
         await ready.wait()
         return True
 
-    monkeypatch.setattr(_SpeakerClient, "_available", available)
+    monkeypatch.setattr(speaker_client_module, "_speaker_available", available)
     transport = Mock()
     create_transport = Mock(return_value=transport)
     monkeypatch.setattr(_session, "HubVoiceTransport", create_transport)
-    voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), stt=None,
+    voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), speaker_base_url=_SPEAKER_URL,
                        tts=SimpleNamespace(close=AsyncMock()), vad=VadConfig(),
-                       voice_gate=_config(tmp_path, backend="required"))
+                       voice_gate=_config(tmp_path))
     task = asyncio.create_task(voice._session.__aenter__())
     try:
         await asyncio.wait_for(waiting.wait(), 1)
@@ -844,7 +850,8 @@ async def test_required_speaker_without_batch_waits_before_media(tmp_path, monke
         create_transport.assert_not_called()
         ready.set()
         await task
-        assert voice._session._use_speaker_asr is True
+        assert voice._session._speaker_ready is True
+        assert set(probes) == {_SPEAKER_URL}
         create_transport.assert_called_once()
     finally:
         task.cancel()
@@ -852,8 +859,7 @@ async def test_required_speaker_without_batch_waits_before_media(tmp_path, monke
         await voice._session.close()
 
 
-@pytest.mark.parametrize("enabled, backend", [(False, "auto"), (False, "required"), (True, "auto")])
-async def test_batch_session_selection_and_private_vad_transcription(tmp_path, monkeypatch, enabled, backend):
+async def test_batch_session_and_private_vad_transcription(tmp_path, monkeypatch):
     from xr_ai_interaction import UserQuery
     from xr_ai_models import load_models_config_from_dict, make_stt
     from xr_ai_runtime import Topic
@@ -875,19 +881,20 @@ async def test_batch_session_selection_and_private_vad_transcription(tmp_path, m
     }})
     client = make_stt(profile, "stt")
     monkeypatch.setattr(_session, "HubVoiceTransport", Mock())
-    monkeypatch.setattr(_SpeakerClient, "_available", AsyncMock(return_value=False))
+    probe = AsyncMock(side_effect=AssertionError("speaker backend queried"))
+    monkeypatch.setattr(speaker_client_module, "_speaker_available", probe)
     voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), stt=client,
                        tts=SimpleNamespace(close=AsyncMock()), vad=VadConfig(),
-                       voice_gate=_config(tmp_path, speaker=enabled, backend=backend))
+                       voice_gate=_config(tmp_path))
     try:
         await voice._session.__aenter__()
-        assert voice._session._use_speaker_asr is False
+        probe.assert_not_awaited()
         assert voice._session.stt is client
         transport = HubVoiceTransport()
         pipeline, _worker = _build_voice_pipeline(
             transport=transport, stt=client, tts=SimpleNamespace(),
             io_processor=_VoiceIOProcessor(AsyncMock()), vad_cfg=VadConfig(),
-            voice_gate_cfg=voice._session.voice_gate, use_speaker_asr=False,
+            voice_gate_cfg=voice._session.voice_gate, speaker_base_url=None,
         )
         processor = pipeline.processors[2]
         assert isinstance(processor, VadSttProcessor)
@@ -902,16 +909,17 @@ async def test_batch_session_selection_and_private_vad_transcription(tmp_path, m
         await voice._session.close()
 
 
-async def test_required_speaker_error_does_not_allocate_batch_or_media(tmp_path, monkeypatch):
+async def test_speaker_error_does_not_allocate_batch_or_media(tmp_path, monkeypatch):
     from xr_ai_interaction import UserQuery
     from xr_ai_runtime import Topic
     from xr_ai_voice import VoiceAgent, _session
 
     monkeypatch.setattr(_session, "HubVoiceTransport", lambda: pytest.fail("media allocated"))
-    monkeypatch.setattr(_SpeakerClient, "_available", AsyncMock(side_effect=RuntimeError("incompatible service")))
-    voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), stt=None,
+    monkeypatch.setattr(speaker_client_module, "_speaker_available",
+                        AsyncMock(side_effect=RuntimeError("incompatible service")))
+    voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), speaker_base_url=_SPEAKER_URL,
                        tts=SimpleNamespace(close=AsyncMock()), vad=VadConfig(),
-                       voice_gate=_config(tmp_path, backend="required"))
+                       voice_gate=_config(tmp_path))
     with pytest.raises(RuntimeError, match="incompatible service"):
         await voice._session.__aenter__()
     assert voice._session._closed
@@ -928,14 +936,14 @@ async def test_native_nim_factory_remains_explicit_ordinary_speech(tmp_path, mon
     profile = load_models_config(Path(__file__).resolve().parents[1] / "deployment/nim/models.yaml")
     client = make_stt(profile, "stt")
     probe = AsyncMock(side_effect=AssertionError("local speaker backend queried"))
-    monkeypatch.setattr(_SpeakerClient, "_available", probe)
+    monkeypatch.setattr(speaker_client_module, "_speaker_available", probe)
     monkeypatch.setattr(_session, "HubVoiceTransport", Mock())
     voice = VoiceAgent(query_topic=Topic("test.query", UserQuery), stt=client,
                        tts=SimpleNamespace(close=AsyncMock()), vad=VadConfig(),
-                       voice_gate=_config(tmp_path, speaker=False))
+                       voice_gate=_config(tmp_path))
     try:
         await voice._session.__aenter__()
-        assert voice._session._use_speaker_asr is False
+        assert voice._session.speaker_base_url is None
         assert profile.stt("stt").kind == "riva_grpc"
         probe.assert_not_awaited()
     finally:
@@ -955,7 +963,7 @@ async def test_speaker_pipeline_honors_stop_policy_for_partial_and_final_transcr
     pipeline, _worker = _build_voice_pipeline(
         transport=transport, stt=SimpleNamespace(), tts=SimpleNamespace(),
         io_processor=_VoiceIOProcessor(AsyncMock()), vad_cfg=VadConfig(),
-        voice_gate_cfg=cfg, use_speaker_asr=True, on_final_transcript=transcripts,
+        voice_gate_cfg=cfg, speaker_base_url=_SPEAKER_URL, on_final_transcript=transcripts,
     )
     processor, gate = pipeline.processors[2:4]
     emitted = []
@@ -1026,7 +1034,7 @@ async def test_same_conversation_workflow_through_both_asr_paths(tmp_path, monke
     pipeline, _worker = _build_voice_pipeline(
         transport=transport, stt=stt, tts=SimpleNamespace(), io_processor=output,
         vad_cfg=VadConfig(stop_probe_after_s=0), voice_gate_cfg=cfg,
-        on_final_transcript=captions, use_speaker_asr=use_speaker,
+        on_final_transcript=captions, speaker_base_url=_SPEAKER_URL if use_speaker else None,
     )
     audio, gate = pipeline.processors[2:4]
     assert isinstance(audio, _SpeakerSttProcessor if use_speaker else VadSttProcessor)
@@ -1120,48 +1128,40 @@ async def test_same_conversation_workflow_through_both_asr_paths(tmp_path, monke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("backend", ["auto", "required"])
-@pytest.mark.parametrize("available", [False, True])
-async def test_backend_is_selected_once_at_startup(monkeypatch, backend, available):
-    from xr_ai_voice import _speaker_client
+@pytest.mark.parametrize("available", [False, None, True])
+async def test_speaker_asr_waits_only_while_not_ready(monkeypatch, available):
+    waits = []
     async def wait(probes):
+        waits.append(set(probes))
         assert await probes["speaker ASR"]()
-    monkeypatch.setattr(_speaker_client, "wait_for_services", wait)
-    probe = AsyncMock(side_effect=[available, True] if backend == "required" and not available else None,
-                      return_value=available)
-    monkeypatch.setattr(_SpeakerClient, "_available", probe)
-    cfg = _SpeakerConfig(backend=backend)
-    if backend == "required" and not available:
-        assert await _select_speaker_asr(cfg) is True
-    else:
-        assert await _select_speaker_asr(cfg) is available
-    calls = 2 if backend == "required" and not available else 1
-    assert probe.await_count == calls
-    assert await _select_speaker_asr(None) is False
-    assert probe.await_count == calls
+    monkeypatch.setattr(speaker_client_module, "wait_for_services", wait)
+    probe = AsyncMock(side_effect=[available, True])
+    monkeypatch.setattr(speaker_client_module, "_speaker_available", probe)
+    await _wait_for_speaker_asr(_SPEAKER_URL, 1.0)
+    assert waits == ([] if available else [{"speaker ASR"}])
+    assert probe.await_count == (1 if available else 2)
 
 
 @pytest.mark.asyncio
 async def test_missing_or_incompatible_speaker_endpoint(monkeypatch):
-    client = _SpeakerClient(_SpeakerConfig())
     get = AsyncMock(side_effect=httpx.ConnectError("absent"))
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
-    assert not await client._available()
+    assert await _speaker_available(_SPEAKER_URL, 10.0) is False
     get.side_effect = None
     get.return_value = httpx.Response(200, json={"service": "unrelated", "protocol": 4}, request=httpx.Request("GET", "http://localhost/health"))
     with pytest.raises(RuntimeError, match="incompatible service"):
-        await client._available()
+        await _speaker_available(_SPEAKER_URL, 10.0)
     get.side_effect = httpx.ReadTimeout("unresponsive")
-    assert not await client._available()
+    assert await _speaker_available(_SPEAKER_URL, 10.0) is None
 
 
 @pytest.mark.parametrize("settings", [
-    {"backend": "fallback-after-failure"}, {"timeout_s": 0},
+    {"backend": "required"}, {"base_url": _SPEAKER_URL}, {"timeout_s": 0},
     {"timeout_s": True}, {"timeout_s": float("nan")},
 ])
-def test_invalid_backend_configuration_fails_early(settings):
+def test_invalid_speaker_session_config_fails_early(settings):
     with pytest.raises(ValueError):
-        _SpeakerConfig._from_yaml({"enabled": True, **settings})
+        _SpeakerConfig._from_mapping(settings)
 
 
 def test_conversation_owns_controls_when_both_mappings_are_present(tmp_path):
@@ -1169,7 +1169,6 @@ def test_conversation_owns_controls_when_both_mappings_are_present(tmp_path):
     path.write_text(yaml.safe_dump({
         "magic_phrases": ["hey assistant"],
         "conversation": {"enabled": True, "start_phrase": "begin our session", "require_wake_phrase": True},
-        "speaker": {"enabled": True, "start_phrase": "ignore this old phrase", "require_wake_phrase": False},
     }))
     cfg = load_voice_gate_config(path)
     assert cfg._speaker.start_phrase == cfg._conversation.start_phrase == "begin our session"
@@ -1177,8 +1176,8 @@ def test_conversation_owns_controls_when_both_mappings_are_present(tmp_path):
 
 
 def test_conversation_can_use_ordinary_stt_or_preserve_legacy_wake_mode(tmp_path):
-    cfg = _config(tmp_path, speaker=False)
-    assert cfg._conversation is not None and cfg._speaker is None
+    cfg = _config(tmp_path)
+    assert cfg._conversation is not None and cfg._speaker.mode == "conversation"
     assert not cfg._conversation.require_wake_phrase
     cfg = _config(tmp_path, conversation=False)
     assert cfg._conversation is None and cfg._speaker is not None
@@ -1196,8 +1195,12 @@ async def test_diagnostics_only_reach_display_and_send_failure_preserves_queries
     partial, final, accepted = AsyncMock(), AsyncMock(), AsyncMock()
     error_type = ZMQError if send_fails == "zmq" else send_fails
     sender = AsyncMock(side_effect=error_type("display unavailable") if error_type else None)
-    processor = _SpeakerSttProcessor(cfg=cfg, on_partial_transcript=partial, on_final_transcript=final)
-    gate = VoiceGateProcessor(cfg=_voice_cfg(tmp_path, diagnostics=diagnostics), tts=SimpleNamespace())
+    processor = _SpeakerSttProcessor(
+        base_url=_SPEAKER_URL, cfg=cfg, on_partial_transcript=partial, on_final_transcript=final,
+    )
+    gate = VoiceGateProcessor(
+        cfg=_voice_cfg(tmp_path, diagnostics=diagnostics), tts=SimpleNamespace(), use_speaker_asr=True,
+    )
     output = _VoiceIOProcessor(
         accepted, transport=SimpleNamespace(send_return_data=sender),
     )
@@ -1252,7 +1255,7 @@ async def test_diagnostics_only_reach_display_and_send_failure_preserves_queries
 @pytest.mark.parametrize("value", ["true", 1, None])
 def test_diagnostic_setting_requires_boolean(value):
     with pytest.raises(ValueError, match="diagnostics"):
-        _SpeakerConfig._from_yaml({"enabled": True, "diagnostics": value})
+        _SpeakerConfig._from_mapping({"diagnostics": value})
 
 
 @pytest.mark.asyncio
@@ -1263,7 +1266,7 @@ def test_diagnostic_setting_requires_boolean(value):
 async def test_malformed_diagnostic_cannot_reset_worker_enrollment(invalid):
     from xr_ai_voice._frames import _SpeakerEnrollmentFrame, _SpeakerTranscriptionFrame
 
-    processor = _SpeakerSttProcessor(cfg=_SpeakerConfig(diagnostics=True))
+    processor = _SpeakerSttProcessor(base_url=_SPEAKER_URL, cfg=_SpeakerConfig(diagnostics=True))
     complete = {"kind": "diagnostic", "speaker_id": 1, "pts_us": 123, "status": "ignored", "text": "noise"}
     malformed = {"kind": "diagnostic"} if not invalid else {**complete, **invalid}
     processor._client = SimpleNamespace(
@@ -1309,9 +1312,10 @@ async def test_pipeline_silence_reaches_speaker_stream_without_mutating_shared_c
 
     async with serve(handler, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        cfg = _voice_cfg(tmp_path, base_url=f"http://127.0.0.1:{port}", silence_duration=1.4)
+        url = f"http://127.0.0.1:{port}"
+        cfg = _voice_cfg(tmp_path, silence_duration=1.4)
         pipelines = []
-        standalone = _SpeakerClient(cfg._speaker)
+        standalone = _SpeakerClient(cfg._speaker, url)
         try:
             for silence in (0.24, 0.67):
                 transport = HubVoiceTransport()
@@ -1319,7 +1323,7 @@ async def test_pipeline_silence_reaches_speaker_stream_without_mutating_shared_c
                     transport=transport, stt=None, tts=SimpleNamespace(),
                     io_processor=_VoiceIOProcessor(AsyncMock()),
                     vad_cfg=VadConfig(silence_duration=silence), voice_gate_cfg=cfg,
-                    use_speaker_asr=True,
+                    speaker_base_url=url,
                 )
                 audio, gate = pipeline.processors[2:4]
                 pipelines.append((audio, gate, transport))
@@ -1351,7 +1355,7 @@ async def test_pipeline_silence_reaches_batch_vad(tmp_path, monkeypatch):
         transport=transport, stt=SimpleNamespace(), tts=SimpleNamespace(),
         io_processor=_VoiceIOProcessor(AsyncMock()),
         vad_cfg=VadConfig(silence_duration=0.24), voice_gate_cfg=_voice_cfg(tmp_path),
-        use_speaker_asr=False,
+        speaker_base_url=None,
     )
     audio, gate = pipeline.processors[2:4]
     try:
@@ -1374,7 +1378,7 @@ def test_pipeline_rejects_silence_exceeding_speaker_utterance_limit(tmp_path):
                 transport=transport, stt=None, tts=SimpleNamespace(),
                 io_processor=_VoiceIOProcessor(AsyncMock()),
                 vad_cfg=VadConfig(silence_duration=1.0), voice_gate_cfg=cfg,
-                use_speaker_asr=True,
+                speaker_base_url=_SPEAKER_URL,
             )
     finally:
         transport.shutdown()
