@@ -157,6 +157,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
     model_file = "models.local.json" if sample == "tea-making-sample" else "models.json"
     profile = load_models_config(root / "agent-samples" / sample / "yaml" / model_file)
     assert "stt" not in profile.entries
+    assert profile.stt("speaker_stt").base_url == "http://127.0.0.1:8102"
     if optional_batch_entry:
         profile.entries["stt"] = load_models_config(root / "deployment/nim/models.yaml").entries["stt"]
     monkeypatch.setattr(app, "load_models_config", lambda *_args: profile)
@@ -181,7 +182,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
     class CaptureVoice(VoiceAgent):
         def __init__(self, **kwargs):
             assert kwargs["stt"] is None
-            assert kwargs["voice_gate"]._speaker.backend == "required"
+            assert kwargs["speaker_base_url"] == "http://127.0.0.1:8102"
             raise WiringComplete
 
     monkeypatch.setattr(app, "VoiceAgent", CaptureVoice)
@@ -193,5 +194,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
         rag_endpoint="unused", scene_endpoint="unused", openxr_endpoint="unused",
         text_memory_dir=tmp_path, video_history_enabled=False,
     )
-    with pytest.raises(WiringComplete):
+    # A profile must name exactly one speech input; both is a configuration error.
+    expected = (ValueError, "both of 'speaker_stt' and 'stt'") if optional_batch_entry else (WiringComplete, "")
+    with pytest.raises(expected[0], match=expected[1]):
         await app.run_app(config)

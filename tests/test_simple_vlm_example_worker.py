@@ -21,7 +21,7 @@ import yaml
 from PIL import Image
 from xr_ai_hub import FrameData, FrameSignal, FrameUnavailable, PixelFormat, ProcessorEndpoint
 from xr_ai_interaction import Interrupted, ResponseOutput, UserQuery
-from xr_ai_models import ChatResponse, VLMService
+from xr_ai_models import ChatResponse, ModelsConfig, STTSpec, VLMService
 from xr_ai_runtime import AgentRuntime
 from xr_ai_voice import VoiceAgent
 from xr_ai_voice import _runtime as voice_runtime_module
@@ -585,7 +585,8 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     worker_log = tmp_path / "logs" / "worker.log"
     worker_log.parent.mkdir()
     monkeypatch.setattr(app, "setup_logging", lambda _name: worker_log)
-    monkeypatch.setattr(app, "load_models_config", lambda path: path)
+    # Exercise the batch-STT path; the factories below ignore the profile's contents.
+    monkeypatch.setattr(app, "load_models_config", lambda _path: ModelsConfig({"stt": STTSpec()}))
     monkeypatch.setattr(app, "load_voice_gate_config", lambda _path: VoiceGateConfig())
     monkeypatch.setattr(voice_runtime_module, "make_stt", lambda _models, _name: stt)
     monkeypatch.setattr(app, "make_vlm", lambda _models, _name: vlm)

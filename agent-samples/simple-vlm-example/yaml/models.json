@@ -4,6 +4,10 @@
       "adapter": {"preset": "cosmos3_nano_reasoner"},
       "endpoint": {"base_url": "http://localhost:8100"}
     },
+    "speaker_stt": {
+      "adapter": {"preset": "speaker_stt"},
+      "endpoint": {"base_url": "http://127.0.0.1:8102"}
+    },
     "tts": {
       "adapter": {"preset": "pocket_tts"},
       "endpoint": {"base_url": "http://localhost:8105"}

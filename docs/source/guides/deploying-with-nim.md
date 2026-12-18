@@ -101,18 +101,13 @@ Applications copied from an earlier sample must enable that extra in their
 worker's dependency before selecting Riva speech. The SDK base installation
 continues to defer the vendor dependency until a Riva factory is selected.
 
-When selecting native NIM speech, disable the local enrolled-speaker backend
-in each consuming worker's voice-gate YAML:
-
-```yaml
-speaker:
-  enabled: false
-```
-
-Model endpoint selection and speaker-backend selection are separate settings.
-Changing the model profile alone does not disable required speaker selection.
-The native deployment profile connects to external Riva endpoints;
-it does not start, stop, or use the local speaker-ASR service.
+When selecting native NIM speech, replace the consuming worker's `speaker_stt`
+model entry with the NIM `stt` entry. The model profile selects speech input:
+`speaker_stt` selects the local enrolled-speaker backend and `stt` selects
+batch speech, and a profile with both fails at worker construction. The
+voice-gate YAML needs no change. The native deployment profile connects to
+external Riva endpoints; it does not start, stop, or use the local speaker-ASR
+service.
 
 ### OCR inputs and model variant
 
@@ -218,10 +213,10 @@ Use the current sample's model command with `--stop` and the same explicit
 `--gpu-profile NAME` used at startup. Refer to
 {doc}`customizing-model-servers` for the stop/start workflow.
 
-Keep copies of the sample's active local JSON and selected voice-gate YAML.
-Replace the NIM inference roles listed in the table below, including the
-explicit `stt` entry for ordinary Riva speech. Keep existing decision-service
-entries. This worked example adapts the
+Keep a copy of the sample's active local JSON.
+Replace the NIM inference roles listed in the table below, replacing
+`speaker_stt` with the explicit `stt` entry for ordinary Riva speech. Keep
+existing decision-service entries. This worked example adapts the
 deprecated Simple VLM sample and is retained for existing users. For new
 voice-and-vision applications, start from
 {doc}`conversation-example </reference/conversation-example>` and adapt its
@@ -236,22 +231,18 @@ from pathlib import Path
 import yaml
 source = yaml.safe_load(Path('/tmp/models.nim.yaml').read_text())['models']
 target = Path('agent-samples/simple-vlm-example/yaml/models.json')
-gate_path = Path('agent-samples/simple-vlm-example/yaml/voice_gate.yaml')
 active = json.loads(target.read_text())
+# The NIM profile has no speaker ASR; its stt entry selects Riva batch speech.
 active['models'] = {
     name: entry if entry.get('category') == 'decision' else source[name]
-    for name, entry in active['models'].items()
+    for name, entry in active['models'].items() if name != 'speaker_stt'
 }
 active['models']['stt'] = source['stt']
-gate = yaml.safe_load(gate_path.read_text())
-gate['speaker']['enabled'] = False
 backup_dir = Path('/tmp/simple-vlm.local-backup')
 # Refuse a repeated switch before modifying files or the original backup.
 backup_dir.mkdir()
 shutil.copyfile(target, backup_dir / target.name)
-shutil.copyfile(gate_path, backup_dir / gate_path.name)
 target.write_text(json.dumps(active, indent=2) + '\n')
-gate_path.write_text(yaml.safe_dump(gate, sort_keys=False))
 PYTHON
 uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
   --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
@@ -291,11 +282,9 @@ Refer to {doc}`/reference/clef-flash` for operation and readiness. Pass a profil
 containing only NIM roles to `smoke_test.py`. The worker checks the decision
 service's health separately during startup.
 
-Use the worker's selected `voice_gate_yaml` path for `gate_path` (Tea making
-defaults to `voice_gate.yaml`). Disable speaker ASR in that file, and back up
-and restore the same file. Interaction
-mode does not select the ASR backend: keep the selected conversation mode, or
-choose another mode independently. Use a
+The voice-gate YAML is unchanged: interaction mode does not select the ASR
+backend, so keep the selected conversation mode, or choose another mode
+independently. Use a
 different backup directory when adapting another sample. If the directory
 already exists, this procedure fails without overwriting its original local
 configuration or changing the active files. Do not rerun the switch to replace
@@ -308,17 +297,16 @@ local servers and does not read the consumer profile's `external` ownership.
 For a mixture of local and NIM models, keep only the local servers in the model
 launcher's list and GPU-profile entries, and tune their budgets together.
 
-To return simple VLM to local development, restore both saved configurations,
+To return simple VLM to local development, restore the saved profile,
 start the local stack, and restart the sample:
 
 ```bash
 cp /tmp/simple-vlm.local-backup/models.json agent-samples/simple-vlm-example/yaml/models.json
-cp /tmp/simple-vlm.local-backup/voice_gate.yaml agent-samples/simple-vlm-example/yaml/voice_gate.yaml
 uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
 uv run --project agent-samples/simple-vlm-example simple_vlm_example
 ```
 
-Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a
+Restoring the profile's `speaker_stt` entry reselects local speaker ASR. Restoring a
 profile does not stop remote NIMs; the deployment operator controls them. These
 copies preserve your local customization; resetting tracked files to repository
 defaults would discard it.
