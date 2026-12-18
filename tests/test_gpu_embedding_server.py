@@ -22,14 +22,15 @@ import pytest
 import yaml
 from rag_service import DenseIndex
 from xr_ai_launcher import GPUInventoryError, detect_gpu_config
-from xr_ai_model_server_stack._stack import _configs
 from xr_ai_models import OpenAICompatEmbedding
 from xr_ai_vllm import stop_persistent_servers
 
 from _helpers_subprocess import pick_free_port
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 ROOT = Path(__file__).resolve().parents[1]
+_SAMPLE = ROOT / "agent-samples/tea-making-sample"
+_PROFILES = _SAMPLE / "model-servers/yaml"
+_EMBEDDING_DEFAULTS = ROOT / "services/embedding-server/embedding_server.yaml"
 
 # A retrieved hit must contain both values for the requested tea, not merely share
 # the document filename with a different tea's instructions.
@@ -51,11 +52,23 @@ _TEA_INSTRUCTIONS = (
 )
 
 
-def _embedding_config(profile):
-    base = ROOT / "agent-samples/tea-making-sample/model-servers"
-    return _configs(base, ("speaker-stt", "tts", "omni", "embedding"), profile)["embedding"]
+def _embedding_config(profile_path: Path) -> dict:
+    defaults = yaml.safe_load(_EMBEDDING_DEFAULTS.read_text(encoding="utf-8"))
+    overrides = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+    return {**defaults, **overrides["embedding"]}
 
 
+def test_embedding_config_ignores_unrelated_services(tmp_path):
+    profile = _PROFILES / "blackwell_96G.yaml"
+    extended_profile = tmp_path / profile.name
+    extended_profile.write_text(
+        profile.read_text(encoding="utf-8") + "\nother-service: {}\n", encoding="utf-8",
+    )
+    assert _embedding_config(extended_profile) == _embedding_config(profile)
+
+
+@pytest.mark.asyncio
+@pytest.mark.gpu
 async def test_tea_embedding_startup_and_retrieval(tmp_path):
     if shutil.which("docker") is None:
         pytest.skip("Docker not on PATH")
@@ -63,7 +76,7 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
         profile = detect_gpu_config()
     except GPUInventoryError as exc:
         pytest.skip(str(exc))
-    config = _embedding_config(profile)
+    config = _embedding_config(_PROFILES / f"{profile}.yaml")
     port = pick_free_port()
     # Docker ownership is discoverable even before inference binds its port.
     # A persistent pip child can outlive the wrapper and evade port-based cleanup.
@@ -76,8 +89,7 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
     config_path = tmp_path / "embedding.yaml"
     config_path.write_text(yaml.safe_dump(config))
     ready_file = tmp_path / "ready"
-    sample = ROOT / "agent-samples/tea-making-sample"
-    rag = yaml.safe_load((sample / "yaml/rag_service.yaml").read_text())
+    rag = yaml.safe_load((_SAMPLE / "yaml/rag_service.yaml").read_text())
 
     process = await asyncio.create_subprocess_exec(
         # The Docker wrapper needs only dependencies already in the test
@@ -104,7 +116,7 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
             assert np.isfinite(vectors).all()
             assert np.linalg.norm(vectors) > 0
             index = await DenseIndex.build(
-                (sample / "yaml" / rag["documents_dir"]).resolve(), embedder,
+                (_SAMPLE / "yaml" / rag["documents_dir"]).resolve(), embedder,
                 cache_dir=tmp_path / "cache", embedding_dim=rag["embedding_dim"],
                 chunk_size=rag["chunk_size"], overlap=rag["overlap"],
                 batch_size=rag["batch_size"], min_score=rag["min_score"],
