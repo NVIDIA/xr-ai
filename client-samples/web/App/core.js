@@ -880,6 +880,70 @@ export async function sendCustom(model, text, showError) {
 // Base event wiring
 // ─────────────────────────────────────────────────────────────────────────────
 
+function liveKitCertificateURL({ liveKitURL, developmentCA }) {
+  if (!developmentCA) return '';
+  try {
+    const signaling = new URL(liveKitURL.trim());
+    if (!['wss:', 'https:'].includes(signaling.protocol)) return '';
+    signaling.protocol = 'https:';
+    return signaling.origin === window.location.origin ? '' : signaling.origin + '/';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Wires a development certificate hint and rechecks it on window focus.
+ *
+ * @param {string} prefix Prefix of the certificate hint and link element IDs
+ * @param {string} name Service name shown in the link
+ * @returns {{ setURL: (url: string) => boolean, check: () => Promise<void> }|null}
+ */
+export function wireCertificateLink(prefix, name) {
+  const hint = $(prefix + '-cert-hint');
+  const link = $(prefix + '-cert-link');
+  if (!hint || !link) return null;
+
+  let href;
+  let pendingCheck = null;
+
+  function setAccepted(accepted) {
+    hint.classList.toggle('cert-accepted', accepted);
+    link.textContent = accepted ? '✓ ' + name + ' cert accepted' : 'accept the ' + name + ' cert';
+  }
+
+  async function check() {
+    if (!href) return;
+    pendingCheck?.abort();
+    const controller = new AbortController();
+    pendingCheck = controller;
+    const accepted = await fetch(href, {
+      mode: 'no-cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(() => true, () => false);
+    if (controller.signal.aborted) return;
+    pendingCheck = null;
+    setAccepted(accepted);
+  }
+
+  function setURL(next) {
+    if (next === href) return false;
+    pendingCheck?.abort();
+    pendingCheck = null;
+    href = next;
+    hint.hidden = !href;
+    if (href) link.href = href;
+    else link.removeAttribute('href');
+    setAccepted(false);
+    return true;
+  }
+
+  window.addEventListener('focus', check);
+  return { setURL, check };
+}
+
 /**
  * Wires all base DOM events.  Callers invoke this, then wire their own extras.
  *
@@ -895,13 +959,29 @@ export async function sendCustom(model, text, showError) {
  */
 export function wireBaseEvents(model, actions) {
   const { connect, disconnect, startAudio, stopAudio, setCameraMode, sendCustom } = actions;
+  const liveKitInput = $('livekit-url-input');
+  const certificateLink = wireCertificateLink('livekit', 'LiveKit');
 
-  $('livekit-url-input').addEventListener('input', (e) => { model.liveKitURL = e.target.value; });
+  let certificateURLChanged = false;
+  function checkEditedCertificate() {
+    if (!certificateURLChanged) return;
+    certificateURLChanged = false;
+    return certificateLink.check();
+  }
+
+  liveKitInput.addEventListener('input', (e) => {
+    model.liveKitURL = e.target.value;
+    if (certificateLink?.setURL(liveKitCertificateURL(model))) certificateURLChanged = true;
+  });
+  liveKitInput.addEventListener('change', checkEditedCertificate);
+  liveKitInput.addEventListener('blur', checkEditedCertificate);
   $('token-input').addEventListener('input', (e) => { model.token = e.target.value; });
   $('token-url-input').addEventListener('input', (e) => { model.tokenServerURL = e.target.value; });
   $('identity-input').addEventListener('input', (e) => { model.identity = e.target.value; });
 
-  $('livekit-url-input').value = model.liveKitURL;
+  liveKitInput.value = model.liveKitURL;
+  certificateLink?.setURL(liveKitCertificateURL(model));
+  certificateLink?.check();
   $('token-url-input').value = model.tokenServerURL;
   $('identity-input').value = model.identity;
 

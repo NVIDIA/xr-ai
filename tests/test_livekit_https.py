@@ -23,6 +23,21 @@ from starlette.websockets import WebSocketDisconnect
 from xr_ai_livekit_http import _proxy
 
 
+async def test_public_https_root_shows_certificate_confirmation():
+    cfg = LiveKitServerConfig("test-key", "test-secret-at-least-32-bytes-long")
+    async with httpx.AsyncClient() as upstream:
+        transport = httpx.ASGITransport(app=_build_app(cfg, upstream))
+        async with httpx.AsyncClient(transport=transport, base_url="https://livekit.test") as client:
+            reply = await client.get("/")
+            missing = await client.get("/index.html")
+
+    assert reply.status_code == 200
+    assert reply.headers["content-type"].startswith("text/html")
+    assert "<h1>Certificate Accepted</h1>" in reply.text
+    assert "close this tab and return to the web client" in reply.text
+    assert missing.status_code == 404
+
+
 async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identity():
     cfg = LiveKitServerConfig(
         "test-key",

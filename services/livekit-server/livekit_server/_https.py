@@ -14,6 +14,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from loguru import logger
 from xr_ai_livekit_http import issue_room_token, make_room_token, mount_rtc_proxy
 
@@ -22,6 +23,36 @@ from .config import LiveKitServerConfig
 
 _STARTUP_TIMEOUT_S = 10.0
 _SHUTDOWN_TIMEOUT_S = 3
+_CERTIFICATE_ACCEPTED_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificate Accepted</title>
+<style>
+  body {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    margin: 0;
+    background: #f5f5f5;
+    color: #222;
+    font-family: system-ui, sans-serif;
+    text-align: center;
+  }
+  main { padding: 1rem; }
+  h1 { font-size: 1.5rem; font-weight: 600; }
+  p { color: #555; }
+</style>
+</head>
+<body>
+<main>
+<h1>Certificate Accepted</h1>
+<p>You can close this tab and return to the web client.</p>
+</main>
+</body>
+</html>
+"""
 
 
 def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
@@ -45,6 +76,10 @@ def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
 
 def _build_app(cfg: LiveKitServerConfig, upstream: httpx.AsyncClient) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/", response_class=HTMLResponse)
+    async def certificate_accepted() -> str:
+        return _CERTIFICATE_ACCEPTED_PAGE
 
     @app.get("/token")
     async def get_token(response: Response, identity: str = Query(default="browser-user", min_length=1)) -> dict:

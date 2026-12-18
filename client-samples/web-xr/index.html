@@ -127,10 +127,10 @@
       color: var(--blue);
       text-decoration: underline;
     }
-    /* When the cert probe succeeds, the hint text + link go green and the
-       link text is replaced by a "✓ accepted" string. */
+    /* A successful probe leaves only the green certificate confirmation. */
     .field-hint.cert-accepted        { color: var(--green); }
     .field-hint.cert-accepted a      { color: var(--green); }
+    .field-hint.cert-accepted .cert-instructions { display: none; }
 
     /* ── State badge ──────────────────────────────────────────────────── */
     .state-badge {
@@ -436,6 +436,12 @@
           >
         </div>
 
+        <p id="livekit-cert-hint" class="field-hint" hidden>
+          <span class="cert-instructions">First-time setup:</span>
+          <a id="livekit-cert-link" target="_blank" rel="noopener noreferrer">accept the LiveKit cert</a>
+          <span class="cert-instructions">once, then come back and Connect.</span>
+        </p>
+
         <!-- Token (JWT) -->
         <div class="field-row">
           <label class="field-label" for="token-input">Token</label>
@@ -624,9 +630,9 @@
              a green "accepted" state if it now succeeds. Mirrors the
              cloudxr-js/examples/simple cert-acceptance pattern. -->
         <p id="xr-cert-hint" class="field-hint">
-          First-time setup:
+          <span class="cert-instructions">First-time setup:</span>
           <a id="xr-cert-link" target="_blank" rel="noopener noreferrer">accept the CloudXR cert</a>
-          once, then come back and Launch XR.
+          <span class="cert-instructions">once, then come back and Launch XR.</span>
         </p>
 
       </div>

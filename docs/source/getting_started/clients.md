@@ -279,6 +279,12 @@ settings blank for manual entry and accepts a pre-issued JWT in the token field.
 Android and Apple clients require WSS for signaling and HTTPS for token
 requests, including loopback.
 
+Web and WebXR show **accept the LiveKit cert** when the page uses development
+certificates and LiveKit has a different HTTPS origin. The link opens LiveKit in
+a new tab to accept its certificate. The sample checks HTTPS when it loads,
+after you finish editing the **LiveKit URL**, and when you return to the tab.
+The link shows **LiveKit cert accepted** after a successful check.
+
 ## Web-XR (xr-render-demo)
 
 In stock XR Render, keep the **XR Host** and port on the page's host and port

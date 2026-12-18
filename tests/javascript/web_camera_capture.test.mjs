@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import test from 'node:test';
 
@@ -34,6 +35,8 @@ const {
   disconnect: disconnectApp,
   setCameraMode,
   startCamera: startAppCamera,
+  wireBaseEvents,
+  wireCertificateLink,
 } = await import(
   '../../client-samples/web/App/core.js'
 );
@@ -305,6 +308,174 @@ test('secure browser pages allow loopback signaling and reject remote plaintext'
     await connectApp(model, opts);
     assert.deepEqual(roomConnect.mock.calls.at(-1).arguments.slice(0, 2), [new URL(model.liveKitURL).href, 'jwt']);
     await disconnectApp(model, opts.render);
+  }
+});
+
+test('LiveKit certificate link follows the development signaling origin and rechecks on focus', async t => {
+  const inputListeners = new Map();
+  let focusListener;
+  const input = { addEventListener(event, listener) { inputListeners.set(event, listener); } };
+  const classes = new Set();
+  const hint = {
+    classList: {
+      toggle(name, enabled) {
+        if (enabled) classes.add(name);
+        else classes.delete(name);
+      },
+    },
+  };
+  const link = { removeAttribute(name) { delete this[name]; } };
+  const controls = new Map([
+    ['livekit-url-input', input], ['livekit-cert-hint', hint], ['livekit-cert-link', link],
+  ]);
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  t.after(() => {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  });
+  globalThis.document = { getElementById: id => controls.get(id) ?? { addEventListener() {} } };
+  globalThis.window = {
+    location: new URL('https://example.test:8080/'),
+    addEventListener(event, listener) {
+      assert.equal(event, 'focus');
+      focusListener = listener;
+    },
+  };
+  let reply = () => Promise.reject(new TypeError('HTTPS certificate rejected'));
+  const probe = t.mock.method(globalThis, 'fetch', () => reply());
+
+  const model = createBaseModel();
+  model.liveKitURL = 'wss://livekit.example.test';
+  model.developmentCA = true;
+  wireBaseEvents(model, {});
+  assert.equal(hint.hidden, false);
+  assert.equal(link.href, 'https://livekit.example.test/');
+  assert.equal(probe.mock.callCount(), 1);
+  assert.equal(probe.mock.calls[0].arguments[0], link.href);
+
+  function edit(value, expectedHref) {
+    inputListeners.get('input')({ target: { value } });
+    assert.equal(hint.hidden, expectedHref === undefined);
+    assert.equal(link.href, expectedHref);
+  }
+
+  model.developmentCA = false;
+  edit('wss://livekit.example.test:7883');
+  await focusListener();
+  assert.equal(probe.mock.callCount(), 1);
+  model.developmentCA = true;
+  edit(' wss://example.test:7883/tenant/rtc?access_token=private#settings ', 'https://example.test:7883/');
+  assert.equal(probe.mock.callCount(), 1);
+  await inputListeners.get('change')();
+  const [url, options] = probe.mock.calls[1].arguments;
+  assert.equal(url, 'https://example.test:7883/');
+  assert.equal(options.mode, 'no-cors');
+  assert.equal(options.credentials, 'omit');
+  assert.equal(options.cache, 'no-store');
+  assert.equal(link.textContent, 'accept the LiveKit cert');
+  assert.equal(classes.has('cert-accepted'), false);
+
+  reply = () => Promise.resolve({ type: 'opaque' });
+  await focusListener();
+  assert.equal(link.textContent, '✓ LiveKit cert accepted');
+  assert.equal(classes.has('cert-accepted'), true);
+
+  await inputListeners.get('blur')();
+  assert.equal(probe.mock.callCount(), 3);
+  edit('wss://');
+  edit('wss://example.test:7883', 'https://example.test:7883/');
+  assert.equal(link.textContent, 'accept the LiveKit cert');
+  await inputListeners.get('blur')();
+  assert.equal(probe.mock.callCount(), 4);
+  assert.equal(link.textContent, '✓ LiveKit cert accepted');
+
+  let finish;
+  reply = () => new Promise(resolve => { finish = resolve; });
+  const oldCheck = focusListener();
+  edit('wss://[2001:db8::1]:8080/tenant', 'https://[2001:db8::1]:8080/');
+  assert.equal(probe.mock.calls.at(-1).arguments[1].signal.aborted, true);
+  finish({ type: 'opaque' });
+  await oldCheck;
+  assert.equal(link.textContent, 'accept the LiveKit cert');
+  assert.equal(classes.has('cert-accepted'), false);
+
+  reply = () => Promise.resolve({ type: 'opaque' });
+  await focusListener();
+  assert.equal(link.textContent, '✓ LiveKit cert accepted');
+  reply = () => Promise.reject(new TypeError('HTTPS certificate rejected'));
+  await focusListener();
+  assert.equal(link.textContent, 'accept the LiveKit cert');
+  assert.equal(classes.has('cert-accepted'), false);
+
+  edit('wss://example.test:8080');
+  const checksBeforeFocus = probe.mock.callCount();
+  await focusListener();
+  assert.equal(probe.mock.callCount(), checksBeforeFocus);
+  edit('wss://[2001:db8::1]:8080/tenant', 'https://[2001:db8::1]:8080/');
+  edit('wss://');
+  edit('https://example.test:7883', 'https://example.test:7883/');
+  edit('ws://example.test:7880');
+  edit('https://example.test:7883', 'https://example.test:7883/');
+  edit('  ');
+
+  globalThis.window.location = new URL('https://example.test:9090/');
+  edit('wss://example.test:9090');
+  globalThis.window.location = new URL('https://example.test/');
+  edit('wss://example.test');
+  globalThis.window.location = new URL('http://example.test:8080/');
+  edit('wss://example.test:8080', 'https://example.test:8080/');
+  model.developmentCA = false;
+  edit('wss://example.test:8080');
+});
+
+test('CloudXR uses the shared certificate status and resets it when the link is hidden', async t => {
+  const toggle = t.mock.fn();
+  const hint = { classList: { toggle } };
+  const link = { removeAttribute(name) { delete this[name]; } };
+  const oldDocument = globalThis.document;
+  const oldWindow = globalThis.window;
+  t.after(() => {
+    globalThis.document = oldDocument;
+    globalThis.window = oldWindow;
+  });
+  const controls = new Map([['xr-cert-hint', hint], ['xr-cert-link', link]]);
+  globalThis.document = { getElementById: id => controls.get(id) };
+  globalThis.window = { addEventListener() {} };
+  const probe = t.mock.method(globalThis, 'fetch', async () => ({ type: 'opaque' }));
+
+  const certificate = wireCertificateLink('xr', 'CloudXR');
+  assert.ok(certificate);
+  assert.equal(certificate.setURL('https://example.test:48322/'), true);
+  assert.equal(hint.hidden, false);
+  assert.equal(link.href, 'https://example.test:48322/');
+  assert.equal(certificate.setURL(link.href), false);
+  await certificate.check();
+  assert.equal(probe.mock.calls[0].arguments[0], link.href);
+  assert.equal(link.textContent, '✓ CloudXR cert accepted');
+  assert.deepEqual(toggle.mock.calls.at(-1).arguments, ['cert-accepted', true]);
+
+  assert.equal(certificate.setURL(''), true);
+  assert.equal(hint.hidden, true);
+  assert.equal(link.href, undefined);
+  assert.equal(link.textContent, 'accept the CloudXR cert');
+  assert.deepEqual(toggle.mock.calls.at(-1).arguments, ['cert-accepted', false]);
+});
+
+test('Browser sample pages wire the certificate links', () => {
+  for (const sample of ['web', 'web-xr']) {
+    const html = readFileSync(new URL(`../../client-samples/${sample}/index.html`, import.meta.url), 'utf8');
+    for (const prefix of sample === 'web' ? ['livekit'] : ['livekit', 'xr']) {
+      const id = prefix + '-cert-hint';
+      const hint = html.match(/<p\b[^>]*>[\s\S]*?<\/p>/g).find(paragraph => paragraph.includes('id="' + id + '"'));
+      assert.ok(hint, id);
+      if (prefix === 'livekit') assert.match(hint, /^<p\b[^>]*\shidden(\s|>|=)/);
+      const link = hint.match(/<a\b[^>]*>/g).find(anchor => anchor.includes('id="' + prefix + '-cert-link"'));
+      assert.ok(link, id);
+      assert.match(link, /\btarget="_blank"/);
+      assert.match(link, /\brel="([^"]*\bnoopener\b)([^"]*\bnoreferrer\b)[^"]*"/);
+      assert.equal(hint.match(/class="cert-instructions"/g)?.length, 2);
+    }
   }
 });
 

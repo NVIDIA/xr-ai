@@ -335,7 +335,9 @@ To **trust the development root CA** so you stop seeing the warning:
 
 - **Desktop browsers**: download the public CA from `https://<host>:8080/cert`
   and install it in the trust store used by the browser. The same CA covers the
-  hub and the bundled LiveKit service.
+  hub and the bundled LiveKit service. When the page uses development
+  certificates and LiveKit has a separate HTTPS origin, Web and WebXR show
+  **accept the LiveKit cert**, which opens that origin in a new tab.
 - **Android**: tap **Install hub certificate** in the app's Connection section
   (visible before the first connection). The app fetches the public root CA from
   the configured **Hub URL** and opens the system install dialog. After

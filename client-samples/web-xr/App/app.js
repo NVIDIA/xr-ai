@@ -26,7 +26,7 @@ import {
   stopCamera        as _stopCamera,
   setCameraMode     as _setCameraMode,
   sendCustom        as _sendCustom,
-  wireBaseEvents,
+  wireBaseEvents, wireCertificateLink,
 } from '/App/core.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -49,6 +49,7 @@ const model = {
 // Singleton CloudXR wrapper — created in wireEvents().
 /** @type {CloudXRStream|null} */
 let xrStream = null;
+let xrCertificateLink = null;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Error toast
@@ -172,22 +173,13 @@ function render() {
   xrHostInput.closest('.field-row')?.classList.toggle('dimmed', xrInputsDisabled);
   xrPortInput.closest('.field-row')?.classList.toggle('dimmed', xrInputsDisabled);
 
-  const xrCertLink = $('xr-cert-link');
-  if (xrCertLink) {
+  if (xrCertificateLink) {
     const { host, port, certificate } = cloudXRConnectionOptions(
       window.location, model.xrConfiguredPort, model.xrHost, model.xrPort, model.xrSameOriginOnly,
     );
-    const url = `https://${host}:${port}/`;
-    $('xr-cert-hint').hidden = certificate !== 'separate';
+    const url = certificate === 'separate' ? `https://${host}:${port}/` : '';
     $('xr-host-hint').hidden = certificate !== 'page-host';
-    if (certificate !== 'separate') {
-      _certVerifyAbort?.abort();
-      xrCertLink.removeAttribute('href');
-    } else if (xrCertLink.href !== url) {
-      xrCertLink.href = url;
-      _setCertAccepted(false);
-      verifyCert(url);
-    }
+    if (xrCertificateLink.setURL(url)) xrCertificateLink.check();
   }
 
   if (xrActive) {
@@ -206,40 +198,6 @@ function render() {
     xrLaunchBtn.textContent = 'Launch XR';
     xrLaunchBtn.className   = 'btn btn-primary btn-full';
     xrLaunchBtn.disabled    = false;
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// CloudXR cert verification
-// ─────────────────────────────────────────────────────────────────────────────
-
-let _certAcceptedUrl = null;
-let _certVerifyAbort = null;
-
-function _setCertAccepted(accepted) {
-  const hint = $('xr-cert-hint');
-  const link = $('xr-cert-link');
-  if (!hint || !link) return;
-  if (accepted) {
-    hint.classList.add('cert-accepted');
-    link.textContent = '✓ CloudXR cert accepted';
-  } else {
-    hint.classList.remove('cert-accepted');
-    link.textContent = 'accept the CloudXR cert';
-  }
-}
-
-async function verifyCert(url) {
-  if (_certVerifyAbort) _certVerifyAbort.abort();
-  _certVerifyAbort = new AbortController();
-  try {
-    await fetch(url, { mode: 'no-cors', signal: _certVerifyAbort.signal });
-    _certAcceptedUrl = url;
-    _setCertAccepted(true);
-  } catch (err) {
-    if (err?.name === 'AbortError') return;
-    if (_certAcceptedUrl === url) _certAcceptedUrl = null;
-    _setCertAccepted(false);
   }
 }
 
@@ -278,11 +236,7 @@ async function stopXR() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function wireEvents() {
-  // Re-verify CloudXR cert when the user returns from accepting it in a new tab.
-  window.addEventListener('focus', () => {
-    const link = $('xr-cert-link');
-    if (link?.href) verifyCert(link.href);
-  });
+  xrCertificateLink = wireCertificateLink('xr', 'CloudXR');
 
   wireBaseEvents(model, {
     connect, disconnect, startAudio, stopAudio,

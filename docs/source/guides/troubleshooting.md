@@ -436,6 +436,8 @@ WebSocket signaling.
 `wss://<host>:8080` from `connection-config.json`. If token fetching fails,
 check that the stock sample is ready and that the client trusts its HTTPS
 certificate. For a custom deployment, check the two public URLs independently.
+When the page uses development certificates, **accept the LiveKit cert** opens
+a separate LiveKit signaling origin.
 
 ### Android — connection fails with TLS or certificate errors
 
