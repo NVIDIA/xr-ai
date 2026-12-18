@@ -74,7 +74,7 @@ class AgentPolicy:
     mode: str | None = None
 
 
-_OBSERVATION_MODES = {"clef", "tools"}
+_OBSERVATION_MODES = {"clef", "temperature", "tools"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +247,7 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
         f"steps.{step_id}.state_on_skip",
     )
     trigger = _mapping(raw.get("trigger"), f"steps.{step_id}.trigger")
+    trigger_function = str(trigger.get("function", "")).strip()
     agent = _mapping(raw.get("agent"), f"steps.{step_id}.agent")
     mode = agent.get("mode")
     if not isinstance(mode, str) or mode not in _OBSERVATION_MODES:
@@ -260,6 +261,13 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
     if interval <= 0:
         raise ValueError(f"step {step_id!r} trigger interval must be positive")
     evidence = _evidence(raw.get("evidence"), step_id)
+    if mode == "temperature":
+        if writes != ("heating_started",) or completion.get("heating_started") is not True:
+            raise ValueError(f"step {step_id!r} must write only heating_started and require it to be true")
+        if trigger_function != "current_view":
+            raise ValueError(f"step {step_id!r} requires a current_view trigger in temperature mode")
+        if "target_temperature_c" not in fields or fields["target_temperature_c"].type != "number":
+            raise ValueError(f"step {step_id!r} requires a numeric target_temperature_c state field")
     if mode == "clef" and "steeping_started_at_us" in writes:
         if (
             "steeping_started_at_us" in completion
@@ -282,7 +290,7 @@ def _step(value: Any, fields: dict[str, StateField]) -> Step:
         reads=reads,
         writes=writes,
         trigger=Trigger(
-            function=str(trigger.get("function", "")).strip(),
+            function=trigger_function,
             interval_s=interval,
             arguments=_mapping(
                 trigger.get("arguments", {}),

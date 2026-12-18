@@ -21,9 +21,9 @@ from tea_making_worker.observation_decisions import _make_observation_decisions
 from tea_making_worker.spec import Workflow, load_workflow
 from tea_making_worker.transcript import TranscriptAgent
 from tea_making_worker.video_log import VideoLogAgent
-from tea_making_worker.workflow import GuidanceAgent, _state_contract
+from tea_making_worker.workflow import GuidanceAgent, _state_contract, _TriggerResult
 from tea_making_worker.workflow_state import WorkflowSession
-from tea_making_worker.workflow_tools import CommitRequest, WorkflowCommitResult
+from tea_making_worker.workflow_tools import CommitRequest
 from xr_ai_models import (
     ChatMessage,
     DecisionService,
@@ -33,7 +33,8 @@ from xr_ai_models import (
     make_llm,
 )
 from xr_ai_tools import ToolSet
-from xr_ai_tools.image import ImageRegistry
+from xr_ai_tools.current_frame import ImageFrame
+from xr_ai_tools.image import ImageReference, ImageRegistry
 from xr_ai_tools.tool_calling import tool_definitions
 
 _SAMPLE = Path(__file__).resolve().parents[1]
@@ -236,7 +237,7 @@ async def _score_tool_calls(
         expected_evidence = case.get("expected_evidence")
         if expected_evidence is not None and observation.evidence != expected_evidence:
             errors.append(f"observation evidence was {observation.evidence!r}, expected {expected_evidence!r}")
-        errors.extend(_score_observation_state(case, session, state_before, result))
+        errors.extend(_score_observation_state(case, session, state_before, result.complete))
     return errors
 
 
@@ -244,7 +245,7 @@ def _score_observation_state(
     case: dict[str, Any],
     session: WorkflowSession,
     state_before: dict[str, Any],
-    result: WorkflowCommitResult,
+    complete: bool,
 ) -> list[str]:
     errors = []
     expected_effective = case.get("expected_effective_updates")
@@ -259,8 +260,8 @@ def _score_observation_state(
     if expected_hits is not None and session.evidence_hits != expected_hits:
         errors.append(f"evidence hits were {session.evidence_hits}, expected {expected_hits}")
     expected_complete = case.get("expected_complete")
-    if expected_complete is not None and result.complete is not expected_complete:
-        errors.append(f"step completion was {result.complete}, expected {expected_complete}")
+    if expected_complete is not None and complete is not expected_complete:
+        errors.append(f"step completion was {complete}, expected {expected_complete}")
     return errors
 
 
@@ -274,12 +275,42 @@ async def _score_decision_observation(
     state_before = session.state.copy()
     hits_before = session.evidence_hits
     choice, result = await guidance._observe_decision(session, step, case["observation"], session.revision)
-    errors = _score_observation_state(case, session, state_before, result)
+    errors = _score_observation_state(case, session, state_before, result.complete)
     if choice != case["expected_decision"]:
         errors.append(f"decision was {choice!r}, expected {case['expected_decision']!r}")
     if not result.accepted and session.evidence_hits <= hits_before:
         errors.append(f"workflow rejected the decision: {result.message}")
     return choice, errors
+
+
+async def _score_temperature_observation(
+    guidance: GuidanceAgent, case: dict[str, Any], participant_id: str,
+) -> list[str]:
+    session = _observation_session(guidance, case, participant_id)
+    step = guidance.workflow.step(case["step"])
+    if declaration := case.get("declared_unit"):
+        applied = await guidance._declare_instrument_unit(
+            participant_id, f"{participant_id}-unit", f"My kettle displays {declaration}.",
+        )
+        if applied != declaration:
+            return ["unit declaration rejected"]
+    state_before = session.state.copy()
+    for sequence, reading in enumerate(case["readings"], 1):
+        frame = ImageFrame(
+            image=ImageReference(uri=f"caption-{sequence}.jpg"),
+            width=1,
+            height=1,
+            timestamp_us=sequence,
+            sequence=sequence,
+            participant_id=participant_id,
+            track_id="eval",
+        )
+        await guidance._observe_temperature(
+            session, step,
+            _TriggerResult(available=True, value=json.dumps(reading), frame=frame),
+            session.revision,
+        )
+    return _score_observation_state(case, session, state_before, guidance.store.step_complete(session))
 
 
 async def main() -> None:
@@ -300,6 +331,12 @@ async def main() -> None:
                 choice, errors = await _score_decision_observation(guidance, case, participant_id)
                 label = "MISS" if errors else "PASS"
                 print(f"{label} {case['name']}: decision={choice!r} errors={errors!r}")
+                passed_count += not errors
+                continue
+            if observation_case and workflow.step(case["step"]).agent.mode == "temperature":
+                errors = await _score_temperature_observation(guidance, case, participant_id)
+                label = "MISS" if errors else "PASS"
+                print(f"{label} {case['name']}: errors={errors!r}")
                 passed_count += not errors
                 continue
             if observation_case:

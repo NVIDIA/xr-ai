@@ -9,12 +9,16 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable
+from fractions import Fraction
 from typing import Any, Literal
 
+from httpx import HTTPError
 from pydantic import BaseModel, ConfigDict, Field
 from xr_ai_hub import FrameUnavailable
+from xr_ai_models import VLMService
 from xr_ai_tools import Tool, ToolSet
-from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool
+from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool, ImageFrame
+from xr_ai_tools.image import ImageRegistry
 from xr_ai_tools.rag import RAGTools, RetrieveRequest, RetrieveResult
 from xr_ai_tools.types import EmptyRequest, StrictRequest
 from xr_ai_tools.vision import (
@@ -70,6 +74,45 @@ class TimerResult(BaseModel):
     elapsed_s: int
     remaining_s: int
     expired: bool
+
+
+class _TemperatureDisplay(BaseModel):
+    """The number and unit transcribed from an instrument display."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    value: float | None = Field(allow_inf_nan=False)
+    unit: str | None
+
+
+class _TeaImageQueryTool(ImageQueryTool):
+    """Use one image source and VLM for ordinary views and structured heat reads."""
+
+    def __init__(self, *, images: ImageRegistry, vlm: VLMService, system_prompt: str) -> None:
+        super().__init__(images=images, vlm=vlm, system_prompt=system_prompt)
+        self._images = images
+        self._vlm = vlm
+        self._system_prompt = system_prompt
+
+    async def _read_temperature(self, request: ImageQueryRequest) -> ImageQueryResult:
+        try:
+            image = self._images.resolve(request.image)
+        except (LookupError, ValueError):
+            return ImageQueryResult(text="Image input unavailable — please retry.", available=False)
+        try:
+            response = await self._vlm.ask_image(
+                image,
+                request.query,
+                system_prompt=self._system_prompt,
+                response_schema=_TemperatureDisplay.model_json_schema(),
+            )
+        except (HTTPError, RuntimeError, ValueError, LookupError, TypeError, AttributeError):
+            return ImageQueryResult(text="VLM server unavailable — please retry.", available=False)
+        if response.finish_reason == "length":
+            return ImageQueryResult(text="The temperature reading was truncated.", available=False)
+        if not isinstance(response.content, str) or not response.content.strip():
+            return ImageQueryResult(text="The visual input did not produce an answer.", available=False)
+        return ImageQueryResult(text=response.content)
 
 
 class TemperatureVerifyRequest(StrictRequest):
@@ -161,27 +204,10 @@ def participant_current_view_tool(
         raise ValueError("timeout_s must be positive")
 
     async def inspect(request: CurrentViewRequest) -> ImageQueryResult:
-        try:
-            async with asyncio.timeout(timeout_s):
-                frame = await current_frame.execute(
-                    CurrentFrameRequest(participant_id=participant_id)
-                )
-                return await image_query.execute(
-                    ImageQueryRequest(
-                        image=frame.image,
-                        query=request.question,
-                    )
-                )
-        except FrameUnavailable as exc:
-            return ImageQueryResult(
-                text=f"Unable to inspect the current frame: {exc}",
-                available=False,
-            )
-        except TimeoutError:
-            return ImageQueryResult(
-                text="Unable to inspect the current frame before the vision timeout.",
-                available=False,
-            )
+        _, result = await _participant_view(
+            participant_id, current_frame, image_query.execute, request, timeout_s=timeout_s
+        )
+        return result
 
     return Tool(
         "current_view",
@@ -191,6 +217,29 @@ def participant_current_view_tool(
         inspect,
         render_result=lambda result: result.text,
     )
+
+
+async def _participant_view(
+    participant_id: str,
+    current_frame: CurrentFrameTool,
+    query: Callable[[ImageQueryRequest], Awaitable[ImageQueryResult]],
+    request: CurrentViewRequest,
+    *,
+    timeout_s: float,
+) -> tuple[ImageFrame | None, ImageQueryResult]:
+    """Inspect a participant's frame and keep its identity for native checks."""
+    try:
+        async with asyncio.timeout(timeout_s):
+            frame = await current_frame.execute(CurrentFrameRequest(participant_id=participant_id))
+            result = await query(ImageQueryRequest(image=frame.image, query=request.question))
+            return frame, result
+    except FrameUnavailable as exc:
+        return None, ImageQueryResult(text=f"Unable to inspect the current frame: {exc}", available=False)
+    except TimeoutError:
+        return None, ImageQueryResult(
+            text="Unable to inspect the current frame before the vision timeout.",
+            available=False,
+        )
 
 
 def rag_lookup_tool(
@@ -270,15 +319,23 @@ def temperature_verify_tool(
         request: TemperatureVerifyRequest,
     ) -> TemperatureVerifyResult:
         target_c = float(session.state["target_temperature_c"])
-        reading_c = (
-            request.reading
-            if request.unit == "celsius"
-            else (request.reading - 32) * 5 / 9
-        )
+        if request.unit == "celsius":
+            return TemperatureVerifyResult(
+                reading_c=request.reading,
+                target_c=target_c,
+                ready=request.reading >= target_c,
+            )
+        # Compare the incoming decimal values exactly. Converting to a
+        # binary float before comparing can put equal readings below target.
+        reading_c = (Fraction(str(request.reading)) - 32) * 5 / 9
         return TemperatureVerifyResult(
-            reading_c=reading_c,
+            reading_c=float(reading_c),
             target_c=target_c,
-            ready=reading_c >= target_c,
+            ready=(
+                reading_c >= Fraction(str(target_c))
+                if math.isfinite(target_c)
+                else float(reading_c) >= target_c
+            ),
         )
 
     return Tool(

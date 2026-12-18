@@ -270,6 +270,12 @@ class ForegroundAgent(Agent):
         *,
         timestamp_us: int | None = None,
     ) -> tuple[str, list[str], bool]:
+        if ctx is not None:
+            unit = await self._guidance._declare_instrument_unit(
+                participant_id, ctx.metadata.message_id, query,
+            )
+            if unit is not None:
+                return f"I'll use {unit.capitalize()} for the instrument display.", [], False
         turn = self._prepare_turn(
             participant_id,
             query=query,
@@ -386,12 +392,12 @@ class ForegroundAgent(Agent):
                 system_prompt=f"{agent.system_prompt}\n{self._prompt}".strip(),
                 tool_names=tuple(name for name, _tool in background_items),
             )
+        state = self._guidance.workflow.project(step, session.state)
+        if declaration := session._instrument_unit:
+            state["instrument_unit"] = declaration.unit
         return _PreparedTurn(
             agent=agent,
-            user_message=_json(
-                request=query,
-                state=self._guidance.workflow.project(step, session.state),
-            ),
+            user_message=_json(request=query, state=state),
             tools=tools,
             route="tea",
         )
