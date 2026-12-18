@@ -54,12 +54,9 @@ async def test_sample_does_not_register_model_health_probes(
         if "clef" not in expected_probes:
             profile.entries.pop("decision")
             workflow = yaml.safe_load(config.workflow_config.read_text())
-            workflow["steps"] = [
-                step for step in workflow["steps"]
-                if step["id"] not in {"fill_water", "start_steeping", "steep_timer"}
-            ]
-            workflow["steps"][0]["next"] = "heat_water"
-            workflow["steps"][-1].pop("next")
+            identify = next(step for step in workflow["steps"] if step["id"] == "identify")
+            identify.pop("next")
+            workflow["steps"] = [identify]
             config.workflow_config = tmp_path / "workflow.yaml"
             config.workflow_config.write_text(yaml.safe_dump(workflow))
         monkeypatch.setattr(app, "load_models_config", Mock(return_value=profile))
@@ -129,6 +126,38 @@ async def test_tea_startup_requires_clef_for_water_and_immersion(step_id, monkey
     config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
     with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*start_steeping.*requires? .*Clef.*decision"):
         await app.run_app(config)
+
+
+async def test_tea_temperature_startup_requires_declared_vlm_schema_support(monkeypatch):
+    from xr_ai_models import load_models_config
+
+    sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
+    monkeypatch.syspath_prepend(str(sample / "worker"))
+    app = importlib.import_module("tea_making_worker.app")
+    models = load_models_config(sample / "yaml/models.local.json")
+    models.vlm("vlm").adapter.capabilities.pop("json_schema")
+    workflow = app.load_workflow(sample / "yaml/workflow.yaml")
+    with pytest.raises(ValueError, match="vlm.*json_schema"):
+        await app._run_worker(None, models, workflow, None, None)
+
+
+async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeypatch, tmp_path):
+    from xr_ai_models import load_models_config
+
+    sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
+    monkeypatch.syspath_prepend(str(sample / "worker"))
+    app = importlib.import_module("tea_making_worker.app")
+    recipe = yaml.safe_load((sample / "yaml/workflow.yaml").read_text())
+    heat = next(step for step in recipe["steps"] if step["id"] == "heat_water")
+    heat.pop("next")
+    recipe["task"]["start_step"] = heat["id"]
+    recipe["steps"] = [heat]
+    path = tmp_path / "heat.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    models = load_models_config(sample / "yaml/models.local.json")
+    models.entries.pop("decision")
+    with pytest.raises(ValueError, match="heat_water.*Clef.*decision"):
+        app._make_observation_decisions(app.load_workflow(path), models)
 
 
 @pytest.mark.parametrize("sample, package, preset", [

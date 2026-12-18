@@ -11,11 +11,21 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from .spec import StateField, Step, Workflow
 
 _TOKEN = re.compile(r"{{\s*([a-z][a-z0-9_-]*)\s*(?:\|\s*([a-z][a-z0-9_-]*))?\s*}}")
+
+
+_DisplayUnit = Literal["celsius", "fahrenheit"]
+
+
+@dataclass(frozen=True, slots=True)
+class _InstrumentUnitDeclaration:
+    unit: _DisplayUnit
+    turn_id: str
+    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +52,20 @@ class WorkflowSession:
     notices: list[str] = field(default_factory=list)
     events: list[WorkflowEvent] = field(default_factory=list)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    _temperature_frames: dict[str, tuple[int, int]] = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
+    _temperature_scope: object = field(
+        default_factory=object, init=False, repr=False, compare=False,
+    )
+    _instrument_unit: _InstrumentUnitDeclaration | None = field(
+        default=None, init=False, repr=False, compare=False,
+    )
+
+    def _leave_temperature_scope(self) -> None:
+        self._temperature_frames.clear()
+        self._temperature_scope = object()
+        self._instrument_unit = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +146,7 @@ class WorkflowStore:
         session.active = False
         session.step_id = None
         session.evidence_hits = 0
+        session._leave_temperature_scope()
         session.notices.clear()
         session.revision += 1
         message = f"{self.workflow.name} guidance reset."
@@ -206,6 +231,22 @@ class WorkflowStore:
                 f"matched={outcome} consecutive={session.evidence_hits}/{step.evidence.consecutive}"
             ),
         )
+
+    def _set_instrument_unit(
+        self, session: WorkflowSession, declaration: _InstrumentUnitDeclaration,
+    ) -> None:
+        previous = session._instrument_unit
+        session._instrument_unit = declaration
+        if previous is None or previous.unit != declaration.unit:
+            step = self.active_step(session)
+            if step.is_complete(session.state):
+                notice = self._render_state(step.complete_message, session.state)
+                session.notices[:] = [pending for pending in session.notices if pending != notice]
+                session.state["heating_started"] = False
+            session.evidence_hits = 0
+            session.revision += 1
+            session.next_tick = 0.0
+        self._event(session, "temperature.unit_declared", declaration.unit)
 
     def commit(
         self,
@@ -293,6 +334,7 @@ class WorkflowStore:
         session.next_tick = 0.0
         session.notices.clear()
         session.evidence_hits = 0
+        session._leave_temperature_scope()
         session.revision += 1
         self._event(session, "step.enter", message)
         self._event(session, event, message)
@@ -304,6 +346,7 @@ class WorkflowStore:
         next_step: str | None,
         message: str,
     ) -> None:
+        session._leave_temperature_scope()
         if next_step is None:
             session.active = False
             session.step_id = None

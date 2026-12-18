@@ -753,3 +753,80 @@
   expected_effective_updates: {}
   expected_evidence_hits: 1
   expected_complete: false
+
+- name: temperature-confirms-two-readable-celsius-frames
+  kind: observation
+  step: heat_water
+  readings:
+    - {value: 95, unit: "°C"}
+    - {value: 97, unit: "ºC"}
+  expected_evidence_hits: 2
+  expected_complete: true
+  expected_effective_updates: {heating_started: true}
+
+- name: temperature-recognizes-fahrenheit-abbreviation
+  kind: observation
+  step: heat_water
+  readings:
+    - {value: 210, unit: "deg F"}
+  expected_evidence_hits: 1
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-declared-scale-applies-to-bare-degree
+  kind: observation
+  step: heat_water
+  declared_unit: fahrenheit
+  readings:
+    - {value: 210, unit: "°"}
+  expected_evidence_hits: 1
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-bare-degree-needs-declaration
+  kind: observation
+  step: heat_water
+  readings:
+    - {value: 210, unit: "°"}
+  expected_evidence_hits: 0
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-declaration-applies-to-null-unit
+  kind: observation
+  step: heat_water
+  declared_unit: fahrenheit
+  readings:
+    - {value: 210, unit: null}
+  expected_evidence_hits: 1
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-declaration-cannot-override-a-wattage-unit
+  kind: observation
+  step: heat_water
+  declared_unit: fahrenheit
+  readings:
+    - {value: 210, unit: W}
+  expected_evidence_hits: 0
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-abstains-on-fragmentary-scale-word
+  kind: observation
+  step: heat_water
+  readings:
+    - {value: 95, unit: Cel}
+  expected_evidence_hits: 0
+  expected_complete: false
+  expected_effective_updates: {}
+
+- name: temperature-declaration-cannot-override-visible-scale
+  kind: observation
+  step: heat_water
+  declared_unit: celsius
+  readings:
+    - {value: 210, unit: F}
+  expected_evidence_hits: 0
+  expected_complete: false
+  expected_effective_updates: {}
