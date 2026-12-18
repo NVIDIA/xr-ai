@@ -18,6 +18,8 @@ dependencies = [
     "anyio>=4.0",
     # Keep an exact pin so model and tokenizer revisions remain reproducible.
     "pocket-tts==4.0.1",
+    # Pocket TTS 4.0.1 uses Tokenizer.get_vocab_size(), absent from tokenizers 1.0.
+    "tokenizers>=0.21,<1.0",
     # The PyPI build includes CUDA libraries on Linux so one environment can
     # run the configured GPU path or fall back to CPU execution.
     "torch>=2.5.0",
