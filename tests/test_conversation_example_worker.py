@@ -31,6 +31,8 @@ from xr_ai_models import (
     ChatStreamEvent,
     DecisionAnswer,
     DecisionResponse,
+    ModelsConfig,
+    STTSpec,
     VLMService,
     load_models_config,
 )
@@ -1786,6 +1788,9 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     worker_log.parent.mkdir()
     monkeypatch.setattr(app, "setup_logging", lambda _name: worker_log)
     models = load_models_config(_SAMPLE_DIR / "yaml" / "models.json")
+    # Exercise the batch-STT path: swap the sample's speaker ASR entry for an stt entry.
+    entries = {name: spec for name, spec in models.entries.items() if name != "speaker_stt"}
+    models = ModelsConfig({**entries, "stt": STTSpec(base_url="http://127.0.0.1:8103")})
     monkeypatch.setattr(app, "load_models_config", lambda _path: models)
     monkeypatch.setattr(app, "load_voice_gate_config", lambda _path: VoiceGateConfig())
     monkeypatch.setattr(voice_runtime_module, "make_stt", lambda _models, _name: stt)

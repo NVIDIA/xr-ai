@@ -273,7 +273,8 @@ updating to enable enrollment-preserving overload recovery on both sides.
 
 Configure model IDs, device, precision, host, port and session capacity
 in `services/speaker-stt/speaker_stt.yaml`. The default HTTP base URL is
-`http://127.0.0.1:8102`. Keep the unauthenticated private streaming endpoint on
+`http://127.0.0.1:8102`; workers reach it through their model profile's
+`speaker_stt` entry. Keep the unauthenticated private streaming endpoint on
 a loopback or trusted interface. Hardware profiles or `CUDA_VISIBLE_DEVICES`
 select a GPU; the generic configuration uses the first visible GPU. From the
 repository root, start it with:

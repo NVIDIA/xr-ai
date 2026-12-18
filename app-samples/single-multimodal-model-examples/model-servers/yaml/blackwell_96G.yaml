@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Model servers of the single-multimodal-model app samples on this GPU profile: speaker ASR, Pocket TTS and the
+# Cosmos VLM, the services this group's samples ask for. Ports, models and images come from each service's own YAML
+# under services/; this file places and sizes them. Tune them together on the target GPU.
+# With explicit KV bytes, utilization is startup admission, not a total-memory cap.
+speaker-stt:
+  cuda_visible_devices: '0'
+tts:
+  cuda_visible_devices: '0'
+vlm:
+  gpu_memory_utilization: 0.23
+  kv_cache_memory_bytes: 1610612736
+  max_num_seqs: 4

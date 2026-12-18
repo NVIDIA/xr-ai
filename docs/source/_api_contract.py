@@ -59,6 +59,7 @@ PUBLIC_API_EXCLUSIONS = (
     "xr_ai_models.presets.nemotron_ocr",
     "xr_ai_models.presets.parakeet_stt",
     "xr_ai_models.presets.pocket_tts",
+    "xr_ai_models.presets.speaker_stt",
     "xr_ai_runtime.agent",
     "xr_ai_runtime.events",
     "xr_ai_runtime.runtime",

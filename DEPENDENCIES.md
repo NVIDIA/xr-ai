@@ -998,6 +998,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `xr-ai-app[video]` → [`xr-ai-app`](app-sdk/xr-ai-app/) (local, editable)
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
   - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
   - `xr-ai-conversation` → [`xr-ai-conversation`](agent-sdk/xr-ai-conversation/) (local, editable)
@@ -1094,6 +1095,68 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `nemotron3-nano-llm-server` → [`nemotron3-nano-llm-server`](services/nemotron3-nano-llm/) (local, editable)
     - `vlm-server` → [`vlm-server`](services/vlm-server/) (local, editable)
 - Commands: none
+
+### App Samples
+
+#### `xr-ai-app-samples-single-multimodal-model-examples` — [`app-samples/single-multimodal-model-examples/`](app-samples/single-multimodal-model-examples/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `single-multimodal-model-examples` → `launch:main`
+
+#### `xr-ai-app-samples-single-multimodal-model-servers` — [`app-samples/single-multimodal-model-examples/model-servers/`](app-samples/single-multimodal-model-examples/model-servers/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `single_multimodal_model_servers` → `main:run`
+
+#### `xr-ai-app-sample-simple-vlm` — [`app-samples/single-multimodal-model-examples/simple-vlm/`](app-samples/single-multimodal-model-examples/simple-vlm/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `xr-ai-app` → [`xr-ai-app`](app-sdk/xr-ai-app/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `simple_vlm_app` → `app:main`
+
+### App Sdk
+
+#### `xr-ai-app` — [`app-sdk/xr-ai-app/`](app-sdk/xr-ai-app/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `httpx>=0.27`
+  - `loguru>=0.7`
+  - `nemo-relay>=0.10.0,<0.11`
+  - `pydantic>=2.10`
+  - `pyyaml>=6.0`
+  - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
+  - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
+  - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
+  - `xr-ai-models` → [`xr-ai-models`](agent-sdk/xr-ai-models/) (local, editable)
+  - `xr-ai-tools[frames]` → [`xr-ai-tools`](agent-sdk/xr-ai-tools/) (local, editable)
+  - `xr-ai-voice` → [`xr-ai-voice`](agent-sdk/xr-ai-voice/) (local, editable)
+  - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
+- Optional dependency groups:
+  - `video`:
+    - `opencv-contrib-python-headless>=4.8,<5`
+- Commands:
+  - `xr-ai-dev` → `xr_ai_app.devkit.__main__:main`
 
 <!-- END GENERATED PYTHON DEPENDENCY MAP -->
 

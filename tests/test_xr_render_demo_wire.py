@@ -144,7 +144,8 @@ def test_models_config_loads() -> None:
     """The bundled model config parses and exposes the expected names."""
     cfg = load_models_config(_MODELS_CONFIG)
     llm_spec      = cfg.llm("llm")
-    assert set(cfg.entries) == {"llm", "tts", "vlm"}
+    assert set(cfg.entries) == {"llm", "speaker_stt", "tts", "vlm"}
+    assert cfg.stt("speaker_stt").base_url == "http://127.0.0.1:8102"
     tts_spec      = cfg.tts("tts")
     vlm_spec      = cfg.vlm("vlm")
 

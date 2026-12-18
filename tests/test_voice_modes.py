@@ -24,25 +24,24 @@ from xr_ai_voice._processors.io import _VoiceIOProcessor
 from xr_ai_voice._processors.speaker_stt import _SpeakerSttProcessor
 from xr_ai_voice._processors.vad_stt import VadConfig
 from xr_ai_voice._processors.voice_gate import VoiceGateProcessor
-from xr_ai_voice._speaker_client import _select_speaker_asr
+from xr_ai_voice._speaker_client import _wait_for_speaker_asr
 from xr_ai_voice._transport import HubVoiceTransport
 from xr_ai_voicegate import load_voice_gate_config
 
 
-def _config(tmp_path, mode, *, speaker=True, stop_enabled=True):
+def _config(tmp_path, mode, *, stop_enabled=True):
     path = tmp_path / "voice_gate.yaml"
     path.write_text(yaml.safe_dump({
         "mode": mode, "magic_phrases": ["hey assistant"], "listening_chime": False,
-        "speaker": {"enabled": speaker, "backend": "required"}, "stop_commands_enabled": stop_enabled,
+        "stop_commands_enabled": stop_enabled,
     }))
     return load_voice_gate_config(path)
 
 
 @pytest.mark.parametrize("mode", ["always_on", "wake_only", "conversation", "hybrid"])
-def test_mode_does_not_choose_or_disable_asr_backend(tmp_path, mode):
+def test_mode_reaches_speaker_session_config(tmp_path, mode):
     cfg = _config(tmp_path, mode)
     assert cfg._mode == mode and cfg._speaker.mode == mode
-    assert cfg._speaker.backend == "required"
     assert (cfg._conversation is not None) is (mode in {"conversation", "hybrid"})
 
 
@@ -116,7 +115,7 @@ def test_followup_disabled_or_at_expiry_never_authorizes(tmp_path, grace, onset)
 async def test_complete_speaker_turn_acknowledges_wake_once(tmp_path, mode):
     from xr_ai_voice._frames import _SpeakerTurnFrame
 
-    gate = VoiceGateProcessor(cfg=_config(tmp_path, mode), tts=SimpleNamespace())
+    gate = VoiceGateProcessor(cfg=_config(tmp_path, mode), tts=SimpleNamespace(), use_speaker_asr=True)
     gate.push_frame = AsyncMock()
     gate._emit_chime = AsyncMock()
     await gate.process_frame(_SpeakerTurnFrame(
@@ -144,15 +143,14 @@ async def test_custom_wake_prefixed_controls_keep_split_wake_behavior(tmp_path, 
     path = tmp_path / "voice_gate.yaml"
     path.write_text(yaml.safe_dump({
         "mode": "hybrid", "magic_phrases": ["hey agent"], "listening_chime": False,
-        "speaker": {"enabled": use_speaker},
         "conversation": {"start_phrase": "Hey agent, let's start talking",
                          "stop_phrase": "Hey agent, let's stop talking", "require_wake_phrase": True},
     }))
     cfg = load_voice_gate_config(path)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=use_speaker)
     gate.push_frame = AsyncMock()
     selection = _Selection(cfg._speaker) if use_speaker else None
-    audio = _SpeakerSttProcessor(cfg=cfg._speaker) if use_speaker else None
+    audio = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker) if use_speaker else None
     if audio:
         async def forward(frame, *_args):
             await gate.process_frame(frame, FrameDirection.DOWNSTREAM)
@@ -213,14 +211,13 @@ async def test_custom_wake_prefixed_controls_keep_split_wake_behavior(tmp_path, 
 @pytest.mark.parametrize("stop_enabled", [False, True])
 async def test_actual_gate_and_selection_sequences_match_modes(tmp_path, use_speaker, mode, stop_enabled):
     from pipecat.frames.frames import InterruptionFrame
-    cfg = _config(tmp_path, mode, speaker=use_speaker, stop_enabled=stop_enabled)
-    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
-    gate._use_speaker_asr = use_speaker
+    cfg = _config(tmp_path, mode, stop_enabled=stop_enabled)
+    gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace(), use_speaker_asr=use_speaker)
     gate.push_frame = AsyncMock()
     captions = AsyncMock()
     gate._on_conversation_transcript = captions
     selection = _Selection(cfg._speaker) if use_speaker else None
-    audio = _SpeakerSttProcessor(cfg=cfg._speaker) if use_speaker else None
+    audio = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker) if use_speaker else None
     if audio:
         async def forward(frame, *_args):
             await gate.process_frame(frame, FrameDirection.DOWNSTREAM)
@@ -288,7 +285,7 @@ async def test_actual_gate_and_selection_sequences_match_modes(tmp_path, use_spe
 
 @pytest.mark.asyncio
 async def test_always_on_overlay_ignores_existing_wake_phrases_consistently(tmp_path):
-    cfg = _config(tmp_path, "always_on", speaker=False)
+    cfg = _config(tmp_path, "always_on")
     gate = VoiceGateProcessor(cfg=cfg, tts=SimpleNamespace())
     gate._emit_text_response = AsyncMock()
     try:
@@ -318,9 +315,7 @@ async def test_protocol3_peer_is_rejected_without_audio_or_reuse():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("backend", ["auto", "required"])
-async def test_old_service_health_is_not_absence_or_silent_batch_fallback(tmp_path, backend):
-    from dataclasses import replace
+async def test_old_service_health_fails_instead_of_waiting():
     requests = []
     async def peer(reader, writer):
         requests.append(await reader.readuntil(b"\r\n\r\n"))
@@ -331,10 +326,8 @@ async def test_old_service_health_is_not_absence_or_silent_batch_fallback(tmp_pa
         writer.close()
         await writer.wait_closed()
     async with await asyncio.start_server(peer, "127.0.0.1", 0) as server:
-        cfg = replace(_config(tmp_path, "hybrid")._speaker,
-                      base_url=f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}", backend=backend)
         with pytest.raises(RuntimeError, match="incompatible service"):
-            await _select_speaker_asr(cfg)
+            await _wait_for_speaker_asr(f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}", 1.0)
     assert len(requests) == 1 and requests[0].startswith(b"GET /health ")
 
 
@@ -342,7 +335,7 @@ async def test_old_service_health_is_not_absence_or_silent_batch_fallback(tmp_pa
 def test_effective_grace_policy_rejected_before_backend_allocation(tmp_path, grace):
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({"mode": "hybrid", "magic_phrases": ["hey assistant"],
-                                    "followup_grace_s": grace, "speaker": {"enabled": True}}))
+                                    "followup_grace_s": grace}))
     with pytest.raises(ValueError, match="finite and non-negative"):
         load_voice_gate_config(path)
 
@@ -353,7 +346,7 @@ async def test_late_one_turn_cannot_cross_departure_or_shutdown(tmp_path, leavin
     from pipecat.frames.frames import InputAudioRawFrame
     from xr_ai_voice._frames import ParticipantJoinedFrame, _SpeakerTurnFrame
     cfg = _config(tmp_path, "hybrid")
-    processor = _SpeakerSttProcessor(cfg=cfg._speaker)
+    processor = _SpeakerSttProcessor(base_url="http://127.0.0.1:8102", cfg=cfg._speaker)
     entered, release = asyncio.Event(), asyncio.Event()
     async def feed(*_args):
         entered.set()
@@ -418,10 +411,6 @@ async def test_real_speaker_producer_websocket_hybrid_to_runtime_without_enrollm
     }), log_level="error", ws="websockets-sansio"))
     serving = asyncio.create_task(http.serve(sockets=[listener]))
     cfg = _config(tmp_path, "hybrid")
-    from dataclasses import replace
-    object.__setattr__(cfg, "_speaker", replace(
-        cfg._speaker, base_url=f"http://127.0.0.1:{port}",
-    ))
     accepted, captions, acknowledgements = [], AsyncMock(), asyncio.Queue()
     processed = asyncio.Queue()
     async def accept(query):
@@ -433,7 +422,7 @@ async def test_real_speaker_producer_websocket_hybrid_to_runtime_without_enrollm
     pipeline, _worker = _build_voice_pipeline(
         transport=transport, stt=None, tts=SimpleNamespace(), io_processor=output,
         vad_cfg=VadConfig(silence_duration=0.3, stop_probe_after_s=0), voice_gate_cfg=cfg,
-        on_final_transcript=captions, use_speaker_asr=True,
+        on_final_transcript=captions, speaker_base_url=f"http://127.0.0.1:{port}",
     )
     audio, gate = pipeline.processors[2:4]
     async def forward(frame, *_args):
