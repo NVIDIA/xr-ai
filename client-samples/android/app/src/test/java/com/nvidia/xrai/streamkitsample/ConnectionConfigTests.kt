@@ -17,9 +17,16 @@ class ConnectionConfigTests {
         Mockito.`when`(application.getSharedPreferences("streamkit.settings", 0))
             .thenReturn(Mockito.mock(SharedPreferences::class.java))
         val model = AppViewModel(application)
+        val defaultTokenURL = "https://192.168.1.100:8080/token"
+        assertEquals("wss://192.168.1.100:8080", model.connectionConfig().liveKitURL)
+        assertEquals(defaultTokenURL, model.connectionConfig().tokenURL)
+
         model.hubURL = "https://hub.example:8080"
         model.liveKitURL = " wss://[2001:db8::1]:7883/signal "
         assertEquals("wss://[2001:db8::1]:7883/signal", model.connectionConfig().liveKitURL)
+        assertEquals(defaultTokenURL, model.connectionConfig().tokenURL)
+
+        model.tokenServerURL = " "
         assertNull(model.connectionConfig().tokenURL)
 
         model.tokenServerURL = " https://issuer.example/tenant/token?region=local "

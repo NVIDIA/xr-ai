@@ -395,6 +395,7 @@ def test_reused_livekit_checks_https_with_the_development_ca(monkeypatch, reject
     else:
         _stack._require_reused_livekit_https('["/leaf", "/key", "/root"]')
     create_context.assert_called_once_with(cafile="/root")
+    assert context.minimum_version == ssl.TLSVersion.TLSv1_2
     connect.assert_called_once_with(("127.0.0.1", 7883), timeout=2)
     context.wrap_socket.assert_called_once_with(socket_context.__enter__.return_value, server_hostname="127.0.0.1")
 

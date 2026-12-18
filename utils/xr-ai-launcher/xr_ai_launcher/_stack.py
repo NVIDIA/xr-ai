@@ -652,6 +652,7 @@ def _require_reused_livekit_https(tls_paths: str) -> None:
     address = ("127.0.0.1", 7883)
     try:
         context = ssl.create_default_context(cafile=root_ca)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         with socket.create_connection(address, timeout=2) as connection:
             with context.wrap_socket(connection, server_hostname=address[0]):
                 pass

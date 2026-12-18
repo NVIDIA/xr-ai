@@ -340,7 +340,8 @@ async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
     paths = _tls_cli.prepare_for_hub(config)
     assert paths is not None
     leaf_path, _, root_path = paths
-    assert "dev.example.com" in _tls._cert_san_entries(_cert(leaf_path))
+    san = _cert(leaf_path).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert x509.DNSName("dev.example.com") in san
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps(paths))
     monkeypatch.setattr(
         _web_server,

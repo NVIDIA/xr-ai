@@ -182,7 +182,9 @@ struct CameraLifecycleTests {
 
     @Test func missingAndInvalidEndpointsFailBeforeSDKConnect() async throws {
         let signaling = try #require(URL(string: "wss://livekit.example"))
-        var attempts: [(LiveKitConfig, StreamError)] = [(LiveKitConfig(liveKitURL: signaling), .missingToken)]
+        var attempts: [(LiveKitConfig, StreamKit.StreamError)] = [
+            (LiveKitConfig(liveKitURL: signaling), .missingToken),
+        ]
         for value in [
             "ws://127.0.0.1", "https://livekit.example", "wss://user@livekit.example",
             "wss://livekit.example#fragment", "wss://livekit.example:65536", "wss://under_score.example",
