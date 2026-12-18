@@ -403,22 +403,23 @@ With a TLS certificate, the standalone service exposes client token issuance,
 WSS and a certificate confirmation page at `/` on port 7883 by default. Outside
 `--dev`, it also starts the loopback issuer on TCP 7884. DeviceIOHub connects to
 `lk_internal_url` and sends a POST to `lk_token_url` for its room token. The
-bundled POST issuer trusts local processes to request a token for the configured
-hub identity and room. The public GET endpoint issues client tokens and reserves
-the hub identity.
+bundled POST issuer accepts loopback requests with the `X-XR-AI-Hub-Request: 1`
+header that DeviceIOHub sends. It issues tokens for the configured hub identity
+and room. The public GET endpoint issues client tokens and reserves the hub
+identity.
 
-DeviceIOHub serves the web page and provides the public token and signaling URLs
-at `/connection-config.json`. Omitted fields are left blank in the browser. In
-stock samples, an HTTPS listener on TCP 8080 forwards the page and public CA
-to DeviceIOHub and tokens and signaling to LiveKit. With custom hub YAML,
-configure the URLs for the deployed services independently.
+The web frontend (`web_frontend`) serves the web page, public CA at `/cert` and
+browser settings at `/connection-config.json`. Its YAML owns the public listener
+and the HTTP and WebSocket routes to configured upstreams. Stock samples start
+it on TCP 8080 and prepare a shared development CA and server leaf before
+starting LiveKit. DeviceIOHub connects to the token issuer and signaling service
+directly.
 
-For stock sample configurations, the launcher prepares a shared development CA
-and signed server leaf before starting LiveKit and the hub. DeviceIOHub serves
-the public root at `/cert` and can load separately supplied `cert_file` and
-`key_file` files. Configure `web_server_tls: false` when a reverse proxy
-terminates HTTPS in front of the hub. Set public browser endpoint URLs
-independently from the hub's listener.
+Deployments can run the frontend independently with their own assets,
+certificate, browser defaults and upstream routes. A custom DeviceIOHub
+configuration can also serve browser files directly using its own
+`web_client_dir`, `web_client_livekit_url` and `web_client_token_url` settings.
+Omitted browser fields are left blank.
 
 For runtime symptoms and fixes, refer to
 {doc}`Troubleshooting </guides/troubleshooting>`.

@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import collections
-import os
 import signal
 import sys
 import time
@@ -135,23 +134,20 @@ async def main(ready_file: Path | None = None) -> None:
             logger.info("Video recording enabled  out_dir={}", rc.out_dir)
 
         web_scheme = "https" if cfg.web_server_tls else "http"
-        sample_gateway = bool(os.environ.get("_XR_AI_SAMPLE_HUB_WEB_PORT"))
         if cfg.enable_web_server and cfg.web_client_livekit_url:
-            suffix = " (ready when the sample client URL appears)" if sample_gateway else ""
-            logger.info("Browser LiveKit : {}{}", cfg.web_client_livekit_url, suffix)
+            logger.info("Browser LiveKit : {}", cfg.web_client_livekit_url)
         if cfg.enable_web_server and cfg.web_client_token_url:
             logger.info("Browser Token   : configured")
         logger.info("Hub LiveKit     : {}", cfg.lk_internal_url)
         logger.info("Room            : {}", cfg.room_name)
         if cfg.enable_web_server:
-            if sample_gateway:
-                logger.info("Hub web backend : loopback TCP {} behind the sample client URL", cfg.web_server_port)
-            else:
-                host = cfg.web_server_host
-                host = "localhost" if host in {"0.0.0.0", "::"} else host
-                if ":" in host:
-                    host = f"[{host}]"
-                logger.info("Web client      : {}://{}:{}", web_scheme, host, cfg.web_server_port)
+            host = cfg.web_server_host
+            host = "localhost" if host in {"0.0.0.0", "::"} else host
+            if ":" in host:
+                host = f"[{host}]"
+            logger.info("Web client      : {}://{}:{}", web_scheme, host, cfg.web_server_port)
+        else:
+            logger.info("DeviceIOHub web server is disabled")
         if _recorder is not None:
             logger.info("Recording       : {}", rc.out_dir)
 

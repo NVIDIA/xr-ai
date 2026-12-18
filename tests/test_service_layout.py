@@ -433,11 +433,17 @@ def test_standalone_livekit_project_installs_without_the_hub() -> None:
     metadata = tomllib.loads((project / "pyproject.toml").read_text())["project"]
     assert metadata["scripts"] == {
         "livekit_server": "livekit_server.__main__:run",
-        "xr_ai_sample_https": "livekit_server._sample_https:run",
     }
     assert "device-io-hub" not in metadata["dependencies"]
     assert (project / "livekit_server/__main__.py").is_file()
-    assert (project / "livekit_server/_sample_https.py").is_file()
+
+def test_standalone_frontend_installs_without_hub_or_livekit() -> None:
+    project = _ROOT / "services/web-frontend"
+    metadata = tomllib.loads((project / "pyproject.toml").read_text())["project"]
+    assert metadata["scripts"] == {"web_frontend": "web_frontend.__main__:run"}
+    assert all(not any(name in dependency for name in ("livekit", "device-io-hub", "cloudxr"))
+               for dependency in metadata["dependencies"])
+    assert (project / "web_frontend/__main__.py").is_file()
 
 
 def test_sample_process_projects_resolve() -> None:
@@ -607,6 +613,17 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
     (defaults, default_options), (configured, configured_options) = launches
     assert default_options["start_local_livekit"] is True
     assert configured_options["start_local_livekit"] is False
+    expected_frontend = (
+        "yaml/web_frontend.yaml" if sample_name == "xr-render-demo"
+        else "../../services/web-frontend/web_frontend.yaml"
+    )
+    assert default_options["frontend_config"] == expected_frontend
+    assert configured_options["frontend_config"] is None
+    if sample_name == "xr-render-demo":
+        assert next(p for p in defaults if p.name == "cloudxr").environment == {
+            "XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING": "1",
+        }
+        assert next(p for p in configured if p.name == "cloudxr").environment == {}
     assert next(p for p in defaults if p.name == "hub").config == "yaml/device_io_hub.yaml"
     assert next(p for p in configured if p.name == "hub").config == selected
     assert [(p.name, p.project, p.command) for p in configured] == [
@@ -649,19 +666,44 @@ def test_sample_passes_explicit_health_port(sample_name, extra, port, monkeypatc
         sample._parser().parse_args(["--health-port", "invalid"])
     assert error.value.code == 2
     sample.run([*extra, *(["--health-port", str(port)] if port is not None else [])])
-    assert launches == [{"health_port": port, "start_local_livekit": True}]
+    options, = launches
+    assert options["health_port"] == port
+    assert options["start_local_livekit"] is True
+    expected_frontend = (
+        "yaml/web_frontend.yaml" if sample_name == "xr-render-demo"
+        else "../../services/web-frontend/web_frontend.yaml"
+    )
+    assert options["frontend_config"] == expected_frontend
+
+
+def test_native_render_uses_a_frontend_without_browser_assets(monkeypatch):
+    from web_frontend.config import load_config
+
+    sample = _load_module("render_native_frontend", "agent-samples/xr-render-demo/main.py")
+    captured = []
+    monkeypatch.setattr(sample, "setup_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sample, "run_stack", lambda processes, base, **kwargs: captured.append((processes, kwargs)))
+    monkeypatch.setattr(sample, "read_device_profile", lambda _: "auto-native")
+    monkeypatch.setattr(sample, "_ensure_lovr_bin", lambda: None)
+    monkeypatch.setattr(sample, "_ensure_web_vendor", lambda: pytest.fail("native clients do not use the web app"))
+    sample.run([])
+    (processes, options), = captured
+    assert options["frontend_config"] == "yaml/native_frontend.yaml"
+    config = load_config(sample._BASE / options["frontend_config"])
+    assert config.web_client_dir is None
+    assert all(route.path != "/sign_in" for route in config.routes)
+    assert next(process for process in processes if process.name == "cloudxr").environment == {}
+
 
 
 def test_render_custom_hub_keeps_browser_assets_deployment_owned(tmp_path, monkeypatch):
     sample = _load_module("render_deployment_assets", "agent-samples/xr-render-demo/main.py")
-    monkeypatch.delenv(sample._NO_WEB_CLIENT_ENV, raising=False)
     monkeypatch.setattr(sample, "setup_logging", lambda *args, **kwargs: None)
     monkeypatch.setattr(sample, "run_stack", lambda *args, **kwargs: None)
     monkeypatch.setattr(sample, "_ensure_lovr_bin", lambda: None)
     monkeypatch.setattr(sample, "read_device_profile", lambda _: pytest.fail("deployment owns browser configuration"))
     monkeypatch.setattr(sample, "_ensure_web_vendor", lambda: pytest.fail("must not build sample-owned browser assets"))
     sample.run(["--hub-config", str(tmp_path / "hub.yaml")])
-    assert sample._NO_WEB_CLIENT_ENV not in os.environ
 
 
 def test_render_demo_declares_only_application_processes() -> None:
@@ -698,8 +740,9 @@ def test_sample_hub_projects_resolve() -> None:
         assert (sample_root / project).resolve() == _HUB_PROJECT
 
 
-def test_hub_configuration_web_client_paths_resolve(monkeypatch) -> None:
+def test_browser_client_paths_resolve_in_hub_reference_and_sample_frontends(monkeypatch) -> None:
     from device_io_hub._config_loader import load_config
+    from web_frontend.config import load_config as load_frontend_config
 
     reference_path = _HUB_PROJECT / "device_io_hub.yaml"
     monkeypatch.setattr(
@@ -715,11 +758,12 @@ def test_hub_configuration_web_client_paths_resolve(monkeypatch) -> None:
     )
     assert {path.parents[1].name for path in config_paths} == _SAMPLE_WEB_CLIENTS.keys()
     for config_path in config_paths:
-        config = yaml.safe_load(config_path.read_text())
         sample = config_path.parents[1].name
-        assert (config_path.parent / config["web_client_dir"]).resolve() == (
-            _SAMPLE_WEB_CLIENTS[sample]
+        frontend_config = (
+            config_path.with_name("web_frontend.yaml") if sample == "xr-render-demo"
+            else _ROOT / "services/web-frontend/web_frontend.yaml"
         )
+        assert load_frontend_config(frontend_config).web_client_dir == _SAMPLE_WEB_CLIENTS[sample]
 
 
 def test_tracked_text_has_no_retired_service_paths() -> None:

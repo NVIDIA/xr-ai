@@ -70,9 +70,6 @@ _BASE = Path(__file__).resolve().parent
 _WORKER_CONFIG = "yaml/xr_render_demo_worker.yaml"
 _CLOUDXR_CONFIG = "yaml/cloudxr_runtime.yaml"
 
-# Must match _config_loader.NO_WEB_CLIENT_ENV.
-_NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
-
 
 # ── Process stack ─────────────────────────────────────────────────────────────
 #
@@ -107,12 +104,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return _parser().parse_args(sys.argv[1:] if argv is None else argv)
 
 
-def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -> list[Process]:
+def _build_processes(
+    *, capture: bool = False, hub_config: Path | None = None, frontend_cloudxr: bool = False,
+) -> list[Process]:
     processes = [
         Process("hub",        "../../services/device-io-hub",                "device_io_hub",
                 config=hub_config or "yaml/device_io_hub.yaml"),
         Process("cloudxr",    "../../services/cloudxr-runtime",               "cloudxr_runtime",
-                config="yaml/cloudxr_runtime.yaml"),
+                config="yaml/cloudxr_runtime.yaml",
+                environment={"XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING": "1"} if frontend_cloudxr else {}),
         Process("video-memory", "../../services/video-memory-service", "video_memory_service",
                 config="yaml/video_memory_service.yaml"),
         Process("scene",      "scene",                                "xr_render_scene",
@@ -324,15 +324,26 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     setup_logging("orchestrator", namespace="xr-render-demo")
+    frontend_config = None
+    frontend_cloudxr = False
     if hub_config is None:
-        if is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG)):
-            os.environ[_NO_WEB_CLIENT_ENV] = "1"
-            logger.info("native device profile: web client page disabled, skipping vendor build")
-        else:
+        frontend_cloudxr = not is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG))
+        if frontend_cloudxr:
+            frontend_config = "yaml/web_frontend.yaml"
             _ensure_web_vendor()
+        else:
+            frontend_config = "yaml/native_frontend.yaml"
+            logger.info("native device profile: web client page disabled, skipping vendor build")
     _ensure_lovr_bin()
-    run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-              health_port=args.health_port, start_local_livekit=hub_config is None)
+    processes = _build_processes(
+        capture=args.session_recording,
+        hub_config=hub_config,
+        frontend_cloudxr=frontend_cloudxr,
+    )
+    run_stack(
+        processes, _BASE, health_port=args.health_port, start_local_livekit=hub_config is None,
+        frontend_config=frontend_config,
+    )
 
 
 if __name__ == "__main__":

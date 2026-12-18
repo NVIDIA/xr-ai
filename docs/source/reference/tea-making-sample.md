@@ -53,9 +53,9 @@ uv sync
 uv run tea_making_sample
 ```
 
-Open the sample client URL printed by the launcher, trust the shared
-development CA, allow camera and microphone access, and connect. Conversation
-mode is the default. Say “Start talking to me” once, then try:
+Open the web client URL printed by the launcher, trust the shared development
+CA, allow camera and microphone access, and connect. Conversation mode is the
+default. Say “Start talking to me” once, then try:
 
 ```text
 Help me make tea.

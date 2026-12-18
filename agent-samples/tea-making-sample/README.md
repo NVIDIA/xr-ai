@@ -53,8 +53,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
-and 18080 free for the stock launch.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, and
+8080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -95,11 +95,11 @@ network, use this alternative sample command:
 uv run tea_making_sample --expose-web-events
 ```
 
-Open the sample client URL printed by the launcher, accept the
-development certificate on first use, allow microphone and camera access, and
-connect. Say “Start talking to me,” then speak commands without a wake phrase.
-Say “Stop talking to me” to close the conversation. The optional event viewer is available at
-`http://127.0.0.1:8092` by default, and durable output is written below
+Open the web client URL printed by the launcher, accept the development
+certificate on first use, allow microphone and camera access, and connect. Say
+“Start talking to me,” then speak commands without a wake phrase. Say “Stop
+talking to me” to close the conversation. The optional event viewer is available
+at `http://127.0.0.1:8092` by default, and durable output is written below
 `artifacts/`.
 
 The local models remain running after the sample stops. From this directory,

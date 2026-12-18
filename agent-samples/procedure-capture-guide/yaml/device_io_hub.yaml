@@ -12,9 +12,5 @@ lk_internal_url: ws://127.0.0.1:7880
 # For a custom issuer or port, start LiveKit independently and use --hub-config.
 lk_token_url: http://127.0.0.1:7884/token
 
-# ── Web client server ─────────────────────────────────────────────────────────
-enable_web_server: true
-web_server_port:   8080
-web_client_dir:    ../../../client-samples/web
-web_client_livekit_url: "wss://{host}:8080"
-web_client_token_url: "https://{host}:8080/token"
+# The web frontend serves the stock browser page.
+enable_web_server: false

@@ -62,8 +62,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
-and 18080 free for the stock launch.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, and
+8080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -95,16 +95,16 @@ audio, and data-channel traffic, opt in explicitly:
 uv run simple_vlm_example --session-recording
 ```
 
-Open the sample client URL printed by the launcher, allow microphone
-and camera access, and connect. After the agent reports ready, say
-“Start talking to me,” then speak questions without a wake phrase.
-Say “Stop talking to me” to close the conversation. Typed questions
-remain available without opening a voice conversation. With `--session-recording`, each connection is recorded under
-`~/.local/share/xr-ai/captures/simple-vlm-example/` and its raw bundle is finalized when the
-participant disconnects or the stack stops. For a captioned MP4, disconnect the
-participant and wait for rendering to finish before stopping the stack; shutdown
-finalizes active raw bundles without starting new renders. The normal command writes no
-session recording.
+Open the web client URL printed by the launcher, allow microphone and camera
+access, and connect. After the agent reports ready, say “Start talking to me,”
+then speak questions without a wake phrase. Say “Stop talking to me” to close
+the conversation. Typed questions remain available without opening a voice
+conversation. With `--session-recording`, each connection is recorded under
+`~/.local/share/xr-ai/captures/simple-vlm-example/` and its raw bundle is
+finalized when the participant disconnects or the stack stops. For a captioned
+MP4, disconnect the participant and wait for rendering to finish before stopping
+the stack; shutdown finalizes active raw bundles without starting new renders.
+The normal command writes no session recording.
 
 The local models remain running after the sample stops. From this directory,
 stop them with `uv run --project model-servers simple_vlm_example_model_servers --stop`.

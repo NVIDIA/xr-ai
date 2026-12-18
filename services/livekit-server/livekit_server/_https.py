@@ -60,10 +60,16 @@ def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
 
     @app.post("/token", status_code=201)
     async def get_hub_token(request: Request, response: Response, join: dict[str, str]) -> dict:
+        rejection = None
         if request.client is None or request.client.host != "127.0.0.1" or "origin" in request.headers:
-            raise HTTPException(status_code=403, detail="The hub token issuer accepts local services only")
-        if join.get("participant_identity") != cfg.hub_identity or join.get("room_name") != cfg.room_name:
-            raise HTTPException(status_code=403, detail="The requested hub identity or room does not match this issuer")
+            rejection = "The hub token issuer accepts local services only"
+        elif request.headers.get("x-xr-ai-hub-request") != "1":
+            rejection = "The hub token issuer requires X-XR-AI-Hub-Request: 1"
+        elif join.get("participant_identity") != cfg.hub_identity or join.get("room_name") != cfg.room_name:
+            rejection = "The requested hub identity or room does not match this issuer"
+        if rejection is not None:
+            logger.warning("Rejected a hub token request: {}", rejection)
+            raise HTTPException(status_code=403, detail=rejection)
         response.headers["Cache-Control"] = "no-store"
         token = make_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, cfg.hub_identity)
         return {

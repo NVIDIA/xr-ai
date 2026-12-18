@@ -75,15 +75,6 @@ def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field,
             load_config()
 
 
-def test_sample_binds_the_hub_backend_to_loopback(tmp_path, monkeypatch):
-    path = tmp_path / "device_io_hub.yaml"
-    path.write_text("web_server_host: 0.0.0.0\nweb_server_port: 8080\n")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
-    monkeypatch.setenv("_XR_AI_SAMPLE_HUB_WEB_PORT", "18080")
-    config = load_config()
-    assert (config.web_server_host, config.web_server_port) == ("127.0.0.1", 18080)
-
-
 @pytest.mark.parametrize("port", [0, 65536, "8080", True])
 def test_web_connection_config_rejects_invalid_cloudxr_port(port):
     from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
@@ -92,21 +83,17 @@ def test_web_connection_config_rejects_invalid_cloudxr_port(port):
         LiveKitConnectorConfig(web_client_cloudxr_port=port)
 
 
-def test_stock_samples_use_the_shared_https_port():
-    from urllib.parse import urlsplit
-
+def test_stock_hub_configs_leave_web_serving_to_the_frontend():
     root = Path(__file__).resolve().parents[1] / "agent-samples"
-    samples = (
+    configs = list(root.glob("*/yaml/device_io_hub.yaml"))
+    assert {path.parents[1].name for path in configs} == {
         "conversation-example", "lab-instrument-monitoring", "procedure-capture-guide",
         "simple-vlm-example", "tea-making-sample", "xr-render-demo",
-    )
-    configs = [root / name / "yaml/device_io_hub.yaml" for name in samples]
+    }
     for path in configs:
         data = yaml.safe_load(path.read_text())
-        for key in ("web_client_livekit_url", "web_client_token_url"):
-            assert urlsplit(data[key]).port == data["web_server_port"] == 8080, path
-        if path.parent.parent.name == "xr-render-demo":
-            assert data["web_client_cloudxr_port"] == 8080
+        assert data["enable_web_server"] is False, path
+        assert "web_client_dir" not in data, path
 
 
 def test_web_connection_config_accepts_plaintext_loopback_signaling():
@@ -136,17 +123,6 @@ def test_web_connection_config_rejects_invalid_urls(tmp_path, monkeypatch, field
 
     with pytest.raises(ValueError, match=field):
         load_config()
-
-
-def test_stock_webxr_browser_config_identifies_same_origin_signaling(tmp_path, monkeypatch):
-    from device_io_hub.transport.livekit._web_server import _build_app
-    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
-    from fastapi.testclient import TestClient
-
-    cfg = LiveKitConnectorConfig(web_client_dir=str(tmp_path), web_client_cloudxr_port=8080)
-    monkeypatch.setenv("_XR_AI_SAMPLE_CLOUDXR_GATEWAY", "1")
-    with TestClient(_build_app(cfg, None)) as client:
-        assert client.get("/connection-config.json").json() == {"cloudXRPort": 8080, "cloudXRSameOrigin": True}
 
 
 @pytest.mark.parametrize(("overrides", "expected"), [

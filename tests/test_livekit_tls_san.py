@@ -273,26 +273,14 @@ def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     assert b"PRIVATE KEY" not in exposed
 
 
-@pytest.mark.parametrize("web_config", [
-    "",
-    "enable_web_server: false",
-    "enable_web_server: true\nweb_server_tls: false",
-    "enable_web_server: true\ncert_file: custom.crt\nkey_file: custom.key",
-])
-def test_preflight_skips_hubs_without_development_https(cert_env: Path, web_config: str) -> None:
-    config = cert_env / "device_io_hub.yaml"
-    config.write_text(web_config)
-
-    assert _tls_cli.prepare_for_hub(config) is None
-    assert not _tls._ROOT_CERT_FILE.exists()
-
-
 def test_preflight_cli_handles_keyboard_interrupt(monkeypatch, capsys) -> None:
-    def interrupt(_config):
+    def interrupt(_config, _frontend):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(_tls_cli, "prepare_for_hub", interrupt)
-    monkeypatch.setattr(sys, "argv", ["xr_ai_dev_tls", "--config", "device_io_hub.yaml"])
+    monkeypatch.setattr(_tls_cli, "hub_web_port", interrupt)
+    monkeypatch.setattr(sys, "argv", [
+        "check_hub_web_settings", "--config", "device_io_hub.yaml", "--frontend-config", "frontend.yaml",
+    ])
 
     with pytest.raises(SystemExit) as caught:
         _tls_cli.run()
@@ -335,10 +323,7 @@ def test_cache_provisioning_waits_for_another_owner(cert_env: Path, monkeypatch)
 async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
     cert_env: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = cert_env / "device_io_hub.yaml"
-    config.write_text("enable_web_server: true\nweb_server_extra_sans: dev.example.com\n")
-    paths = _tls_cli.prepare_for_hub(config)
-    assert paths is not None
+    paths = _tls.ensure_development_certificates(("dev.example.com",))
     leaf_path, _, root_path = paths
     san = _cert(leaf_path).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     assert x509.DNSName("dev.example.com") in san
@@ -614,3 +599,18 @@ def test_loader_coerces_extra_sans(
     monkeypatch.setattr("sys.argv", ["prog", "--config", str(cfg_file)])
 
     assert load_config().web_server_extra_sans == expected
+
+
+
+def test_frontend_preflight_rejects_mismatched_cert_and_key(standalone_https_config, cert_env, monkeypatch, capsys):
+    from web_frontend.__main__ import run
+
+    other_key = cert_env / "other-key.pem"
+    _tls._write_private_key(other_key, rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    config = cert_env / "frontend.yaml"
+    config.write_text(f"cert_file: {standalone_https_config.cert_file}\nkey_file: {other_key}\n")
+    monkeypatch.setattr(sys, "argv", ["web_frontend", "--config", str(config), "--check-config"])
+    with pytest.raises(SystemExit) as error:
+        run()
+    assert error.value.code == 1
+    assert "KEY_VALUES_MISMATCH" in capsys.readouterr().err

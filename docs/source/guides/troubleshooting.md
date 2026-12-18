@@ -396,20 +396,19 @@ in the sample's worker YAML (`simple_vlm_example_worker.yaml` or
 owned by `xr_ai_voice.VoiceAgent`.
 
 (web-client-empty-response)=
-### Browser reports an empty response on the hub port
+### Browser reports an empty response on the frontend port
 
 **Symptom:** opening the web client reports `ERR_EMPTY_RESPONSE`, or an HTTP
 client reports an empty reply.
 
-**Cause:** plain HTTP sent to the hub's HTTPS listener can produce this error.
-HTTPS is enabled by default. Check the URL scheme against the hub's launch
-output.
+**Cause:** plain HTTP sent to the frontend's HTTPS listener can produce this
+error. Check the URL scheme against the frontend's launch output.
 
-**Fix:** open the sample client URL printed by the launcher, including
-`https://` and the port. For example, the default sample listener uses
-`https://<host>:8080`. Refer to {ref}`tls-for-the-web-client` for trusting the
-development certificate on the client device. If the configured URL still
-fails, inspect the hub's log using the failed-run procedure above.
+**Fix:** open the web client URL printed by the launcher, including `https://`
+and the port. The stock web frontend uses `https://<host>:8080`. Refer to
+{ref}`tls-for-the-web-client` for trusting the development certificate on the
+client device. If the configured URL still fails, inspect the frontend log using
+the failed-run procedure above.
 
 ### Browser client connects but no audio or no video
 
@@ -468,9 +467,9 @@ WebSocket reports a TLS error (e.g. `NSURLErrorServerCertificateUntrusted`,
 `-1202`, "The certificate for this server is invalid").
 
 **Cause:** the LiveKit Swift SDK cannot bypass certificate validation, so the
-hub's development root CA must be trusted at the OS level.
+development root CA must be trusted at the OS level.
 
-**Fix:** install the hub's certificate as a trusted profile on the device:
+**Fix:** install the development root CA as a trusted profile on the device:
 
 1. In Safari on the device, open `https://<host>:8080/cert` and tap
    **Show Details → visit this website** past the certificate warning.
@@ -480,35 +479,33 @@ hub's development root CA must be trusted at the OS level.
    Enable Full Trust** for the new certificate.
 
 If step 4 shows no toggle, remove the installed profile via **VPN & Device
-Management**, restart the hub, and install `/cert` again. Older xr-ai builds
-used `web-server.crt` itself as the trust profile. DeviceIOHub detects that
-legacy CA-as-server certificate and migrates it to `root-ca.crt` plus a signed
-`CA:FALSE` server leaf with a clear `TLS: migrating legacy CA-as-server`
-message. This migration requires one root reinstall; later server-leaf changes
-do not.
+Management**, restart the sample, and install `/cert` again. Older xr-ai builds
+used `web-server.crt` itself as the trust profile. Development TLS preparation
+detects that legacy CA-as-server certificate and migrates it to `root-ca.crt`
+plus a signed `CA:FALSE` server leaf with a clear
+`TLS: migrating legacy CA-as-server` message. This migration requires one root
+reinstall; later server-leaf changes do not.
 
-If the toggle was enabled but the wss handshake still fails with
-`errSSLBadCert` or NSURLErrorDomain `-1202` and a message like *"pretending
-to be 192.168.1.42"* (that is, the IP you typed into the app), the
-server leaf's SubjectAlternativeName doesn't cover that IP. The hub detects
-local IPv4 addresses via a UDP-connect probe and auto-regenerates only the leaf
-whenever the SAN is missing one (logged as `TLS: generated server leaf …`); just
-restart the hub. The already installed root remains valid. If the dialed address
-is absent from the leaf,
-add it to `web_server_extra_sans` in `device_io_hub.yaml` and restart. Refer to
-{doc}`Networking </getting_started/networking>` for details.
-To force leaf regeneration, delete `~/.local/share/xr-ai/web-server.crt` and
-`web-server.key` before restarting. Do not delete `root-ca.crt` or `root-ca.key`
-unless you intend to reinstall the root on every client.
+If the toggle was enabled but the wss handshake still fails with `errSSLBadCert`
+or NSURLErrorDomain `-1202` and a message like *"pretending to be 192.168.1.42"*
+(that is, the IP you typed into the app), the server leaf's
+SubjectAlternativeName doesn't cover that IP. Restart the sample to refresh the
+leaf for detected local addresses. For an address that detection misses, add it
+to `extra_sans` in the frontend YAML and restart the sample. The installed root
+remains valid after a leaf refresh. Refer to {doc}`Networking
+</getting_started/networking>` for details. To force leaf regeneration, delete
+`~/.local/share/xr-ai/web-server.crt` and `web-server.key` before restarting. Do
+not delete `root-ca.crt` or `root-ca.key` unless you intend to reinstall the
+root on every client.
 
 If TLS succeeds and LiveKit responds with HTTP 401 or "no permissions to access
 the room", check that the client token was issued for the configured LiveKit
 deployment and room. A reverse proxy in front of LiveKit must preserve the SDK's
-`Authorization: Bearer` header during validation and signaling. The bundled
-HTTPS listener on port 8080 forwards that header for stock samples.
+`Authorization: Bearer` header during validation and signaling. The web frontend
+on port 8080 forwards that header for stock samples.
 
 Repeat the install step per hub host, or replace the auto-generated certificate
-with a public-CA certificate via `cert_file` and `key_file` in `device_io_hub.yaml`
+with a public-CA certificate via `cert_file` and `key_file` in the frontend YAML
 for production.
 
 ### iOS and visionOS — microphone or camera is interrupted

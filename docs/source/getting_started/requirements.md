@@ -184,12 +184,12 @@ setups:
   {ref}`configured LiveKit server <configured-livekit-server>` with a token
   issuer. Open the web client at the WSL distribution's `eth0` address, which
   may change across reboots. Microphone capture needs a secure context. Prefer
-  the hub's default HTTPS web server (`https://<eth0-ip>:8080`). The HTTPS
-  origin is secure once you trust the hub's development root CA (download it
-  from `https://<eth0-ip>:8080/cert`, or copy `~/.local/share/xr-ai/root-ca.crt`
-  out of the WSL filesystem via `\\wsl$\`, then install it into the Windows
-  certificate store). On a plain-HTTP hub path (`web_server_tls: false`), the
-  report's workaround is whitelisting the exact origin in
+  the web frontend at `https://<eth0-ip>:8080`. The HTTPS origin is secure once
+  you trust the development root CA (download it from
+  `https://<eth0-ip>:8080/cert`, or copy `~/.local/share/xr-ai/root-ca.crt` out
+  of the WSL filesystem via `\\wsl$\`, then install it into the Windows
+  certificate store). For HTTP with `development_tls: false`, the report's
+  workaround is whitelisting the exact origin in
   `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; the HTTPS route
   was not exercised in the report.
 

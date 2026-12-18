@@ -225,8 +225,8 @@ async def _run(
         if is_native_profile(profile):
             logger.info("native device profile {}, skipping WSS proxy", profile)
             await stop
-        elif os.environ.get("_XR_AI_SAMPLE_CLOUDXR_GATEWAY") == "1":
-            logger.info("WebRTC signaling is served by the sample HTTPS listener")
+        elif os.environ.get("XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING") == "1":
+            logger.info("WebRTC signaling is served by the web frontend")
             await stop
         else:
             await _wss.run(layout.install_dir / "certs", stop)

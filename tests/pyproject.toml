@@ -23,6 +23,7 @@ dependencies = [
     "xr-ai-web-events",
     "device-io-hub",
     "xr-ai-livekit-server",
+    "xr-ai-web-frontend",
     "xr-ai-dev-tls",
     "xr-ai-livekit-http",
     "xr-ai-launcher",
@@ -32,6 +33,7 @@ dependencies = [
     "xr-ai-vad",
     "xr-ai-voicegate",
     "xr-ai-vllm",
+    "xr-ai-web-proxy",
     "xr-render-demo-eval",
     "xr-render-demo-worker",
     "xr-render-scene",
@@ -75,6 +77,8 @@ xr-ai-logging         = { path = "../utils/xr-ai-logging",              editable
 xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable = true }
 xr-ai-voicegate       = { path = "../utils/xr-ai-voicegate",            editable = true }
 xr-ai-vllm            = { path = "../utils/xr-ai-vllm",                 editable = true }
+xr-ai-web-frontend    = { path = "../services/web-frontend",            editable = true }
+xr-ai-web-proxy       = { path = "../utils/xr-ai-web-proxy",            editable = true }
 xr-render-demo-eval   = { path = "../agent-samples/xr-render-demo/eval",   editable = true }
 xr-render-demo-worker = { path = "../agent-samples/xr-render-demo/worker", editable = true }
 xr-render-scene       = { path = "../agent-samples/xr-render-demo/scene",  editable = true }
@@ -111,6 +115,7 @@ source_pkgs = [
     "speaker_stt",
     "stt_server",
     "video_memory_service",
+    "web_frontend",
     "xr_ai_conversation",
     "xr_ai_dev_tls",
     "xr_ai_hub",
@@ -128,6 +133,7 @@ source_pkgs = [
     "xr_ai_voice",
     "xr_ai_voicegate",
     "xr_ai_web_events",
+    "xr_ai_web_proxy",
 ]
 
 [tool.coverage.report]

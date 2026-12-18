@@ -139,6 +139,7 @@ def _materialize_worker_config(
 def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
+    frontend_config = "../../services/web-frontend/web_frontend.yaml" if hub_config is None else None
     setup_logging("orchestrator", namespace="tea-making-sample")
     logging.getLogger(__name__).info(
         "launch selection expose_web_events=%s",
@@ -150,7 +151,8 @@ def run(argv: Sequence[str] | None = None) -> None:
             expose_web_events=args.expose_web_events,
         )
         run_stack(_build_processes(worker_config, capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port, start_local_livekit=hub_config is None)
+                  health_port=args.health_port, start_local_livekit=hub_config is None,
+                  frontend_config=frontend_config)
 
 
 if __name__ == "__main__":

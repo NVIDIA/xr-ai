@@ -106,7 +106,7 @@ class TestVerboseFlag:
 
 def test_setup_logging_drops_websocket_handshake_debug_with_room_tokens(tmp_path, monkeypatch):
     monkeypatch.setenv("XR_AI_LOG_ROOT", str(tmp_path))
-    path = setup_logging("sample-https")
+    path = setup_logging("web-frontend")
     logging.getLogger("websockets.client").debug("Authorization: Bearer private-room-token")
     logging.getLogger("websockets.client").warning("Connection failed")
     logger.complete()

@@ -1547,9 +1547,10 @@ def test_cli_selects_guide_with_independent_session_recording(
     configured_path = expected_path.parent if directory else expected_path
     monkeypatch.chdir(tmp_path)
 
-    def launch(processes, base, *, health_port, start_local_livekit):
+    def launch(processes, base, *, health_port, start_local_livekit, frontend_config):
         assert health_port is None
         assert start_local_livekit is True
+        assert (base / frontend_config).is_file()
         assert [p.name for p in processes] == expected
         assert processes[-1].command == "procedure_capture_guide_worker"
         requests.append(json.loads(processes[-1].config.read_text()))

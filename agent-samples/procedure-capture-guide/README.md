@@ -48,8 +48,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
-and 18080 free for the stock launch.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, and
+8080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -74,17 +74,16 @@ Alternatively, use the installed entry point:
 uv run procedure_capture_guide --mode capture
 ```
 
-Open the sample client URL printed by the launcher and connect. Enable
-the microphone and use live video or on-demand image capture. Say **start
-capture**, narrate the demonstration, then say **stop capture**. Repeat
-these commands to record another task without reconnecting. The worker announces
-"Capture started." and "Capture stopped." Media-quality notifications can be
-spoken during recording; finalization is silent.
-Before recording, optionally say **check setup** for a spoken frame-rate
-and resolution report. See the
+Open the web client URL printed by the launcher and connect. Enable the
+microphone and use live video or on-demand image capture. Say **start capture**,
+narrate the demonstration, then say **stop capture**. Repeat these commands to
+record another task without reconnecting. The worker announces "Capture
+started." and "Capture stopped." Media-quality notifications can be spoken
+during recording; finalization is silent. Before recording, optionally say
+**check setup** for a spoken frame-rate and resolution report. See the
 [media-check reference](https://nvidia.github.io/xr-ai/latest/reference/procedure-capture-guide.html#optional-setup-check-and-recording-alerts).
-On connection, the worker explains the commands once.
-Other speech while idle does not trigger a reply.
+On connection, the worker explains the commands once. Other speech while idle
+does not trigger a reply.
 
 Recorded procedures are saved under
 `artifacts/sessions/<session-id>/` (frames, captions,

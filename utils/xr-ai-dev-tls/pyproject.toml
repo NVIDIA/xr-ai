@@ -12,7 +12,7 @@ requires-python = ">=3.11,<3.15"
 dependencies = ["cryptography>=42.0", "loguru", "pyyaml>=6.0"]
 
 [project.scripts]
-xr_ai_dev_tls = "xr_ai_dev_tls.__main__:run"
+check_hub_web_settings = "xr_ai_dev_tls.__main__:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["xr_ai_dev_tls"]

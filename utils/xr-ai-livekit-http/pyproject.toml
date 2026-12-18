@@ -14,8 +14,11 @@ dependencies = [
     "httpx>=0.27",
     "livekit-api>=1.0",
     "loguru",
-    "websockets>=15.0",
+    "xr-ai-web-proxy",
 ]
+
+[tool.uv.sources]
+xr-ai-web-proxy = { path = "../xr-ai-web-proxy", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["xr_ai_livekit_http"]

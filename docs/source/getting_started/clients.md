@@ -248,8 +248,9 @@ encodes the room and participant identity. A pasted JWT skips the fetch.
 
 (self-signed-certificate-trust)=
 The default HTTPS server leaf is signed by a development root CA stored under
-`~/.local/share/xr-ai/`. Install the public root from the hub's `/cert` endpoint
-in the client trust store. Use a public or managed certificate for production.
+`~/.local/share/xr-ai/`. Install the public root from the frontend's `/cert`
+endpoint in the client trust store. Use a public or managed certificate for
+production.
 
 (web-basic-sample)=
 ## Web
@@ -259,9 +260,10 @@ from jsDelivr. Open `https://<host>:8080` and use the prefilled **LiveKit URL**
 and **Token URL**. The published track's dimensions determine the camera
 preview's aspect ratio.
 
-For Web and WebXR served by DeviceIOHub, set `web_client_livekit_url` and
-`web_client_token_url` independently in the hub YAML. If you host either page
-separately, serve `connection-config.json` beside `index.html`.
+The web frontend reads browser endpoints from `client_defaults` in its own YAML.
+When DeviceIOHub serves the page, set `web_client_livekit_url` and
+`web_client_token_url` in its YAML. A separately hosted page reads
+`connection-config.json` beside `index.html`.
 
 ```json
 {
@@ -289,8 +291,8 @@ The link shows **LiveKit cert accepted** after a successful check.
 
 In stock XR Render, keep the **XR Host** and port on the page's host and port
 for CloudXR signaling. The optional `cloudXRPort` field sets the initial port.
-The stock launcher marks its CloudXR route as `cloudXRSameOrigin`. Omit that
-field when writing your own `connection-config.json`.
+The stock XR Render frontend YAML sets `cloudXRSameOrigin`. Omit that field when
+WebXR signaling uses a separate origin in your deployment.
 
 The Web-XR page uses same-origin bundles under
 `client-samples/web-xr/vendor/`. The xr-render orchestrator builds missing

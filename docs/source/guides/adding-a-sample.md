@@ -209,12 +209,19 @@ PROCESSES = [
 
 def run() -> None:
     setup_logging("orchestrator", namespace="<kebab-name>")
-    run_stack(PROCESSES, _BASE)
+    run_stack(
+        PROCESSES, _BASE, start_local_livekit=True,
+        frontend_config="../../services/web-frontend/web_frontend.yaml",
+    )
 
 
 if __name__ == "__main__":
     run()
 ```
+
+Copy the hub YAML from a stock sample and keep `enable_web_server: false`. For a
+CloudXR browser sample, use frontend YAML that declares the CloudXR WebSocket
+route and browser defaults.
 
 ## Raw-IPC worker `<snake_name>_worker/__main__.py`
 

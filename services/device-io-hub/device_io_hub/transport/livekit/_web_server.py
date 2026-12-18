@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import pathlib
 
 import uvicorn
@@ -105,8 +104,6 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
         defaults = {name: value for name, value in defaults.items() if value is not None}
         if app.state.development_root_ca is not None:
             defaults["developmentCA"] = True
-        if os.environ.get("_XR_AI_SAMPLE_CLOUDXR_GATEWAY") == "1":
-            defaults["cloudXRSameOrigin"] = True
         return JSONResponse(
             defaults,
             headers={"Cache-Control": "no-store"},
@@ -211,10 +208,9 @@ class WebServer:
                 f"Web server failed to start on {self._cfg.web_server_host}:{port} "
                 "— port already in use, or startup timed out."
             ) from self._serve_error
-        listener = "Hub loopback backend" if os.environ.get("_XR_AI_SAMPLE_HUB_WEB_PORT") else "Web server"
         logger.info(
-            "{} → {}://{}:{}  client={!r}",
-            listener, scheme, self._cfg.web_server_host, port,
+            "Web server → {}://{}:{}  client={!r}",
+            scheme, self._cfg.web_server_host, port,
             self._cfg.web_client_dir or "<no static dir>",
         )
         if root_ca is not None:

@@ -442,7 +442,7 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
 
     calls = []
     if outcome == "gateway":
-        monkeypatch.setenv("_XR_AI_SAMPLE_CLOUDXR_GATEWAY", "1")
+        monkeypatch.setenv("XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING", "1")
     process = SimpleNamespace(poll=lambda: 3 if outcome == "early_exit" else None)
     loop = asyncio.get_running_loop()
     monkeypatch.setattr(loop, "add_signal_handler", lambda *_: None)

@@ -59,8 +59,8 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, 8080,
-and 18080 free for the stock launch.
+tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, and
+8080 free for the stock launch.
 
 For a running server or custom hub YAML, use the [configured LiveKit setup].
 
@@ -92,16 +92,16 @@ audio, and data-channel traffic, opt in explicitly:
 uv run conversation_example --session-recording
 ```
 
-Open the sample client URL printed by the launcher and select
-**Connect**. Choose **Live video** or **On-demand images** under **Camera Mode**,
-then select **Start Microphone** and grant camera and microphone access when
-prompted. After the agent reports ready, say
-“Start talking to me,” then speak questions without a wake phrase.
-Say “Stop talking to me” to close the conversation. Typed questions
-remain available without opening a voice conversation. With `--session-recording`, each connection is recorded under
+Open the web client URL printed by the launcher and select **Connect**. Choose
+**Live video** or **On-demand images** under **Camera Mode**, then select
+**Start Microphone** and grant camera and microphone access when prompted. After
+the agent reports ready, say “Start talking to me,” then speak questions without
+a wake phrase. Say “Stop talking to me” to close the conversation. Typed
+questions remain available without opening a voice conversation. With
+`--session-recording`, each connection is recorded under
 `~/.local/share/xr-ai/captures/conversation-example/` and finalized when the
-participant disconnects or the stack stops. The normal command writes no
-session recording.
+participant disconnects or the stack stops. The normal command writes no session
+recording.
 
 The local models remain running after the sample stops. From this directory,
 stop them with:

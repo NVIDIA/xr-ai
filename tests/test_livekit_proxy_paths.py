@@ -16,8 +16,8 @@ from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from xr_ai_livekit_http import _proxy as _lk_proxy
 from xr_ai_livekit_http import mount_rtc_proxy
+from xr_ai_web_proxy import _relay
 
 
 @pytest.fixture(params=["ws://127.0.0.1:9750", "wss://lk.internal:7443/livekit"], ids=["local", "remote"])
@@ -71,7 +71,7 @@ def ws_targets(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, str
         targets.append((target, additional_headers))
         yield _ClosedUpstream()
 
-    monkeypatch.setattr(_lk_proxy.websockets, "connect", fake_connect)
+    monkeypatch.setattr(_relay.websockets, "connect", fake_connect)
     return targets
 
 

@@ -84,9 +84,10 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
     monkeypatch.chdir(tmp_path)
     requests = []
 
-    def launch(processes, base, *, health_port, start_local_livekit):
+    def launch(processes, base, *, health_port, start_local_livekit, frontend_config):
         assert health_port is None
         assert start_local_livekit is True
+        assert (base / frontend_config).is_file()
         assert [p.name for p in processes] == expected
         assert [p for p in processes if p.name == "capture"] == recording_processes
         assert base == _SAMPLE

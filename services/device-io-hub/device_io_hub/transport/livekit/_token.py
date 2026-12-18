@@ -24,10 +24,11 @@ async def request_room_token(cfg: LiveKitConnectorConfig) -> str:
     try:
         tls = {"verify": ssl.create_default_context()} if urlsplit(url).scheme == "https" else {}
         async with httpx.AsyncClient(timeout=5.0, trust_env=False, follow_redirects=False, **tls) as client:
-            async with client.stream("POST", url, json={
-                "participant_identity": cfg.identity,
-                "room_name": cfg.room_name,
-            }) as response:
+            async with client.stream(
+                "POST", url,
+                headers={"X-XR-AI-Hub-Request": "1"},
+                json={"participant_identity": cfg.identity, "room_name": cfg.room_name},
+            ) as response:
                 response.raise_for_status()
                 body = bytearray()
                 async for chunk in response.aiter_bytes(chunk_size=_MAX_TOKEN_RESPONSE_BYTES):
@@ -36,7 +37,12 @@ async def request_room_token(cfg: LiveKitConnectorConfig) -> str:
                     body.extend(chunk)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        hint = " Check that the hub room and identity match the issuer configuration." if status == 403 else ""
+        hint = ""
+        if status == 403:
+            hint = (
+                " Check that the hub room and identity match the issuer configuration."
+                " See the issuer logs for the reason it rejected the request."
+            )
         raise StartupError(f"LiveKit token issuer at {url} returned HTTP {status}.{hint}") from None
     except (httpx.RequestError, OSError) as exc:
         raise StartupError(

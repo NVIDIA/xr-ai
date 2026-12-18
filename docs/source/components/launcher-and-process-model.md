@@ -184,16 +184,16 @@ alive so the launcher can continue monitoring it.
 With `start_local_livekit=True`, the launcher probes `127.0.0.1:7880` for the
 stock hub configuration. If the endpoint is free, it starts the standalone
 LiveKit service before the declared stack. The service generates its signing key
-and secret and issues room tokens to the hub on loopback TCP 7884. Before
-starting either service, the launcher prepares cached TLS files if the hub uses
-development HTTPS. Before starting any child service, it validates the listener
-address, same-host URL templates, and WebXR port, checks for reserved ports, and
-tries binding the configured address. The sample HTTPS listener on the hub
-YAML's `web_server_port` forwards the page and public CA to DeviceIOHub, client
-token requests and signaling to LiveKit, and WebXR signaling to CloudXR when
-enabled. DeviceIOHub serves HTTPS on loopback TCP 18080. LiveKit uses loopback
-TCP 7883 for client HTTPS. The sample HTTPS listener starts after the declared
-services are ready.
+and secret and issues room tokens to the hub on loopback TCP 7884. With
+development TLS, LiveKit also uses loopback TCP 7883 for client HTTPS.
+
+The sample passes `frontend_config` to start the standalone web frontend. The
+launcher prepares the shared development TLS files and checks the frontend
+listener before starting services. The frontend starts after the declared
+services are ready. It serves browser files, the public CA and
+`/connection-config.json`. Its own YAML lists HTTP and WebSocket routes to
+LiveKit and, for XR Render's WebRTC profile, CloudXR. DeviceIOHub runs without a
+web listener in the stock stack.
 
 At shutdown, the launcher stops the LiveKit process it started after the other
 owned processes. A reused server stays running. It must provide the stock

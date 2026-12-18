@@ -78,14 +78,17 @@ dynamically.
 - CloudXR and the DeviceIOHub are **independent stacks**. CloudXR streams
   simulation and render content through the transport selected by the device
   profile; the hub handles agent media via LiveKit. XR Render routes both
-  services' web signaling through its sample HTTPS listener on port 8080.
+  services' web signaling through its web frontend on port 8080.
 - Standalone WebRTC profiles (`auto-webrtc` and `quest3`) start a WSS proxy on
   port 48322. Native profiles connect directly. To change the standalone proxy
   port, set `PROXY_PORT` in the configured env file, process environment, or
-  `cloudxr_env`, in that precedence order. Set `web_client_cloudxr_port` in
-  the hub YAML to prefill the matching port, or enter it in the Web-XR client.
-  With a separately started CloudXR runtime using the default proxy, set
-  `web_client_cloudxr_port: 48322`.
+  `cloudxr_env`, in that precedence order. Set `cloudXRPort` under
+  `client_defaults` in the frontend YAML to prefill the public port, or enter it
+  in the WebXR client. For a direct DeviceIOHub web server, the equivalent hub
+  key is `web_client_cloudxr_port`. When a frontend serves the WebXR route, set
+  `XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING=1` in the CloudXR process to delegate
+  public WebSockets to that frontend. With the launcher, set it in the CloudXR
+  `Process` environment.
 - After CloudXR is ready, activate its environment to run an OpenXR app against
   it. Run this in a separate terminal each time you start a new shell against a
   running stack:

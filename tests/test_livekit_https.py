@@ -19,8 +19,9 @@ from fastapi.testclient import TestClient
 from livekit.api import TokenVerifier
 from livekit_server._https import LocalTokenIssuer, _build_app, _build_local_issuer
 from livekit_server.config import LiveKitServerConfig
+from loguru import logger
 from starlette.websockets import WebSocketDisconnect
-from xr_ai_livekit_http import _proxy
+from xr_ai_web_proxy import _relay
 
 
 async def test_public_https_root_shows_certificate_confirmation():
@@ -99,24 +100,41 @@ async def test_bundled_local_issuer_only_issues_hub_tokens():
         await issuer.stop()
 
 
-@pytest.mark.parametrize(("remote", "headers"), [
-    ("192.0.2.5", {"X-Forwarded-For": "127.0.0.1"}),
-    ("127.0.0.1", {"Origin": "https://browser.test"}),
+_LOCAL_ONLY = "The hub token issuer accepts local services only"
+_MARKER_REQUIRED = "The hub token issuer requires X-XR-AI-Hub-Request: 1"
+_WRONG_ROOM_OR_IDENTITY = "The requested hub identity or room does not match this issuer"
+_HUB_MARKER = {"X-XR-AI-Hub-Request": "1"}
+
+
+@pytest.mark.parametrize(("remote", "headers", "wrong_identity", "detail"), [
+    ("192.0.2.5", {"X-Forwarded-For": "127.0.0.1", **_HUB_MARKER}, False, _LOCAL_ONLY),
+    ("127.0.0.1", {"Origin": "https://browser.test", **_HUB_MARKER}, False, _LOCAL_ONLY),
+    ("127.0.0.1", {}, False, _MARKER_REQUIRED),
+    ("127.0.0.1", {"X-XR-AI-Hub-Request": "unrecognized"}, False, _MARKER_REQUIRED),
+    ("127.0.0.1", _HUB_MARKER, True, _WRONG_ROOM_OR_IDENTITY),
 ])
-async def test_hub_token_rejects_remote_and_browser_requests(remote, headers):
+async def test_hub_token_rejection_logs_a_fixed_reason(remote, headers, wrong_identity, detail):
     cfg = LiveKitServerConfig("test-key", "test-secret-at-least-32-bytes-long")
     transport = httpx.ASGITransport(app=_build_local_issuer(cfg), client=(remote, 42345))
-    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
-        reply = await client.post("/token", headers=headers, json={
-            "participant_identity": cfg.hub_identity, "room_name": cfg.room_name,
-        })
+    identity = "unexpected-participant" if wrong_identity else cfg.hub_identity
+    warnings = []
+    sink = logger.add(warnings.append, level="WARNING", format="{message}")
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            reply = await client.post("/token", headers=headers, json={
+                "participant_identity": identity, "room_name": cfg.room_name,
+            })
+    finally:
+        logger.remove(sink)
 
     assert reply.status_code == 403
+    assert reply.json()["detail"] == detail
+    assert [warning.strip() for warning in warnings] == [f"Rejected a hub token request: {detail}"]
 
 
 @pytest.mark.parametrize(("response", "error"), [
     (httpx.Response(503, text="issuer response detail"), "HTTP 503"),
-    (httpx.Response(403, text="issuer response detail"), "room and identity match"),
+    (httpx.Response(403, text="issuer response detail"), "room and identity match.*issuer logs"),
     (httpx.Response(307, headers={"Location": "https://elsewhere.example/token"}), "HTTP 307"),
     (httpx.Response(200, content=b"x" * (64 * 1024 + 1)), "oversized response"),
     (httpx.Response(200, text="issuer response detail"), "returned no room token"),
@@ -214,7 +232,7 @@ async def test_standalone_signaling_uses_direct_websocket_without_browser_cookie
         connections.append((target, options))
         yield ClosedUpstream()
 
-    monkeypatch.setattr(_proxy.websockets, "connect", connect)
+    monkeypatch.setattr(_relay.websockets, "connect", connect)
     cfg = LiveKitServerConfig("test-key", "test-secret", lk_port_ws=7999)
     async with httpx.AsyncClient() as upstream:
         with TestClient(_build_app(cfg, upstream)) as client:
@@ -229,3 +247,24 @@ async def test_standalone_signaling_uses_direct_websocket_without_browser_cookie
     assert target.split("?")[0] == "ws://127.0.0.1:7999/rtc/v1"
     assert "cookie" not in options["additional_headers"]
     assert options["proxy"] is None
+
+
+
+async def test_standalone_livekit_denies_upstream_auth_failure_before_websocket_accept(monkeypatch):
+    from websockets import InvalidStatus
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+
+    @asynccontextmanager
+    async def reject(_target, **_options):
+        raise InvalidStatus(Response(401, "Unauthorized", Headers()))
+        yield
+
+    monkeypatch.setattr(_relay.websockets, "connect", reject)
+    cfg = LiveKitServerConfig("test-key", "test-secret")
+    async with httpx.AsyncClient() as upstream:
+        with TestClient(_build_app(cfg, upstream)) as client:
+            with pytest.raises(WebSocketDisconnect) as rejected:
+                with client.websocket_connect("/rtc"):
+                    pytest.fail("upstream rejected the handshake")
+    assert rejected.value.code == 1008

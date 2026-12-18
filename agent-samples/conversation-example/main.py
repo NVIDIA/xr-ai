@@ -83,10 +83,11 @@ PROCESSES = _build_processes()
 def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
+    frontend_config = "../../services/web-frontend/web_frontend.yaml" if hub_config is None else None
     setup_logging("orchestrator", namespace="conversation-example")
     run_stack(
         _build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-        health_port=args.health_port, start_local_livekit=hub_config is None,
+        health_port=args.health_port, start_local_livekit=hub_config is None, frontend_config=frontend_config,
     )
 
 

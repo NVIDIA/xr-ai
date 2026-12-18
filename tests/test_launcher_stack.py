@@ -10,7 +10,10 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
+import tomllib
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
@@ -196,8 +199,40 @@ class _FakePopen:
         return None
 
 
+@pytest.mark.parametrize(("uv_path", "output", "port"), [
+    ("/usr/bin/uv", "8096", 8096),
+    ("/usr/bin/uv", "", None),
+    (None, "8096", 8096),
+])
+def test_hub_web_preflight_passes_both_configs(monkeypatch, tmp_path, caplog, uv_path, output, port):
+    caplog.set_level("INFO", logger=_stack.__name__)
+    hub = _stack.Process("hub", "hub", "device_io_hub", config="hub.yaml")
+    frontend = _stack.Process("web-frontend", "frontend", "web_frontend", config="frontend.yaml")
+    cancellation = Mock()
+    preflight = Mock(return_value=output)
+    monkeypatch.setattr(_stack.shutil, "which", lambda _command: uv_path)
+    monkeypatch.setattr(_stack, "_run_preflight", preflight)
+
+    assert _stack._sample_hub_web_port(tmp_path, hub, frontend, cancellation) == port
+
+    assert str(tmp_path / "hub.yaml") in caplog.text
+    assert str(tmp_path / "frontend.yaml") in caplog.text
+    argv, process, checked_cancellation = preflight.call_args.args
+    assert (process, checked_cancellation) == (hub, cancellation)
+    assert argv[-4:] == [
+        "--config", str(tmp_path / "hub.yaml"), "--frontend-config", str(tmp_path / "frontend.yaml"),
+    ]
+    if uv_path:
+        project = Path(__file__).resolve().parents[1] / "utils/xr-ai-dev-tls/pyproject.toml"
+        scripts = tomllib.loads(project.read_text())["project"]["scripts"]
+        assert argv[:-5] == ["uv", "run", "--quiet", "--project", str(tmp_path / "hub")]
+        assert scripts[argv[-5]] == "xr_ai_dev_tls.__main__:run"
+    else:
+        assert argv[:-4] == [sys.executable, "-m", "xr_ai_dev_tls"]
+
+
 @pytest.mark.parametrize(("parallel", "use_tls"), [(False, True), (True, True), (False, False)])
-def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_path, parallel, use_tls):
+def test_stock_sample_prepares_tls_then_starts_livekit_hub_and_frontend(monkeypatch, tmp_path, parallel, use_tls):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(_stack, "load_credentials", Mock())
@@ -206,18 +241,19 @@ def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_
     monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     events = []
     specs = []
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=None))
     check_listener = Mock()
-    monkeypatch.setattr(_stack, "_check_sample_listener", check_listener)
+    monkeypatch.setattr(_stack, "_check_frontend", check_listener)
 
     tls_paths = tuple(str(tmp_path / name) for name in ("web-server.crt", "web-server.key", "root-ca.crt"))
 
     def prepare_tls(command, **kwargs):
         assert command == [
-            "uv", "run", "--quiet", "--project", str(tmp_path / "hub"),
-            "xr_ai_dev_tls", "--config", str(tmp_path / "yaml/device_io_hub.yaml"),
+            "uv", "run", "--quiet", "--project", str((tmp_path / "../../services/web-frontend").resolve()),
+            "web_frontend", "--config", str(tmp_path / "frontend.yaml"), "--prepare-tls",
         ]
         assert kwargs["start_new_session"]
-        assert kwargs["env"]["XR_AI_TEST_HUB_SETTING"] == "hub-only"
+        assert "XR_AI_TEST_HUB_SETTING" not in kwargs["env"]
         events.append("prepare TLS")
         process = Mock(returncode=0)
         process.communicate.return_value = (json.dumps(tls_paths) if use_tls else "", None)
@@ -255,42 +291,41 @@ def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_
     monkeypatch.setattr(_stack, "_wait_ready_parallel", parallel_ready)
     processes = [_stack.Parallel([hub, worker])] if parallel else [hub, worker]
 
-    _stack.run_stack(processes, tmp_path, start_local_livekit=True)
-    assert check_listener.call_count == int(use_tls)
+    _stack.run_stack(processes, tmp_path, start_local_livekit=True, frontend_config="frontend.yaml")
+    check_listener.assert_called_once()
+    assert check_listener.call_args.args[3] == {
+        7880: "LiveKit signaling", 7881: "LiveKit WebRTC TCP fallback",
+        7883: "LiveKit HTTPS", 7884: "the hub token issuer",
+    }
+    assert check_listener.call_args.args[4] is True
 
     child_order = (
         ["start hub", "start worker", "ready hub", "ready worker"] if parallel
         else ["start hub", "ready hub", "start worker", "ready worker"]
     )
-    gateway_start = ["start sample-https", "ready sample-https"] if use_tls else []
-    shutdown_order = "hub, worker, sample-https" if use_tls else "hub, worker"
     assert events == [
-        "prepare TLS", "start livekit", "ready livekit", *child_order, *gateway_start,
-        f"stop {shutdown_order}", "stop livekit",
+        "prepare TLS", "start livekit", "ready livekit", *child_order, "start web-frontend", "ready web-frontend",
+        "stop hub, worker, web-frontend", "stop livekit",
     ]
-    livekit, launched_hub, launched_worker, *gateway = specs
-    expected_hub_environment = dict(hub.environment)
+    livekit, launched_hub, launched_worker, frontend = specs
+    assert frontend.command == "web_frontend"
+    assert frontend.config == "frontend.yaml"
     expected_livekit_environment = {
         "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str(tmp_path / "yaml/device_io_hub.yaml"),
     }
     if use_tls:
-        expected_hub_environment.update({
-            "_XR_AI_PREPARED_DEV_TLS": json.dumps(tls_paths), "_XR_AI_SAMPLE_HUB_WEB_PORT": "18080",
-        })
         expected_livekit_environment["_XR_AI_PREPARED_DEV_TLS"] = json.dumps(tls_paths)
-        assert gateway[0].command == "xr_ai_sample_https"
-        assert gateway[0].config == hub.config
-        assert gateway[0].environment == {
-            "_XR_AI_PREPARED_DEV_TLS": json.dumps(tls_paths), "_XR_AI_SAMPLE_HUB_WEB_PORT": "18080",
-        }
-    assert launched_hub.environment == expected_hub_environment
+    assert frontend.environment == {
+        key: value for key, value in expected_livekit_environment.items() if key == "_XR_AI_PREPARED_DEV_TLS"
+    }
+    assert launched_hub.environment == hub.environment
     assert livekit.environment == expected_livekit_environment
     assert not launched_worker.environment
     assert hub.environment == {"XR_AI_TEST_HUB_SETTING": "hub-only"}
 
 
 @pytest.mark.parametrize("case", ["reuse-hub", "no-config", "reuse-livekit"])
-def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypatch, tmp_path, case):
+def test_local_livekit_prepares_tls_only_for_a_configured_frontend(monkeypatch, tmp_path, case):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     probe = Mock(return_value=Mock()) if case == "reuse-livekit" else Mock(side_effect=ConnectionRefusedError)
     monkeypatch.setattr(_stack.socket, "create_connection", probe)
@@ -300,7 +335,8 @@ def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypa
     monkeypatch.setattr(_stack, "_prepare_development_tls", prepare)
     verify_https = Mock()
     monkeypatch.setattr(_stack, "_require_reused_livekit_https", verify_https)
-    monkeypatch.setattr(_stack, "_check_sample_listener", Mock())
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=None))
+    monkeypatch.setattr(_stack, "_check_frontend", Mock())
     monkeypatch.setattr(_stack, "_wait_ready", Mock())
     monkeypatch.setattr(_stack, "_shutdown", Mock())
     children = []
@@ -314,13 +350,15 @@ def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypa
         "hub", "hub", "device_io_hub", config=None if case == "no-config" else "hub.yaml",
         launch_mode="reuse" if case == "reuse-hub" else "own",
     )
-    _stack.run_stack([hub], tmp_path, start_local_livekit=True, exit_after_ready=True)
+    _stack.run_stack(
+        [hub], tmp_path, start_local_livekit=True, exit_after_ready=True,
+        frontend_config="frontend.yaml" if case == "reuse-livekit" else None,
+    )
 
     if case == "reuse-livekit":
         prepare.assert_called_once()
-        gateway_env = {**tls, "_XR_AI_SAMPLE_HUB_WEB_PORT": "18080"}
         assert [(p.name, p.environment) for p in children] == [
-            ("hub", gateway_env), ("sample-https", gateway_env),
+            ("hub", {}), ("web-frontend", tls),
         ]
         verify_https.assert_called_once_with(tls["_XR_AI_PREPARED_DEV_TLS"])
     else:
@@ -330,16 +368,8 @@ def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypa
         assert [(p.name, p.environment) for p in children] == [(name, {}) for name in names]
 
 
-@pytest.mark.parametrize(("profile", "yaml_profile", "mode", "gateway_routes_cloudxr"), [
-    ("auto-webrtc", "auto-native", "own", True),
-    ("auto-native", "auto-webrtc", "own", False),
-    ("auto-webrtc", "auto-webrtc", "reuse", False),
-    (None, "auto-webrtc", "own", True),
-    (None, "auto-native", "own", False),
-])
-def test_sample_gateway_publishes_only_owned_webrtc_cloudxr(
-    monkeypatch, tmp_path, profile, yaml_profile, mode, gateway_routes_cloudxr,
-):
+@pytest.mark.parametrize("mode", ["own", "reuse"])
+def test_frontend_launcher_reserves_owned_service_ports(monkeypatch, tmp_path, mode):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(_stack, "load_credentials", Mock())
@@ -348,8 +378,9 @@ def test_sample_gateway_publishes_only_owned_webrtc_cloudxr(
     }))
     monkeypatch.setattr(_stack, "_wait_ready", Mock())
     monkeypatch.setattr(_stack, "_shutdown", Mock())
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=8096))
     check_listener = Mock()
-    monkeypatch.setattr(_stack, "_check_sample_listener", check_listener)
+    monkeypatch.setattr(_stack, "_check_frontend", check_listener)
     monkeypatch.delenv("NV_DEVICE_PROFILE", raising=False)
     spawned = {}
 
@@ -359,20 +390,22 @@ def test_sample_gateway_publishes_only_owned_webrtc_cloudxr(
 
     monkeypatch.setattr(_stack, "_spawn", spawn)
     hub = _stack.Process("hub", "hub", "device_io_hub", config="hub.yaml")
-    path = tmp_path / "cloudxr.yaml"
-    path.write_text(f"cloudxr_env:\n  NV_DEVICE_PROFILE: {yaml_profile}\n")
-    cloudxr = _stack.Process(
-        "cloudxr", "cloudxr", "cloudxr_runtime", config=path, launch_mode=mode,
-        environment={"NV_DEVICE_PROFILE": profile} if profile else {},
+    cloudxr = _stack.Process("cloudxr", "cloudxr", "cloudxr_runtime", config="cloudxr.yaml", launch_mode=mode)
+    _stack.run_stack(
+        [hub, cloudxr], tmp_path, start_local_livekit=True, exit_after_ready=True, frontend_config="frontend.yaml",
     )
-    _stack.run_stack([hub, cloudxr], tmp_path, start_local_livekit=True, exit_after_ready=True)
-    flag = "_XR_AI_SAMPLE_CLOUDXR_GATEWAY"
-    assert (flag in spawned["sample-https"].environment) is gateway_routes_cloudxr
-    assert ("_XR_AI_SAMPLE_OWNS_CLOUDXR_RUNTIME" in spawned["sample-https"].environment) is (mode == "own")
-    assert (flag in spawned["hub"].environment) is gateway_routes_cloudxr
-    assert check_listener.call_args.args[1] == spawned["sample-https"]
+    flag = "XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING"
+    assert not spawned["hub"].environment
+    frontend = spawned["web-frontend"]
+    assert flag not in frontend.environment
+    assert check_listener.call_args.args[1] == frontend
+    reserved = check_listener.call_args.args[3]
+    assert (49100 in reserved) is (mode == "own")
+    assert reserved[8096] == (
+        f"the DeviceIOHub web server in {tmp_path / 'hub.yaml'} (set enable_web_server: false there)"
+    )
     if mode == "own":
-        assert (flag in spawned["cloudxr"].environment) is gateway_routes_cloudxr
+        assert spawned["cloudxr"] == cloudxr
     else:
         assert "cloudxr" not in spawned
 
@@ -402,9 +435,7 @@ def test_reused_livekit_checks_https_with_the_development_ca(monkeypatch, reject
 
 def test_child_environment_uses_only_the_launchers_explicit_sample_settings(monkeypatch):
     sample_settings = {
-        "_XR_AI_SAMPLE_HUB_WEB_PORT": "18080",
-        "_XR_AI_SAMPLE_CLOUDXR_GATEWAY": "1",
-        "_XR_AI_SAMPLE_OWNS_CLOUDXR_RUNTIME": "1",
+        "XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING": "1",
         "_XR_AI_PREPARED_DEV_TLS": '["/leaf", "/key", "/root"]',
         "_XR_AI_LIVEKIT_SAMPLE_CONFIG": "/app/hub.yaml",
     }
@@ -426,21 +457,24 @@ def test_launcher_runs_sample_listener_preflight_with_its_config_and_environment
     child.communicate.return_value = ("", None)
     popen = Mock(return_value=child)
     monkeypatch.setattr(_stack.subprocess, "Popen", popen)
-    command = Mock(return_value=["uv", "run", "xr_ai_sample_https"])
+    command = Mock(return_value=["uv", "run", "web_frontend"])
     monkeypatch.setattr(_stack, "_project_command", command)
-    gateway = _stack.Process("sample-https", "gateway", "xr_ai_sample_https", config="hub.yaml", environment={
-        "_XR_AI_SAMPLE_HUB_WEB_PORT": "18080", "_XR_AI_SAMPLE_CLOUDXR_GATEWAY": "1",
-    })
+    frontend = _stack.Process("web-frontend", "frontend", "web_frontend", config="frontend.yaml")
     cancellation = Mock()
     if status:
-        message = r"The sample HTTPS listener check failed \(status 1\); see the message above"
+        message = r"The web frontend check failed \(status 1\); see the message above"
         with pytest.raises(SystemExit, match=message):
-            _stack._check_sample_listener(tmp_path, gateway, cancellation)
+            _stack._check_frontend(tmp_path, frontend, cancellation, {7883: "LiveKit HTTPS"}, True)
     else:
-        _stack._check_sample_listener(tmp_path, gateway, cancellation)
-    command.assert_called_once_with(tmp_path / "gateway", "xr_ai_sample_https")
-    assert popen.call_args.args[0][-3:] == ["--config", str(tmp_path / "hub.yaml"), "--check-config"]
-    assert all(popen.call_args.kwargs["env"][name] == value for name, value in gateway.environment.items())
+        _stack._check_frontend(tmp_path, frontend, cancellation, {7883: "LiveKit HTTPS"}, True)
+    command.assert_called_once_with(tmp_path / "frontend", "web_frontend")
+    assert popen.call_args.args[0][-7:] == [
+        "--config", str(tmp_path / "frontend.yaml"), "--check-config", "--reserved-port", "7883=LiveKit HTTPS",
+        "--reserved-upstream", "127.0.0.1:7884",
+    ]
+    if status == 0:
+        _stack._check_frontend(tmp_path, frontend, cancellation, {}, False)
+        assert popen.call_args.args[0][-3:] == ["--config", str(tmp_path / "frontend.yaml"), "--check-config"]
 
 
 def test_sample_listener_preflight_failure_spawns_no_children(monkeypatch, tmp_path):
@@ -451,12 +485,13 @@ def test_sample_listener_preflight_failure_spawns_no_children(monkeypatch, tmp_p
     monkeypatch.setattr(_stack, "_prepare_development_tls", Mock(return_value={
         "_XR_AI_PREPARED_DEV_TLS": '["/leaf", "/key", "/root"]',
     }))
-    monkeypatch.setattr(_stack, "_check_sample_listener", Mock(side_effect=SystemExit(failure)))
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=None))
+    monkeypatch.setattr(_stack, "_check_frontend", Mock(side_effect=SystemExit(failure)))
     spawn = Mock()
     monkeypatch.setattr(_stack, "_spawn", spawn)
     hub = _stack.Process("hub", "hub", "device_io_hub", config="hub.yaml")
     with pytest.raises(SystemExit, match=failure):
-        _stack.run_stack([hub], tmp_path, start_local_livekit=True)
+        _stack.run_stack([hub], tmp_path, start_local_livekit=True, frontend_config="frontend.yaml")
     spawn.assert_not_called()
 
 
@@ -471,8 +506,9 @@ def test_failed_development_tls_preflight_starts_no_children(monkeypatch, tmp_pa
     monkeypatch.setattr(_stack, "_spawn", spawn)
     hub = _stack.Process("hub", "hub", "device_io_hub", config="yaml/device_io_hub.yaml")
 
-    with pytest.raises(SystemExit, match="Could not prepare the development TLS certificate"):
-        _stack.run_stack([hub], tmp_path, start_local_livekit=True)
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=None))
+    with pytest.raises(SystemExit, match="Could not prepare development TLS via services/web-frontend"):
+        _stack.run_stack([hub], tmp_path, start_local_livekit=True, frontend_config="frontend.yaml")
 
     spawn.assert_not_called()
 
@@ -484,7 +520,6 @@ def test_interrupted_development_tls_preflight_preserves_exit_status(monkeypatch
     shutdown = Mock()
     monkeypatch.setattr(_stack.subprocess, "Popen", Mock(return_value=preflight))
     monkeypatch.setattr(_stack, "_shutdown", shutdown)
-    hub = _stack.Process("hub", "hub", "device_io_hub", config="yaml/device_io_hub.yaml")
 
     def interrupt(*, timeout):
         if preflight.communicate.call_count > 1:
@@ -492,12 +527,13 @@ def test_interrupted_development_tls_preflight_preserves_exit_status(monkeypatch
         signal.raise_signal(signum)
         if child_exits:
             return "", None
-        raise subprocess.TimeoutExpired("xr_ai_dev_tls", timeout)
+        raise subprocess.TimeoutExpired("check_hub_web_settings", timeout)
 
     preflight.communicate.side_effect = interrupt
     with _stack._Cancellation() as cancellation:
         with pytest.raises(SystemExit) as caught:
-            _stack._prepare_development_tls(tmp_path, hub, cancellation)
+            frontend = _stack.Process("web-frontend", "frontend", "web_frontend", config="frontend.yaml")
+            _stack._prepare_development_tls(tmp_path, frontend, cancellation)
 
     assert caught.value.code == 128 + signum
     shutdown.assert_called_once_with({"development TLS certificate": preflight})

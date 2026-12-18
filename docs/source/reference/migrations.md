@@ -35,28 +35,31 @@ configuration and environment. Put the pair in the issuer or the bundled
 service's private `credentials_file`. Replace SDK calls to `make_client_token`
 with issuer requests and omit those credential arguments from
 `LiveKitConnectorConfig`. Without `lk_token_url`, the hub requests its own token
-from `http://127.0.0.1:7884/token`. Keep TCP 7884 free for stock startup. See
+from `http://127.0.0.1:7884/token`. The bundled issuer requires
+`X-XR-AI-Hub-Request: 1`, which DeviceIOHub sends. Upgrade a separately running
+hub along with the bundled issuer. Keep TCP 7884 free for stock startup. See
 {ref}`existing-livekit-server` for the issuer contract.
 
-DeviceIOHub serves the page, public connection settings, and development CA. The
-hub no longer serves `/rtc`, `/rtc/validate`, `/rtc/v1/validate` or `/token`.
-Remove `enable_token_server`, `token_server_host`, `token_server_port`,
-`token_server_url` and `browser_dir` from hub YAML and Python calls to
-`LiveKitConnectorConfig`. The hub rejects YAML with any of these keys, and
-Python raises `TypeError` for the retired arguments. Use `web_client_dir` for
-browser assets and replace old hub URLs with reachable LiveKit and issuer
-addresses. A stock sample automatically provides the public routes on port
-8080. The C++ sample can use `--secure --port 8080` with a pre-issued JWT.
+DeviceIOHub can still serve a page, public connection settings and the
+development CA when requested in a deployment's hub YAML. Stock samples use the
+web frontend for those assets. The hub no longer serves `/rtc`, `/rtc/validate`,
+`/rtc/v1/validate` or `/token`. Remove `enable_token_server`,
+`token_server_host`, `token_server_port`, `token_server_url` and `browser_dir`
+from hub YAML and Python calls to `LiveKitConnectorConfig`. The hub rejects YAML
+with any of these keys, and Python raises `TypeError` for the retired arguments.
+Use `web_client_dir` for browser assets and replace old hub URLs with reachable
+LiveKit and issuer addresses. A stock sample automatically provides the public
+routes on port 8080. The C++ sample can use `--secure --port 8080` with a
+pre-issued JWT.
 
-Web and WebXR load endpoints from `connection-config.json`. The stock
-sample uses one HTTPS origin on 8080 for the page, tokens, and signaling.
-Keep loopback TCP 18080 free for the hub. The old TCP 48322 WebXR proxy rule
-can be removed for this stock path. Native CloudXR still uses its own ports.
-A separately hosted page needs a token issuer that allows its origin, such
-as the standalone LiveKit HTTPS service on 7883. In the stock YAML,
-`web_server_host` and `web_server_port` set the public listener. A `{host}` URL
-template on another port stops startup. When the listener serves WebXR
-signaling, `web_client_cloudxr_port` must also match its port.
+Web and WebXR load endpoints from `connection-config.json`. The stock sample
+uses one HTTPS origin on 8080 for the page, tokens, and signaling. The old TCP
+48322 WebXR proxy rule can be removed for this stock path. Native CloudXR still
+uses its own ports. A separately hosted page needs a token issuer that allows
+its origin, such as the standalone LiveKit HTTPS service on 7883. Use `host`,
+`port`, `web_client_dir` and `client_defaults` in the frontend YAML to change
+the public listener, files and prefilled endpoints. Set WebXR's `cloudXRPort` to
+the public port that serves the WebXR WebSocket route.
 
 On Android, iOS, and visionOS, enter the full LiveKit and token URLs for the
 deployment. At `192.168.1.100`, a stock sample uses
@@ -68,10 +71,15 @@ On Apple, an upgrade from legacy Host and Port settings retains the Hub URL
 and fills any unset LiveKit and token URLs from that address. For a custom
 deployment, update the resulting endpoints as needed.
 
-The stock 8080 defaults require the stock launch with development TLS.
-With TLS off, your own certificate, or `--hub-config`, set
-`web_client_livekit_url`, `web_client_token_url`, and, for WebXR,
-`web_client_cloudxr_port` to the deployment's actual endpoints. See
+Stock sample web settings now live in the frontend YAML. Move
+`web_server_extra_sans` to `extra_sans`, and replace `web_server_tls: false` in
+the stock hub YAML with `development_tls: false` in the frontend YAML. For your
+own frontend certificate, set `cert_file` and `key_file` and turn off
+`development_tls`. Paths resolve relative to the frontend YAML. A stock launch
+stops if the disabled hub web server still has those web settings. Set the
+browser endpoints under `client_defaults` to match the deployment. For a custom
+hub that serves the page, set the hub's `web_client_livekit_url`,
+`web_client_token_url` and `web_client_cloudxr_port` as needed. See
 {ref}`tls-for-the-web-client` for token and certificate options.
 
 StreamKit's host-only secure configuration uses port 8080 in JavaScript,

@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+port: 8080
+development_tls: true
+# extra_sans: [203.0.113.7, frontend.example.com]
+web_client_dir: ../../../client-samples/web-xr
+client_defaults:
+  liveKitURL: "wss://{host}:8080"
+  tokenURL: "https://{host}:8080/token"
+  cloudXRPort: 8080
+  cloudXRSameOrigin: true
+
+routes:
+  - path: /token
+    upstream: https://127.0.0.1:7883/token
+    methods: [GET]
+  # Accept either spelling without redirecting the browser.
+  - path: /token/
+    upstream: https://127.0.0.1:7883/token
+    methods: [GET]
+  - path: /rtc/validate
+    upstream: http://127.0.0.1:7880/rtc/validate
+    methods: [GET]
+  - path: /rtc/v1/validate
+    upstream: http://127.0.0.1:7880/rtc/v1/validate
+    methods: [GET]
+  - path: /rtc
+    upstream: ws://127.0.0.1:7880/rtc
+  - path: /rtc/v1
+    upstream: ws://127.0.0.1:7880/rtc/v1
+  - path: /sign_in
+    upstream: ws://127.0.0.1:49100/sign_in
+    same_origin: true
+    # CloudXR Runtime owns its signaling keepalive.
+    keepalive: false
