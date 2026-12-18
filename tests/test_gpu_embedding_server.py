@@ -59,12 +59,17 @@ def _embedding_config(profile_path: Path) -> dict:
 
 
 def test_embedding_config_ignores_unrelated_services(tmp_path):
-    profile = _PROFILES / "blackwell_96G.yaml"
-    extended_profile = tmp_path / profile.name
-    extended_profile.write_text(
-        profile.read_text(encoding="utf-8") + "\nother-service: {}\n", encoding="utf-8",
-    )
-    assert _embedding_config(extended_profile) == _embedding_config(profile)
+    profile = tmp_path / "profile.yaml"
+    profile_yaml = "embedding:\n  gpu_memory_utilization: 0.11\n"
+    profile.write_text(profile_yaml, encoding="utf-8")
+    config = _embedding_config(profile)
+
+    profile.write_text(profile_yaml + "other-service: {}\n", encoding="utf-8")
+    extended_config = _embedding_config(profile)
+    defaults = yaml.safe_load(_EMBEDDING_DEFAULTS.read_text(encoding="utf-8"))
+    assert extended_config["gpu_memory_utilization"] == 0.11
+    assert extended_config["model"] == defaults["model"]
+    assert extended_config == config
 
 
 @pytest.mark.asyncio
