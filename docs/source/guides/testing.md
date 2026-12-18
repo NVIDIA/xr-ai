@@ -40,8 +40,8 @@ camera device is needed for these tests.
 From the repository root:
 
 ```bash
-uv --config-file uv.toml sync --project tests
-uv --config-file uv.toml run --project tests pytest -v -m "not gpu"
+uv sync --locked --project tests
+uv run --locked --project tests pytest -v -m "not gpu"
 ```
 
 CI runs the same selection on Python 3.11 through 3.14 from `tests/`, with the
@@ -49,7 +49,7 @@ project environment at the repository root for nltk compatibility. The
 equivalent repository-root command is:
 
 ```bash
-uv --config-file uv.toml run --project tests \
+uv run --locked --project tests \
   pytest -v --tb=short --color=yes -m "not gpu"
 ```
 
@@ -161,8 +161,8 @@ that list does not appear in the table. To reproduce the report, run from
 `tests/` with the project environment at the repository root:
 
 ```bash
-UV_PROJECT_ENVIRONMENT=../.venv uv --config-file ../uv.toml run coverage run -m pytest -m "not gpu"
-UV_PROJECT_ENVIRONMENT=../.venv uv --config-file ../uv.toml run coverage json
+UV_PROJECT_ENVIRONMENT=../.venv uv run --locked coverage run -m pytest -m "not gpu"
+UV_PROJECT_ENVIRONMENT=../.venv uv run --locked coverage json
 python3 ../.github/scripts/coverage_summary.py coverage.json
 ```
 

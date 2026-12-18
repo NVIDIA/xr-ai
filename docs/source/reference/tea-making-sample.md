@@ -42,15 +42,15 @@ model services, so start the sample's model stack, including Pocket TTS and
 Clef, first:
 
 ```bash
-uv run --project model-servers tea_making_sample_model_servers
+uv run --locked --project model-servers tea_making_sample_model_servers
 ```
 
 Wait for the model launcher to report readiness and return. Then launch the
 sample from the same terminal:
 
 ```bash
-uv sync
-uv run tea_making_sample
+uv sync --locked
+uv run --locked tea_making_sample
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -179,7 +179,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run tea_making_sample --session-recording`
+Capture is disabled by default. Run `uv run --locked tea_making_sample --session-recording`
 from `agent-samples/tea-making-sample/` to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -561,22 +561,3 @@ Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
-uv run python eval/eval.py
-```
-
-The command prints `PASS` or `MISS` for each case. It exits nonzero when the
-overall pass rate drops below 80 percent.
-
-When debugging, inspect the workflow, background, foreground, and Relay JSONL
-files as separate stages. This shows whether the problem came from evidence,
-tool selection, state policy, event delivery, or presentation.
-
-<a id="what-should-become-shared"></a>
-
-## What belongs in shared code
-
-Reuse public SDK blocks directly when they already express the contract:
-`VoiceAgent`, `AgentRuntime`, `run_tool_loop`, `CurrentFrameTool`,
-`ImageQueryTool`, `RAGTools`, and typed topics. Keep the workflow schema,
-evidence rules, background-fact policy, and user-facing notices sample-local
-until another concrete application requires the same contract.

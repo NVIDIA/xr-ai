@@ -27,18 +27,18 @@ for checked-in settings.
 Run all commands from `agent-samples/xr-render-demo/model-servers/`:
 
 ```bash
-uv sync
-uv run xr_render_demo_model_servers
+uv sync --locked
+uv run --locked xr_render_demo_model_servers
 ```
 
 After synchronization, the source entry point also works:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Stop the configured servers before switching samples or editing server settings:
 
 ```bash
-uv run xr_render_demo_model_servers --stop
+uv run --locked xr_render_demo_model_servers --stop
 ```

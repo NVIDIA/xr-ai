@@ -136,7 +136,7 @@ async def test_vlm_server_chat_completions_smoke(monkeypatch):
 
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
         proc = await asyncio.create_subprocess_exec(
-            "uv", "run", "--directory", str(_VLM_SERVER_DIR),
+            "uv", "run", "--locked", "--directory", str(_VLM_SERVER_DIR),
             "vlm_server",
             "--config", str(cfg_yaml),
             "--ready-file", str(ready_file),

@@ -357,8 +357,8 @@ def test_sample_readmes_use_sample_directory_commands() -> None:
         assert not re.search(r"^\s*cd\s", bash, flags=re.MULTILINE)
         assert "uv run --directory" not in bash
         assert f"--project {relative_dir}" not in bash
-        assert re.search(rf"^uv run {re.escape(command)}(?:\s|$)", bash, re.MULTILINE)
-        assert re.search(r"^uv run main\.py\s*$", bash, re.MULTILINE)
+        assert re.search(rf"^uv run --locked {re.escape(command)}(?:\s|$)", bash, re.MULTILINE)
+        assert re.search(r"^uv run --locked main\.py\s*$", bash, re.MULTILINE)
         owns_yaml = (sample_dir / "yaml").is_dir()
         assert ("yaml/" if owns_yaml else "services/") in configure_section
         if owns_yaml:
@@ -367,7 +367,7 @@ def test_sample_readmes_use_sample_directory_commands() -> None:
                 in configure_section
             )
         if sample_dir.parent.name == "agent-samples":
-            assert f"uv run --project model-servers {sample_dir.name.replace('-', '_')}_model_servers" in bash
+            assert f"uv run --locked --project model-servers {sample_dir.name.replace('-', '_')}_model_servers" in bash
             assert "same terminal" in run_section
             assert "sample configuration guide" in configure_section
 

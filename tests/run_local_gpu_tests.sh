@@ -7,5 +7,5 @@
 
 set -euo pipefail
 cd "$(dirname "$0")"
-uv --config-file ../uv.toml sync
-uv --config-file ../uv.toml run pytest -v --tb=short --color=yes -m gpu "$@"
+uv sync --locked
+uv run --locked pytest -v --tb=short --color=yes -m gpu "$@"

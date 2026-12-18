@@ -10,8 +10,8 @@ and multi-client and multi-agent routing.
 
 ```bash
 cd tests
-uv --config-file ../uv.toml sync
-uv --config-file ../uv.toml run pytest -v
+uv sync --locked
+uv run --locked pytest -v
 ```
 
 GPU-, Docker-, and NVENC-dependent tests are excluded from CI and can be run

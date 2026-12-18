@@ -148,8 +148,8 @@ Exact boilerplate — do not add logic here:
 <Name> agent orchestrator.  Runs the process stack for this sample.
 
 How to run (from agent-samples/<name>/):
-    uv --config-file ../../uv.toml sync
-    uv --config-file ../../uv.toml run <snake_name>
+    uv sync --locked
+    uv run --locked <snake_name>
 """
 from pathlib import Path
 
@@ -200,7 +200,7 @@ for that shape. Fill in the sections marked `# ← FILL IN`.
 """
 <Name> agent worker — <one-line description>.
 
-Launched as a subprocess by ``uv run <snake_name>`` (the orchestrator).
+Launched as a subprocess by ``uv run --locked <snake_name>`` (the orchestrator).
 Do not run this directly.
 
 Protocol                            # ← include only if the worker sends or receives data messages
@@ -306,3 +306,8 @@ def run() -> None:
 if __name__ == "__main__":
     run()
 ```
+
+Before starting a new sample, generate and commit an independent `uv.lock` for
+the orchestrator, worker, and model-server launcher. Run `uv lock --project
+<directory>` from the repository root for each new project, then use the locked
+startup commands. Shared service projects retain their own locks.
