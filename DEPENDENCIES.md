@@ -294,6 +294,20 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands: none
 
+#### `xr-ai-livekit-http` — [`utils/xr-ai-livekit-http/`](utils/xr-ai-livekit-http/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
+  - `livekit-api>=1.0`
+  - `loguru`
+  - `websockets>=15.0`
+- Optional dependency groups: none
+- Commands: none
+
 #### `xr-ai-logging` — [`utils/xr-ai-logging/`](utils/xr-ai-logging/)
 
 - Python: `>=3.11,<3.15`
@@ -408,11 +422,10 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `pyzmq>=27.0`
   - `livekit>=1.1.16`
-  - `livekit-api>=1.0`
+  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `httpx>=0.27`
-  - `websockets>=12.0`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
   - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
@@ -457,8 +470,13 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
   - `loguru`
   - `pyyaml>=6.0`
+  - `uvicorn[standard]>=0.29`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
 - Optional dependency groups: none
 - Commands:
@@ -1037,6 +1055,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
   - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
   - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
@@ -1114,6 +1133,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
     - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
     - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+    - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
     - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
     - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
     - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
@@ -1198,6 +1218,8 @@ Keep non-obvious fan-out in the same change:
 - `utils/xr-ai-launcher/` depends only on `xr-ai-gpu`; neither pulls in service dependencies.
   It runs the development TLS CLI in a subprocess using the hub project.
 - `utils/xr-ai-dev-tls/` depends only on `cryptography`, `loguru`, and `pyyaml`.
+- `utils/xr-ai-livekit-http/` depends only on `fastapi`, `httpx`, `livekit-api`,
+  `loguru`, and `websockets`. It imports no service packages.
 - `utils/xr-ai-logging/` depends only on `loguru`.
 - `utils/xr-ai-vllm/` depends only on `xr-ai-launcher`. Adding other dependencies would
   defeat docker mode by pulling vLLM-side packages into the wrapper environment.

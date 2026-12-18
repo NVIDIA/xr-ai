@@ -24,6 +24,7 @@ dependencies = [
     "device-io-hub",
     "xr-ai-livekit-server",
     "xr-ai-dev-tls",
+    "xr-ai-livekit-http",
     "xr-ai-launcher",
     "xr-ai-gpu",
     "xr-ai-model-server-stack",
@@ -66,6 +67,7 @@ xr-ai-tools           = { path = "../agent-sdk/xr-ai-tools",            editable
 xr-ai-voice           = { path = "../agent-sdk/xr-ai-voice",            editable = true }
 xr-ai-web-events      = { path = "../agent-sdk/xr-ai-web-events",       editable = true }
 device-io-hub          = { path = "../services/device-io-hub",             editable = true }
+xr-ai-livekit-http     = { path = "../utils/xr-ai-livekit-http",        editable = true }
 xr-ai-dev-tls          = { path = "../utils/xr-ai-dev-tls",             editable = true }
 xr-ai-livekit-server  = { path = "../services/livekit-server",           editable = true }
 xr-ai-launcher        = { path = "../utils/xr-ai-launcher",             editable = true }
@@ -113,6 +115,7 @@ source_pkgs = [
     "xr_ai_dev_tls",
     "xr_ai_hub",
     "xr_ai_launcher",
+    "xr_ai_livekit_http",
     "xr_ai_gpu",
     "xr_ai_logging",
     "xr_ai_model_server_stack",

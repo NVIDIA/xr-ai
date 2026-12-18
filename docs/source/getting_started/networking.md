@@ -27,6 +27,7 @@ ports. Open only the externally reachable ports required by the deployment.
 | 7880 | TCP | Plaintext LiveKit signaling (used behind the hub's `/rtc` proxy; optional direct native-client debugging path) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
+| 7883 | TCP | Standalone LiveKit HTTPS token issuer and WSS signaling for clients configured to use it |
 | 8080 | TCP | Web client, token server, and `wss://` `/rtc` proxy (HTTPS; the normal LiveKit signaling entry point for shipped clients) |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
@@ -77,8 +78,12 @@ These rules intentionally omit port 7880. The generated LiveKit configuration
 does not set `bind_addresses`, and the container uses host networking, so the
 plaintext listener can accept connections on the host's network interfaces.
 Merely omitting an allow rule protects it only when the host firewall and any
-cloud security group reject other inbound traffic. Browsers and mobile clients
-must use the same-origin `wss://<host>:8080/rtc` proxy.
+cloud security group reject other inbound traffic. Shipped clients use the
+same-origin `wss://<host>:8080/rtc` proxy by default.
+
+Open TCP 7883 only for clients configured for standalone LiveKit over WSS.
+Restrict it to trusted development clients because the bundled token issuer
+issues room tokens without client authentication.
 
 The native C++ executable defaults to port 7880 for direct, insecure debugging.
 Keep that traffic on the XR AI host whenever possible. If a native client must

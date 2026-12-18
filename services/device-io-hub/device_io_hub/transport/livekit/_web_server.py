@@ -31,8 +31,8 @@ from xr_ai_dev_tls import (
     prepared_development_certificates,
     read_public_root_ca,
 )
+from xr_ai_livekit_http import mount_rtc_proxy
 
-from . import _lk_proxy
 from ._token_server import _proxy_client_lifespan, _token_response, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
 
@@ -79,7 +79,7 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
         return _token_response(cfg, identity, lk_url)
 
     lk_internal_http, lk_internal_ws = cfg._proxy_urls
-    _lk_proxy.mount_rtc_proxy(
+    mount_rtc_proxy(
         app, client=proxy_client, lk_internal_http=lk_internal_http, lk_internal_ws=lk_internal_ws,
     )
 

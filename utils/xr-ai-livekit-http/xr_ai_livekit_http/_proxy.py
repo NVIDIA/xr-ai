@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Same-origin reverse proxy from the hub's web/token server to LiveKit."""
+"""Forward LiveKit signaling and token validation to the LiveKit server."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from wsgiref.util import is_hop_by_hop
 
 import httpx
@@ -13,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from loguru import logger
 
-# Keep hub-origin cookies local and let the proxy negotiate WebSocket framing.
+# Keep client-origin cookies local and let the proxy negotiate WebSocket framing.
 # wsgiref.util.is_hop_by_hop covers RFC 7230 Connection/Upgrade/Keep-Alive/etc.
 _UPSTREAM_EXCLUDED_HEADERS = frozenset({
     "host", "cookie",
@@ -22,7 +23,7 @@ _UPSTREAM_EXCLUDED_HEADERS = frozenset({
 })
 
 
-def _forward_headers(items) -> dict[str, str]:
+def _forward_headers(items: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {
         k: v for k, v in items
         if not is_hop_by_hop(k) and k.lower() not in _UPSTREAM_EXCLUDED_HEADERS
@@ -59,6 +60,8 @@ async def pump_rtc_ws(
     client_ws: WebSocket,
     lk_internal_ws: str,
     tail: str = "",
+    *,
+    direct: bool = False,
 ) -> None:
     if tail not in _RTC_PATHS:
         await client_ws.close(code=1008)
@@ -67,9 +70,10 @@ async def pump_rtc_ws(
     target = f"{lk_internal_ws}{_RTC_PATHS[tail]}?{qs}"
     fwd_headers = _forward_headers(client_ws.headers.items())
     await client_ws.accept()
+    proxy_options = {"proxy": None} if direct else {}
     try:
         async with websockets.connect(
-            target, additional_headers=fwd_headers, max_size=None,
+            target, additional_headers=fwd_headers, max_size=None, **proxy_options,
         ) as lk_ws:
 
             async def c2l() -> None:
@@ -79,8 +83,7 @@ async def pump_rtc_ws(
                         msg_type = msg.get("type")
                         if msg_type == "websocket.disconnect":
                             break
-                        # Guard against future ASGI event types — only
-                        # websocket.receive carries payload to forward.
+                        # Only websocket.receive carries a payload to forward.
                         if msg_type != "websocket.receive":
                             continue
                         if msg.get("bytes"):
@@ -118,13 +121,14 @@ def mount_rtc_proxy(
     client: httpx.AsyncClient,
     lk_internal_http: str,
     lk_internal_ws: str,
+    direct: bool = False,
 ) -> None:
     """Register the four /rtc[/<version>] routes on *app*.
 
     The ``{tail:path}`` segment carries the SDK's protocol version (``v1``
     for livekit-client v2.x); the empty-tail routes preserve the pre-v2
     plain ``/rtc`` form. Both pairs preserve the LiveKit Swift SDK's
-    ``Authorization: Bearer`` header and keep cookies on the hub origin.
+    ``Authorization: Bearer`` header and keep client-origin cookies local.
     Any ``tail`` outside ``_RTC_PATHS`` is rejected (404 for HTTP, handshake
     denied before accept for WebSocket).
     """
@@ -138,8 +142,8 @@ def mount_rtc_proxy(
 
     @app.websocket("/rtc")
     async def _rtc_ws_root(client_ws: WebSocket) -> None:
-        await pump_rtc_ws(client_ws, lk_internal_ws)
+        await pump_rtc_ws(client_ws, lk_internal_ws, direct=direct)
 
     @app.websocket("/rtc/{tail:path}")
     async def _rtc_ws_versioned(client_ws: WebSocket, tail: str) -> None:
-        await pump_rtc_ws(client_ws, lk_internal_ws, tail)
+        await pump_rtc_ws(client_ws, lk_internal_ws, tail, direct=direct)

@@ -26,12 +26,11 @@ dependencies = [
     "pyzmq>=27.0",
     # LiveKit transport
     "livekit>=1.1.16",
-    "livekit-api>=1.0",
+    "xr-ai-livekit-http",
     # Token server
     "fastapi>=0.111",
     "uvicorn[standard]>=0.29",
     "httpx>=0.27",
-    "websockets>=12.0",
     # Media processing
     "numpy>=1.24",
     # Config file
@@ -49,6 +48,7 @@ device_io_capture_render = "device_io_hub.capture._render_cli:run"
 
 [tool.uv.sources]
 xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
+xr-ai-livekit-http = { path = "../../utils/xr-ai-livekit-http", editable = true }
 xr-ai-dev-tls = { path = "../../utils/xr-ai-dev-tls", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 

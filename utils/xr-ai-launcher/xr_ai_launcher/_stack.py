@@ -726,7 +726,8 @@ def run_stack(
     pair for both processes when neither credential variable is set. The
     launcher stops the owned service after the other owned processes.
     Before spawning either service, it prepares the development HTTPS
-    certificate described by the stock hub config.
+    certificate described by the stock hub config. It supplies the certificate
+    paths and the sample hub YAML path to the LiveKit service it starts.
 
     Pass ``health_port`` as an integer TCP port (1–65535) to expose
     ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
@@ -811,9 +812,16 @@ def run_stack(
             hub = next((
                 p for p in declared if p.command == "device_io_hub" and p.launch_mode != "reuse"
             ), None)
-            hub_environment = _prepare_development_tls(base, hub, cancellation) if hub is not None else {}
-            if local_livekit is not None:
-                hub_environment.update(local_livekit.environment)
+            hub_environment = dict(local_livekit.environment) if local_livekit is not None else {}
+            if hub is not None and hub.config is not None:
+                tls_environment = _prepare_development_tls(base, hub, cancellation)
+                hub_environment.update(tls_environment)
+                if local_livekit is not None and tls_environment:
+                    local_livekit = replace(local_livekit, environment={
+                        **local_livekit.environment,
+                        **tls_environment,
+                        "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str((base / hub.config).resolve()),
+                    })
             processes = _with_sample_livekit(processes, local_livekit, hub_environment)
         try:
             for item in processes:

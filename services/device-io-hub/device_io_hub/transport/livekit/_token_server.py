@@ -17,12 +17,11 @@ from contextlib import asynccontextmanager
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
+from xr_ai_livekit_http import issue_room_token, mount_rtc_proxy
 
-from . import _lk_proxy
-from ._token import make_client_token
 from .config import LiveKitConnectorConfig
 
 # Max seconds start() waits for uvicorn to bind before treating startup as
@@ -90,9 +89,7 @@ def _proxy_client_lifespan(client: httpx.AsyncClient):
 
 
 def _token_response(cfg: LiveKitConnectorConfig, identity: str, url: str | None) -> dict:
-    if identity == cfg.identity:
-        raise HTTPException(status_code=400, detail="This identity is reserved for the hub")
-    token = make_client_token(cfg, identity=identity, ttl=None)
+    token = issue_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, identity, reserved_identity=cfg.identity)
     return {"token": token, "room": cfg.room_name, "url": url}
 
 
@@ -115,7 +112,7 @@ def build_app(cfg: LiveKitConnectorConfig) -> FastAPI:
         return _token_response(cfg, identity, cfg.token_server_url)
 
     lk_internal_http, lk_internal_ws = cfg._proxy_urls
-    _lk_proxy.mount_rtc_proxy(
+    mount_rtc_proxy(
         app, client=proxy_client, lk_internal_http=lk_internal_http, lk_internal_ws=lk_internal_ws,
     )
 

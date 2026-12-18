@@ -195,10 +195,18 @@ class _FakePopen:
         return None
 
 
-@pytest.mark.parametrize(("parallel", "use_tls"), [(False, True), (True, True), (False, False)])
-def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_path, parallel, use_tls):
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+@pytest.mark.parametrize(("parallel", "use_tls", "supplied_credentials"), [
+    (False, True, False), (True, True, False), (False, False, False), (False, True, True),
+])
+def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(
+    monkeypatch, tmp_path, parallel, use_tls, supplied_credentials,
+):
+    if supplied_credentials:
+        monkeypatch.setenv("LIVEKIT_API_KEY", "supplied-key")
+        monkeypatch.setenv("LIVEKIT_API_SECRET", "supplied-secret")
+    else:
+        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
+        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(_stack, "load_credentials", Mock())
@@ -258,15 +266,61 @@ def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_
     )
     assert events == ["prepare TLS", "start livekit", "ready livekit", *child_order, "stop hub, worker", "stop livekit"]
     livekit, launched_hub, launched_worker = specs
-    assert livekit.environment.keys() == {"LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"}
-    expected_hub_environment = {**hub.environment, **livekit.environment}
+    credentials = {} if supplied_credentials else {
+        key: livekit.environment[key] for key in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+    }
+    expected_hub_environment = {**hub.environment, **credentials}
+    expected_livekit_environment = dict(credentials)
     if use_tls:
         expected_hub_environment["_XR_AI_PREPARED_DEV_TLS"] = json.dumps(tls_paths)
+        expected_livekit_environment.update({
+            "_XR_AI_PREPARED_DEV_TLS": json.dumps(tls_paths),
+            "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str(tmp_path / "yaml/device_io_hub.yaml"),
+        })
     assert launched_hub.environment == expected_hub_environment
-    assert len(livekit.environment["LIVEKIT_API_SECRET"]) >= 32
+    assert livekit.environment == expected_livekit_environment
     assert not launched_worker.environment
     assert hub.environment == {"XR_AI_TEST_HUB_SETTING": "hub-only"}
-    assert "LIVEKIT_API_KEY" not in os.environ and "LIVEKIT_API_SECRET" not in os.environ
+    if supplied_credentials:
+        assert os.environ["LIVEKIT_API_SECRET"] == "supplied-secret"
+    else:
+        assert len(livekit.environment["LIVEKIT_API_SECRET"]) >= 32
+        assert "LIVEKIT_API_KEY" not in os.environ and "LIVEKIT_API_SECRET" not in os.environ
+
+
+@pytest.mark.parametrize("case", ["reuse-hub", "no-config", "reuse-livekit"])
+def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypatch, tmp_path, case):
+    monkeypatch.setenv("LIVEKIT_API_KEY", "supplied-key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "supplied-secret")
+    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
+    probe = Mock(return_value=Mock()) if case == "reuse-livekit" else Mock(side_effect=ConnectionRefusedError)
+    monkeypatch.setattr(_stack.socket, "create_connection", probe)
+    monkeypatch.setattr(_stack, "load_credentials", Mock())
+    tls = {"_XR_AI_PREPARED_DEV_TLS": '["/leaf", "/key", "/root"]'}
+    prepare = Mock(return_value=tls)
+    monkeypatch.setattr(_stack, "_prepare_development_tls", prepare)
+    monkeypatch.setattr(_stack, "_wait_ready", Mock())
+    monkeypatch.setattr(_stack, "_shutdown", Mock())
+    children = []
+
+    def spawn(process, *_args, **_kwargs):
+        children.append(process)
+        return _FakePopen(process.name)
+
+    monkeypatch.setattr(_stack, "_spawn", spawn)
+    hub = _stack.Process(
+        "hub", "hub", "device_io_hub", config=None if case == "no-config" else "hub.yaml",
+        launch_mode="reuse" if case == "reuse-hub" else "own",
+    )
+    _stack.run_stack([hub], tmp_path, start_local_livekit=True, exit_after_ready=True)
+
+    if case == "reuse-livekit":
+        prepare.assert_called_once()
+        assert [(p.name, p.environment) for p in children] == [("hub", tls)]
+    else:
+        prepare.assert_not_called()
+        names = ["livekit"] if case == "reuse-hub" else ["livekit", "hub"]
+        assert [(p.name, p.environment) for p in children] == [(name, {}) for name in names]
 
 
 def test_failed_development_tls_preflight_starts_no_children(monkeypatch, tmp_path):

@@ -10,6 +10,15 @@ lk_port_ws: 7880    # WebSocket signaling
 lk_port_tcp: 7881   # WebRTC TCP fallback
 lk_port_udp: 7882   # WebRTC UDP media
 
+# Configure both files to serve HTTPS /token and WSS signaling on this listener.
+# Stock samples obtain the shared development certificate from their launcher.
+# https_host: 0.0.0.0
+# https_port: 7883
+# cert_file: tls/server.crt
+# key_file: tls/server.key
+# room_name: xr-room
+# hub_identity: xr-hub-connector
+
 # For NAT deployments, see docs/source/getting_started/networking.md.
 # Skip validation only when external IP discovery is enabled.
 lk_use_external_ip: false

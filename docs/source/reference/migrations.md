@@ -26,10 +26,14 @@ updated sample command still starts LiveKit for a stock configuration. The
 sample launcher owns the separate server process and shares its generated
 credentials with the hub.
 
+Stock samples using development HTTPS also need TCP 7883 free. To use a
+different HTTPS port, set `https_port`, `cert_file`, and `key_file` together in
+a private `livekit_server.yaml`. Follow the HTTPS setup for a separately
+{ref}`configured LiveKit server <configured-livekit-server>` and launch the
+sample with `--hub-config`.
+
 For an independently running server or a custom `--hub-config`, start LiveKit
-before the hub and use its credentials. The
-{ref}`configured LiveKit server <configured-livekit-server>` steps show both
-commands and the shared credential setup. Move `lk_port_ws`, `lk_port_tcp`,
+before the hub and use its credentials. Move `lk_port_ws`, `lk_port_tcp`,
 `lk_port_udp`, `lk_use_external_ip`, and `lk_skip_external_ip_validation` from
 the hub YAML to the LiveKit server configuration. For a custom signaling port or
 host, set `lk_internal_url` in the hub YAML to its full URL, for example

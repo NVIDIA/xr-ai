@@ -34,8 +34,9 @@ The remainder of this quickstart is the manual path.
 Complete {ref}`docker-host-setup` and run the sample command below. With the
 shipped hub YAML and an unused local signaling port, the sample launcher starts
 LiveKit as a separate service before DeviceIOHub. It generates one credential
-pair for both processes when the environment pair is unset. The automatically
-started server listens on host interfaces for LAN clients. The sample stops its
+pair for both processes when the environment pair is unset. The server listens
+on host interfaces for LAN clients. With development HTTPS enabled, the service
+also uses TCP 7883 for token issuance and WSS signaling. The sample stops its
 LiveKit server after shutting down the hub.
 
 For an already running server or an explicit `--hub-config`, use the
@@ -65,9 +66,15 @@ Start the service from the repository root:
 uv run --project services/livekit-server livekit_server
 ```
 
-Wait for `LiveKit container ready` before starting the sample. Use
-`--config PATH` with a private copy of
-`services/livekit-server/livekit_server.yaml` to change server settings.
+Use `--config PATH` with a private copy of
+`services/livekit-server/livekit_server.yaml` to change server settings. For a
+server without HTTPS enabled, wait for `LiveKit container ready` before starting
+the sample.
+
+To expose HTTPS token issuance and WSS signaling, set `cert_file` and `key_file`
+in the service YAML. The service exposes `/token` on `https_port` (7883 by
+default) and scopes tokens to `room_name`. Wait for the service log message
+`LiveKit signaling and token issuer ready` before using this endpoint.
 
 LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
 its own terminal when the connected samples have exited.

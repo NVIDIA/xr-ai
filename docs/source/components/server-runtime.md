@@ -403,17 +403,22 @@ same-origin `wss://` URL exposed by the hub's web server. The native C++ client
 may connect directly to port 7880 only as a local or source-restricted trusted
 network debugging path. Refer to {doc}`/getting_started/networking`.
 
-The web server (`_web_server.py`) mounts `/rtc` and proxies LiveKit
-signaling to `lk_internal_url` (`_lk_proxy.py`). It terminates TLS on
+When stock samples launch LiveKit with development HTTPS, the service exposes
+secure signaling and `/token` on port 7883 using the prepared leaf. The service
+signals readiness after LiveKit and its HTTPS listener start. The issuer signs
+tokens for the room configured by the sample.
+
+The hub web server (`_web_server.py`) mounts `/rtc` from `xr_ai_livekit_http`
+and forwards signaling to `lk_internal_url`. It terminates TLS on
 `web_server_port` (8080 by default) when `web_server_tls` is enabled. The
 launcher prepares the development root CA and signed `CA:FALSE` leaf before
 starting a sample with its stock hub configuration. DeviceIOHub prepares the
 same cached files at startup if it needs them. See
-[Networking](../getting_started/networking.md) for SAN coverage and renewal.
-Set `cert_file` and `key_file` to use your own certificate.
-The proxy handles versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths.
-It forwards SDK authentication such as the LiveKit Swift SDK's
-`Authorization: Bearer` and keeps browser cookies on the hub origin.
+[Networking](../getting_started/networking.md) for SAN coverage and renewal. Set
+`cert_file` and `key_file` to use your own certificate. The proxy handles
+versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths. It forwards SDK
+authentication such as the LiveKit Swift SDK's `Authorization: Bearer` and keeps
+browser cookies on the hub origin.
 
 The web server's `/token` endpoint returns a signed LiveKit JWT together with
 the client connection URL. With TLS on, that URL is the same-origin

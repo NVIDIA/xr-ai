@@ -1329,7 +1329,6 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "livekit" },
-    { name = "livekit-api" },
     { name = "multidict" },
     { name = "numpy", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'extra-25-xr-ai-dependency-manifest-repository') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13' and extra == 'extra-25-xr-ai-dependency-manifest-repository') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
@@ -1341,9 +1340,9 @@ dependencies = [
     { name = "pyzmq" },
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
-    { name = "websockets", version = "15.0.1", source = { registry = "https://pypi.org/simple" } },
     { name = "xr-ai-dev-tls" },
     { name = "xr-ai-hub-client" },
+    { name = "xr-ai-livekit-http" },
     { name = "xr-ai-logging" },
 ]
 
@@ -1352,7 +1351,6 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.111" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "livekit", specifier = ">=1.1.16" },
-    { name = "livekit-api", specifier = ">=1.0" },
     { name = "multidict", specifier = ">=6.9.1" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
@@ -1363,9 +1361,9 @@ requires-dist = [
     { name = "pyzmq", specifier = ">=27.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
-    { name = "websockets", specifier = ">=12.0" },
     { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
+    { name = "xr-ai-livekit-http", editable = "../utils/xr-ai-livekit-http" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
 ]
 
@@ -8119,6 +8117,7 @@ repository = [
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
     { name = "xr-ai-launcher" },
+    { name = "xr-ai-livekit-http" },
     { name = "xr-ai-livekit-server" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-model-server-stack" },
@@ -8181,6 +8180,7 @@ requires-dist = [
     { name = "xr-ai-hub-client", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-interaction" },
     { name = "xr-ai-launcher", marker = "extra == 'repository'", editable = "../utils/xr-ai-launcher" },
+    { name = "xr-ai-livekit-http", marker = "extra == 'repository'", editable = "../utils/xr-ai-livekit-http" },
     { name = "xr-ai-livekit-server", marker = "extra == 'repository'", editable = "../services/livekit-server" },
     { name = "xr-ai-logging", marker = "extra == 'repository'", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-model-server-stack", marker = "extra == 'repository'", editable = "../utils/xr-ai-model-server-stack" },
@@ -8264,19 +8264,50 @@ dependencies = [
 requires-dist = [{ name = "xr-ai-gpu", editable = "../utils/xr-ai-gpu" }]
 
 [[package]]
+name = "xr-ai-livekit-http"
+version = "0.1.0"
+source = { editable = "../utils/xr-ai-livekit-http" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "livekit-api" },
+    { name = "loguru" },
+    { name = "websockets", version = "15.0.1", source = { registry = "https://pypi.org/simple" } },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.111" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "livekit-api", specifier = ">=1.0" },
+    { name = "loguru" },
+    { name = "websockets", specifier = ">=15.0" },
+]
+
+[[package]]
 name = "xr-ai-livekit-server"
 version = "0.1.0"
 source = { editable = "../services/livekit-server" }
 dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
     { name = "loguru" },
     { name = "pyyaml" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
+    { name = "xr-ai-dev-tls" },
+    { name = "xr-ai-livekit-http" },
     { name = "xr-ai-logging" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.111" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "loguru" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
+    { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
+    { name = "xr-ai-livekit-http", editable = "../utils/xr-ai-livekit-http" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
 ]
 
@@ -8391,6 +8422,7 @@ dependencies = [
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
     { name = "xr-ai-launcher" },
+    { name = "xr-ai-livekit-http" },
     { name = "xr-ai-livekit-server" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-model-server-stack" },
@@ -8429,6 +8461,7 @@ requires-dist = [
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
     { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
+    { name = "xr-ai-livekit-http", editable = "../utils/xr-ai-livekit-http" },
     { name = "xr-ai-livekit-server", editable = "../services/livekit-server" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" },

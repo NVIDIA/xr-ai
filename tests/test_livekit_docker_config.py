@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import signal
 import socket
 import stat
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -25,7 +27,7 @@ from livekit_server._docker import (
     _render_livekit_config,
     _write_livekit_config,
 )
-from livekit_server.config import LiveKitServerConfig, load_server_config
+from livekit_server.config import LiveKitServerConfig, load_server_config, with_sample_https
 
 import _helpers_subprocess
 
@@ -152,10 +154,14 @@ async def test_dev_mode_uses_native_livekit_defaults_on_loopback(monkeypatch):
 
 
 def _mock_service(monkeypatch):
+    monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
+    monkeypatch.delenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", raising=False)
     docker = SimpleNamespace(start=AsyncMock(), wait=AsyncMock(return_value=7), stop=AsyncMock())
     handlers = {}
     loop = asyncio.get_running_loop()
-    monkeypatch.setattr(server_main, "load_server_config", Mock())
+    monkeypatch.setattr(
+        server_main, "load_server_config", Mock(return_value=LiveKitServerConfig("test-key", "test-secret"))
+    )
     monkeypatch.setattr(server_main, "LiveKitDocker", Mock(return_value=docker))
     monkeypatch.setattr(loop, "add_signal_handler", handlers.__setitem__)
     monkeypatch.setattr(loop, "remove_signal_handler", handlers.pop)
@@ -267,7 +273,94 @@ async def test_service_signal_after_start_returns_cleanly(monkeypatch, tmp_path)
     assert not handlers
 
 
-async def test_stop_falls_back_to_removing_only_the_owned_container(monkeypatch, tmp_path):
+@pytest.mark.parametrize("outcome", [
+    "ready", "bad-certificate", "bind-error", "interrupted", "container-exit", "running-container-exit", "https-exit",
+])
+async def test_service_waits_for_https_and_cleans_up_both_resources(monkeypatch, tmp_path, outcome):
+    docker, handlers = _mock_service(monkeypatch)
+    cfg = replace(server_main.load_server_config.return_value, cert_file="cert", key_file="key")
+    server_main.load_server_config.return_value = cfg
+    endpoint = SimpleNamespace(prepare=Mock(), start=AsyncMock(), wait=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=endpoint))
+    ready_file = tmp_path / "livekit.ready"
+    starting_https = asyncio.Event()
+    serving_https = asyncio.Event()
+    stopping_https = asyncio.Event()
+    stopping_container = asyncio.Event()
+
+    async def start_container():
+        endpoint.prepare.assert_called_once()
+
+    async def stop_https():
+        stopping_https.set()
+        await stopping_container.wait()
+
+    async def stop_container():
+        stopping_container.set()
+        await stopping_https.wait()
+
+    async def watch_container():
+        if outcome == "container-exit":
+            await starting_https.wait()
+            return 5
+        if outcome == "running-container-exit":
+            await serving_https.wait()
+            return 5
+        await asyncio.Future()
+
+    async def start_https():
+        docker.start.assert_awaited_once()
+        assert not ready_file.exists()
+        starting_https.set()
+        if outcome == "bind-error":
+            raise StartupError("HTTPS bind failed")
+        if outcome == "interrupted":
+            handlers[signal.SIGHUP]()
+        if outcome in {"interrupted", "container-exit"}:
+            await asyncio.Future()
+
+    async def watch_https():
+        assert ready_file.is_file()
+        serving_https.set()
+        if outcome == "https-exit":
+            raise StartupError("HTTPS exited unexpectedly")
+        if outcome != "running-container-exit":
+            handlers[signal.SIGTERM]()
+        await asyncio.Future()
+
+    if outcome == "bad-certificate":
+        endpoint.prepare.side_effect = StartupError("HTTPS certificate invalid")
+    docker.start.side_effect = start_container
+    docker.stop.side_effect = stop_container
+    docker.wait.side_effect = watch_container
+    endpoint.start.side_effect = start_https
+    endpoint.stop.side_effect = stop_https
+    endpoint.wait.side_effect = watch_https
+    task = asyncio.wait_for(server_main.main(None, ready_file=ready_file), timeout=2)
+    expected_error = {
+        "bad-certificate": "HTTPS certificate invalid",
+        "bind-error": "HTTPS bind failed",
+        "container-exit": "container exited unexpectedly",
+        "running-container-exit": "container exited unexpectedly",
+        "https-exit": "HTTPS exited unexpectedly",
+    }.get(outcome)
+    if expected_error:
+        with pytest.raises(StartupError, match=expected_error):
+            await task
+    else:
+        await task
+
+    if outcome == "bad-certificate":
+        docker.start.assert_not_awaited()
+        endpoint.start.assert_not_awaited()
+    assert ready_file.exists() == (outcome in {"ready", "https-exit", "running-container-exit"})
+    endpoint.stop.assert_awaited_once()
+    docker.stop.assert_awaited_once()
+    assert not handlers
+
+
+@pytest.mark.parametrize("spent_before_fallback", [0.0, 3.25])
+async def test_stop_falls_back_to_removing_only_the_owned_container(monkeypatch, tmp_path, spent_before_fallback):
     docker = LiveKitDocker(LiveKitServerConfig("test-key", "test-secret"))
     owned_id = "a" * 64
     docker._cidfile = tmp_path / "container.id"
@@ -275,18 +368,32 @@ async def test_stop_falls_back_to_removing_only_the_owned_container(monkeypatch,
     proc = SimpleNamespace(returncode=None, pid=123, kill=Mock(), wait=AsyncMock())
     docker._proc = proc
     calls = []
+    elapsed = 0.0
+    monkeypatch.setattr(_docker_mod, "_SHUTDOWN_BUDGET", 4.0)
+    monkeypatch.setattr(_docker_mod, "monotonic", lambda: elapsed)
+    reap = AsyncMock(wraps=asyncio.wait_for)
+    monkeypatch.setattr(_docker_mod.asyncio, "wait_for", reap)
 
-    def run(command, **kwargs):
-        calls.append(command)
+    def run(command, *, timeout, **kwargs):
+        nonlocal elapsed
+        calls.append((command, timeout))
         if command[1] == "stop":
-            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            elapsed += spent_before_fallback
+            raise subprocess.TimeoutExpired(command, timeout)
+        elapsed += 0.25
         return subprocess.CompletedProcess(command, 1, "", "No such container")
 
     monkeypatch.setattr(_docker_mod.subprocess, "run", run)
     await docker.stop()
     proc.kill.assert_called_once()
     proc.wait.assert_awaited_once()
-    assert calls == [["docker", "stop", "--time", "10", owned_id], ["docker", "rm", "-f", owned_id]]
+    stop, remove = calls
+    assert stop[0] == ["docker", "stop", "--time", "10", owned_id]
+    assert remove[0] == ["docker", "rm", "-f", owned_id]
+    assert stop[1] == 1.0
+    assert remove[1] == min(2.0, 4.0 - spent_before_fallback)
+    reap.assert_awaited_once()
+    assert reap.await_args.kwargs["timeout"] == 4.0 - spent_before_fallback - 0.25
 
 
 @pytest.mark.parametrize("stderr", ["No such container", "Docker daemon denied the stop"])
@@ -314,7 +421,8 @@ async def test_stop_distinguishes_an_already_removed_container_from_docker_failu
 
 
 @pytest.mark.parametrize("setting", ["lk_port_ws: 0", "lk_port_tcp: true", "lk_port_udp: 65536",
-                                     "lk_use_external_ip: 'true'", "lk_skip_external_ip_validation: 1", "room_name: r"])
+                                     "lk_use_external_ip: 'true'", "lk_skip_external_ip_validation: 1",
+                                     "room_name: ''", "https_port: 0", "cert_file: leaf.crt"])
 def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
     monkeypatch.setenv("LIVEKIT_API_KEY", "key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
@@ -322,6 +430,70 @@ def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
     path.write_text(setting)
     with pytest.raises(ValueError, match=setting.split(":", 1)[0]):
         load_server_config(path)
+
+
+def test_server_config_resolves_supplied_https_files(monkeypatch, tmp_path):
+    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
+    path = tmp_path / "livekit_server.yaml"
+    path.write_text("cert_file: tls/server.crt\nkey_file: tls/server.key\n")
+
+    cfg = load_server_config(path)
+    assert cfg.cert_file == str(tmp_path / "tls/server.crt")
+    assert cfg.key_file == str(tmp_path / "tls/server.key")
+
+
+@pytest.mark.parametrize(("hub_yaml", "room", "identity"), [
+    ("room_name: other-room\nidentity: app-hub\n", "other-room", "app-hub"),
+    ("# Only defaults\n", "xr-room", "xr-hub-connector"),
+    ("enable_web_server: true\n", "xr-room", "xr-hub-connector"),
+])
+def test_stock_https_uses_the_prepared_certificate_and_hub_room(monkeypatch, tmp_path, hub_yaml, room, identity):
+    leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
+    hub_config = tmp_path / "hub.yaml"
+    hub_config.write_text(hub_yaml)
+    monkeypatch.setenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", str(hub_config))
+
+    cfg = with_sample_https(LiveKitServerConfig("test-key", "test-secret"))
+    assert (cfg.cert_file, cfg.key_file) == (leaf, key)
+    assert (cfg.room_name, cfg.hub_identity) == (room, identity)
+
+
+def test_plain_mode_leaves_the_config_unchanged(monkeypatch):
+    monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
+    cfg = LiveKitServerConfig("test-key", "test-secret")
+    assert with_sample_https(cfg) is cfg
+
+
+async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatch, tmp_path):
+    docker, handlers = _mock_service(monkeypatch)
+    leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
+    hub_config = tmp_path / "hub.yaml"
+    hub_config.write_text("room_name: app-room\nidentity: app-hub\n")
+    monkeypatch.setenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", str(hub_config))
+
+    endpoint = SimpleNamespace(prepare=Mock(), start=AsyncMock(), wait=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=endpoint))
+
+    async def wait_for_stop():
+        handlers[signal.SIGTERM]()
+        await asyncio.Future()
+
+    async def await_container():
+        await asyncio.Future()
+
+    endpoint.wait.side_effect = wait_for_stop
+    docker.wait.side_effect = await_container
+    await asyncio.wait_for(server_main.main(None), timeout=2)
+    server_main.LiveKitHTTPS.assert_called_once_with(replace(
+        server_main.load_server_config.return_value,
+        cert_file=leaf,
+        key_file=key,
+        room_name="app-room",
+        hub_identity="app-hub",
+    ))
 
 
 def test_server_config_loads_reference_yaml(monkeypatch):

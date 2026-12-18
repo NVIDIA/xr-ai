@@ -59,6 +59,7 @@ repository = [
     "xr-ai-dev-tls",
     "xr-ai-gpu",
     "xr-ai-launcher",
+    "xr-ai-livekit-http",
     "xr-ai-logging",
     "xr-ai-model-server-stack",
     "xr-ai-vad",
@@ -124,6 +125,7 @@ conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
 "xr-ai-dev-tls"                           = { path = "../utils/xr-ai-dev-tls", editable = true }
 "xr-ai-gpu"                               = { path = "../utils/xr-ai-gpu", editable = true }
 "xr-ai-launcher"                          = { path = "../utils/xr-ai-launcher", editable = true }
+"xr-ai-livekit-http"                      = { path = "../utils/xr-ai-livekit-http", editable = true }
 "xr-ai-logging"                           = { path = "../utils/xr-ai-logging", editable = true }
 "xr-ai-model-server-stack"                = { path = "../utils/xr-ai-model-server-stack", editable = true }
 "xr-ai-vad"                               = { path = "../utils/xr-ai-vad", editable = true }

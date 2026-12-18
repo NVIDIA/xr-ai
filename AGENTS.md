@@ -32,7 +32,7 @@ agent-samples/   Runnable agent stacks
 deployment/      External model endpoint profiles and validation
 apps/            Application workspaces outside repository sample tooling
 services/        Hub, model servers, and typed capability services
-utils/           Launcher, dev TLS, logging, VAD, vLLM, voice-gate utilities
+utils/           Launcher, TLS, LiveKit HTTP, logging, VAD, vLLM, voice gate
 tests/           Cross-package and integration tests
 docs/source/     User and contributor documentation
 third_party_licenses/  Unmodified third-party license and attribution texts

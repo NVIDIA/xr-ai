@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import errno
 import fcntl
 import json
 import shutil
+import socket
 import ssl
 import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
@@ -25,6 +28,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from device_io_hub.transport.livekit import _web_server
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit_server import _https
+from livekit_server._docker import StartupError
+from livekit_server.config import LiveKitServerConfig
 from loguru import logger
 from xr_ai_dev_tls import __main__ as _tls_cli
 from xr_ai_dev_tls import _certificates as _tls
@@ -359,6 +365,93 @@ async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
 
     assert response.status_code == 200
     assert response.content == Path(root_path).read_bytes()
+
+
+@pytest.fixture()
+def standalone_https_config(cert_env: Path) -> LiveKitServerConfig:
+    cert, key, _ = _tls.ensure_development_certificates()
+    return LiveKitServerConfig(
+        "test-key", "test-secret-at-least-32-bytes-long",
+        https_host="127.0.0.1", https_port=pick_free_port(), cert_file=cert, key_file=key,
+    )
+
+
+@pytest.mark.parametrize("setting", ["cert_file", "key_file"])
+async def test_standalone_https_names_a_missing_tls_file(standalone_https_config, cert_env, setting):
+    missing = str(cert_env / "missing.pem")
+    endpoint = _https.LiveKitHTTPS(replace(standalone_https_config, **{setting: missing}))
+    try:
+        with pytest.raises(StartupError, match=rf"Cannot read LiveKit HTTPS {setting} ") as caught:
+            await endpoint.start()
+        assert missing in str(caught.value)
+        assert endpoint._task is None
+    finally:
+        await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_standalone_https_names_a_mismatched_tls_pair(standalone_https_config, cert_env):
+    other_key = cert_env / "other-key.pem"
+    _tls._write_private_key(other_key, rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    endpoint = _https.LiveKitHTTPS(replace(standalone_https_config, key_file=str(other_key)))
+    try:
+        with pytest.raises(StartupError, match="cert_file.*key_file") as caught:
+            await endpoint.start()
+        assert standalone_https_config.cert_file in str(caught.value)
+        assert str(other_key) in str(caught.value)
+    finally:
+        await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_standalone_https_reports_an_occupied_port(standalone_https_config):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        endpoint = _https.LiveKitHTTPS(replace(standalone_https_config, https_port=port))
+        try:
+            with pytest.raises(StartupError, match=f"Could not bind.*{port}"):
+                await endpoint.start()
+            assert endpoint._task is None
+        finally:
+            await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_https_preflight_reserves_the_port_against_other_reusable_sockets(standalone_https_config):
+    endpoint = _https.LiveKitHTTPS(standalone_https_config)
+    try:
+        endpoint.prepare()
+        with socket.socket() as competitor:
+            competitor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with pytest.raises(OSError) as caught:
+                competitor.bind(("127.0.0.1", standalone_https_config.https_port))
+            assert caught.value.errno == errno.EADDRINUSE
+    finally:
+        await endpoint.stop()
+
+
+async def test_timed_out_standalone_endpoint_releases_its_socket(standalone_https_config, monkeypatch):
+    serving = asyncio.Event()
+
+    async def stall(*, sockets):
+        serving.set()
+        await asyncio.Future()
+
+    endpoint = _https.LiveKitHTTPS(standalone_https_config)
+    monkeypatch.setattr(endpoint._server, "serve", stall)
+    monkeypatch.setattr(_https, "_STARTUP_TIMEOUT_S", 0.1)
+    try:
+        with pytest.raises(StartupError, match="Timed out starting LiveKit HTTPS"):
+            await endpoint.start()
+        assert serving.is_set()
+    finally:
+        await asyncio.wait_for(endpoint.stop(), 5)
+    assert endpoint._task is None
+    assert endpoint._upstream.is_closed
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", standalone_https_config.https_port))
 
 
 async def test_external_certificates_terminate_https_without_exposing_leaf(

@@ -11,12 +11,12 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from device_io_hub.transport.livekit import _lk_proxy
-from device_io_hub.transport.livekit._lk_proxy import mount_rtc_proxy
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+from xr_ai_livekit_http import _proxy as _lk_proxy
+from xr_ai_livekit_http import mount_rtc_proxy
 
 
 @pytest.fixture(params=["ws://127.0.0.1:9750", "wss://lk.internal:7443/livekit/"], ids=["local", "remote"])

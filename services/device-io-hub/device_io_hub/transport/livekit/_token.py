@@ -4,9 +4,7 @@
 """Token generation helpers — used by both the room client and external callers."""
 from __future__ import annotations
 
-from datetime import timedelta
-
-from livekit.api import AccessToken, VideoGrants
+from xr_ai_livekit_http import make_room_token
 
 from .config import LiveKitConnectorConfig
 
@@ -26,12 +24,4 @@ def make_client_token(
     Pass ``ttl=None`` to skip the explicit lifetime and use the LiveKit SDK's
     default token TTL — used by short-lived per-session web tokens.
     """
-    builder = (
-        AccessToken(cfg.api_key, cfg.api_secret)
-        .with_identity(identity)
-        .with_name(identity)
-        .with_grants(VideoGrants(room_join=True, room=cfg.room_name))
-    )
-    if ttl is not None:
-        builder = builder.with_ttl(timedelta(seconds=ttl))
-    return builder.to_jwt()
+    return make_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, identity, ttl=ttl)

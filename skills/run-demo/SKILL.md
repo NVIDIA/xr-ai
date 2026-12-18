@@ -43,7 +43,7 @@ scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
 Follow the Quickstart's LiveKit section. The stock sample starts local LiveKit
-when the signaling port is free. It generates matching credentials when both
+when ports 7880 and 7883 are free. It generates matching credentials when both
 credential variables are unset. For a running or configured server, supply its
 credentials and record any LiveKit process started separately for this run. Keep
 keys out of chat and logs.

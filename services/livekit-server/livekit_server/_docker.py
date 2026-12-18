@@ -16,14 +16,19 @@ import os
 import subprocess
 import tempfile
 from collections import deque
+from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 
 import yaml
 from loguru import logger
 
 from .config import LiveKitServerConfig
 
-_STOP_TIMEOUT = 10.0          # seconds to wait for graceful SIGTERM before SIGKILL
+_STOP_TIMEOUT = 10.0          # seconds Docker gives the container to stop
+_SHUTDOWN_BUDGET = 17.0       # leave time before the launcher's 20 s escalation
+_FORCE_REMOVE_TIMEOUT = 2.0
+_FORCE_CLEANUP_RESERVE = _FORCE_REMOVE_TIMEOUT + 1.0
 _READY_TIMEOUT = 30.0         # seconds to wait for the LiveKit port to open
 _OUTPUT_CAPTURE_BYTES = 4096  # how much subprocess output to retain for diagnostics
 _BANNER = "━" * 56
@@ -134,6 +139,14 @@ class LiveKitDocker:
         if proc is None:
             self._cleanup_tmpdir()
             return
+        deadline = monotonic() + _SHUTDOWN_BUDGET
+
+        def remaining() -> float:
+            return max(0.0, deadline - monotonic())
+
+        def graceful_time() -> float:
+            return max(0.0, remaining() - _FORCE_CLEANUP_RESERVE)
+
         try:
             container = self._container_id()
             if container:
@@ -142,22 +155,27 @@ class LiveKitDocker:
                     subprocess.run,
                     ["docker", "stop", "--time", str(int(_STOP_TIMEOUT)), container],
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                    timeout=_STOP_TIMEOUT + 2,
+                    timeout=min(_STOP_TIMEOUT + 2, graceful_time()),
                 )
                 if "No such container" not in stopped.stderr:
                     stopped.check_returncode()
             elif proc.returncode is None:
                 proc.terminate()
-            await asyncio.wait_for(proc.wait(), timeout=5.0)
+            await asyncio.wait_for(proc.wait(), timeout=min(5.0, graceful_time()))
         except (OSError, asyncio.TimeoutError, subprocess.SubprocessError) as exc:
             details = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else None
             logger.warning("Graceful LiveKit shutdown failed: {}", (details or str(exc)).strip())
             if proc.returncode is None:
-                proc.kill()
-                await proc.wait()
+                with suppress(ProcessLookupError):
+                    proc.kill()
             container = self._container_id()
             if container:
-                await asyncio.to_thread(_remove_owned_container, container)
+                await asyncio.to_thread(_remove_owned_container, container, min(_FORCE_REMOVE_TIMEOUT, remaining()))
+            if proc.returncode is None:
+                try:
+                    await asyncio.wait_for(proc.wait(), timeout=remaining())
+                except TimeoutError:
+                    logger.warning("Timed out reaping the LiveKit Docker process (pid={})", proc.pid)
         finally:
             self._proc = None
             atexit.unregister(self._atexit_kill)
@@ -251,10 +269,10 @@ def _name_conflict_hint() -> str:
     )
 
 
-def _remove_owned_container(container: str) -> None:
+def _remove_owned_container(container: str, timeout: float) -> None:
     try:
         removed = subprocess.run(
-            ["docker", "rm", "-f", container], capture_output=True, text=True, timeout=2,
+            ["docker", "rm", "-f", container], capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("Could not remove the owned LiveKit container: {}", exc)
