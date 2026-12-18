@@ -43,13 +43,17 @@ for how the files fit together and to the generated
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html) for
 every checked-in field and example value.
 
+[configured LiveKit setup]: https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server
+
 ## Run
 
-Complete the [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+Complete the
+[Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Keep TCP ports 7880, 7883, and 7884 free. For a running server or
-custom hub YAML, use the [configured LiveKit server setup](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server).
+tokens. Keep TCP ports 7880, 7883, and 7884 free.
+
+For a running server or custom hub YAML, use the [configured LiveKit setup].
 
 Run all commands from `agent-samples/lab-instrument-monitoring/`. Start the
 local models first:
@@ -88,9 +92,9 @@ network, use this alternative sample command:
 uv run lab_instrument_monitoring --expose-web-events
 ```
 
-Connect using the hub URL and a token from its `/token` endpoint. Durable
-JSONL output is written below `artifacts/`, and the bounded live event viewer
-is available at `http://127.0.0.1:8092` by default.
+Open the hub URL and use the prefilled LiveKit and token endpoints. Durable
+JSONL output is written below `artifacts/`, and the bounded live event viewer is
+available at `http://127.0.0.1:8092` by default.
 
 The local models remain running after the sample stops. From this directory,
 stop them with `uv run --project model-servers lab_instrument_monitoring_model_servers --stop`.

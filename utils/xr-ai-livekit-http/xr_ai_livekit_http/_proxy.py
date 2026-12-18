@@ -60,8 +60,6 @@ async def pump_rtc_ws(
     client_ws: WebSocket,
     lk_internal_ws: str,
     tail: str = "",
-    *,
-    direct: bool = False,
 ) -> None:
     if tail not in _RTC_PATHS:
         await client_ws.close(code=1008)
@@ -70,10 +68,9 @@ async def pump_rtc_ws(
     target = f"{lk_internal_ws}{_RTC_PATHS[tail]}?{qs}"
     fwd_headers = _forward_headers(client_ws.headers.items())
     await client_ws.accept()
-    proxy_options = {"proxy": None} if direct else {}
     try:
         async with websockets.connect(
-            target, additional_headers=fwd_headers, max_size=None, **proxy_options,
+            target, additional_headers=fwd_headers, max_size=None, proxy=None,
         ) as lk_ws:
 
             async def c2l() -> None:
@@ -121,7 +118,6 @@ def mount_rtc_proxy(
     client: httpx.AsyncClient,
     lk_internal_http: str,
     lk_internal_ws: str,
-    direct: bool = False,
 ) -> None:
     """Register the four /rtc[/<version>] routes on *app*.
 
@@ -142,8 +138,8 @@ def mount_rtc_proxy(
 
     @app.websocket("/rtc")
     async def _rtc_ws_root(client_ws: WebSocket) -> None:
-        await pump_rtc_ws(client_ws, lk_internal_ws, direct=direct)
+        await pump_rtc_ws(client_ws, lk_internal_ws)
 
     @app.websocket("/rtc/{tail:path}")
     async def _rtc_ws_versioned(client_ws: WebSocket, tail: str) -> None:
-        await pump_rtc_ws(client_ws, lk_internal_ws, tail, direct=direct)
+        await pump_rtc_ws(client_ws, lk_internal_ws, tail)

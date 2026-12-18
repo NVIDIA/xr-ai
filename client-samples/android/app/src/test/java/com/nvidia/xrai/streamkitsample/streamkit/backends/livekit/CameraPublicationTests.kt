@@ -664,6 +664,10 @@ class CameraPublicationTests {
         assertConnectEndpoint("wss://[2001:db8::1]:9443/tenant/livekit", "wss://[2001:db8::1]:9443/tenant/livekit")
     }
 
+    @Test(timeout = 60_000) fun defaultWssPortPointsToLiveKit(): Unit = runBlocking {
+        assertConnectEndpoint(null, "wss://test:7883")
+    }
+
     private suspend fun assertConnectEndpoint(endpoint: String?, expected: String) {
         val f = Fixture(token = "test", liveKitURL = endpoint)
         f.beforeConnect()

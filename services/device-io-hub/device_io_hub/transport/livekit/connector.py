@@ -5,13 +5,10 @@
 LiveKit connector orchestrator.
 
 Manages the full lifecycle of the LiveKit transport:
-  1. Optionally starts the web and token servers.
+  1. Optionally starts the web server for browser clients.
   2. Registers this process as a ConnectorEndpoint with the DeviceIOHub IPC layer.
   3. Connects the Python room client to the LiveKit room.
   4. Runs the IPC return-traffic loop and the room client concurrently.
-
-The web server and legacy token server are optional entry points that can proxy
-LiveKit signaling for clients.
 
 Usage
 -----
@@ -44,7 +41,6 @@ from device_io_hub.ipc._connector import _ConnectorRegistrationError
 
 from ._hwcodec import require_nvidia_video_codecs
 from ._room_client import RoomClient
-from ._token_server import TokenServer
 from ._web_server import WebServer
 from .config import LiveKitConnectorConfig
 
@@ -58,7 +54,6 @@ _CLIENT_CLEANUP_TIMEOUT_S = 4.0
 class LiveKitConnector:
     def __init__(self, cfg: LiveKitConnectorConfig) -> None:
         self._cfg    = cfg
-        self._token  = TokenServer(self._cfg) if self._cfg.enable_token_server else None
         self._web    = WebServer(self._cfg)    if self._cfg.enable_web_server   else None
         self._ep     = ConnectorEndpoint(
             push_addr=self._cfg.hub_push_addr,
@@ -85,7 +80,7 @@ class LiveKitConnector:
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
     async def start(self) -> None:
-        """Start owned servers, register the IPC endpoint, and connect the room client.
+        """Start the web server if enabled, register the IPC endpoint, and connect the room client.
 
         Any startup failure triggers cleanup of owned resources. Cleanup errors
         are logged without replacing the startup failure.
@@ -98,8 +93,6 @@ class LiveKitConnector:
         """
         try:
             require_nvidia_video_codecs()
-            if self._token:
-                await self._token.start()
             if self._web:
                 await self._web.start()
             # Ring creation happens inside register(), after the expensive
@@ -153,8 +146,6 @@ class LiveKitConnector:
                 await callback()
 
         async with AsyncExitStack() as cleanup:
-            if self._token:
-                cleanup.push_async_callback(stop_client, self._token.stop)
             if self._web:
                 cleanup.push_async_callback(stop_client, self._web.stop)
             cleanup.callback(self._ep.close)

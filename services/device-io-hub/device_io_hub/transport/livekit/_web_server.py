@@ -1,29 +1,14 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Web server — serves the standalone web client and a token endpoint.
-
-Serves:
-  GET  /connection-config.json - browser token and signaling defaults
-  GET  /token           — signed LiveKit JWT; returns {token, url, room}
-  GET  /cert            — development root CA as an installable profile
-  GET  /rtc[/*]/validate — proxied to LiveKit HTTP (token pre-check)
-  WS   /rtc[/*]         — proxied to LiveKit WebSocket signaling
-  GET  /*               — static files from web_client_dir (SPA fallback)
-
-The /rtc routes proxy to the configured LiveKit server. The /token endpoint
-advertises the hub web server's signaling URL.
-"""
+"""Serve the web sample, its connection defaults, and the public development CA."""
 from __future__ import annotations
 
 import asyncio
 import pathlib
 
-import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
@@ -32,9 +17,7 @@ from xr_ai_dev_tls import (
     prepared_development_certificates,
     read_public_root_ca,
 )
-from xr_ai_livekit_http import mount_rtc_proxy
 
-from ._token_server import _proxy_client_lifespan, _token_response, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
 
 # The generated leaf is renewed 30 days before expiry. A daily check leaves
@@ -42,21 +25,62 @@ from .config import LiveKitConnectorConfig
 _DEVELOPMENT_CERTIFICATE_CHECK_INTERVAL_S = 24 * 60 * 60
 
 
-def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI:
-    # Shared so /rtc/validate hits don't pay TCP+TLS startup per request.
-    proxy_client = httpx.AsyncClient(timeout=5.0)
+_STARTUP_TIMEOUT_S = 10.0
 
-    app = FastAPI(
-        title="DeviceIOHub Web Server", docs_url=None, redoc_url=None,
-        lifespan=_proxy_client_lifespan(proxy_client),
-    )
+
+async def _serve_safe(
+    server: uvicorn.Server, port: int, label: str,
+) -> BaseException | None:
+    """Run ``server.serve()``, swallowing uvicorn's bind-failure SystemExit.
+
+    uvicorn calls sys.exit(1) on bind failure; SystemExit is a BaseException
+    that ``await task`` in stop() would re-raise into the caller, aborting
+    graceful shutdown. Swallow it here and return the captured error so the
+    caller can surface the real cause (and the task's exception is retrieved).
+
+    CancelledError is intentionally NOT caught: start()'s timeout path cancels
+    this task and awaits it.
+    """
+    try:
+        await server.serve()
+    except SystemExit as exc:
+        logger.error(
+            "{} failed to start on port {} — is it already in use? (exit code {})",
+            label, port, exc.code,
+        )
+        return exc
+    except Exception as exc:
+        logger.error("{} crashed on port {}: {!r}", label, port, exc)
+        return exc
+    return None
+
+
+async def _wait_until_bound(server: uvicorn.Server, task: asyncio.Task) -> None:
+    """Poll until *server* binds or *task* dies trying.
+
+    uvicorn sets ``started`` True only after a successful bind; on bind failure
+    startup() sys.exit(1)s first, so the task finishes with ``started`` False.
+    On timeout the task is cancelled and awaited so we don't orphan it.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _STARTUP_TIMEOUT_S
+    while not server.started and not task.done():
+        if loop.time() >= deadline:
+            break
+        await asyncio.sleep(0.05)
+    if not server.started and not task.done():
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            # Expected: we just cancelled `task` ourselves and await it only to
+            # let the cancellation propagate and the server unwind cleanly.
+            pass
+
+
+def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI:
+    app = FastAPI(title="DeviceIOHub Web Server", docs_url=None, redoc_url=None)
     app.state.development_root_ca = cert_bytes
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["GET"],
-        allow_headers=["*"],
-    )
 
     @app.get("/cert")
     async def get_cert() -> Response:
@@ -83,25 +107,14 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
             headers={"Cache-Control": "no-store"},
         )
 
-    @app.get("/token")
-    async def get_token(request: Request, identity: str = Query(default="web-user")) -> dict:
-        # Use the request's Host header so the URL works for both localhost
-        # and remote clients without per-deployment config.
-        host = request.headers.get("host", "localhost").split(":")[0]
-        scheme = "wss" if cfg.web_server_tls else "ws"
-        lk_url = f"{scheme}://{host}:{cfg.web_server_port}"
-        return await _token_response(cfg, identity, lk_url)
-
-    lk_internal_http, lk_internal_ws = cfg._proxy_urls
-    mount_rtc_proxy(
-        app, client=proxy_client, lk_internal_http=lk_internal_http, lk_internal_ws=lk_internal_ws,
-    )
-
     # StaticFiles asserts scope["type"] == "http" and crashes on WebSocket upgrades.
-    # Catch any remaining WebSocket paths and close them before the mount sees them.
+    # Accept the handshake so the browser receives the close code and reason.
     @app.websocket("/{path:path}")
     async def _close_ws(ws: WebSocket, path: str = "") -> None:
-        await ws.close(1001)
+        await ws.accept()
+        await ws.close(
+            code=1008, reason="Connect to the LiveKit URL (port 7883 for stock samples).",
+        )
 
     if cfg.web_client_dir:
         app.mount("/", StaticFiles(directory=cfg.web_client_dir, html=True, follow_symlink=True), name="static")
@@ -157,6 +170,16 @@ class WebServer:
                         "TLS: cannot expose root CA at {} through /cert: {}", root_ca, exc
                     )
 
+        if self._cfg.web_client_dir:
+            missing_urls = [
+                name for name in ("web_client_livekit_url", "web_client_token_url")
+                if getattr(self._cfg, name) is None
+            ]
+            if missing_urls:
+                logger.warning(
+                    "Browser connection fields require manual entry unless configured: {}",
+                    ", ".join(missing_urls),
+                )
         app = _build_app(self._cfg, cert_bytes)
         self._app = app
 
@@ -173,9 +196,9 @@ class WebServer:
         self._task = asyncio.create_task(self._serve_safe(port))
 
         # A port conflict must fail fast: a "started" log on a dead web server
-        # leaves every browser client silently unable to reach the client/token
-        # endpoint. Mirror TokenServer — poll for bind, raise on failure.
-        await wait_until_bound(self._server, self._task)
+        # leaves every browser client unable to reach the page. Wait for bind
+        # and report failure before signaling readiness.
+        await _wait_until_bound(self._server, self._task)
         if not self._server.started:
             self._task = None
             self._server = None
@@ -195,7 +218,7 @@ class WebServer:
             )
 
     async def _serve_safe(self, port: int) -> None:
-        self._serve_error = await serve_safe(self._server, port, "Web server")
+        self._serve_error = await _serve_safe(self._server, port, "Web server")
 
     async def _monitor_development_certificates(self) -> None:
         while True:

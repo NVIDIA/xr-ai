@@ -416,13 +416,10 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
-  - `pyjwt>=2.15.1`
-  - `urllib3>=2.8.0`
   - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `pyzmq>=27.0`
   - `livekit>=1.1.16`
-  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `httpx>=0.27`
@@ -1215,8 +1212,8 @@ Keep non-obvious fan-out in the same change:
 ## Dependency rules (enforced)
 
 - `utils/xr-ai-gpu/` has zero runtime dependencies and uses only the standard library.
-- `utils/xr-ai-launcher/` depends only on `xr-ai-gpu`; neither pulls in service dependencies.
-  It runs the development TLS CLI in a subprocess using the hub project.
+- `utils/xr-ai-launcher/` depends on `xr-ai-gpu` alone. It runs the development
+  TLS CLI in a subprocess using the hub project.
 - `utils/xr-ai-dev-tls/` depends only on `cryptography`, `loguru`, and `pyyaml`.
 - `utils/xr-ai-livekit-http/` depends only on `fastapi`, `httpx`, `livekit-api`,
   `loguru`, and `websockets`. It imports no service packages.

@@ -575,6 +575,9 @@ def test_reworded_headings_keep_compatibility_anchors() -> None:
     adding_cloudxr = (_ROOT / "docs/source/guides/adding-cloudxr.md").read_text()
     troubleshooting = (_ROOT / "docs/source/guides/troubleshooting.md").read_text()
 
+    runtime = (_ROOT / "docs/source/components/server-runtime.md").read_text()
+    assert "(same-origin-wss-proxy)=" in runtime.splitlines()
+
     for anchor in (
         "which-clients-exist",
         "network-telemetry",
@@ -585,7 +588,7 @@ def test_reworded_headings_keep_compatibility_anchors() -> None:
         "create-the-xcode-project",
         "adding-a-client-for-a-new-platform",
     ):
-        assert f"({anchor})=" in clients
+        assert f"({anchor})=" in clients.splitlines()
     for page, anchors in (
         (ai_services, ("adding-a-server-to-a-sample",)),
         (

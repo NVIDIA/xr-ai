@@ -54,7 +54,7 @@ public struct LiveKitConfig: Sendable {
     /// DNS hostname without underscores or IP address, used when `liveKitURL` is omitted.
     public var host: String
 
-    /// Signaling port used with `host`.
+    /// LiveKit WSS port for `host`, defaulting to the bundled service's 7883.
     public var port: Int
 
     /// Full LiveKit WSS URL, including any deployment path. WSS is required even on loopback.
@@ -83,7 +83,7 @@ public struct LiveKitConfig: Sendable {
 
     public init(
         host: String = "",
-        port: Int = 8080,
+        port: Int = 7883,
         token: String? = nil,
         tokenURL: URL? = nil,
         hubIdentity: String? = "xr-hub-connector",

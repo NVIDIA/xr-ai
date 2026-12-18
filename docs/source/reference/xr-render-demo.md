@@ -83,10 +83,10 @@ NV_DEVICE_PROFILE=auto-native uv run xr_render_demo
 The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
-static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on the
-hub. For Apple Vision Pro, use `wss://<host>:7883` and
-`https://<host>:7883/token` with stock LiveKit startup, or enter the two URLs
-for a {ref}`configured deployment <configured-livekit-server>`.
+static web page and its npm build. The hub provides `/cert` for native clients.
+For Apple Vision Pro, use `wss://<host>:7883` and `https://<host>:7883/token`
+with stock LiveKit startup. For a separate deployment, use the URLs from the
+{ref}`configured LiveKit service <configured-livekit-server>` and its issuer.
 
 ## GPU pinning for the XR side
 
@@ -125,7 +125,7 @@ restart `xr_render_demo` to apply a change.
 | `yaml/xr_render_demo_worker.yaml` | Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
-| `yaml/device_io_hub.yaml` | LiveKit, web and token servers, networking, and video recording |
+| `yaml/device_io_hub.yaml` | LiveKit, web client settings, networking, and video recording |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
 | `yaml/video_memory_service.yaml` | Recorded-query endpoint, output directory, and GPU |
 | `yaml/openxr_service.yaml` | OpenXR endpoint, CloudXR environment, and eval-only simulated pose |
@@ -437,11 +437,10 @@ the highest-leakage failure modes carry explicit contrast examples.
 
 ## XR session lifecycle
 
-CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until
-a streaming client connects. LOVR cannot start before then. For a client on
+CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until a
+streaming client connects. LOVR cannot start before then. For a client on
 another device, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a token
-issuer.
+{ref}`LiveKit setup <configured-livekit-server>` with a token issuer.
 
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions

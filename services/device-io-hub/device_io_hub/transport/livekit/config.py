@@ -104,6 +104,10 @@ def _validate_web_client_url(value: object, name: str, schemes: tuple[str, str],
         if "{" in url or "}" in url:
             raise ValueError(f"{name} permits {{host}} only as the hostname")
     _validate_url(url, name, schemes, allow_query=allow_query)
+    if isinstance(url, str):
+        parsed = urlsplit(url)
+        if parsed.scheme == "ws" and parsed.hostname not in _LOOPBACK_HOSTS:
+            raise ValueError(f"{name} must use WSS for a non-loopback endpoint")
 
 
 @dataclass
@@ -116,21 +120,8 @@ class LiveKitConnectorConfig:
     # ── Identity used when the connector joins the room ────────────────────────
     identity: str = "xr-hub-connector"
 
-    # ── Token server (browser-facing HTTPS proxy) ─────────────────────────────
-    token_server_host: str | None = None
-    token_server_port: int = 8000
-    # URL returned in token responses so the browser knows where to connect.
-    # Omit to derive from token_server_port; an explicit URL is preserved.
-    token_server_url: str | None = None
-    # Leave empty for plain HTTP (camera blocked on remote without HTTPS).
     cert_file: str = ""
-    key_file:  str = ""
-    # Browser static files; relative paths resolve against the hub YAML.
-    # Empty = no static serving.
-    browser_dir: str = ""
-
-    # ── Token server (opt-in, only needed for HTTPS browser clients) ──────────
-    enable_token_server: bool = False
+    key_file: str = ""
 
     # ── IPC hub ZMQ addresses ─────────────────────────────────────────────────
     hub_push_addr: str = "ipc:///tmp/xr_hub_in"
@@ -148,7 +139,7 @@ class LiveKitConnectorConfig:
     incoming_file_total_timeout_s: float = _DEFAULT_INCOMING_FILE_TOTAL_TIMEOUT_S
     incoming_file_ipc_hwm: int = _DEFAULT_INCOMING_FILE_IPC_HWM
 
-    # ── Web server (serves a static web client + /token endpoint) ────────────
+    # ── Web server ────────────────────────────────────────────────────────────
     enable_web_server: bool = False
     web_server_host:   str | None = None
     web_server_port:   int  = 8080
@@ -156,15 +147,13 @@ class LiveKitConnectorConfig:
     web_client_dir:    str  = ""
     web_client_livekit_url: str | None = None
     web_client_token_url: str | None = None
-    # HTTPS is on by default — required for camera access from any device that
-    # isn't localhost, and required so the same-origin /rtc proxy can carry
-    # LiveKit signaling as wss:// without browser mixed-content blocks.
+    # HTTPS keeps browser camera and microphone access available on the LAN.
     # A development root CA and signed server leaf are auto-generated in
     # ~/.local/share/xr-ai/ on first run. Supply cert_file/key_file to use your
     # own; /cert is disabled when DeviceIOHub does not own the root CA.
     # Set to False for the two cases where the hub should *not* terminate TLS
     # itself: (a) a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
-    # Tunnel) sits in front and speaks plain http:// + ws:// to the hub on the
+    # Tunnel) sits in front and speaks plain HTTP to the hub on the
     # loopback; (b) localhost-only dev where browsers grant camera/mic on
     # http://localhost and the cert dance adds friction with no benefit.
     web_server_tls:    bool = True
@@ -189,12 +178,6 @@ class LiveKitConnectorConfig:
     # Annex B chunks to video_recording.out_dir.
     video_recording: Any = field(default=None)
 
-    @property
-    def _proxy_urls(self) -> tuple[str, str]:
-        upstream = urlsplit(self.lk_internal_url.rstrip("/"))
-        http_scheme = "https" if upstream.scheme == "wss" else "http"
-        return upstream._replace(scheme=http_scheme).geturl(), upstream.geturl()
-
     def __post_init__(self) -> None:
         _validate_url(self.lk_internal_url, "lk_internal_url", ("ws", "wss"))
         _validate_url(self.lk_token_url, "lk_token_url", ("http", "https"))
@@ -204,11 +187,8 @@ class LiveKitConnectorConfig:
             _validate_web_client_url(
                 self.web_client_token_url, "web_client_token_url", ("http", "https"), allow_query=True,
             )
-        if self.token_server_url is None:
-            self.token_server_url = f"ws://localhost:{self.token_server_port}"
-        for name in ("web_server_host", "token_server_host"):
-            if getattr(self, name) is None:
-                setattr(self, name, "0.0.0.0")
+        if self.web_server_host is None:
+            self.web_server_host = "0.0.0.0"
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(
             self.return_audio_max_buffer_s
         )

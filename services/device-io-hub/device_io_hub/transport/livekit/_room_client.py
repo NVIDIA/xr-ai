@@ -426,7 +426,7 @@ class RoomClient:
 
     async def connect(self) -> None:
         self._accepting_files = False
-        token = await request_room_token(self._cfg, self._cfg.identity, for_hub=True)
+        token = await request_room_token(self._cfg)
         options = rtc.RoomOptions(
             auto_subscribe=True,
             connect_timeout=15.0,

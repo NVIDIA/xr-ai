@@ -18,24 +18,16 @@ from .config import LiveKitConnectorConfig
 _MAX_TOKEN_RESPONSE_BYTES = 64 * 1024
 
 
-async def request_room_token(
-    cfg: LiveKitConnectorConfig,
-    identity: str,
-    *,
-    for_hub: bool = False,
-) -> str:
-    """Request a hub token with POST or a client token with GET."""
+async def request_room_token(cfg: LiveKitConnectorConfig) -> str:
+    """Request a room token for DeviceIOHub."""
     url = cfg.lk_token_url
     try:
         tls = {"verify": ssl.create_default_context()} if urlsplit(url).scheme == "https" else {}
-        if for_hub:
-            method = "POST"
-            parameters = {"json": {"participant_identity": identity, "room_name": cfg.room_name}}
-        else:
-            method = "GET"
-            parameters = {"params": {"identity": identity}}
         async with httpx.AsyncClient(timeout=5.0, trust_env=False, follow_redirects=False, **tls) as client:
-            async with client.stream(method, url, **parameters) as response:
+            async with client.stream("POST", url, json={
+                "participant_identity": cfg.identity,
+                "room_name": cfg.room_name,
+            }) as response:
                 response.raise_for_status()
                 body = bytearray()
                 async for chunk in response.aiter_bytes(chunk_size=_MAX_TOKEN_RESPONSE_BYTES):
@@ -44,7 +36,7 @@ async def request_room_token(
                     body.extend(chunk)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        hint = " Check that the hub room and identity match the issuer configuration." if status == 403 and for_hub else ""
+        hint = " Check that the hub room and identity match the issuer configuration." if status == 403 else ""
         raise StartupError(f"LiveKit token issuer at {url} returned HTTP {status}.{hint}") from None
     except (httpx.RequestError, OSError) as exc:
         raise StartupError(
@@ -57,8 +49,8 @@ async def request_room_token(
         payload = None
     if not isinstance(payload, dict):
         raise StartupError(f"LiveKit token issuer at {url} returned no room token.")
-    token = payload.get("participant_token" if for_hub else "token")
-    room = payload.get("room_name" if for_hub else "room")
+    token = payload.get("participant_token")
+    room = payload.get("room_name")
     if not isinstance(token, str) or not token.strip():
         raise StartupError(f"LiveKit token issuer at {url} returned no room token.")
     if room is not None and room != cfg.room_name:

@@ -15,8 +15,7 @@ viewer.
 ## Required ports
 
 For a client on another machine, use automatic sample startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a token
-issuer.
+{ref}`LiveKit setup <configured-livekit-server>` with a token issuer.
 
 DeviceIOHub, CloudXR, and optional application viewers use the following
 ports. Open only the externally reachable ports required by the deployment.
@@ -28,7 +27,7 @@ ports. Open only the externally reachable ports required by the deployment.
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
 | 7883 | TCP | Default HTTPS tokens and WSS signaling for stock clients |
 | 7884 | TCP | Loopback-only token issuer used by DeviceIOHub |
-| 8080 | TCP | Web page, development CA download, and compatibility token and signaling routes |
+| 8080 | TCP | Web page, public connection settings, and development CA download |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
 
@@ -86,8 +85,7 @@ development clients because the bundled service issues client tokens without
 client authentication.
 
 The bundled issuer on loopback TCP 7884 trusts any local process to request a
-hub token. On a shared host, configure a separate issuer that authenticates
-the hub.
+hub token. On shared hosts, use a separate issuer that authenticates the hub.
 
 The native C++ executable defaults to port 7880 for direct, insecure debugging.
 Keep that traffic on the XR AI host whenever possible. If a native client must
@@ -105,11 +103,10 @@ LiveKit bearer token authenticates a client but does not encrypt the transport.
 
 ## Cloud VMs behind NAT
 
-The signaling proxy on port 8080 does not proxy WebRTC media. LiveKit still
-needs to advertise an ICE address that clients can reach on ports 7881 and
-7882. On a cloud VM whose network interface has only a private address, enable
-STUN-based public-IP discovery on the LiveKit server. For the bundled
-`livekit_server`, set this in `livekit_server.yaml`:
+LiveKit advertises an ICE address that clients can reach on ports 7881 and 7882.
+Both signaling and media go to LiveKit. On a cloud VM with only a private
+address, enable STUN-based public-IP discovery on the LiveKit server. For the
+bundled service, set this in `livekit_server.yaml`:
 
 ```yaml
 lk_use_external_ip: true
@@ -134,10 +131,10 @@ must be listed in the certificate's SAN via `web_server_extra_sans`. Refer to
 
 ## Deployment-owned hub configuration
 
-Keep hub listener ports, TLS, and browser assets in one deployment-owned
-hub YAML. Configure LiveKit listener ports and ICE on the server. Application
-workers retain their own prompts, tools, and model-client settings. The
-sample's checked-in hub YAML remains a standalone convenience default.
+Keep hub listener ports, TLS, and browser assets in one deployment-owned hub
+YAML. Configure LiveKit listener ports and ICE on the server. Application
+workers retain their own prompts, tools, and model-client settings. The sample's
+checked-in hub YAML remains a standalone convenience default.
 
 Each shipped agent sample accepts `--hub-config PATH`. For example, from
 `agent-samples/simple-vlm-example/`, after starting its required model services:
@@ -158,10 +155,8 @@ When selecting a deployment hub configuration for XR Render, supply its browser
 assets through that configuration. The launcher skips its sample-default web
 vendor preparation and automatic browser-page suppression in this mode.
 
-The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`.
-The legacy token server derives its advertised `token_server_url` from
-`token_server_port` when omitted. Explicit URLs retain their scheme, host,
-port, and path.
+The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`. Its
+token issuer and the public client issuer can have separate URLs.
 
 (existing-livekit-server)=
 ### Connect to LiveKit
@@ -178,8 +173,8 @@ room_name: team-a-render-hub
 Assign each hub a distinct `room_name` on a shared LiveKit server. All clients
 in a room can send media to the hub in that room. The issuer signs tokens for
 that server. Keep access to the hub's token issuer restricted to trusted
-services. The bundled issuer listens on `127.0.0.1:7884` and accepts requests
-for its configured hub identity and room. Use HTTPS for a remote issuer.
+services. The bundled issuer listens on `127.0.0.1:7884`. Any local process can
+request a token for the hub identity and room. Use HTTPS for remote issuers.
 
 DeviceIOHub sends a POST to `lk_token_url` with JSON fields
 `participant_identity` and `room_name` and reads `participant_token` from the
@@ -187,24 +182,18 @@ response. If the response includes `room_name`, it must match the requested
 room. DeviceIOHub verifies remote HTTPS issuers with the system trust store.
 Install your deployment CA there if the OS does not already trust it.
 
-Configure media ports and ICE on the LiveKit server. The hub and its clients need
-access to the server's advertised WebRTC media ports. The hub's web and legacy
-token servers proxy signaling to `lk_internal_url`. For direct connections,
-supply the client with a reachable LiveKit URL and a token signed for its
-identity and room by your LiveKit deployment.
-
-The hub's `/token` routes forward client requests without application
-authentication.
-Client tokens can remain valid after the hub stops. Restrict access to both
-enabled listeners to trusted clients. For example, bind `web_server_host` and
-`token_server_host` to loopback behind an authenticating reverse proxy, or
-restrict their source networks with a firewall.
+Web and mobile clients fetch a room-scoped token from their configured public
+issuer. It accepts GET with an `identity` query parameter and returns a JSON
+object containing `token` or a plain JWT. A client can also use a pre-issued
+JWT. Configure LiveKit's advertised WebRTC ports and ICE so the hub and its
+clients can reach the LiveKit host.
 
 ## RHEL, Fedora, or CentOS (`firewall-cmd`)
 
 ```bash
 sudo firewall-cmd --permanent --add-port=7881/tcp
 sudo firewall-cmd --permanent --add-port=7882/udp
+sudo firewall-cmd --permanent --add-port=7883/tcp
 sudo firewall-cmd --permanent --add-port=8080/tcp
 sudo firewall-cmd --permanent --add-port=48322/tcp
 sudo firewall-cmd --reload
@@ -260,16 +249,15 @@ viewer behind an authenticated TLS reverse proxy.
 ## TLS for clients
 
 DeviceIOHub serves the web page on HTTPS port 8080 by default. Stock Web and
-WebXR clients connect directly to LiveKit over WSS on port 7883. The hub's
-compatibility `/rtc` proxy forwards to `lk_internal_url`. The native C++
-client's plaintext port 7880 is reserved for trusted direct debugging.
+WebXR clients connect directly to LiveKit over WSS on port 7883. LiveKit also
+serves their tokens. The native C++ client's plaintext port 7880 is reserved for
+trusted direct debugging.
 
 Set `web_client_token_url` and `web_client_livekit_url` to provide independent
 browser defaults. Each can use `{host}` to reuse the hostname of the served
 page. Deployments can supply full paths and separate hostnames or ports. The
-browser loads the configured values from `connection-config.json` and uses its
-current origin for either omitted field. With TLS termination ahead of the hub,
-those defaults follow the browser's public HTTPS origin.
+browser loads these values from `connection-config.json`. Enter any omitted
+endpoint in the connection form.
 
 With a stock hub configuration, the sample launcher prepares the development
 root CA and its signed server leaf before starting either service. Otherwise,
@@ -279,7 +267,8 @@ cache under `~/.local/share/xr-ai/`.
 - `root-ca.crt` and `root-ca.key` are the stable trust anchor. The `/cert`
   endpoint serves the public certificate. The private key stays in the cache.
 - `web-server.crt` and `web-server.key` are the CA-signed server leaf and its
-  private key. The web server presents this leaf for HTTPS and WSS.
+  private key. The hub presents it for HTTPS, and the bundled LiveKit service
+  presents it for HTTPS and WSS.
 
 To use your own certificate, set `cert_file` and `key_file` in
 `device_io_hub.yaml`. Externally managed TLS continues to work unchanged;
@@ -301,11 +290,10 @@ Changing these addresses never rotates `root-ca.crt`, so clients do not need to
 reinstall the root after a Brev public-IP change.
 
 DeviceIOHub checks the generated certificates daily. It renews the server leaf
-30 days before expiration and reloads it for new HTTPS and WSS connections
-without restarting the hub. Existing hub connections can finish using the
-certificate they negotiated. The LiveKit HTTPS listener loads the leaf on
-startup. Restart the sample, or restart a separately running LiveKit service,
-after changing or renewing the shared certificate.
+30 days before expiration and reloads it for new HTTPS connections without
+restarting the hub. The LiveKit HTTPS listener loads the leaf on startup.
+Restart the sample, or restart a separately running LiveKit service, after
+changing or renewing the shared certificate.
 
 If `root-ca.crt` or `root-ca.key` is missing, unreadable, mismatched, or within
 30 days of expiration, DeviceIOHub replaces the root and server leaf and logs a
@@ -313,29 +301,37 @@ warning. Previously enrolled clients reject the new chain. Reinstall the new
 `root-ca.crt` on every client using the platform-specific steps below; `/cert`
 serves the current root after the replacement.
 
-For plain HTTP development on `localhost`, set `web_server_tls: false` and omit
-the two stock `web_client_*_url` values to use the hub's local HTTP and
-WebSocket endpoints. Browser camera and mic permissions require a secure context
-such as HTTPS or `localhost`.
+For an HTTP page on `localhost`, set `web_server_tls: false`. The stock launcher
+then supplies no certificate to LiveKit. The loopback issuer on 7884 issues hub
+tokens only, so choose one of these client setups.
+
+- Paste a pre-issued JWT and enter the reachable LiveKit signaling URL.
+- Set `cert_file` and `key_file` in `livekit_server.yaml` and start LiveKit
+  independently to serve HTTPS tokens and WSS on 7883.
+- Use an external client token issuer and a reachable LiveKit endpoint.
+
+With a separate service, configure `web_client_token_url` and
+`web_client_livekit_url` for the public endpoints. If you change `https_port`,
+use that port in the configured browser defaults and client settings. Browser
+camera and microphone access requires HTTPS or `localhost`.
 
 To **trust the development root CA** so you stop seeing the warning:
 
-- **Desktop browsers**: download the public CA from
-  `https://<host>:8080/cert` and install it in the trust store used by the
-  browser. The same CA covers the hub and the bundled LiveKit service.
-- **Android**: tap **Install hub certificate** in the app's Connection
-  section (visible before the first connection). The app fetches the
-  public root CA from the configured **Hub URL** and opens the system install
-  dialog. After confirming, connect normally — the LiveKit SDK validates
-  against the system + user CA store automatically.
+- **Desktop browsers**: download the public CA from `https://<host>:8080/cert`
+  and install it in the trust store used by the browser. The same CA covers the
+  hub and the bundled LiveKit service.
+- **Android**: tap **Install hub certificate** in the app's Connection section
+  (visible before the first connection). The app fetches the public root CA from
+  the configured **Hub URL** and opens the system install dialog. After
+  confirming, connect normally — the LiveKit SDK validates against the system +
+  user CA store automatically.
 
-- **iOS, iPadOS, and visionOS**: tap **Install hub certificate** in the
-  app's Connection section. This opens Safari at
-  the configured **Hub URL** with `/cert` appended. In Safari, tap **Show Details → visit
-  this website** past the certificate warning → **Download Configuration
-  Profile** → **Allow** → install via **Settings → General → VPN &
-  Device Management** → enable **Settings → General → About →
-  Certificate Trust Settings → Enable Full Trust** for the new certificate.
+- **iOS, iPadOS, and visionOS**: tap **Install hub certificate** in the app's
+  Connection section. This opens Safari at the configured **Hub URL** with
+  `/cert` appended. In Safari, open **Show Details → visit this website** at the
+  certificate warning. Download and allow the configuration profile. Install it
+  under **Settings → General → VPN & Device Management**, then enable full trust
+  in **Settings → General → About → Certificate Trust Settings**.
 
 ```{warning}
 On iOS, this step is **mandatory**: the LiveKit Swift SDK's `URLSession`

@@ -24,22 +24,8 @@ _STARTUP_TIMEOUT_S = 10.0
 _SHUTDOWN_TIMEOUT_S = 3
 
 
-def _token_app(cfg: LiveKitServerConfig) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-
-    @app.get("/token")
-    async def get_token(response: Response, identity: str = Query(default="browser-user", min_length=1)) -> dict:
-        token = issue_room_token(
-            cfg.api_key, cfg.api_secret, cfg.room_name, identity, reserved_identity=cfg.hub_identity,
-        )
-        response.headers["Cache-Control"] = "no-store"
-        return {"token": token, "room": cfg.room_name}
-
-    return app
-
-
 def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
-    app = _token_app(cfg)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.post("/token", status_code=201)
     async def get_hub_token(request: Request, response: Response, join: dict[str, str]) -> dict:
@@ -58,12 +44,20 @@ def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
 
 
 def _build_app(cfg: LiveKitServerConfig, upstream: httpx.AsyncClient) -> FastAPI:
-    app = _token_app(cfg)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/token")
+    async def get_token(response: Response, identity: str = Query(default="browser-user", min_length=1)) -> dict:
+        token = issue_room_token(
+            cfg.api_key, cfg.api_secret, cfg.room_name, identity, reserved_identity=cfg.hub_identity,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"token": token, "room": cfg.room_name}
+
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
     address = f"127.0.0.1:{cfg.lk_port_ws}"
     mount_rtc_proxy(
         app, client=upstream, lk_internal_http=f"http://{address}", lk_internal_ws=f"ws://{address}",
-        direct=True,
     )
     return app
 
@@ -185,7 +179,7 @@ class LiveKitHTTPS(_Endpoint):
 
 
 class LocalTokenIssuer(_Endpoint):
-    """Accept requests for the reserved hub identity only on loopback."""
+    """Issue the hub token over a loopback-only POST endpoint."""
 
     def __init__(self, cfg: LiveKitServerConfig) -> None:
         config = uvicorn.Config(

@@ -216,7 +216,7 @@ temporary worker configuration with absolute paths. Edit the files under
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Document path, model configuration, cache, chunking, embedding dimensions, and score threshold |
 | `yaml/models.local.json` | Model adapters and shared endpoints, including RAG embeddings and the Clef decision endpoint |
-| `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and URLs, web client settings |
 
 Set the interaction mode directly in `voice_gate.yaml`; `voice_gate_yaml` in
 `tea_making_worker.yaml` selects that file. Change observation and summary frequency in that

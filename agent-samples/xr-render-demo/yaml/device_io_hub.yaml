@@ -23,12 +23,6 @@ web_client_dir:    ../../../client-samples/web-xr
 web_client_livekit_url: "wss://{host}:7883"
 web_client_token_url: "https://{host}:7883/token"
 
-# ── Optional: token server ────────────────────────────────────────────────────
-enable_token_server: true
-# Change if another service holds port 8000 (e.g. iphlpsvc under WSL2 mirrored
-# networking; see the note in services/device-io-hub/device_io_hub.yaml).
-# token_server_port: 8000
-
 # ── Video recording ──────────────────────────────────────────────────────────
 # Disabled: xr-render-demo obtains current frames through LiveFrameSource.
 # Enable this and set recordings_dir in video_memory_service.yaml for history.

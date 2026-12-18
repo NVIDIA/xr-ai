@@ -43,9 +43,9 @@ its LiveKit service after shutting down the hub.
 (configured-livekit-server)=
 ### Configured LiveKit server
 
-For an independently running server or a custom hub YAML, start LiveKit and
-its token issuer before DeviceIOHub. Set `lk_internal_url` and `lk_token_url`
-in the hub YAML and pass it to the sample with `--hub-config`. See
+For an independently running server or a custom hub YAML, start LiveKit and its
+token issuer before DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the
+hub YAML and pass it to the sample with `--hub-config`. See
 {ref}`existing-livekit-server` for URL and issuer requirements.
 
 To start the bundled service independently, run from the repository root:
@@ -55,35 +55,34 @@ uv run --project services/livekit-server livekit_server
 ```
 
 Use `--config PATH` with a private copy of
-`services/livekit-server/livekit_server.yaml` to customize the service. Set
-`room_name` and `hub_identity` to match the hub configuration. The default
-issuer URL is `http://127.0.0.1:7884/token`. Wait for
+`services/livekit-server/livekit_server.yaml` to customize the service. Set the
+service's `room_name` and `hub_identity` to match the hub's `room_name` and
+`identity`. The default issuer URL is `http://127.0.0.1:7884/token`. Wait for
 `LiveKit local token issuer ready` before starting the sample. For a stable
-signing pair, set `credentials_file` as described in
-{doc}`credentials`.
+signing pair, set `credentials_file` as described in {doc}`credentials`.
 
 To expose client tokens and WSS signaling over HTTPS, set `cert_file` and
 `key_file` in the service YAML. The service exposes client `GET /token` on
-`https_port` (7883 by default). After the service reports
-`LiveKit signaling and token issuer ready`, point `web_client_livekit_url` and
-`web_client_token_url` at the public endpoints. For plain localhost development,
-omit the stock browser URLs as described in {ref}`tls-for-the-web-client`.
+`https_port` (7883 by default). After the service reports `LiveKit signaling and
+token issuer ready`, point `web_client_livekit_url` and `web_client_token_url`
+at the public endpoints. If you disable hub TLS, see
+{ref}`tls-for-the-web-client` for the three ways to supply client tokens.
 
-LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
-its own terminal when the connected samples have exited.
+LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in its
+own terminal when the connected samples have exited.
 
 Before launching a voice sample, refer to {ref}`onnx-runtime-telemetry`.
 If outbound ONNX Runtime telemetry is unwanted, export
 `ORT_DISABLE_TELEMETRY=1` in the launch environment before starting the process.
 
-Start only the local model services the sample needs, wait for their launcher
-to report readiness and return, then start the sample from the same terminal.
-For model services hosted externally, configure and validate those endpoints
-before starting the sample; a mixed setup can use both local and external
-services. Once the sample is ready, any supported client — web browser, Android
-app, iOS/visionOS app, or AR glasses — can join using the hub's `/token`
-endpoint. Each procedure below starts with a `cd` from the repository root.
-Run each procedure's commands from its sample directory.
+Start only the local model services the sample needs, wait for their launcher to
+report readiness and return, then start the sample from the same terminal. For
+model services hosted externally, configure and validate those endpoints before
+starting the sample; a mixed setup can use both local and external services.
+Once the sample is ready, supported clients join using the deployment's public
+LiveKit and token URLs or a pre-issued JWT. Each procedure below starts in its
+sample directory relative to the repository root. Run each procedure's commands
+from its sample directory.
 
 Each interactive procedure includes one concrete spoken request that exercises
 the sample's main path. In the shipped voice-gated samples, first say
@@ -207,9 +206,11 @@ order, refer to {ref}`consumer-model-readiness`.
 The hub prints:
 
 ```
-[hub]   LiveKit URL : wss://localhost:8080
-[hub]   Room        : xr-room
-[hub]   Web client  : https://localhost:8080
+[hub]   Browser LiveKit : wss://{host}:7883
+[hub]   Browser Token   : configured
+[hub]   Hub LiveKit     : ws://127.0.0.1:7880
+[hub]   Room            : xr-room
+[hub]   Web client      : https://localhost:8080
 ```
 
 This banner appears as soon as the hub itself is ready, while the worker
@@ -293,12 +294,10 @@ Alternatively, run the source file directly after synchronization:
 uv run main.py
 ```
 
-Connect an existing glasses or platform client using the hub URL and
-a join token from its `/token` endpoint. The signaling routes remain
-available on port 8080 together with the shared connection web client. Refer to
-the {doc}`lab instrument architecture guide </reference/lab-instrument-monitoring>`
-for reusable agent patterns, marker setup, output contracts, and adaptation
-recipes.
+Open the hub's web client on port 8080. Connect an existing glasses or platform
+client with the public LiveKit URL and a join token from its issuer. See
+{doc}`the lab instrument architecture guide </reference/lab-instrument-monitoring>`
+for marker setup, output contracts, and reusable agent patterns.
 
 ### Try the lab agent
 
@@ -378,8 +377,7 @@ radius follows loudness, colour and position follow spoken commands ("make it
 red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or
 Vision Pro on the same LAN, or the IWER emulator built into the web client for
 desktop dev. For LAN clients, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a token
-issuer.
+{ref}`LiveKit setup <configured-livekit-server>` with a token issuer.
 
 Under the hood, the orchestrator launches the hub, CloudXR runtime, typed
 capability processes, and the worker alongside the reused model endpoints. The
@@ -454,8 +452,8 @@ the scene process and LOVR inherit from that file. Refer to the
 
 Open the web-client URL printed by DeviceIOHub. Trust the shared development CA,
 use the prefilled LiveKit and token URLs, and click **Connect**. Wait for the
-agent status to report ready, then click **Start Microphone**. In the
-**XR Stream** section, follow the **accept the CloudXR cert** link to accept the
+agent status to report ready, then click **Start Microphone**. In the **XR
+Stream** section, follow the **accept the CloudXR cert** link to accept the
 second development certificate, return to the client, and click **Launch XR**.
 
 After saying “Start talking to me,” ordinary finalized speech is

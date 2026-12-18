@@ -5,7 +5,7 @@ import AVFoundation
 import Foundation
 import Observation
 
-import StreamKit
+@_spi(Sample) import StreamKit
 
 #if os(visionOS)
 import ARKit
@@ -63,11 +63,11 @@ final class AppModel {
     // MARK: - Connection settings (persisted across launches via UserDefaults)
 
     var liveKitURL: String = AppModel.defaults.string(forKey: Keys.liveKitURL)
-        ?? AppModel.savedHubAuthority.map { "wss://\($0)" } ?? "wss://192.168.1.100:7883" {
+        ?? (AppModel.legacyHubURL == nil ? "wss://192.168.1.100:7883" : "") {
         didSet { AppModel.defaults.set(liveKitURL, forKey: Keys.liveKitURL) }
     }
     var hubURL: String = AppModel.defaults.string(forKey: Keys.hubURL)
-        ?? "https://\(AppModel.savedHubAuthority ?? "192.168.1.100:8080")" {
+        ?? AppModel.legacyHubURL?.absoluteString ?? "https://192.168.1.100:8080" {
         didSet { AppModel.defaults.set(hubURL, forKey: Keys.hubURL) }
     }
 
@@ -79,6 +79,27 @@ final class AppModel {
               (1...65535).contains(url.port ?? 443) else { return nil }
         return url
     }
+    private var connectionUpgradeComplete = AppModel.defaults.bool(forKey: Keys.connectionUpgradeComplete) {
+        didSet { Self.defaults.set(connectionUpgradeComplete, forKey: Keys.connectionUpgradeComplete) }
+    }
+
+    var connectionUpgradeNotice: String? {
+        switch LegacyHubConnection.notice(
+            legacyHubURL: Self.legacyHubURL, completed: connectionUpgradeComplete,
+            signaling: liveKitURL, issuer: tokenServerURL,
+            hasJWT: !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+        case .some(.enterEndpoints):
+            return "Your Hub URL was kept. Signaling and tokens moved from the hub to the LiveKit service. " +
+                "For a stock sample, use LiveKit and Token URLs on port 7883, or paste a JWT in place of the Token URL."
+        case .some(.replaceIssuer):
+            return "The saved Token URL points to the old hub endpoint. Enter the LiveKit service's Token URL " +
+                "(port 7883 for a stock sample), or paste a JWT."
+        case nil:
+            return nil
+        }
+    }
+
     /// Bearer token bypass — intentionally not persisted.
     var token: String = ""
     var tokenServerURL: String = AppModel.defaults.string(forKey: Keys.tokenServerURL) ?? "" {
@@ -118,14 +139,15 @@ final class AppModel {
         return URL(string: value)
     }
 
-    private static var savedHubAuthority: String? {
-        guard let host = defaults.string(forKey: "settings.host"), !host.isEmpty else { return nil }
-        let name = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
-        return "\(name):\(defaults.string(forKey: "settings.port") ?? "8080")"
+    private static var legacyHubURL: URL? {
+        LegacyHubConnection.hubURL(
+            host: defaults.string(forKey: "settings.host"), port: defaults.string(forKey: "settings.port")
+        )
     }
 
     private enum Keys {
         static let liveKitURL     = "settings.liveKitURL"
+        static let connectionUpgradeComplete = "settings.liveKitUpgradeComplete"
         static let hubURL         = "settings.hubURL"
         static let tokenServerURL = "settings.tokenServerURL"
         static let identity       = "settings.identity"
@@ -367,6 +389,13 @@ final class AppModel {
 
         do {
             try await newSession.connect(config: SessionConfig(identity: identity))
+            if let legacyHubURL = Self.legacyHubURL, !connectionUpgradeComplete {
+                if !trimmedToken.isEmpty,
+                   LegacyHubConnection.isRetiredIssuer(tokenServerURL, legacyHubURL: legacyHubURL) {
+                    tokenServerURL = ""
+                }
+                connectionUpgradeComplete = true
+            }
         } catch {
             lastError = error.localizedDescription
             // Tear down synchronously — don't rely on the delegate callback firing

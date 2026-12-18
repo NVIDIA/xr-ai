@@ -56,13 +56,17 @@ for precedence and GPU-placement details and to the generated
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html) for
 every checked-in field and example value.
 
+[configured LiveKit setup]: https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server
+
 ## Run
 
-Complete the [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+Complete the
+[Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. With the stock hub YAML, the sample starts a
 separate LiveKit service that generates signing credentials and issues room
-tokens. Keep TCP ports 7880, 7883, and 7884 free. For a running server or
-custom hub YAML, use the [configured LiveKit server setup](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server).
+tokens. Keep TCP ports 7880, 7883, and 7884 free.
+
+For a running server or custom hub YAML, use the [configured LiveKit setup].
 
 Run all commands from `agent-samples/xr-render-demo/`. Start the local models
 first:

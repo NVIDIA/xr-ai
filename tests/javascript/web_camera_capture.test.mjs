@@ -166,7 +166,7 @@ test('the page fetches its token and connects to the exact configured LiveKit UR
   assert.deepEqual(roomConnect.mock.calls[0].arguments.slice(0, 2), [liveKitURL, 'test-token']);
 });
 
-test('partial defaults expand the page host and retain the other field', async t => {
+test('partial defaults expand the page host and leave the other field empty', async t => {
   const previousWindow = globalThis.window;
   t.after(() => { globalThis.window = previousWindow; });
   globalThis.window = { location: new URL('https://[2001:db8::1]:8080/index.html') };
@@ -175,7 +175,7 @@ test('partial defaults expand the page host and retain the other field', async t
   });
   const model = createBaseModel();
   await loadConnectionDefaults(model);
-  assert.equal(model.liveKitURL, 'wss://[2001:db8::1]:8080');
+  assert.equal(model.liveKitURL, '');
   assert.equal(model.tokenServerURL, 'https://[2001:db8::1]:7883/tenant/token');
   assert.equal(load.mock.calls.length, 1);
 });
@@ -194,7 +194,7 @@ test('host templates substitute dollar characters literally', async t => {
   assert.equal(model.tokenServerURL, 'https://demo$&.example:7883/token');
 });
 
-test('missing, non-JSON, or timed-out browser config keeps the page defaults', async t => {
+test('missing, non-JSON, or timed-out browser config leaves the form empty', async t => {
   const previousWindow = globalThis.window;
   t.after(() => { globalThis.window = previousWindow; });
   globalThis.window = { location: new URL('http://localhost:8080/index.html') };
@@ -210,16 +210,13 @@ test('missing, non-JSON, or timed-out browser config keeps the page defaults', a
     await loadConnectionDefaults(model);
     assert.equal(fetch.mock.calls[0].arguments[1].signal, signal);
     fetch.mock.restore();
-    assert.equal(model.liveKitURL, 'ws://localhost:8080');
-    assert.equal(model.tokenServerURL, 'http://localhost:8080/token');
+    assert.equal(model.liveKitURL, '');
+    assert.equal(model.tokenServerURL, '');
   }
   assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[3000], [3000], [3000]]);
 });
 
 test('Connect requires both fields or a pasted JWT', async t => {
-  const previousWindow = globalThis.window;
-  globalThis.window = { location: new URL('https://hub.example/') };
-  t.after(() => { globalThis.window = previousWindow; });
   const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('JWT must bypass the issuer'));
   const room = makeRoom();
   const roomConnect = t.mock.method(room, 'connect');
@@ -229,9 +226,6 @@ test('Connect requires both fields or a pasted JWT', async t => {
   const errors = [];
   const opts = { render() {}, showError: message => errors.push(message) };
   const model = createBaseModel();
-  model.liveKitURL = '';
-  model.tokenServerURL = '';
-  model.defaultTokenURL = '';
   t.after(() => disconnectApp(model, opts.render));
 
   await connectApp(model, opts);
@@ -282,15 +276,12 @@ test('Connect prefers an entered issuer and uses the configured default when bla
 
 test('secure browser pages allow loopback signaling and reject remote plaintext', async t => {
   const oldLocation = globalThis.location;
-  const oldWindow = globalThis.window;
   const oldRoom = globalThis.__livekitRoom;
   t.after(() => {
     globalThis.location = oldLocation;
-    globalThis.window = oldWindow;
     globalThis.__livekitRoom = oldRoom;
   });
   globalThis.location = new URL('https://hub.example');
-  globalThis.window = { location: globalThis.location };
   globalThis.__livekitRoom = makeRoom();
   const roomConnect = t.mock.method(globalThis.__livekitRoom, 'connect');
   const model = createBaseModel();

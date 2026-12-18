@@ -426,8 +426,8 @@ playback from a user gesture.
 
 ### HTTPS web client → `ws://` mixed-content warning
 
-**Symptom:** the LiveKit JS SDK logs a mixed-content error connecting to
-`ws://<host>:7880/…` from an HTTPS page.
+**Symptom:** Connect requests a WSS URL when you enter a remote `ws://` URL on
+an HTTPS page.
 
 **Cause:** the web page uses HTTPS and its configured LiveKit URL uses plain
 WebSocket signaling.
@@ -449,8 +449,8 @@ as iOS.
 
 **Fix:** install the hub's certificate via the in-app button before connecting:
 
-1. In **Connection**, enter the HTTPS **Hub URL** and tap **Install hub
-   certificate**.
+1. Under **Connection**, enter the HTTPS **Hub URL**. Tap the button labeled
+   **Install hub certificate** before connecting.
 2. Android fetches the public root CA from that address with `/cert` appended
    and opens the system certificate-install dialog.
 3. Confirm the install. After install, tap **Connect** — validation succeeds
@@ -500,11 +500,11 @@ To force leaf regeneration, delete `~/.local/share/xr-ai/web-server.crt` and
 `web-server.key` before restarting. Do not delete `root-ca.crt` or `root-ca.key`
 unless you intend to reinstall the root on every client.
 
-If the certificate is trusted (no `-1202`) but the room connection still fails
-with HTTP 401 or "no permissions to access the room", the hub's `/rtc` WSS
-proxy is dropping the `Authorization: Bearer <token>` header the Swift
-SDK sends. Update to the latest DeviceIOHub and restart; the proxy
-forwards the `Authorization` header on `/rtc/validate` and the WebSocket.
+If TLS succeeds and LiveKit responds with HTTP 401 or "no permissions to access
+the room", check that the client token was issued for the configured LiveKit
+deployment and room. A reverse proxy in front of LiveKit must preserve the SDK's
+`Authorization: Bearer` header during validation and signaling. The bundled
+HTTPS listener on port 7883 forwards that header.
 
 Repeat the install step per hub host, or replace the auto-generated certificate
 with a public-CA certificate via `cert_file` and `key_file` in `device_io_hub.yaml`
@@ -549,10 +549,9 @@ they can also appear on successful starts.
 **Status:** known issue, no workaround currently.
 
 **Workaround:** use the IWER emulator built into the web client for desktop
-development. For a native client such as Quest 3 or Vision Pro on the same
-LAN, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with a token
-issuer.
+development. For a native client such as Quest 3 or Vision Pro on the same LAN,
+use automatic LiveKit startup or a
+{ref}`LiveKit setup <configured-livekit-server>` with a token issuer.
 
 ### vLLM cold start takes 3–8 minutes
 

@@ -348,7 +348,12 @@ async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
         lambda *_: pytest.fail("the stock hub must use the prepared certificate on startup"),
     )
     port = pick_free_port(8080)
+    web_dir = cert_env / "public"
+    web_dir.mkdir()
+    warnings = []
+    monkeypatch.setattr(_web_server.logger, "warning", lambda message, *args: warnings.append(message.format(*args)))
     cfg = LiveKitConnectorConfig(
+        web_client_dir=str(web_dir),
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -358,9 +363,15 @@ async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
         context = ssl.create_default_context(cafile=root_path)
         async with httpx.AsyncClient(verify=context, trust_env=False) as client:
             response = await client.get(f"https://localhost:{port}/cert")
+            defaults = await client.get(f"https://localhost:{port}/connection-config.json")
     finally:
         await server.stop()
 
+    assert warnings == [
+        "Browser connection fields require manual entry unless configured: "
+        "web_client_livekit_url, web_client_token_url",
+    ]
+    assert defaults.json() == {"developmentCA": True}
     assert response.status_code == 200
     assert response.content == Path(root_path).read_bytes()
 

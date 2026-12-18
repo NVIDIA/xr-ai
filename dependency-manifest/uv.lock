@@ -1334,15 +1334,12 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13' and extra == 'extra-25-xr-ai-dependency-manifest-repository') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "opentelemetry-api" },
     { name = "pydantic" },
-    { name = "pyjwt" },
     { name = "pynvvideocodec", version = "2.2.3", source = { registry = "https://pypi.org/simple" } },
     { name = "pyyaml" },
     { name = "pyzmq" },
-    { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-dev-tls" },
     { name = "xr-ai-hub-client" },
-    { name = "xr-ai-livekit-http" },
     { name = "xr-ai-logging" },
 ]
 
@@ -1355,15 +1352,12 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.24" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pynvvideocodec", specifier = ">=2.2" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "pyzmq", specifier = ">=27.0" },
-    { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
     { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
-    { name = "xr-ai-livekit-http", editable = "../utils/xr-ai-livekit-http" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
 ]
 

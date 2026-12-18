@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import ssl
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -20,8 +21,6 @@ from livekit_server._https import LocalTokenIssuer, _build_app, _build_local_iss
 from livekit_server.config import LiveKitServerConfig
 from starlette.websockets import WebSocketDisconnect
 from xr_ai_livekit_http import _proxy
-
-from _helpers_subprocess import pick_free_port
 
 
 async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identity():
@@ -56,30 +55,31 @@ async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identit
     assert hub_post.status_code == 405
 
 
-async def test_hub_and_client_tokens_use_the_bundled_local_issuer():
+async def test_bundled_local_issuer_only_issues_hub_tokens():
     server = LiveKitServerConfig(
         "test-key", "test-secret-at-least-32-bytes-long",
-        room_name="test-room", hub_identity="test-hub", token_issuer_port=pick_free_port(),
-    )
-    cfg = LiveKitConnectorConfig(
-        lk_token_url=f"http://127.0.0.1:{server.token_issuer_port}/token",
-        room_name=server.room_name, identity=server.hub_identity,
+        room_name="test-room", hub_identity="test-hub",
     )
     issuer = LocalTokenIssuer(server)
     assert (issuer._server.config.host, issuer._server.config.proxy_headers) == ("127.0.0.1", False)
+    # Bind an OS-selected port inside the service, with no release-and-rebind gap.
+    issuer._server.config.port = 0
     try:
         await issuer.start()
-        hub_token = await request_room_token(cfg, cfg.identity, for_hub=True)
-        guest_token = await request_room_token(cfg, "guest")
-
-        verifier = TokenVerifier(server.api_key, server.api_secret)
-        hub, guest = map(verifier.verify, [hub_token, guest_token])
-        assert (hub.identity, guest.identity) == (cfg.identity, "guest")
-        assert hub.video.room == guest.video.room == cfg.room_name
-        with pytest.raises(StartupError, match="HTTP 400"):
-            await request_room_token(cfg, cfg.identity)
+        port = issuer._socket.getsockname()[1]
+        cfg = LiveKitConnectorConfig(
+            lk_token_url=f"http://127.0.0.1:{port}/token",
+            room_name=server.room_name, identity=server.hub_identity,
+        )
+        hub = TokenVerifier(server.api_key, server.api_secret).verify(await request_room_token(cfg))
+        assert (hub.identity, hub.video.room) == (cfg.identity, cfg.room_name)
+        assert hub.video.room_join and not hub.video.room_admin
+        async with httpx.AsyncClient(trust_env=False) as client:
+            assert (await client.get(cfg.lk_token_url, params={"identity": "guest"})).status_code == 405
         with pytest.raises(StartupError, match="HTTP 403"):
-            await request_room_token(cfg, "guest", for_hub=True)
+            await request_room_token(replace(cfg, identity="guest"))
+        with pytest.raises(StartupError, match="HTTP 403"):
+            await request_room_token(replace(cfg, room_name="wrong-room"))
     finally:
         await issuer.stop()
 
@@ -99,22 +99,20 @@ async def test_hub_token_rejects_remote_and_browser_requests(remote, headers):
     assert reply.status_code == 403
 
 
-@pytest.mark.parametrize(("for_hub", "response", "error"), [
-    (True, httpx.Response(503, text="issuer response detail"), "HTTP 503"),
-    (True, httpx.Response(403, text="issuer response detail"), "room and identity match"),
-    (True, httpx.Response(307, headers={"Location": "https://elsewhere.example/token"}), "HTTP 307"),
-    (True, httpx.Response(200, content=b"x" * (64 * 1024 + 1)), "oversized response"),
-    (True, httpx.Response(200, text="issuer response detail"), "returned no room token"),
-    (True, httpx.Response(200, json=["issuer response detail"]), "returned no room token"),
-    (True, httpx.Response(200, json={"participant_token": " "}), "returned no room token"),
-    (True, httpx.Response(200, json={"participant_token": 10}), "returned no room token"),
-    (True, httpx.Response(200, json={"participant_token": "issuer response detail", "room_name": "other"}),
+@pytest.mark.parametrize(("response", "error"), [
+    (httpx.Response(503, text="issuer response detail"), "HTTP 503"),
+    (httpx.Response(403, text="issuer response detail"), "room and identity match"),
+    (httpx.Response(307, headers={"Location": "https://elsewhere.example/token"}), "HTTP 307"),
+    (httpx.Response(200, content=b"x" * (64 * 1024 + 1)), "oversized response"),
+    (httpx.Response(200, text="issuer response detail"), "returned no room token"),
+    (httpx.Response(200, json=["issuer response detail"]), "returned no room token"),
+    (httpx.Response(200, json={"participant_token": " "}), "returned no room token"),
+    (httpx.Response(200, json={"participant_token": 10}), "returned no room token"),
+    (httpx.Response(200, json={"participant_token": "issuer response detail", "room_name": "other"}),
      "returned a token for a different room"),
-    (False, httpx.Response(200, json={"token": "issuer response detail", "room": "other"}),
-     "returned a token for a different room"),
-    (True, None, "Could not reach LiveKit token issuer"),
+    (None, "Could not reach LiveKit token issuer"),
 ])
-async def test_token_client_validates_external_issuer_response(for_hub, response, error, monkeypatch):
+async def test_token_client_validates_external_issuer_response(response, error, monkeypatch):
     from device_io_hub.transport.livekit import _token
 
     cfg = LiveKitConnectorConfig(
@@ -123,15 +121,11 @@ async def test_token_client_validates_external_issuer_response(for_hub, response
     )
 
     def issue(request):
-        if for_hub:
-            assert request.method == "POST"
-            assert str(request.url) == cfg.lk_token_url
-            assert json.loads(request.content) == {
-                "participant_identity": cfg.identity, "room_name": cfg.room_name,
-            }
-        else:
-            assert request.method == "GET"
-            assert str(request.url) == f"{cfg.lk_token_url}?identity={cfg.identity}"
+        assert request.method == "POST"
+        assert str(request.url) == cfg.lk_token_url
+        assert json.loads(request.content) == {
+            "participant_identity": cfg.identity, "room_name": cfg.room_name,
+        }
         if response is None:
             raise httpx.ConnectError("issuer response detail", request=request)
         return response
@@ -146,7 +140,7 @@ async def test_token_client_validates_external_issuer_response(for_hub, response
 
     monkeypatch.setattr(_token.httpx, "AsyncClient", client)
     with pytest.raises(StartupError, match=error) as caught:
-        await request_room_token(cfg, cfg.identity, for_hub=for_hub)
+        await request_room_token(cfg)
 
     assert cfg.lk_token_url in str(caught.value)
     assert "issuer response detail" not in str(caught.value)

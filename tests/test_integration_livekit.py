@@ -11,8 +11,8 @@ the marker entirely.
 
 The suite exercises :class:`LiveKitDocker` end-to-end, verifies that
 ``RoomClient.connect()`` reaches the ``CONN_CONNECTED`` state, and runs a
-fresh LiveKit Python process through DeviceIOHub's generated TLS chain and WSS
-proxy. That final path executes LiveKit's native Rust TLS verifier.
+fresh LiveKit Python process through the standalone service's development TLS
+chain. That final path executes LiveKit's native Rust TLS verifier.
 """
 from __future__ import annotations
 
@@ -37,7 +37,6 @@ from livekit_server._docker import LiveKitDocker, StartupError
 from livekit_server._https import LiveKitHTTPS, LocalTokenIssuer
 from livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
-from device_io_hub.transport.livekit._web_server import WebServer
 from device_io_hub.transport.livekit.config       import LiveKitConnectorConfig
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
@@ -197,8 +196,7 @@ async def test_startup_collision_leaves_running_livekit_untouched(monkeypatch):
         await running.stop()
 
 
-
-# ── room-client tests ─────────────────
+# ── room-client tests ────────────────────────────────────────────────────────
 
 
 @pytest.fixture
@@ -238,10 +236,8 @@ async def test_room_client_connect(
     )
 
 
-@pytest.mark.parametrize("standalone", [False, True], ids=["hub-proxy", "standalone"])
 async def test_livekit_rust_tls_accepts_generated_leaf(
     live_docker: tuple[LiveKitServerConfig, LiveKitConnectorConfig],
-    standalone: bool,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ):
@@ -252,24 +248,16 @@ async def test_livekit_rust_tls_accepts_generated_leaf(
     monkeypatch.setattr(_tls_mod, "_CERT_FILE", tmp_path / "web-server.crt")
     monkeypatch.setattr(_tls_mod, "_KEY_FILE", tmp_path / "web-server.key")
     monkeypatch.setattr(_tls_mod, "_local_ipv4_addrs", lambda: {"127.0.0.1"})
-    server, cfg = live_docker
-    port = pick_free_port(8080)
-    if standalone:
-        cert, key, _ = _tls_mod.ensure_development_certificates()
-        web_server = LiveKitHTTPS(replace(
-            server,
-            https_host="127.0.0.1",
-            https_port=port,
-            cert_file=cert,
-            key_file=key,
-        ))
-    else:
-        web_server = WebServer(replace(
-            cfg,
-            web_server_host="127.0.0.1",
-            web_server_port=port,
-            web_server_tls=True,
-        ))
+    server, _ = live_docker
+    port = pick_free_port(7883)
+    cert, key, _ = _tls_mod.ensure_development_certificates()
+    web_server = LiveKitHTTPS(replace(
+        server,
+        https_host="127.0.0.1",
+        https_port=port,
+        cert_file=cert,
+        key_file=key,
+    ))
     await web_server.start()
     try:
         # A subprocess ensures SSL_CERT_FILE is set before the LiveKit FFI
@@ -280,7 +268,6 @@ import json
 import ssl
 import sys
 import urllib.request
-from pathlib import Path
 from livekit import rtc
 
 async def main():
@@ -290,14 +277,7 @@ async def main():
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
     )
-    if sys.argv[4] == "hub":
-        with opener.open(f"https://{endpoint}/cert", timeout=5) as response:
-            cert = response.read()
-        assert cert == Path(root_path).read_bytes()
-        assert cert != Path(sys.argv[3]).read_bytes()
-        assert b"PRIVATE KEY" not in cert
-
-    with opener.open(f"https://{endpoint}/token?identity={sys.argv[5]}", timeout=5) as response:
+    with opener.open(f"https://{endpoint}/token?identity={sys.argv[3]}", timeout=5) as response:
         token = json.load(response)["token"]
     room = rtc.Room()
     await room.connect(f"wss://{endpoint}", token)
@@ -316,8 +296,6 @@ asyncio.run(main())
                 script,
                 f"localhost:{port}",
                 str(_tls_mod._ROOT_CERT_FILE),
-                str(_tls_mod._CERT_FILE),
-                "standalone" if standalone else "hub",
                 f"rust-tls-{uuid.uuid4().hex[:6]}",
             ],
             capture_output=True,

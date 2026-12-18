@@ -49,8 +49,8 @@ data class LiveKitConfig(
     /** DNS hostname without underscores or IP address, used when [liveKitURL] is omitted. */
     val host: String = "",
 
-    /** Signaling port used with [host] when [liveKitURL] is absent. */
-    val port: Int = 8080,
+    /** LiveKit WSS port for [host], defaulting to the bundled service's 7883. */
+    val port: Int = 7883,
 
     /**
      * A pre-signed LiveKit JWT token.

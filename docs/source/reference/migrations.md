@@ -38,23 +38,42 @@ with issuer requests and omit those credential arguments from
 from `http://127.0.0.1:7884/token`. Keep TCP 7884 free for stock startup. See
 {ref}`existing-livekit-server` for the issuer contract.
 
+DeviceIOHub serves the page, public connection settings, and development CA. The
+hub no longer serves `/rtc`, `/rtc/validate`, `/rtc/v1/validate` or `/token`.
+Remove `enable_token_server`, `token_server_host`, `token_server_port`,
+`token_server_url` and `browser_dir` from hub YAML and Python calls to
+`LiveKitConnectorConfig`. The hub rejects YAML with any of these keys, and
+Python raises `TypeError` for the retired arguments. Use `web_client_dir` for
+browser assets and replace old hub URLs with reachable LiveKit and issuer
+addresses. Keep port 8080 available for the page and public CA if you serve them
+from the hub. For C++, switch from the hub proxy to `--secure --port 7883` with
+a pre-issued JWT from the bundled LiveKit service.
+
 Web and WebXR load token and LiveKit URLs from `connection-config.json`. Stock
 samples fetch the token and open WSS on TCP 7883. Permit that port for trusted
 clients in your firewall, cloud security group, or port forward. Install the
-shared development CA from the hub's `/cert` URL to trust both port 8080 and
-port 7883. The page still opens on 8080. Set independent public URLs with
-`web_client_token_url` and `web_client_livekit_url` for other deployments.
+shared development CA from the hub's `/cert` URL for both ports. A browser
+exception for 8080 may not cover the 7883 endpoint. The page opens on 8080. With
+a custom hub YAML, set `web_client_token_url` and `web_client_livekit_url`. The
+browser leaves each omitted field blank for manual entry.
 
 On Android, iOS, and visionOS, replace the old Host and Port fields with
 **LiveKit URL** and **Hub URL**. For example, for a stock sample at
 `192.168.1.100`, enter `wss://192.168.1.100:7883` for LiveKit and
 `https://192.168.1.100:8080` for the hub. Enter
-`https://192.168.1.100:7883/token` in **Token URL**, or paste a JWT. Apple keeps
-its saved hub address and any previously entered token URL. If the token field
-had been left blank, fill it explicitly before connecting.
+`https://192.168.1.100:7883/token` in **Token URL**, or paste a JWT. Replace any
+saved URLs that point at the former hub proxy or token relay before connecting.
+On Apple, an upgrade from legacy Host and Port settings keeps the Hub URL for
+certificate installation. Enter the separate LiveKit and token URLs when those
+fields are blank, or paste a JWT in place of the token URL.
+
+With hub TLS disabled, the stock launcher supplies no certificate to LiveKit.
+Use a pre-issued JWT, a separately configured LiveKit TLS listener, or an
+external issuer. See {ref}`tls-for-the-web-client` for setup details.
 
 StreamKit callers can use `LiveKitConfig.liveKitURL` with a complete signaling
-URL. JavaScript now defaults to WSS port 7883 for a
+URL. On Apple and Android, the `host` initializer now defaults to WSS port 7883
+instead of the hub's port 8080. JavaScript now defaults to WSS port 7883 for a
 host-only configuration or `secure: true` without an explicit port. If an
 existing JavaScript client sets a plaintext port and omits `secure`, add
 `secure: false` to retain the plaintext connection.

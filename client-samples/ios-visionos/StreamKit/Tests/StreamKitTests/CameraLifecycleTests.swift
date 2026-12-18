@@ -159,6 +159,13 @@ struct CameraLifecycleTests {
         try await f.backend.disconnect()
     }
 
+    @Test func hostOnlyConfigurationUsesStandaloneLiveKitPort() async throws {
+        let f = CameraLifecycleFixture()
+        try await f.backend.connect(config: .default)
+        #expect(f.connectedURL == "wss://test:7883")
+        try await f.backend.disconnect()
+    }
+
     @Test func tokenRequestPreservesIssuerPathAndQuery() throws {
         let original = try #require(URL(
             string: "https://[2001:db8::1]:9443/team%20demo/token?region=eu%2Bwest&identity=stale"

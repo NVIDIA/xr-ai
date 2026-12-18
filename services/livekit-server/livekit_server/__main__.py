@@ -34,7 +34,7 @@ async def main(config: Path | None, *, dev: bool = False, ready_file: Path | Non
         else:
             logger.warning(
                 "LiveKit has no public HTTPS listener. Configure cert_file and key_file to serve "
-                "client tokens and WSS."
+                "client tokens and WSS, or supply a pre-issued JWT or external token issuer."
             )
     loop = asyncio.get_running_loop()
     stopping = asyncio.Event()

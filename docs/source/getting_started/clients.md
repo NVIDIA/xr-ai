@@ -243,22 +243,21 @@ a token from `https://<host>:7883/token` and connects to `wss://<host>:7883`.
 Android and Apple clients take these values in their connection settings. The
 native C++ client takes a pre-issued JWT and can use `--secure --port 7883`.
 
-StreamKit accepts either a JSON object containing `token` or a plain JWT. The
-token encodes the room and participant identity. A pasted JWT skips the token
-request.
+StreamKit accepts a JSON object containing `token` or a plain JWT. Each token
+encodes the room and participant identity. A pasted JWT skips the fetch.
 
-(self-signed-certificate-trust)= The default HTTPS server leaf is signed by a
-development root CA stored under `~/.local/share/xr-ai/`. Install the public
-root from the hub's `/cert` endpoint in the client trust store. Use a public or
-managed certificate for production.
+(self-signed-certificate-trust)=
+The default HTTPS server leaf is signed by a development root CA stored under
+`~/.local/share/xr-ai/`. Install the public root from the hub's `/cert` endpoint
+in the client trust store. Use a public or managed certificate for production.
 
 (web-basic-sample)=
 ## Web
 
 The basic page in `client-samples/web/` uses plain ES modules and loads LiveKit
 from jsDelivr. Open `https://<host>:8080` and use the prefilled **LiveKit URL**
-and **Token URL**. The camera preview follows the published track's aspect
-ratio.
+and **Token URL**. The published track's dimensions determine the camera
+preview's aspect ratio.
 
 For Web and WebXR served by DeviceIOHub, set `web_client_livekit_url` and
 `web_client_token_url` independently in the hub YAML. If you host either page
@@ -273,7 +272,9 @@ separately, serve `connection-config.json` beside `index.html`.
 
 Use the LiveKit base URL. The SDK adds its signaling route to that base.
 Configure the token issuer and LiveKit endpoint to allow the web page's origin
-where needed.
+where needed. The page leaves omitted settings blank for manual entry, and
+accepts a pre-issued JWT instead of a token URL. Android and Apple clients
+require WSS for signaling and HTTPS for token requests, including loopback.
 
 ## Web-XR (xr-render-demo)
 
@@ -323,9 +324,9 @@ cd client-samples/android
 (clients-connect)=
 ### Connect and permissions
 
-Enter the full **LiveKit URL**, a unique identity, and either the full
-**Token URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883`
-and `https://<host>:7883/token`. To install the stock development CA, enter
+Enter the full **LiveKit URL**, a unique identity, and either the full **Token
+URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883` and
+`https://<host>:7883/token`. To install the stock development CA, enter
 `https://<host>:8080` in **Hub URL** and tap **Install hub certificate**.
 Android opens the system certificate-install flow.
 
@@ -402,9 +403,9 @@ camera license.
 
 ### Connect and trust the certificate
 
-Enter the full **LiveKit URL**, a unique identity, and either a full
-**Token URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883`
-and `https://<host>:7883/token`. `SessionConfig` holds the participant identity.
+Enter the full **LiveKit URL**, a unique identity, and either a full **Token
+URL** or a pasted JWT. For the bundled service, use `wss://<host>:7883` and
+`https://<host>:7883/token`. `SessionConfig` holds the participant identity.
 Incoming data callbacks receive `(topic, data)`, with `_agent.status` delivered
 through the status callback.
 
@@ -438,9 +439,8 @@ NV_DEVICE_PROFILE=auto-native \
 The environment variable overrides the `auto-webrtc` YAML default without a
 checkout edit. Set **Hub URL** to the XR Render host for the separate CloudXR
 connection. LiveKit uses its own endpoint. Connecting or stopping XR does not
-disconnect the LiveKit agent session. Closing the immersive space or
-disconnecting from the hub stops the XR session so no render component is
-orphaned.
+disconnect the LiveKit agent session. Closing the immersive space or leaving the
+hub stops the XR session and releases its render components.
 
 In `auto-native` mode, CloudXR does not use the web client's port 48322 WSS
 proxy and needs no additional certificate installation. CloudXRKit's native

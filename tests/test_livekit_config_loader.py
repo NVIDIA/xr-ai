@@ -5,13 +5,11 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 import yaml
 from device_io_hub._config_loader import load_config
-from device_io_hub._errors import StartupError
 from loguru import logger
 
 
@@ -25,9 +23,9 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     deployment = tmp_path / "deployment"
     deployment.mkdir()
     selected = deployment / "hub.yaml"
-    selected.write_text("web_client_dir: assets\nbrowser_dir: legacy-assets\n"
+    selected.write_text("web_client_dir: assets\n"
                         "cert_file: tls/server.crt\nkey_file: tls/server.key\n"
-                        "lk_internal_url: ws://127.0.0.1:9880\ntoken_server_port: 9000\n"
+                        "lk_internal_url: ws://127.0.0.1:9880\n"
                         "lk_token_url: https://auth.example/rooms/token\n")
     sample = tmp_path / "sample"
     sample.mkdir()
@@ -39,33 +37,12 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     assert cfg.room_name == "xr-room"
     assert cfg.web_server_port == 8080
     assert cfg.web_client_dir == str(deployment / "assets")
-    assert cfg.browser_dir == str(deployment / "legacy-assets")
     assert cfg.cert_file == str(deployment / "tls/server.crt")
     assert cfg.key_file == str(deployment / "tls/server.key")
     assert cfg.lk_internal_url == "ws://127.0.0.1:9880"
-    assert cfg.token_server_url == "ws://localhost:9000"
     assert default.read_text() == "room_name: sample-room\nweb_server_port: 9999\n"
     direct = LiveKitConnectorConfig(lk_internal_url="ws://127.0.0.1:9880")
     assert direct.lk_internal_url == cfg.lk_internal_url
-
-
-@pytest.mark.parametrize("token_port", [8000, 9000])
-@pytest.mark.parametrize("explicit", [None, ("ws://127.0.0.1:7880", "ws://localhost:8000"),
-                                     ("wss://internal.example:9443/rtc", "wss://public.example/rtc")])
-def test_listener_url_derivation_is_identical_for_yaml_and_direct_config(tmp_path, monkeypatch, explicit, token_port):
-    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
-
-    values = {"token_server_port": token_port}
-    if explicit is not None:
-        values.update(lk_internal_url=explicit[0], token_server_url=explicit[1])
-    selected = tmp_path / "hub.yaml"
-    selected.write_text(yaml.safe_dump(values))
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
-    loaded = load_config()
-    direct = LiveKitConnectorConfig(**values)
-    for cfg in (loaded, direct):
-        assert cfg.lk_internal_url == (explicit[0] if explicit else "ws://127.0.0.1:7880")
-        assert cfg.token_server_url == (explicit[1] if explicit else f"ws://localhost:{token_port}")
 
 
 @pytest.mark.parametrize(("field", "url", "valid"), [
@@ -83,7 +60,7 @@ def test_listener_url_derivation_is_identical_for_yaml_and_direct_config(tmp_pat
     ("lk_token_url", "http://issuer.example/token", False),
     ("lk_token_url", "https://issuer.example/token?secret=x", False),
     ("lk_token_url", "https://user:secret@issuer.example/token", False),
-    ("lk_token_url", "http://[::1]:7884/token", True),
+    ("lk_token_url", "http://[::1]:9000/token", True),
     ("lk_token_url", "https://issuer.example/service/room-token", True),
 ])
 def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field, url, valid):
@@ -98,6 +75,31 @@ def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field,
             load_config()
 
 
+def test_stock_samples_use_the_public_livekit_port():
+    from urllib.parse import urlsplit
+
+    from livekit_server.config import LiveKitServerConfig
+
+    root = Path(__file__).resolve().parents[1] / "agent-samples"
+    samples = (
+        "conversation-example", "lab-instrument-monitoring", "procedure-capture-guide",
+        "simple-vlm-example", "tea-making-sample", "xr-render-demo",
+    )
+    configs = [root / name / "yaml/device_io_hub.yaml" for name in samples]
+    https_port = LiveKitServerConfig("key", "secret").https_port
+    for path in configs:
+        data = yaml.safe_load(path.read_text())
+        for key in ("web_client_livekit_url", "web_client_token_url"):
+            assert urlsplit(data[key]).port == https_port, path
+
+
+def test_web_connection_config_accepts_plaintext_loopback_signaling():
+    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+
+    cfg = LiveKitConnectorConfig(web_client_livekit_url="ws://127.0.0.1:7880")
+    assert cfg.web_client_livekit_url == "ws://127.0.0.1:7880"
+
+
 @pytest.mark.parametrize(("field", "url"), [
     ("web_client_livekit_url", "https://livekit.example"),
     ("web_client_livekit_url", "wss://{host}.example.com"),
@@ -105,6 +107,7 @@ def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field,
     ("web_client_livekit_url", "wss://{host}:7883/{extra}"),
     ("web_client_livekit_url", "wss://livekit.example/tenant?a=1"),
     ("web_client_livekit_url", "ws://{host}:7883"),
+    ("web_client_livekit_url", "ws://livekit.example:7883"),
     ("web_client_token_url", "http://{host}:7883/token"),
     ("web_client_token_url", "http://livekit.example:7883/token"),
     ("web_client_token_url", "https://user:private@issuer.example/token"),
@@ -180,75 +183,42 @@ def test_selected_and_default_config_share_validation(tmp_path, monkeypatch, sel
         load_config()
 
 
-@pytest.mark.parametrize("advertised", [None, "wss://external.example/rtc"])
-@pytest.mark.parametrize("web_tls", [True, False])
-@pytest.mark.asyncio
-async def test_token_response_tracks_listener_unless_url_is_explicit(advertised, web_tls, monkeypatch):
-    web_url = f"{'wss' if web_tls else 'ws'}://web.example:9443"
-    from device_io_hub.transport.livekit import _token_server
-    from device_io_hub.transport.livekit._web_server import _build_app
-    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
-
-    issuer = AsyncMock(return_value="signed-token")
-    monkeypatch.setattr(_token_server, "request_room_token", issuer)
-    cfg = LiveKitConnectorConfig(token_server_port=9000, token_server_url=advertised,
-                                web_server_port=9443, web_server_tls=web_tls,
-                                lk_internal_url="wss://lk.internal",
-                                identity="custom-hub")
-    for app, expected in ((_token_server.build_app(cfg), advertised or "ws://localhost:9000"),
-                          (_build_app(cfg, None), web_url)):
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="https://web.example",
-            ) as client:
-                result = await client.get("/token")
-                assert result.status_code == 200
-                assert result.json() == {"url": expected, "room": cfg.room_name, "token": "signed-token"}
-                hub_identity = await client.get("/token", params={"identity": cfg.identity})
-                assert hub_identity.status_code == 400
-    assert issuer.await_count == 2
-
-
-@pytest.mark.parametrize("web", [False, True], ids=["legacy", "web"])
-async def test_hub_token_relay_reports_issuer_failure(web, monkeypatch):
-    from device_io_hub.transport.livekit import _token_server
-    from device_io_hub.transport.livekit._web_server import _build_app
-    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
-
-    issuer = AsyncMock(side_effect=StartupError("Issuer unavailable at https://issuer.internal/token"))
-    monkeypatch.setattr(_token_server, "request_room_token", issuer)
-    cfg = LiveKitConnectorConfig()
-    app = _build_app(cfg, None) if web else _token_server.build_app(cfg)
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="https://hub.example",
-        ) as client:
-            response = await client.get("/token", params={"identity": "guest"})
-
-    issuer.assert_awaited_once_with(cfg, "guest")
-    assert response.status_code == 502
-    assert response.json()["detail"] == "LiveKit token issuer could not issue a client token"
-
-
-@pytest.mark.parametrize("field", ["web_server_host", "token_server_host"])
-def test_hub_accepts_explicit_listener_addresses(tmp_path, monkeypatch, field):
-    path = tmp_path / "device_io_hub.yaml"
-    path.write_text(f"{field}: 0.0.0.0\n")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
-
-    assert getattr(load_config(), field) == "0.0.0.0"
-
-    path.write_text(f"{field}: localhost\n")
-    assert getattr(load_config(), field) == "localhost"
-
-
-@pytest.mark.parametrize("field", ["web_server_host", "token_server_host"])
-@pytest.mark.parametrize("value", [None, "", " "])
-def test_yaml_rejects_empty_listener_hosts(tmp_path, monkeypatch, field, value):
+@pytest.mark.parametrize(("field", "value"), [
+    ("enable_token_server", True),
+    ("enable_token_server", False),
+    ("token_server_host", "localhost"),
+    ("token_server_port", 8000),
+    ("token_server_url", "wss://hub.example"),
+    ("browser_dir", "./web"),
+])
+def test_retired_hub_token_server_settings_name_their_replacements(tmp_path, monkeypatch, field, value):
     path = tmp_path / "device_io_hub.yaml"
     path.write_text(yaml.safe_dump({field: value}))
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
-    with pytest.raises(ValueError, match=f"{field} must be a non-empty host name or address") as caught:
+
+    with pytest.raises(ValueError, match=f"{field}.*web_client_livekit_url.*web_client_token_url") as caught:
+        load_config()
+
+    assert str(path) in str(caught.value)
+
+
+def test_hub_accepts_explicit_listener_addresses(tmp_path, monkeypatch):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text("web_server_host: 0.0.0.0\n")
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+
+    assert load_config().web_server_host == "0.0.0.0"
+
+    path.write_text("web_server_host: localhost\n")
+    assert load_config().web_server_host == "localhost"
+
+
+@pytest.mark.parametrize("value", [None, "", " "])
+def test_yaml_rejects_empty_listener_hosts(tmp_path, monkeypatch, value):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({"web_server_host": value}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    with pytest.raises(ValueError, match="web_server_host must be a non-empty host name or address") as caught:
         load_config()
     assert str(path) in str(caught.value)
 
@@ -280,7 +250,6 @@ def test_shipped_hub_config_uses_local_issuer_without_credentials(monkeypatch, c
 
     assert config.lk_token_url == "http://127.0.0.1:7884/token"
     assert config.web_server_host == data.get("web_server_host", "0.0.0.0")
-    assert config.token_server_host == data.get("token_server_host", "0.0.0.0")
 
 
 @pytest.fixture

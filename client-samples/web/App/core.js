@@ -137,12 +137,10 @@ export async function enumerateCameras(model, render) {
  * @returns {object}
  */
 export function createBaseModel() {
-  const page = globalThis.window?.location;
-  const signalingScheme = page?.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
-    liveKitURL:      page ? signalingScheme + '//' + page.host : '',
-    tokenServerURL:  page ? new URL('token', page.href).href : '',
-    defaultTokenURL: page ? new URL('token', page.href).href : '',
+    liveKitURL:      '',
+    tokenServerURL:  '',
+    defaultTokenURL: '',
     token:           '',
     identity:        'web-client',
     audioMode:       MicrophoneMode.VOICE_PROCESSING,

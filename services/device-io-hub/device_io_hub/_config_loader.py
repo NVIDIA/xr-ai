@@ -31,7 +31,7 @@ _MOVED_LIVEKIT_SERVER_KEYS = {
     "lk_port_ws", "lk_port_tcp", "lk_port_udp", "lk_use_external_ip", "lk_skip_external_ip_validation",
 }
 
-# Clears web_client_dir when set; /token, /cert, /rtc stay up.
+# Disables static web assets. The web server can still serve the public CA and settings.
 NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
 
 
@@ -105,12 +105,23 @@ def load_config() -> LiveKitConnectorConfig:
             "Set lk_token_url to the configured room token issuer."
         )
 
+    retired_web_settings = {
+        "enable_token_server", "token_server_host", "token_server_port", "token_server_url", "browser_dir",
+    } & data.keys()
+    if retired_web_settings:
+        names = ", ".join(sorted(retired_web_settings))
+        raise ValueError(
+            f"{config_path}: remove retired hub token server settings ({names}). "
+            "Use web_client_dir for static files and configure web_client_livekit_url and web_client_token_url."
+        )
+
     base = config_path.parent
     valid = {f.name for f in dataclasses.fields(LiveKitConnectorConfig)}
     _warn_unknown_keys(data, valid, config_path, "top-level")
-    for name in ("web_server_host", "token_server_host"):
-        if name in data and (not isinstance(data[name], str) or not data[name].strip()):
-            raise ValueError(f"{config_path}: {name} must be a non-empty host name or address")
+    if "web_server_host" in data and (
+        not isinstance(data["web_server_host"], str) or not data["web_server_host"].strip()
+    ):
+        raise ValueError(f"{config_path}: web_server_host must be a non-empty host name or address")
     recording = data.get("video_recording")
     if recording is not None:
         if not isinstance(recording, dict):
@@ -121,7 +132,7 @@ def load_config() -> LiveKitConnectorConfig:
         data["web_client_dir"] = ""
 
     # Resolve any relative path fields relative to the YAML file's directory.
-    for key in ("web_client_dir", "browser_dir", "cert_file", "key_file"):
+    for key in ("web_client_dir", "cert_file", "key_file"):
         if data.get(key):
             data[key] = _resolve_path(data[key], base)
 

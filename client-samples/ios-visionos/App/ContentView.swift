@@ -99,6 +99,10 @@ struct ContentView: View {
             }
 
             if model.connectionState == .disconnected {
+                if let notice = model.connectionUpgradeNotice {
+                    Text(notice).font(.footnote)
+                }
+
                 TextField("LiveKit URL (wss://…)", text: $m.liveKitURL)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
