@@ -28,7 +28,7 @@ Start the launcher in `agent-samples/lab-instrument-monitoring/model-servers/`.
 Each service prepares its own environment with `uv`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Leave this terminal running after readiness. Press Ctrl+C here to stop the

@@ -9,6 +9,7 @@ import importlib.util
 import subprocess
 import sys
 import tomllib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -256,7 +257,7 @@ def test_manifest_lock_pins_uv_and_python(
             "uvx",
             f"uv@{dependency_manifest.UV_VERSION}",
             "--config-file",
-            "uv.toml",
+            "dependency-manifest/qualification.toml",
             "lock",
             "--upgrade",
             "--python",
@@ -395,3 +396,36 @@ def test_manifest_excludes_only_explicit_incompatible_project(tmp_path: Path) ->
     assert "xr-ai-speaker-stt" not in manifest["tool"]["uv"]["sources"]
     assert "clef-server" in manifest["tool"]["uv"]["sources"].keys()
     assert manifest["project"]["requires-python"] == ">=3.11,<3.13"
+
+
+@pytest.mark.parametrize("override", [False, True])
+@pytest.mark.parametrize("case", ["past", "malformed", "future", "naive"])
+def test_snapshot_validates_cutoffs_before_skipping_unchanged_inputs(tmp_path, override, case):
+    now = datetime.now(timezone.utc)
+    past = (now - timedelta(days=1)).isoformat()
+    value = {
+        "past": past,
+        "malformed": "invalid",
+        "future": (now + timedelta(days=1)).isoformat(),
+        "naive": now.replace(tzinfo=None).isoformat(),
+    }[case]
+    manifest = tmp_path / MANIFEST
+    manifest.mkdir()
+    (manifest / "qualification.toml").write_text(
+        f'exclude-newer = "{past if override else value}"\n'
+        f'[exclude-newer-package]\nexample = "{value if override else past}"\n'
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "snapshot"],
+        cwd=tmp_path, check=True,
+    )
+    result = subprocess.run(
+        ["bash", str(_SCRIPTS / "check_dependency_snapshot.sh")], cwd=tmp_path, capture_output=True, text=True,
+    )
+    if case == "past":
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0
+        assert ("exclude-newer-package.example" if override else "exclude-newer ") in result.stderr

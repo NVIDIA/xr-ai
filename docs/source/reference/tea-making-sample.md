@@ -43,7 +43,7 @@ TTS and Clef.
 
 ```bash
 cd agent-samples/tea-making-sample/model-servers
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Wait for model readiness. Keep the model launcher running and start the sample
@@ -51,7 +51,7 @@ in a second terminal.
 
 ```bash
 cd agent-samples/tea-making-sample
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -180,7 +180,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/tea-making-sample/`
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/tea-making-sample/`
 to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -226,7 +226,7 @@ in `workflow.yaml`. Relative paths declared in each configuration file resolve
 from that file's directory. Workflow state and step references are validated at
 startup, so an invalid contract fails before a participant session begins.
 
-Restart `uv run python main.py` from `agent-samples/tea-making-sample/` after an edit; configuration is not hot-reloaded.
+Restart `uv run --locked python main.py` from `agent-samples/tea-making-sample/` after an edit; configuration is not hot-reloaded.
 The `--expose-web-events` option intentionally overrides `web_events_host` in memory. Changing `models.local.json` changes the endpoints used by
 the app and RAG service. The model launcher runs separately. Refer to
 {doc}`/guides/customizing-model-servers` for a server-side model, GPU, port, or
@@ -556,11 +556,11 @@ expected valid commit and check the effects declared for the case.
 
 The suite must maintain an 80 percent pass rate so occasional language-model
 variation remains visible without making the evaluation unusable.
-Run `uv run python main.py` in `agent-samples/tea-making-sample/model-servers/` so the configured Omni and Clef endpoints on ports 8108
+Run `uv run --locked python main.py` in `agent-samples/tea-making-sample/model-servers/` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
-uv run python -m eval.eval
+uv run --locked python -m eval.eval
 ```
 
 The command prints `PASS` or `MISS` for each case. It exits nonzero when the

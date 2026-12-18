@@ -11,7 +11,7 @@ OpenAI-compatible vLLM wrapper for
 Run this command from the repository root:
 
 ```bash
-uv run --project services/embedding-server embedding_server
+uv run --locked --project services/embedding-server embedding_server
 ```
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->

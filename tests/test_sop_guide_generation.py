@@ -5,6 +5,7 @@
 
 import copy
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,9 +49,21 @@ def test_installed_skill_workflow_resolves_children_and_shared_references(tmp_pa
 ])
 def test_evaluator_migration_commands(module):
     migrations = _SAMPLE.parents[1] / "docs/source/reference/migrations.md"
-    assert f"uv run python -m {module} --help" in migrations.read_text()
+    commands = [
+        shlex.split(line) for line in migrations.read_text().splitlines()
+        if line.startswith("uv ") and module in line
+    ]
+    assert len(commands) == 1
+    command = commands[0]
+    assert command[:2] == ["uv", "run"]
+    python = command.index("python")
+    assert "--locked" in command[2:python]
+    args = command[python + 1:]
+    assert args[:2] == ["-m", module]
+    assert "--help" in args[2:]
+    # Exercise the documented arguments without syncing a sample into the CI test environment.
     result = subprocess.run(
-        [sys.executable, "-E", "-m", module, "--help"], cwd=_SAMPLE, capture_output=True, text=True, timeout=30,
+        [sys.executable, "-E", *args], cwd=_SAMPLE, capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
     assert "--output" in result.stdout

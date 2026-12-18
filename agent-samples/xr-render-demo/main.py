@@ -18,7 +18,7 @@ mutate the XR scene. The scene process owns LOVR and scene state. CloudXR
 runs alongside as its own stream; neither stack passes through the other.
 
 The sample consumes model endpoints that are started separately. Run
-``uv run python main.py`` from the sample directory.
+``uv run --locked python main.py`` from the sample directory.
 Set ``LOVR_BIN`` to use an existing LÖVR installation. Otherwise the sample
 uses a cached release or downloads it on the supported platform.
 """

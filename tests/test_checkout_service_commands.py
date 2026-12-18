@@ -60,8 +60,7 @@ def checkout(tmp_path, monkeypatch):
     repo = tmp_path / "checkout with spaces"
     repo.mkdir()
     (repo / "services").mkdir()
-    for relative in ("services/launch_service.py", "uv.toml"):
-        shutil.copy2(_REPO / relative, repo / relative)
+    shutil.copy2(_REPO / "services/launch_service.py", repo / "services/launch_service.py")
 
     relative = Path("services/stt-server/bin/stt_server")
     wrapper = repo / relative
@@ -91,6 +90,14 @@ def _offline_project(project: Path) -> None:
         'requires-python = ">=3.11"\ndependencies = ["checkout-model"]\n'
         f'[tool.uv.sources]\ncheckout-model = {{ path = "{wheel.name}" }}\n'
     )
+
+    _lock_project(project)
+
+
+def _lock_project(project: Path) -> None:
+    env = {key: value for key, value in os.environ.items()
+           if key not in {"UV_WORKING_DIR", "UV_PROJECT_ENVIRONMENT", "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"}}
+    subprocess.run(["uv", "lock", "--project", project], env=env, check=True, capture_output=True)
 
 
 def _write_wheel(wheel: Path, dist_info: str, files: dict[str, str]) -> None:
@@ -171,7 +178,7 @@ import sys
 assert os.getcwd() == {str(project)!r}
 assert os.environ["UV_PROJECT_ENVIRONMENT"] == {str(project / ".venv")!r}
 assert sys.argv[1:] == [
-    "--config-file", {str(repo / "uv.toml")!r}, "sync", "--inexact", "--project", {str(project)!r},
+    "sync", "--locked", "--inexact", "--project", {str(project)!r},
 ]
 """)
     args = ["--label", "spaces; ${LITERAL}", "--empty", "", "--ready-file", "one marker"]
@@ -263,6 +270,28 @@ def test_checkout_service_fresh_uv_env_and_exec(checkout, tmp_path, monkeypatch,
                 process.kill()
 
 
+@pytest.mark.parametrize("state", ["missing", "stale"])
+def test_checkout_service_rejects_invalid_lock_before_execution(checkout, tmp_path, offline_uv, state):
+    _, wrapper = checkout
+    project = wrapper.parent.parent
+    _offline_project(project)
+    lock = project / "uv.lock"
+    before = lock.read_bytes()
+    if state == "missing":
+        lock.unlink()
+    else:
+        metadata = project / "pyproject.toml"
+        metadata.write_text(metadata.read_text().replace('version = "1.0"', 'version = "2.0"'))
+    result = subprocess.run(
+        [wrapper, "--ready-file", str(tmp_path / "ready")], cwd=tmp_path,
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode != 0
+    assert "--locked" in result.stderr
+    assert not (tmp_path / "ready").exists()
+    assert lock.read_bytes() == before if state == "stale" else not lock.exists()
+
+
 def test_sync_error_prevents_stale_command(checkout, tmp_path, monkeypatch):
     repo, wrapper = checkout
     project = wrapper.parent.parent
@@ -273,7 +302,7 @@ import sys
 assert os.getenv("VIRTUAL_ENV") is None
 assert os.environ["UV_PROJECT_ENVIRONMENT"] == {str(project / ".venv")!r}
 assert sys.argv[1:] == [
-    "--config-file", {str(repo / "uv.toml")!r}, "sync", "--inexact", "--project", {str(project)!r},
+    "sync", "--locked", "--inexact", "--project", {str(project)!r},
 ]
 sys.exit(19)
 """)
@@ -313,6 +342,7 @@ def get_requires_for_build_editable(config_settings=None):
     pending.replace(started)
     {finish}
 """)
+    _lock_project(project)
     assert not (project / ".venv").exists()
     with subprocess.Popen(
         [wrapper], cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

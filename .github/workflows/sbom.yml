@@ -10,7 +10,6 @@ on:
   pull_request:
     paths:
       - 'dependency-manifest/**'
-      - 'uv.toml'
       - '.github/scripts/generate_sbom.py'
       - 'tests/test_sbom.py'
       - '.github/workflows/sbom.yml'

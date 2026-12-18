@@ -128,9 +128,12 @@ ipython_config.py
 #   install all needed dependencies.
 #Pipfile.lock
 
-# UV
-uv.lock
-!dependency-manifest/uv.lock
+# Libraries resolve in the environments that consume them.
+/agent-sdk/*/uv.lock
+/utils/*/uv.lock
+/services/xr-ai-services/uv.lock
+/agent-samples/sample-helpers/uv.lock
+/agent-samples/xr-render-demo/scene/uv.lock
 
 # poetry
 #   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.

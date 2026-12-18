@@ -45,7 +45,7 @@ def test_catalog_builds_source_invocation() -> None:
     commands = {command.program: command for command in load_cli_catalog(_ROOT)}
 
     assert commands["simple-vlm-example/model-servers"].invocation == (
-        "uv run python main.py [--gpu-profile NAME]"
+        "uv run --locked python main.py [--gpu-profile NAME]"
     )
 
 

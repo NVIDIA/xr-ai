@@ -12,7 +12,7 @@ on Blackwell and FP8 on earlier supported GPU architectures and serves port
 Run this command from the repository root:
 
 ```bash
-uv run --project services/nemotron3-nano-llm nemotron3_nano_llm_server
+uv run --locked --project services/nemotron3-nano-llm nemotron3_nano_llm_server
 ```
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->

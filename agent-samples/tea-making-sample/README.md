@@ -51,20 +51,20 @@ Configure model credentials, then start the local models in
 `agent-samples/tea-making-sample/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Wait for readiness and leave the launcher running. In a second terminal,
 start the app in `agent-samples/tea-making-sample/`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 To record a demo session, use:
 
 ```bash
-uv run python main.py --session-recording
+uv run --locked python main.py --session-recording
 ```
 
 Refer to the [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/tea-making-sample.html#opt-in-session-capture)
@@ -74,7 +74,7 @@ To make the unauthenticated event viewer reachable from a trusted private
 network, use this alternative sample command:
 
 ```bash
-uv run python main.py --expose-web-events
+uv run --locked python main.py --expose-web-events
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
