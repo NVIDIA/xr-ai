@@ -70,6 +70,7 @@ class VoiceGateProcessor(FrameProcessor):
         cfg: VoiceGateConfig,
         tts: TTSService,
         gate: VoiceGate | None = None,
+        use_speaker_asr: bool = False,
     ) -> None:
         """Build the gate-backed processor.
 
@@ -81,6 +82,9 @@ class VoiceGateProcessor(FrameProcessor):
         gate with a custom sink or TTS double. When supplied, ``cfg`` /
         ``tts`` are not used to construct a new gate — the caller owns
         the bindings.
+
+        ``use_speaker_asr`` tells the gate that transcripts come from speaker
+        ASR, which scopes wake follow-ups to the recognized speaker.
         """
         super().__init__()
         self._conversation_cfg = cfg._conversation
@@ -89,7 +93,7 @@ class VoiceGateProcessor(FrameProcessor):
         self._wake_phrase = max(cfg.magic_phrases, key=len, default="")
         self._conversation_active: set[str] = set()
         self._controls: dict[str, _ControlMatcher] = {}
-        self._use_speaker_asr = cfg._speaker is not None
+        self._use_speaker_asr = use_speaker_asr
         self._on_conversation_transcript: Callable[[str, str, int], Awaitable[None]] | None = None
         self._gate = gate or VoiceGate(cfg, audio_sink=self, tts=tts)
         self._gate.bind(

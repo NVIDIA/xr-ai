@@ -58,17 +58,11 @@ def _opening(*, audio_origin_us=1):
     return {"audio_origin_us": audio_origin_us, "config": asdict(_SpeakerConfig())}
 
 
-def test_speaker_config_requires_an_http_origin():
-    assert _SpeakerConfig().base_url == "http://127.0.0.1:8102"
-    assert _SpeakerConfig._from_yaml({"enabled": True, "base_url": "http://localhost:8123"})
-    assert _SpeakerConfig._from_yaml({"enabled": True, "base_url": "http://speaker.example:8123"})
-    for base_url in (
-        "https://127.0.0.1:8102",
-        "http://127.0.0.1:8102/path",
-        "http://127.0.0.1",
-    ):
-        with pytest.raises(ValueError, match="HTTP origin"):
-            _SpeakerConfig._from_yaml({"enabled": True, "base_url": base_url})
+def test_speaker_session_config_carries_no_address_or_selection():
+    assert not {"base_url", "enabled", "backend"} & set(asdict(_SpeakerConfig()))
+    for key in ("base_url", "enabled", "backend"):
+        with pytest.raises(ValueError, match="unknown speaker settings"):
+            _SpeakerConfig._from_mapping({key: "x"})
 
 
 @pytest.mark.parametrize("host", ["", 7])
