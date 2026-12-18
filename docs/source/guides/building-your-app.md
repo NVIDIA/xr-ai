@@ -203,8 +203,10 @@ live-frame selection from `xr_ai_tools.current_frame` and image inference from
 From `apps/my-app/`, resolve both projects before starting the stack:
 
 ```bash
-uv --config-file ../../uv.toml sync
-uv --config-file ../../uv.toml sync --project worker
+uv lock
+uv lock --project worker
+uv sync --locked
+uv sync --locked --project worker
 ```
 
 ### Local model services
@@ -216,7 +218,7 @@ service. Start those shared services first and wait for the launcher to report
 that all processes are ready:
 
 ```bash
-uv --config-file ../../uv.toml run \
+uv run --locked \
   --project ../../agent-samples/conversation-example/model-servers conversation_example_model_servers
 ```
 
@@ -235,7 +237,7 @@ After the selected model environment is ready, start the application from
 `apps/my-app/`:
 
 ```bash
-uv --config-file ../../uv.toml run my_app
+uv run --locked my_app
 ```
 
 Open the full web-client URL printed by DeviceIOHub, including its scheme and
@@ -280,7 +282,7 @@ services. This check imports the renamed package, reads the application YAML,
 and resolves packaged prompt files:
 
 ```bash
-uv --config-file uv.toml run --project apps/my-app/worker \
+uv run --locked --project apps/my-app/worker \
   python - <<'PY'
 from pathlib import Path
 from my_app_worker.config import load_config
@@ -325,7 +327,7 @@ Point model clients at a `StubOpenAI`-style transport. One option is to run the
 application tests explicitly with the repository test environment:
 
 ```bash
-uv --config-file uv.toml run --project tests \
+uv run --locked --project tests \
   pytest -v apps/my-app/tests -m "not gpu"
 ```
 

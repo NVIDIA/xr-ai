@@ -42,15 +42,15 @@ model services, so start the sample's model stack, including Pocket TTS and
 Clef, first:
 
 ```bash
-uv run --project model-servers tea_making_sample_model_servers
+uv run --locked --project model-servers tea_making_sample_model_servers
 ```
 
 Wait for the model launcher to report readiness and return. Then launch the
 sample from the same terminal:
 
 ```bash
-uv sync
-uv run tea_making_sample
+uv sync --locked
+uv run --locked tea_making_sample
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -179,7 +179,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run tea_making_sample --session-recording`
+Capture is disabled by default. Run `uv run --locked tea_making_sample --session-recording`
 from `agent-samples/tea-making-sample/` to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -539,7 +539,7 @@ Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
-uv run --project worker python eval/eval.py
+uv run --locked --project worker python eval/eval.py
 ```
 
 The command prints `PASS` or `MISS` for each case. It exits nonzero when the

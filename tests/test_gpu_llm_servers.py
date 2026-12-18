@@ -186,7 +186,7 @@ async def test_nemotron3_nano_persistent(tmp_path: Path) -> None:
 
     def _spawn() -> subprocess.Popen:
         return subprocess.Popen(
-            ["uv", "run", "--directory", str(_N3_DIR),
+            ["uv", "run", "--locked", "--directory", str(_N3_DIR),
              "nemotron3_nano_llm_server", "--config", str(cfg_yaml)],
             env=env,
         )
@@ -271,7 +271,7 @@ async def test_nemotron_omni_multimodal(tmp_path: Path) -> None:
 
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     proc = subprocess.Popen(
-        ["uv", "run", "--directory", str(_OMNI_DIR),
+        ["uv", "run", "--locked", "--directory", str(_OMNI_DIR),
          "nemotron_omni_llm_server", "--config", str(cfg_yaml)],
         env=env,
     )

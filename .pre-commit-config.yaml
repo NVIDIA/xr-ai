@@ -45,6 +45,14 @@ repos:
         files: >-
           ^uv\.toml$|^dependency-manifest/|^\.github/scripts/generate_dependency_(map|manifest)\.py$
 
+      - id: check-project-locks
+        name: check committed project locks
+        entry: python3 .github/scripts/check_project_locks.py
+        language: system
+        pass_filenames: false
+        files: >-
+          (^|/)(pyproject\.toml|uv\.lock)$|^uv\.toml$|^\.github/scripts/check_project_locks\.py$
+
       - id: generate-dependency-map
         name: generate dependency map
         description: >

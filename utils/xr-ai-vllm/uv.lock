@@ -1,0 +1,30 @@
+version = 1
+revision = 3
+requires-python = ">=3.11, <3.15"
+
+[[package]]
+name = "xr-ai-gpu"
+version = "0.1.0"
+source = { editable = "../xr-ai-gpu" }
+
+[[package]]
+name = "xr-ai-launcher"
+version = "0.1.0"
+source = { editable = "../xr-ai-launcher" }
+dependencies = [
+    { name = "xr-ai-gpu" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-gpu", editable = "../xr-ai-gpu" }]
+
+[[package]]
+name = "xr-ai-vllm"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "xr-ai-launcher" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-launcher", editable = "../xr-ai-launcher" }]

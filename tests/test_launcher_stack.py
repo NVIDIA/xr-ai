@@ -35,6 +35,7 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
     )
 
     assert result is spawned
+    assert popen.call_args.args[0][:4] == ["uv", "run", "--locked", "--quiet"]
     assert failure_contexts["tts"].service == "tts"
     kwargs = popen.call_args.kwargs
     assert kwargs["start_new_session"] is True

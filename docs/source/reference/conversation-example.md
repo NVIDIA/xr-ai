@@ -402,7 +402,7 @@ described in {doc}`/guides/deploying-with-nim`. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run conversation_example --session-recording` to
+Capture is disabled by default. Run `uv run --locked conversation_example --session-recording` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under
