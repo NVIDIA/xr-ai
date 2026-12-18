@@ -57,6 +57,11 @@ model loading with the model, revision, and cache directory. Offline startup
 assumes a previously working cache. Refer to
 {ref}`starting-model-services-without-network-access` for cache behavior.
 
+Hugging Face kernels download to `model_cache/kernels` unless you set the
+`KERNELS_CACHE` environment variable to a different directory. If kernels are
+cached only in the previous Hugging Face Hub cache location, the first start
+with the new cache location can download them again.
+
 A sample stack that selects `clef` stops it with its `--stop` command, which
 signals only a listener carrying the stack's managed-port markers. A server
 already listening on the configured port is reused only when it has those

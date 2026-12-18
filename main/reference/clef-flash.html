@@ -519,6 +519,10 @@ miss follows the online download path; with <code class="docutils literal notran
 model loading with the model, revision, and cache directory. Offline startup
 assumes a previously working cache. Refer to
 <a class="reference internal" href="../components/ai-services.html#starting-model-services-without-network-access"><span class="std std-ref">Starting without network access</span></a> for cache behavior.</p>
+<p>Hugging Face kernels download to <code class="docutils literal notranslate"><span class="pre">model_cache/kernels</span></code> unless you set the
+<code class="docutils literal notranslate"><span class="pre">KERNELS_CACHE</span></code> environment variable to a different directory. If kernels are
+cached only in the previous Hugging Face Hub cache location, the first start
+with the new cache location can download them again.</p>
 <p>A sample stack that selects <code class="docutils literal notranslate"><span class="pre">clef</span></code> stops it with its <code class="docutils literal notranslate"><span class="pre">--stop</span></code> command, which
 signals only a listener carrying the stack’s managed-port markers. A server
 already listening on the configured port is reused only when it has those
