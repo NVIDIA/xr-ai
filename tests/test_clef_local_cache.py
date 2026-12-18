@@ -41,6 +41,7 @@ def _snapshot(cache: Path, *, commit=DEFAULT_REVISION) -> Path:
 
 @pytest.fixture
 def backend(tmp_path, monkeypatch):
+    monkeypatch.delenv("KERNELS_CACHE", raising=False)
     use_hub_cache(monkeypatch, tmp_path / "unused-default-cache")
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         bfloat16="bf16", float16="fp16", float32="fp32",
@@ -103,3 +104,26 @@ def test_configured_revision_is_required(backend, monkeypatch):
     with pytest.raises(RuntimeError, match=DEFAULT_REVISION):
         backend.load()
     assert attempts == []
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_model_loader_writes_kernel_artifacts_to_owned_cache(backend, monkeypatch, tmp_path, explicit):
+    expected = tmp_path / "explicit-kernels" if explicit else backend.config.model_cache / "kernels"
+    if explicit:
+        monkeypatch.setenv("KERNELS_CACHE", str(expected))
+    directory = _snapshot(backend.config.model_cache)
+    source = directory / "joint_schema_model.py"
+    loader = _LOADER.replace(
+        "    processor = SimpleNamespace(",
+        "    import os\n"
+        "    from pathlib import Path\n"
+        "    cache = Path(os.environ['KERNELS_CACHE'])\n"
+        "    cache.mkdir(parents=True, exist_ok=True)\n"
+        "    (cache / 'activation.bin').write_bytes(b'kernel')\n"
+        "    processor = SimpleNamespace(",
+    )
+    source.write_text(loader)
+    block_network(monkeypatch)
+    backend.load()
+    assert (expected / "activation.bin").read_bytes() == b"kernel"
+    assert not (tmp_path / "unused-default-cache" / "activation.bin").exists()
