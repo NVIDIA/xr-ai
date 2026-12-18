@@ -218,12 +218,24 @@ def _streaming_models(monkeypatch):
     class Adapter:
         def __init__(self, cfg, asr, diar):
             self.instance_manager = SimpleNamespace()
+            self.diar = diar.sortformer_modules
 
         def _forward_diarization_streaming_step(self, features, lengths, drop):
+            state = self.instance_manager.diar_states.streaming_state
+            state.max_attention_frames = max(
+                state.max_attention_frames, state.spkcache_frames + state.fifo_frames + self.diar.chunk_len,
+            )
+            state.fifo_frames += self.diar.chunk_len
+            if state.fifo_frames > self.diar.fifo_len:
+                popped = min(
+                    max(self.diar.spkcache_update_period, state.fifo_frames - self.diar.fifo_len), state.fifo_frames,
+                )
+                state.fifo_frames -= popped
+                state.spkcache_frames = min(self.diar.spkcache_len, state.spkcache_frames + popped)
             predictions = torch.zeros(1, 2, 8)
             predictions[:, :, activity] = 1
             previous = self.instance_manager.diar_states.diar_pred_out_stream
-            return object(), torch.cat((previous, predictions), dim=1)
+            return state, torch.cat((previous, predictions), dim=1)
 
         def forward_pre_encoded(self, features, lengths, drop):
             assert drop == 2
@@ -294,7 +306,17 @@ def _streaming_models(monkeypatch):
             conformer_stream_step=decode,
             tokenizer=SimpleNamespace(ids_to_text=lambda ids: "".join(chr(i) for i in ids)),
         ),
-        diar=SimpleNamespace(sortformer_modules=SimpleNamespace(init_streaming_state=lambda **kwargs: object())),
+        diar=SimpleNamespace(
+            sortformer_modules=SimpleNamespace(
+                spkcache_len=264,
+                fifo_len=264,
+                chunk_len=2,
+                spkcache_update_period=222,
+                init_streaming_state=lambda **kwargs: SimpleNamespace(
+                    spkcache_frames=0, fifo_frames=0, max_attention_frames=0,
+                ),
+            )
+        ),
         encodes=encodes,
     )
     return models, activity, asr_calls, masks, cache_allocations, text

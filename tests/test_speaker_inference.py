@@ -58,6 +58,29 @@ def test_inference_runs_one_target_stream_and_bounds_diarization_history(_stream
     assert {call["keep_all_outputs"] for call in asr_calls[count:]} == {False, True}
     assert session.selection.owner == 7
     assert warmed[0] is not session
+    diar = models.diar.sortformer_modules
+    state = warmed[0].adapter.instance_manager.diar_states.streaming_state
+    assert state.max_attention_frames == diar.spkcache_len + diar.fifo_len + diar.chunk_len
+
+
+@pytest.mark.parametrize("cache,fifo,period", [(264, 264, 222), (64, 64, 48), (32, 64, 48)])
+def test_warmup_reaches_full_attention_history_across_cache_transfer_cycles(_streaming_models, cache, fifo, period):
+    from speaker_stt._inference import _Models, _Session
+
+    models, *_ = _streaming_models
+    diar = models.diar.sortformer_modules
+    diar.spkcache_len, diar.fifo_len, diar.spkcache_update_period = cache, fifo, period
+    warmed = []
+
+    def warm_session(cfg, *, audio_origin_us):
+        session = _Session(models, cfg, audio_origin_us=audio_origin_us)
+        warmed.append(session)
+        return session
+
+    models._session = warm_session
+    _Models._warmup(models)
+    state = warmed[0].adapter.instance_manager.diar_states.streaming_state
+    assert state.max_attention_frames == cache + fifo + diar.chunk_len
 
 
 @pytest.mark.parametrize("audio", [bytes(1), bytes(32002)])
