@@ -9,6 +9,7 @@ import asyncio
 import importlib.util
 import json
 import math
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -60,6 +61,8 @@ class ClefBackend:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clef-inference")
 
     def load(self) -> None:
+        # Kernel downloads do not inherit snapshot_download's explicit cache_dir.
+        os.environ.setdefault("KERNELS_CACHE", str(self.config.model_cache / "kernels"))
         model_dir = _resolve_model_directory(self.config)
         import torch
         source = model_dir / "joint_schema_model.py"

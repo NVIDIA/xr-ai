@@ -4,6 +4,7 @@
 # The pinned snapshot downloads into model_cache on first launch and is reused.
 model_name: Cloudflare/clef-flash
 model_revision: 17f0b0ad64efb65d273590632833508766b2aae6
+# Hugging Face kernels download to model_cache/kernels unless KERNELS_CACHE is set.
 model_cache: ../../models
 
 host: 127.0.0.1

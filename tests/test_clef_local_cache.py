@@ -4,6 +4,7 @@
 """Exercise Clef's production load path with real Hub cache resolution."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,12 +20,16 @@ from clef_server._config import DEFAULT_MODEL, DEFAULT_REVISION, ServerConfig  #
 from clef_server._service import ClefBackend  # noqa: E402
 
 _LOADER = """
+import os
 from types import SimpleNamespace
 def load_release_model(directory, *, device, dtype):
     processor = SimpleNamespace(image_processor=SimpleNamespace(
         patch_size=8, merge_size=2, size={"shortest_edge": 4096},
     ))
-    return {"directory": directory, "device": device, "dtype": dtype}, processor
+    return {
+        "directory": directory, "device": device, "dtype": dtype,
+        "kernels_cache": os.environ.get("KERNELS_CACHE"),
+    }, processor
 def systemone(*args, **kwargs):
     return {}
 def encode_record(*args, **kwargs):
@@ -57,9 +62,17 @@ def backend(tmp_path, monkeypatch):
         max_body_bytes=1_048_576,
     )
     instance = ClefBackend(config)
-    yield instance
-    instance.executor.shutdown(wait=True)
-    monkeypatch.delitem(sys.modules, "_clef_release_model", raising=False)
+    previous_kernels_cache = os.environ.pop("KERNELS_CACHE", None)
+    try:
+        yield instance
+    finally:
+        # Undo changes made directly by both the backend and the test.
+        if previous_kernels_cache is None:
+            os.environ.pop("KERNELS_CACHE", None)
+        else:
+            os.environ["KERNELS_CACHE"] = previous_kernels_cache
+        instance.executor.shutdown(wait=True)
+        monkeypatch.delitem(sys.modules, "_clef_release_model", raising=False)
 
 
 @pytest.mark.parametrize("cached,offline", [(True, False), (True, True), (False, False), (False, True)])
@@ -103,3 +116,14 @@ def test_configured_revision_is_required(backend, monkeypatch):
     with pytest.raises(RuntimeError, match=DEFAULT_REVISION):
         backend.load()
     assert attempts == []
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_model_loader_sees_kernels_cache_environment_value(backend, monkeypatch, tmp_path, explicit):
+    expected = tmp_path / "explicit-kernels" if explicit else backend.config.model_cache / "kernels"
+    if explicit:
+        os.environ["KERNELS_CACHE"] = str(expected)
+    _snapshot(backend.config.model_cache)
+    block_network(monkeypatch)
+    backend.load()
+    assert backend.model["kernels_cache"] == str(expected)
