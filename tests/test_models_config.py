@@ -41,7 +41,7 @@ from xr_ai_models.presets import available_presets, get_preset
 def test_package_root_exports_complete_config_surface() -> None:
     assert KIND_OPENAI_COMPAT == "openai_compat"
     assert KIND_SYSTEMONE == "systemone"
-    assert get_args(ModelKind) == ("openai_compat", "riva_grpc", "systemone", "nemotron_ocr")
+    assert get_args(ModelKind) == ("openai_compat", "riva_grpc", "systemone", "nemotron_ocr", "speaker_stream")
     assert set(get_args(Category)) == {"llm", "vlm", "stt", "tts", "embedding", "decision", "ocr"}
     assert LLMSpec in get_args(Spec)
     assert DecisionSpec in get_args(Spec)
@@ -56,6 +56,7 @@ def test_presets_registered() -> None:
         "nemotron_omni",
         "parakeet_stt",
         "pocket_tts",
+        "speaker_stt",
         "nemotron_embedding",
         "nemotron_ocr",
     }
@@ -1031,3 +1032,47 @@ def test_role_specs_support_legacy_positional_construction() -> None:
     assert stt.deployment == stt_deployment
     assert tts.deployment == tts_deployment
     assert embedding.deployment == embedding_deployment
+
+
+# ── speaker ASR entry ─────────────────────────────────────────────────────
+
+
+def _speaker_entry(**endpoint) -> dict:
+    return {"models": {"speaker_stt": {
+        "adapter": {"preset": "speaker_stt"},
+        "endpoint": {"base_url": "http://127.0.0.1:8102", **endpoint},
+    }}}
+
+
+def test_speaker_stt_preset_is_a_speaker_stream_stt_entry() -> None:
+    config = load_models_config_from_dict(_speaker_entry(), source="models.json")
+    spec = config.stt("speaker_stt")
+    assert spec.kind == "speaker_stream"
+    assert spec.base_url == "http://127.0.0.1:8102"
+    with pytest.raises(ValueError, match="speaker_stream entry"):
+        make_stt(config, "speaker_stt")
+
+
+@pytest.mark.parametrize("base_url", [
+    "https://127.0.0.1:8102", "http://127.0.0.1", "http://127.0.0.1:8102/v1",
+    "http://user:pw@127.0.0.1:8102", "http://127.0.0.1:8102?x=1", "127.0.0.1:8102",
+])
+def test_speaker_stream_entry_requires_an_http_origin(base_url) -> None:
+    with pytest.raises(ValueError, match="'speaker_stt'.*HTTP origin"):
+        load_models_config_from_dict(_speaker_entry(base_url=base_url), source="models.json")
+
+
+@pytest.mark.parametrize("endpoint, message", [
+    ({"api_key_env": "KEY"}, "no api_key_env"),
+    ({"timeout": 5.0}, "speaker.timeout_s"),
+])
+def test_speaker_stream_entry_rejects_settings_it_would_ignore(endpoint, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        load_models_config_from_dict(_speaker_entry(**endpoint), source="models.json")
+
+
+def test_speaker_stream_kind_is_speech_input_only() -> None:
+    raw = {"llm": {"category": "llm", "kind": "speaker_stream", "model_name": "m",
+                   "base_url": "http://127.0.0.1:8102"}}
+    with pytest.raises(ValueError, match="stt only"):
+        load_models_config_from_dict(raw)
