@@ -315,7 +315,14 @@ At a quiet endpoint, final text is decoded on an isolated copy with 320 ms of
 terminal silence. This model-specific padding allows delayed subword emissions
 to complete;
 it does not change the configured silence threshold or advance the live capture
-timeline. Forced utterance truncation does not add terminal silence. Tokens already
+timeline. When the live predictor has consumed the final words and its last
+token is unpunctuated, it receives a period to help recognize the next
+utterance's first word. The predictor then treats the quiet endpoint as the
+end of a sentence, even if the speaker paused mid-sentence. The next word
+may be capitalized as a sentence start. The period stays internal to the
+predictor. A suffix recovered only by terminal padding leaves the predictor
+unchanged. Forced utterance truncation does not add terminal
+silence or a period. Tokens already
 delivered by finalization are reconciled against subsequent real decoding before
 new-turn text is exposed. If the real continuation revises that finalized suffix,
 the inference session fails and releases enrollment rather than assigning old
