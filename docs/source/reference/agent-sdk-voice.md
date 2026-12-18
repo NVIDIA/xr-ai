@@ -51,7 +51,9 @@ async with runtime:
 `VoiceAgent` marks its worker ready after its configured dependency checks pass
 and the voice transport starts; DeviceIOHub owns aggregated client readiness.
 `VoiceAgent` also owns hub transport, VAD and STT, voice gating, typed text
-ingress, TTS, signals, pipeline cancellation, and cleanup. Its media session
+ingress, TTS, signals, pipeline cancellation, and cleanup. An application that
+owns SIGINT and SIGTERM passes `install_signal_handlers=False` and stops the
+agent with `request_stop()`, on the event loop thread. Its media session
 remains private. Applications that need a shared public `HubVoiceTransport`
 construct and inject one explicitly.
 
@@ -196,8 +198,8 @@ interruption flushes participant-scoped queued audio. The hub setting
 packaged default. Each sample selects its own `voice_gate_yaml`; that file's
 fields override the packaged baseline. Missing or empty files use the baseline.
 There is no new discovery rule, public loader parameter, or inheritance between
-sample files. `mode` chooses interaction independently of the speech backend;
-`speaker.enabled` selects speaker ASR. Lists replace rather than append to
+sample files. `mode` chooses interaction independently of the speech backend,
+which the model profile selects; `speaker` only tunes speaker ASR. Lists replace rather than append to
 default values. Direct `VoiceGateConfig()` construction retains its typed
 defaults; direct processor callers infer wake-only from non-empty phrases and
 otherwise always-on. The YAML loader normalizes and validates the explicit mode
@@ -317,10 +319,10 @@ an active conversation, preserving the optional chime and follow-up grace
 window. This is an advanced **active-session** policy, not the switch for closed
 one-off questions; use `mode: hybrid` for those. To require addressing for every
 turn without a persistent session, choose `wake_only`; choose `always_on` for
-ungated/passive input. `speaker.enabled` and `speaker.backend` choose recognition
-independently. `auto` may select batch STT at startup if the speaker endpoint is
-absent; protocol mismatch is an error, not a fallback. Required speaker ASR never
-silently switches to batch after reset.
+ungated/passive input. The model profile chooses recognition independently.
+Speaker ASR never falls back to batch STT: it waits for an absent service, a
+protocol mismatch is an error, and it never silently switches to batch after
+reset.
 
 The speaker service and client use protocol **5** for diagnostics configuration
 and explicit attributed one-turn authorization. Update/restart both together;
@@ -382,37 +384,38 @@ to the agent; the latency-saving interruption is not undone.
 ## Speaker filtering and backend selection
 
 The same conversation controls work with ordinary STT and speaker filtering.
-The conversation samples select required speaker ASR alongside
-`conversation`:
+The model profile, not the voice-gate YAML, selects speech input and gives the
+speaker service's address. The conversation samples select speaker ASR with a
+`speaker_stt` entry in `yaml/models.json`:
 
-```yaml
-speaker:
-  enabled: true
-  backend: required
-  base_url: http://127.0.0.1:8102
+```json
+"speaker_stt": {
+  "adapter": {"preset": "speaker_stt"},
+  "endpoint": {"base_url": "http://127.0.0.1:8102"}
+}
 ```
 
-Before announcing readiness, the worker probes the service's HTTP `/health`
-endpoint. A ready compatible service selects diarization. In automatic mode,
-connection absence selects an explicitly supplied ordinary `STTService`, including
-native Riva speech. Automatic mode requires that real batch client; it is not
-the shipped default. `VoiceAgent.from_models(models=..., voice_gate=..., ...)`
-uses the already-loaded model profile and the same voice-gate settings as its
-sole speech selector. Required speaker mode constructs no batch client;
-disabled or automatic mode constructs the existing `stt` role, including native
-Riva when configured. The low-level constructor remains available for callers
-supplying their own clients. Required speaker mode accepts `VoiceAgent(stt=None)` and
-waits even when the service is absent; disabled or automatic speaker mode needs
-a batch client. Once a listener is observed, an unresponsive
-or interrupted response means not-ready: the worker waits using the existing
-service-readiness polling instead of silently selecting unfiltered STT. A stalled
-listener can therefore hold startup until it is ready or startup is cancelled.
-Incompatible identities and HTTP error statuses fail startup. Ambient proxy
-settings do not redirect either the HTTP probe or the WebSocket stream.
-The worker logs its selection. Ordinary STT cannot identify or reject other voices
-on the same microphone. Set `speaker.backend: required` to wait for diarization
-even when the service is absent, or `speaker.enabled: false` to select ordinary
-STT while retaining conversation controls. Restart the worker to change backends.
+The `speaker_stt` preset is `category: stt` with the `speaker_stream` adapter
+kind. Its `base_url` is an HTTP origin with a port and no path, credentials,
+query, or fragment; it takes no `api_key_env` and no `timeout`, because
+`speaker.timeout_s` in the voice-gate YAML sets the stream timeout.
+`make_stt()` rejects the entry; only VoiceAgent streams it.
+`VoiceAgent.from_models(models=..., voice_gate=..., ...)` selects speaker ASR
+for a `speaker_stt` entry and batch STT for an `stt` entry, including native
+Riva when configured. A profile with both entries, or neither, raises
+`ValueError` before media allocation. The low-level constructor takes exactly
+one of `stt` or `speaker_base_url`.
+
+Before announcing readiness, the worker probes the speaker service's HTTP
+`/health` endpoint and waits, using the existing service-readiness polling,
+until a compatible service is ready, even when the service is absent. An
+unresponsive or interrupted response means not-ready, so a stalled listener can
+hold startup until it is ready or startup is cancelled. Incompatible identities
+and HTTP error statuses fail startup. Ambient proxy settings do not redirect
+either the HTTP probe or the WebSocket stream. The worker logs its selection.
+Ordinary STT cannot identify or reject other voices on the same microphone.
+Replace the `speaker_stt` entry with an `stt` entry to select ordinary STT while
+retaining conversation controls. Restart the worker to change backends.
 Loss of a selected diarization service resets enrollment instead of switching to
 unfiltered STT.
 
@@ -499,15 +502,12 @@ instances. The sample's model command with `--stop` includes the speaker
 service. Stop the stack
 before changing its speaker-service YAML. Native NIM deployment configures the
 worker's ordinary speech adapters for independently deployed Riva endpoints;
-disable `speaker.enabled` when choosing that speech path. Refer to
-{doc}`/guides/deploying-with-nim`. Automatic selection can use the configured
-ordinary STT adapter when speaker ASR is absent at backend selection; once a
-listener is observed, it waits for compatible service readiness instead.
+replace the `speaker_stt` entry with that `stt` entry when choosing that speech
+path. Refer to {doc}`/guides/deploying-with-nim`.
 
-The default profile does not start batch STT. To select ordinary STT, add an
-`stt` role to the application's `yaml/models.json` and run an STT service for
-that role. Consumers can manage batch STT in a custom profile, optionally
-alongside speaker ASR. Refer to {doc}`/guides/customizing-model-servers` for
+The default profile does not start batch STT. To select ordinary STT, replace
+the `speaker_stt` role in the application's `yaml/models.json` with an `stt`
+role and run an STT service for that role. Refer to {doc}`/guides/customizing-model-servers` for
 these deployment choices.
 
 Say the exact start phrase to nominate its speaker. Other speech can continue:
@@ -543,10 +543,12 @@ their order and survive pipeline interruptions. An active-to-reset transition
 interrupts the current answer and emits one listening-reset notice; subsequent
 outage retries do not repeatedly interrupt or announce the same reset.
 
-Worker phrase settings do not require restarting the model service. When both
-`conversation` and `speaker` are present, `conversation` owns the control settings.
-Existing mode-less speaker-only YAML retains conversation behavior. Explicit
-mode chooses interaction independently of `speaker.enabled` and backend;
+Worker phrase settings do not require restarting the model service. Conversation
+controls belong in `conversation`; the `speaker` mapping holds only speaker-ASR
+behaviour (`diagnostics`, `timeout_s`, `activity_threshold`, `silence_duration`,
+`max_utterance_s`). A `speaker.enabled`, `speaker.backend`, or `speaker.base_url`
+setting fails at load with a message naming its replacement in the model
+profile. Mode chooses interaction independently of the speech backend;
 wake-only and always-on modes need no persistent enrollment. Typed input
 retains its existing behavior.
 
