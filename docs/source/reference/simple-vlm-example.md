@@ -24,9 +24,8 @@ Responses stream to Pocket TTS and the `vlm.response` data topic.
 
 The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
 starts passive session capture; capture is disabled by default. The
-`yaml/models.json` profile configures the Cosmos3 Nano and Pocket TTS client
-adapters and endpoints. `yaml/voice_gate.yaml` configures the speaker-ASR
-endpoint. Start those endpoints together with
+`yaml/models.json` profile configures the Cosmos3 Nano, Pocket TTS, and
+speaker-ASR client adapters and endpoints. Start those endpoints together with
 the sample's model-server stack.
 
 `VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
@@ -88,7 +87,7 @@ a 1280×720 JPEG and consumes the response. This exercises the production
 multimodal path so the first user query does not pay its initialization cost.
 The warmup retries failed inference requests until one succeeds. It does not
 call a health endpoint first. With the checked-in voice-gate configuration,
-startup also waits for the required speaker-ASR service. Batch STT and TTS
+startup also waits for the speaker-ASR service. Batch STT and TTS
 health do not gate startup; start the sample's model-server stack before the
 sample so speech requests can succeed.
 

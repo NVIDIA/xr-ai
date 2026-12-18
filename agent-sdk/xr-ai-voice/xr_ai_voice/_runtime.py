@@ -20,6 +20,7 @@ from xr_ai_hub import DataMessage
 from xr_ai_hub._capture import CAPTURE_STT_TOPIC
 from xr_ai_interaction import Interrupted, ParticipantJoined, ParticipantLeft, ResponseOutput, UserQuery
 from xr_ai_models import ModelsConfig, STTService, TTSService, make_stt
+from xr_ai_models._config import KIND_SPEAKER_STREAM
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, Topic, subscribe
 from xr_ai_voicegate import VoiceGateConfig
 
@@ -144,25 +145,46 @@ class _ResponseStream(AsyncIterator[str]):
         self._on_close(self)
 
 
+def _speaker_base_url(models: ModelsConfig) -> str | None:
+    """Return the speaker ASR address when the profile selects speaker ASR."""
+    entries = models.entries
+    if ("speaker_stt" in entries) == ("stt" in entries):
+        state = "both" if "stt" in entries else "neither"
+        raise ValueError(
+            f"models config has {state} of 'speaker_stt' and 'stt'; keep exactly one speech-input entry: "
+            "'speaker_stt' selects speaker ASR, 'stt' selects batch STT"
+        )
+    if "speaker_stt" not in entries:
+        return None
+    spec = models.stt("speaker_stt")
+    if spec.kind != KIND_SPEAKER_STREAM:
+        raise ValueError("models entry 'speaker_stt' must use the speaker_stt preset or kind speaker_stream")
+    return spec.base_url
+
+
 class VoiceAgent(Agent):
     """Own voice media lifecycle and bridge runtime input and output topics.
 
     Startup waits for explicitly supplied ``probes``, such as an inference
-    warmup or an application capability dependency, and required speaker ASR.
+    warmup or an application capability dependency, and speaker ASR.
     Batch STT and TTS health are not polled automatically. Readiness reports
     initialized application transport after those startup requirements, not
     availability of every model endpoint.
 
-    ``voice_gate`` selects speech through its speaker settings. ``stt=None``
-    is accepted only with enabled, required speaker ASR; startup then waits
-    for that service. Ordinary STT and automatic speaker selection require a
-    batch ``STTService``. Missing that dependency raises :class:`ValueError`
-    before VoiceAgent allocates media. An injected transport is already allocated
-    by its caller, who retains cleanup responsibility if construction fails.
+    Speech input is either a batch ``stt`` client or speaker ASR at
+    ``speaker_base_url``, the HTTP origin of the speaker-conditioned streaming
+    service; pass exactly one, or :class:`ValueError` is raised before VoiceAgent
+    allocates media. Startup waits for the speaker ASR service. ``voice_gate``
+    tunes speaker ASR through its ``speaker`` settings but does not select it.
+    An injected transport is already allocated by its caller, who retains
+    cleanup responsibility if construction fails.
 
-    :meth:`from_models` resolves that dependency from an already-loaded model
-    profile and the same voice-gate configuration, without application-side
-    backend inspection. The normal constructor accepts explicitly owned clients.
+    :meth:`from_models` selects speech input from an already-loaded model
+    profile. The normal constructor accepts explicitly owned clients.
+
+    By default :meth:`run` installs SIGINT and SIGTERM handlers that stop the
+    pipeline. Pass ``install_signal_handlers=False`` when the application owns
+    signals and call :meth:`request_stop` to stop the agent instead.
 
     ``vad.silence_duration`` owns utterance finalization for either ASR backend,
     overriding any ``speaker.silence_duration`` in ``voice_gate`` for this agent.
@@ -191,7 +213,7 @@ class VoiceAgent(Agent):
         self,
         *,
         query_topic: Topic[UserQuery],
-        stt: STTService | None,
+        stt: STTService | None = None,
         tts: TTSService,
         vad: VadConfig,
         voice_gate: VoiceGateConfig,
@@ -209,6 +231,8 @@ class VoiceAgent(Agent):
         interrupt_on_supersede: bool = False,
         combiner: Callable[[Sequence[str]], Awaitable[str]] | None = None,
         stream_idle_timeout_s: float = 15.0,
+        install_signal_handlers: bool = True,
+        speaker_base_url: str | None = None,
     ) -> None:
         if response_capacity <= 0:
             raise ValueError("voice response capacity must be positive")
@@ -226,6 +250,8 @@ class VoiceAgent(Agent):
             text_topic=text_topic,
             idle_timeout_secs=idle_timeout_secs,
             transport=transport,
+            install_signal_handlers=install_signal_handlers,
+            speaker_base_url=speaker_base_url,
         )
         self.query_topic = query_topic
         self.response_capacity = response_capacity
@@ -272,19 +298,21 @@ class VoiceAgent(Agent):
         interrupt_on_supersede: bool = False,
         combiner: Callable[[Sequence[str]], Awaitable[str]] | None = None,
         stream_idle_timeout_s: float = 15.0,
+        install_signal_handlers: bool = True,
     ) -> VoiceAgent:
         """Construct voice input from loaded models and voice-gate settings.
 
-        Enabled, required speaker ASR uses the configured streaming endpoint
-        without constructing a batch client. Disabled or automatic speaker
-        selection constructs the existing ``stt`` model role. Automatic
-        selection retains that real batch client for its startup fallback.
+        The model profile selects speech input. A ``speaker_stt`` entry
+        (``speaker_stream`` kind, for example the ``speaker_stt`` preset)
+        selects speaker ASR at its ``base_url`` without constructing a batch
+        client. An ``stt`` entry selects batch STT through :func:`make_stt`.
         Other arguments and resource ownership match the normal constructor.
 
-        Raises :class:`KeyError` when the selected batch ``stt`` role is absent,
-        :class:`TypeError` when it names another model role, and
-        :class:`ValueError` for an unsupported adapter, non-positive response
-        capacity, or non-positive stream idle timeout. Caller-created clients and transports remain caller-owned
+        Raises :class:`ValueError` when the profile has both entries or
+        neither, when ``speaker_stt`` is not a ``speaker_stream`` entry, for an
+        unsupported adapter, non-positive response capacity, or non-positive
+        stream idle timeout; and :class:`TypeError` when either name is another
+        model role. Caller-created clients and transports remain caller-owned
         when construction fails.
         """
 
@@ -293,15 +321,12 @@ class VoiceAgent(Agent):
             raise ValueError("voice response capacity must be positive")
         if stream_idle_timeout_s <= 0:
             raise ValueError("voice stream idle timeout must be positive")
-        speaker = voice_gate._speaker
-        stt = (
-            None
-            if speaker is not None and speaker.backend == "required"
-            else make_stt(models, "stt")
-        )
+        speaker_base_url = _speaker_base_url(models)
+        stt = None if speaker_base_url is not None else make_stt(models, "stt")
         return cls(
             query_topic=query_topic,
             stt=stt,
+            speaker_base_url=speaker_base_url,
             tts=tts,
             vad=vad,
             voice_gate=voice_gate,
@@ -319,7 +344,21 @@ class VoiceAgent(Agent):
             interrupt_on_supersede=interrupt_on_supersede,
             combiner=combiner,
             stream_idle_timeout_s=stream_idle_timeout_s,
+            install_signal_handlers=install_signal_handlers,
         )
+
+    def request_stop(self) -> None:
+        """Ask the voice session to stop and clean up.
+
+        A request during startup ends the probe and speaker-ASR waits at once
+        and :meth:`run` returns without starting the pipeline; a later request
+        stops the running pipeline. Requests after the session closes have no
+        effect. Use this with ``install_signal_handlers=False`` when the
+        application owns SIGINT and SIGTERM and decides when the voice agent
+        stops. Call it on the event loop thread; from another thread, use
+        ``loop.call_soon_threadsafe(voice.request_stop)``.
+        """
+        self._session.request_stop()
 
     async def run(self, runtime: AgentRuntime, *, source: str = "voice") -> None:
         """Run the owned voice session and bridge it to a running runtime."""
