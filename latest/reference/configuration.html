@@ -1554,7 +1554,7 @@ workflow.</p></li>
 <span class="w">        </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"openai_compat"</span><span class="p">,</span>
 <span class="w">        </span><span class="nt">"model_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"llm"</span><span class="p">,</span>
 <span class="w">        </span><span class="nt">"reasoning_field"</span><span class="p">:</span><span class="w"> </span><span class="s2">"reasoning_content"</span><span class="p">,</span>
-<span class="w">        </span><span class="nt">"capabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"streaming"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"vision"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">        </span><span class="nt">"capabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"streaming"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"vision"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"json_schema"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
 <span class="w">        </span><span class="nt">"default_extras"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">          </span><span class="nt">"max_tokens"</span><span class="p">:</span><span class="w"> </span><span class="mi">128</span><span class="p">,</span>
 <span class="w">          </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span>
@@ -1702,7 +1702,7 @@ workflow.</p></li>
 <span class="w">    </span><span class="nt">initial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="w">  </span><span class="nt">heating_started</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">boolean</span>
-<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Whether a heater-on indicator or unit-bearing temperature was seen.</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Whether two views showed a displayed temperature at or above the brewing target.</span>
 <span class="w">    </span><span class="nt">initial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="w">  </span><span class="nt">steeping_started_at_us</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">integer</span>
@@ -1821,42 +1821,39 @@ workflow.</p></li>
 <span class="w">      </span><span class="nt">interval_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">      </span><span class="nt">arguments</span><span class="p">:</span>
 <span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">          </span><span class="no">Describe the visible kettle or thermometer display and transcribe its</span>
-<span class="w">          </span><span class="no">current numeric reading and unit. If either is unclear, say so. Do not</span>
-<span class="w">          </span><span class="no">confuse a printed target temperature with the current reading.</span>
-<span class="w">      </span><span class="nt">result_field</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">answer</span>
+<span class="w">          </span><span class="no">Read the kettle or thermometer display. Copy the displayed number</span>
+<span class="w">          </span><span class="no">into value and copy the literal visible unit into unit. If no unit</span>
+<span class="w">          </span><span class="no">is legible, return JSON null for unit.</span>
+<span class="w">          </span><span class="no">If there are several temperatures, copy the clearly identified</span>
+<span class="w">          </span><span class="no">measured reading if available. If it is unclear which number to use,</span>
+<span class="w">          </span><span class="no">or the reading is unreadable, return null for value. Never guess a</span>
+<span class="w">          </span><span class="no">number or unit.</span>
 <span class="w">    </span><span class="nt">evidence</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">pattern</span><span class="p">:</span><span class="w"> </span><span class="s">"^accepted$"</span>
 <span class="w">      </span><span class="nt">consecutive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
-<span class="w">    </span><span class="nt">agent</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools</span>
-<span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<span class="w">        </span><span class="no">This step detects that heating is underway; it does not wait for the tea</span>
-<span class="w">        </span><span class="no">target temperature. Ignore target_temperature_c when deciding this</span>
-<span class="w">        </span><span class="no">step. For every fresh current reading with an explicit Celsius or</span>
-<span class="w">        </span><span class="no">Fahrenheit unit, first call temperature__threshold with that exact</span>
-<span class="w">        </span><span class="no">reading and a threshold_c of 50. If its above result is true, commit</span>
-<span class="w">        </span><span class="no">heating_started true. If above is false, commit empty updates and</span>
-<span class="w">        </span><span class="no">message with rejected evidence. For a target value, ambiguous unit,</span>
-<span class="w">        </span><span class="no">missing reading, or unclear current-versus-target value, do not call the</span>
-<span class="w">        </span><span class="no">tool; commit empty updates and message with unknown evidence so it does</span>
-<span class="w">        </span><span class="no">not erase a prior confirmed reading.</span>
-<span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">temperature__threshold</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="nv">temperature</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">voice</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
 <span class="w">        </span><span class="no">Explain target from state. For a reading, call current_view and</span>
 <span class="w">        </span><span class="no">repeat the visible number and unit; do not verify. For hot-enough</span>
-<span class="w">        </span><span class="no">checks, call current_view, then temperature__verify only with an exact</span>
-<span class="w">        </span><span class="no">number and Celsius or Fahrenheit unit. Report result. If missing,</span>
-<span class="w">        </span><span class="no">say the reading is unavailable.</span>
+<span class="w">        </span><span class="no">checks, call current_view, then temperature__verify with a clear</span>
+<span class="w">        </span><span class="no">displayed temperature and a visible Celsius or Fahrenheit unit, or with</span>
+<span class="w">        </span><span class="no">the saved instrument_unit if the display lacks a unit. If multiple</span>
+<span class="w">        </span><span class="no">temperatures are shown, use the clearly identified measured reading</span>
+<span class="w">        </span><span class="no">if available. Abstain when the reading is unclear or a visible unit</span>
+<span class="w">        </span><span class="no">conflicts with the saved unit or is unrelated. Report how the display</span>
+<span class="w">        </span><span class="no">compares to the brewing target.</span>
+<span class="w">        </span><span class="no">Only supplied state establishes a saved unit. Do not assume it from a</span>
+<span class="w">        </span><span class="no">recipe, an answer preference, a question, or a numerical reading.</span>
+<span class="w">        </span><span class="no">If the unit is missing, explain how to declare it, for example</span>
+<span class="w">        </span><span class="no">"My kettle displays Celsius."</span>
 <span class="w">      </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">current_view</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">temperature__verify</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">complete_when</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">heating_started</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">next</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">start_steeping</span>
-<span class="w">    </span><span class="nt">state_on_skip</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">heating_started</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">messages</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">enter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Heat the water to {{ target_temperature_c | temperature_c }}.</span>
-<span class="w">      </span><span class="nt">complete</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Heating is underway. Wait for the water to reach the target temperature.</span>
-<span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">I will assume heating has started.</span>
+<span class="w">      </span><span class="nt">complete</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The displayed temperature meets the brewing target. Say next when ready.</span>
+<span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">I skipped the temperature check.</span>
 
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">start_steeping</span>
 <span class="w">    </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Start steeping</span>

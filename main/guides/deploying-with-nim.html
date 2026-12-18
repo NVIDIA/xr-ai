@@ -772,6 +772,11 @@ compatible endpoint. Keep its address aligned with the service configuration.
 Refer to <a class="reference internal" href="../reference/clef-flash.html"><span class="doc">Clef-Flash local decision server</span></a> for operation and readiness. Pass a profile
 containing only NIM roles to <code class="docutils literal notranslate"><span class="pre">smoke_test.py</span></code>. The worker checks the decision
 service’s health separately during startup.</p>
+<p>Tea making’s temperature observation requires image chat with JSON schema
+output. For a Cosmos3 Reasoner NIM that supports this request, set
+<code class="docutils literal notranslate"><span class="pre">models.vlm.adapter.capabilities.json_schema:</span> <span class="pre">true</span></code> in the tea worker’s selected
+model profile. Keep the VLM’s other capability settings. See the
+<a class="reference external" href="https://docs.nvidia.com/nim/cosmos/4.1.0/reasoning.html#structured-output">Cosmos3 Reasoner structured output documentation</a>.</p>
 <p>Use the worker’s selected <code class="docutils literal notranslate"><span class="pre">voice_gate_yaml</span></code> path for <code class="docutils literal notranslate"><span class="pre">gate_path</span></code> (Tea making
 defaults to <code class="docutils literal notranslate"><span class="pre">voice_gate.yaml</span></code>). Disable speaker ASR in that file, and back up
 and restore the same file. Interaction

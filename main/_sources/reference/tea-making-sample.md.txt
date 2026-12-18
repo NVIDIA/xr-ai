@@ -315,8 +315,7 @@ workflow step is active, the task:
    `clock__timer`.
 2. Uses the configured observer to judge the trigger result.
 3. Counts a valid completion proposal against the declared confirmation rule.
-4. Accepts state through the controlled commit tool only after the required
-   confirmations.
+4. Accepts state after the required confirmations.
 5. Publishes typed records and completion notices.
 
 The water check requires two observations of visible liquid inside the physical
@@ -324,6 +323,27 @@ target vessel in direct view. A clearly visible dry interior resets the
 confirmation count. If the physical vessel or its contents cannot be established,
 the result is unknown and the count stays the same. Once the guide confirms the
 water, say “next” to advance.
+
+The heat step uses the same fresh frame trigger and compares the displayed
+temperature with the active brewing target through the native temperature
+tool. Set `agent.mode: temperature` to select this check. The step writes
+`heating_started` and requires it to be true for completion. The configured
+current-view request uses a JSON schema for the displayed value and unit.
+The tea worker sends that request directly to the configured VLM. Heat still
+records workflow trigger outcomes and produces no Relay image-query event.
+The VLM model must declare `json_schema` support. When the caption contains
+unit text, Clef classifies it as Celsius, Fahrenheit, absent, or unusable.
+Clef receives the unit text alone. If the display omits its unit, say
+“My kettle displays Fahrenheit” or “My thermometer displays Celsius” during
+the heat step. A new or corrected display unit restarts confirmation for that
+instrument in this heat step.
+The check uses a single clear displayed number. If the display shows several
+temperatures, it uses a clearly identified measured reading when available.
+An absent scale can use the declared unit. An unreadable number, an unusable
+or conflicting unit, or an unavailable model leaves the count unchanged. Each
+distinct frame at or above the target counts toward the two confirmations.
+A below-target readout clears partial
+confirmation. Say “next” after confirmation or explicitly skip the check.
 
 The immersion check requires visible contact between a tea bag, infuser, or
 leaves and liquid in the same vessel. A clearly dry interior or a visible gap
@@ -334,7 +354,8 @@ view the timer, which already counts from that start time. Skipping unconfirmed
 immersion skips the timer.
 
 Every workflow step declares its observer in `agent.mode`. Set it to `clef`
-for a choice-only decision or `tools` for the LLM observation tool loop.
+for a choice-only decision, `tools` for the LLM observation tool loop, or
+`temperature` for native comparison of a structured image reading.
 The shipped water and immersion steps use `clef`. Clef receives the fresh
 VLM caption and the requirement from the step's `agent.prompt`. Edit the
 prompt to change what visual evidence meets the requirement, then restart the
@@ -348,9 +369,9 @@ patch. When a Clef step declares the integer `steeping_started_at_us` in
 `writes`, the worker supplies it at accepted completion. Keep that field
 out of `complete_when`.
 
-A workflow with a `clef` observation step requires a configured Clef model entry
-named `decision`. If Clef becomes unavailable during a check, the worker
-retains the current evidence count and retries on a later observation.
+A workflow with a `clef` or `temperature` observation step requires a configured
+Clef model entry named `decision`. If Clef becomes unavailable during a check,
+the worker retains the current evidence count and retries on a later observation.
 Other model-judged steps use their configured observation prompt and tools.
 
 Unavailable frames, invalid observations, and service failures record an error
@@ -528,10 +549,11 @@ judgment. Routing cases share the production foreground's root-versus-active
 prompt and tool preparation and validate the first model action, bound workflow
 arguments, and active-guide responses. Observation cases supply prepared
 captions. Water and immersion cases use the production Clef decision and native
-commit path
-in a dedicated session and check the selected decision, applied state,
-confirmation count, and step completion. Other observation cases execute a
-single expected valid commit and check the effects declared for the case.
+commit path in a dedicated session and check the selected decision, applied
+state, confirmation count, and step completion. Temperature cases supply typed
+display readings to the production heat observer and check evidence, completion,
+and changes to workflow state. Other observation cases execute a single
+expected valid commit and check the effects declared for the case.
 
 The suite must maintain an 80 percent pass rate so occasional language-model
 variation remains visible without making the evaluation unusable.
