@@ -22,6 +22,7 @@ from .nemotron_embedding import NEMOTRON_EMBEDDING
 from .nemotron_ocr import NEMOTRON_OCR
 from .parakeet_stt    import PARAKEET_STT
 from .pocket_tts       import POCKET_TTS
+from .speaker_stt     import SPEAKER_STT
 
 
 _PRESETS: dict[str, dict[str, Any]] = {
@@ -34,6 +35,7 @@ _PRESETS: dict[str, dict[str, Any]] = {
     "nemotron_ocr": NEMOTRON_OCR,
     "parakeet_stt":   PARAKEET_STT,
     "pocket_tts":      POCKET_TTS,
+    "speaker_stt":     SPEAKER_STT,
 }
 
 
