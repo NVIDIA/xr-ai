@@ -189,11 +189,9 @@ choose to maintain it; the commands below reuse the repository's Conversation
 stack without changing its configuration.
 
 The copied launcher can {ref}`start LiveKit <start-livekit-server>`
-automatically with its stock hub YAML. For an existing server, set
-`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to its credentials before starting
-the application. If you change `lk_internal_url`, pass the YAML with
-`--hub-config`. Keep credentials out of source files. See
-{doc}`/getting_started/credentials` for the supported credential sources.
+automatically with its stock hub YAML. For an existing deployment, configure
+`lk_internal_url` and `lk_token_url` in the hub YAML and pass it with
+`--hub-config`. See {ref}`existing-livekit-server` for the issuer contract.
 
 Frame selection and vision inference use separate public paths: import
 live-frame selection from `xr_ai_tools.current_frame` and image inference from

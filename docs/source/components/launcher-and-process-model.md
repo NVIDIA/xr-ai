@@ -158,14 +158,14 @@ the launcher:
 2. Applies `Process.environment` overrides to the spawned child's environment.
    The launcher omits this field from the `Process` representation to keep
    credential values out of it.
-3. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>`
-   in a new process group, so the whole group (`uv` plus its children) can be
-   torn down together rather than leaving orphans.
+3. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>` in
+   a new process group, so the whole group (`uv` plus its children) can be torn
+   down together rather than leaving orphans.
 4. Waits for the process to create *<f>* (the ready file), recording a DEBUG
    progress line every five seconds. It is visible with `XR_AI_VERBOSE` and in
-   the per-run log. Every launched child remains supervised during startup;
-   only a ready `persist` process under `exit_after_ready=True` may exit with
-   status 0. All other exits abort startup.
+   the per-run log. Every launched child remains supervised during startup; only
+   a ready `persist` process under `exit_after_ready=True` may exit with status
+   0. All other exits abort startup.
 5. Once all processes are ready, monitors them: any exit triggers a graceful
    shutdown of the rest (SIGTERM, escalating to SIGKILL after a timeout).
 
@@ -183,14 +183,19 @@ alive so the launcher can continue monitoring it.
 
 With `start_local_livekit=True`, the launcher probes `127.0.0.1:7880` for the
 stock hub configuration. If the endpoint is free, it starts the standalone
-LiveKit process before the declared stack. When both credential variables are
-unset, it passes one generated credential pair to LiveKit and the hub via
-`Process.environment`. Before starting either service, the launcher prepares
-cached TLS files if the hub uses development HTTPS. The standalone service uses
-those files for its HTTPS listener on port 7883 and signals readiness after both
-the container and listener are up. At shutdown, the launcher stops the LiveKit
-process it started after the other owned processes. An existing server stays
-running when the sample exits. See {ref}`start-livekit-server` for setup.
+LiveKit service before the declared stack. The service generates its signing key
+and secret and issues room tokens to the hub on loopback TCP 7884. Before
+starting either service, the launcher prepares cached TLS files if the hub uses
+development HTTPS. LiveKit uses those files to serve HTTPS on port 7883 and
+signals readiness after its container and listeners start. At shutdown, the
+launcher stops the LiveKit process it started after the other owned processes.
+An existing server stays running when the sample exits. A reused server must
+serve the stock loopback issuer on TCP 7884 and needs its own TLS configuration
+for browser connections on TCP 7883. See {ref}`start-livekit-server` for setup.
+
+The local LiveKit launch lock allows one stock sample at a time. A second stock
+sample exits. Use `sudo fuser -v /tmp/xr-ai-sample-livekit.lock` to identify the
+process holding it, including a process started by another user.
 
 ### The `--ready-file` protocol
 

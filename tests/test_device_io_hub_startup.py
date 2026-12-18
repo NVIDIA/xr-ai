@@ -14,6 +14,7 @@ import device_io_hub.__main__ as hub_main
 import pytest
 from device_io_hub._errors import StartupError
 from device_io_hub.ipc._connector import _ConnectorRegistrationError
+from device_io_hub.transport.livekit import _room_client
 from device_io_hub.transport.livekit import connector as connector_module
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
@@ -59,8 +60,6 @@ async def test_connector_releases_room_and_ipc(
     room = livekit_connector._room_client
     monkeypatch.setattr(connector_module, "RoomClient", lambda *_: room)
     cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="secret",
         lk_internal_url="ws://livekit.example:7880",
     )
     connector = connector_module.LiveKitConnector(cfg)
@@ -79,22 +78,26 @@ async def test_connector_releases_room_and_ipc(
 
 
 @pytest.fixture
-async def room_client():
+async def room_client(monkeypatch):
+    monkeypatch.setattr(_room_client, "request_room_token", AsyncMock(return_value="signed-token"))
     return RoomClient(
         LiveKitConnectorConfig(
-            api_key="key", api_secret="secret-" * 6, room_name="team-room",
+            room_name="team-room",
             lk_internal_url="ws://livekit.example:7880",
         ),
         Mock(),
     )
 
 
-async def test_livekit_connect_failure_explains_endpoint_and_credentials(room_client, monkeypatch):
+async def test_livekit_connect_failure_explains_signaling_and_issuer(room_client, monkeypatch):
     error = rtc.ConnectError("connection refused")
     monkeypatch.setattr(room_client._room, "connect", AsyncMock(side_effect=error))
-    with pytest.raises(StartupError, match="livekit.example:7880.*livekit_server.*LIVEKIT_API_SECRET") as caught:
+    with pytest.raises(StartupError, match="livekit.example:7880.*lk_token_url") as caught:
         await room_client.connect()
     assert caught.value.__cause__ is error
+    _room_client.request_room_token.assert_awaited_once_with(
+        room_client._cfg, room_client._cfg.identity, for_hub=True,
+    )
 
 
 async def test_disconnect_during_room_connect_aborts_startup(room_client, monkeypatch):
@@ -324,10 +327,9 @@ def main_runtime(monkeypatch, tmp_path):
     )
 
 
-def test_hub_cli_reports_missing_livekit_credentials(tmp_path, monkeypatch, capsys):
+def test_hub_cli_reports_invalid_livekit_issuer(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", "")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "")
+    (tmp_path / "device_io_hub.yaml").write_text("lk_token_url: http://remote.example/token\n")
     monkeypatch.setattr(sys, "argv", ["device_io_hub"])
     monkeypatch.setattr(hub_main, "setup_logging", Mock())
     monkeypatch.setattr(hub_main, "acquire_instance_lock", Mock())
@@ -335,7 +337,7 @@ def test_hub_cli_reports_missing_livekit_credentials(tmp_path, monkeypatch, caps
         hub_main.run()
     assert caught.value.code == 1
     reported = capsys.readouterr().err
-    assert "LIVEKIT_API_KEY" in reported
+    assert "lk_token_url" in reported
     assert "Traceback" not in reported
 
 

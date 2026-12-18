@@ -13,35 +13,24 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-When a sample starts its own LiveKit server, it passes the same credential pair
-to LiveKit and DeviceIOHub. To use your own private pair for automatic startup,
-set both `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` together. When both
-variables are unset, the launcher generates a fresh pair for that run.
+A stock sample starts LiveKit as a separate service. The service generates a
+fresh signing key and secret and issues room tokens to DeviceIOHub. The sample
+and DeviceIOHub need only the issuer URL.
 
-To use the public development pair, start LiveKit from the repository root
-without credential environment overrides.
+To supply a stable signing pair for a separately started bundled service, set
+`credentials_file` in a private `livekit_server.yaml`. A relative path resolves
+against that YAML. Store `api_key` and `api_secret` in the credentials file. The
+file must be owned by the service user, with owner-only permissions such as
+`0600`. Use at least 32 characters for the secret and keep the file out of Git.
 
-```bash
-uv run --project services/livekit-server livekit_server --dev
-```
-
-In the sample environment, set `LIVEKIT_API_KEY` to `devkey` and
-`LIVEKIT_API_SECRET` to `secret`. This pair limits hub web and token access to
-loopback. Some PyJWT versions emit a short-key warning when signing with it.
-
-For a server you started separately, provide its credentials to the hub. Set
-`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the hub's environment, or put
-`api_key` and `api_secret` in a private `device_io_hub.yaml` and pass it to the
-sample with `--hub-config`. Supply both variables if you use the environment.
-The environment pair takes precedence over the YAML pair.
-
-The bundled {ref}`standalone LiveKit service <start-livekit-server>` accepts the
-same environment variables or a private `livekit_server.yaml`. Outside its
-explicit `--dev` mode, it requires an API key and a secret. Use a secret
-of at least 32 characters and keep credentials out of version control.
+The optional `livekit_server --dev` runs upstream LiveKit in loopback mode for
+signaling diagnostics and uses its built-in `devkey` and `secret`. This mode
+does not start the bundled token issuer. A hub using it needs a separate issuer
+configured via `lk_token_url`.
 
 Clients obtain room-scoped join tokens from the hub's `/token` endpoint or from
-their LiveKit deployment's token service.
+their LiveKit deployment's token service. See the
+{ref}`configured LiveKit setup <configured-livekit-server>` for issuer settings.
 
 ## Model credentials
 

@@ -25,7 +25,6 @@ import uuid
 from dataclasses import replace
 from pathlib import Path
 from typing import AsyncIterator
-from urllib.parse import urlsplit
 
 import pytest
 from livekit import rtc
@@ -35,7 +34,7 @@ from device_io_hub.ipc                       import ConnectorEndpoint
 from livekit_server import _docker as _docker_mod
 from xr_ai_dev_tls import _certificates as _tls_mod
 from livekit_server._docker import LiveKitDocker, StartupError
-from livekit_server._https import LiveKitHTTPS
+from livekit_server._https import LiveKitHTTPS, LocalTokenIssuer
 from livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit._web_server import WebServer
@@ -102,15 +101,15 @@ def _build_cfg() -> tuple[LiveKitServerConfig, LiveKitConnectorConfig]:
         lk_port_ws=lk_ws,
         lk_port_tcp=lk_tcp,
         lk_port_udp=lk_udp,
-    )
-    connector = LiveKitConnectorConfig(
-        api_key=server.api_key,
-        api_secret=server.api_secret,
-        lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
+        token_issuer_port=pick_free_port(),
         room_name=f"xr-test-{uuid.uuid4().hex[:8]}",
     )
-
-
+    connector = LiveKitConnectorConfig(
+        lk_token_url=f"http://127.0.0.1:{server.token_issuer_port}/token",
+        lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
+        room_name=server.room_name,
+        identity=server.hub_identity,
+    )
     return server, connector
 
 
@@ -199,33 +198,30 @@ async def test_startup_collision_leaves_running_livekit_untouched(monkeypatch):
 
 
 
-# ── room-client test (shares a docker container via fixture) ─────────────────
+# ── room-client tests ─────────────────
 
 
-@pytest.fixture(scope="module")
-async def live_docker() -> AsyncIterator[LiveKitConnectorConfig]:
-    """Module-scoped LiveKit container shared across room-client tests.
-
-    monkeypatch is function-scoped, so swap the module constant directly.
-    """
+@pytest.fixture
+async def live_docker(monkeypatch) -> AsyncIterator[tuple[LiveKitServerConfig, LiveKitConnectorConfig]]:
+    """Run the token issuer on the room client's event loop."""
     name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
     server, cfg = _build_cfg()
-    orig = _docker_mod._CONTAINER_NAME
-    _docker_mod._CONTAINER_NAME = name
+    monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
     docker = LiveKitDocker(server)
-    await docker.start()
+    issuer = LocalTokenIssuer(server)
     try:
-        yield cfg
+        await docker.start()
+        await issuer.start()
+        yield server, cfg
     finally:
-        await docker.stop()
-        _docker_mod._CONTAINER_NAME = orig
+        await asyncio.gather(issuer.stop(), docker.stop())
 
 
 async def test_room_client_connect(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: tuple[LiveKitServerConfig, LiveKitConnectorConfig],
     make_connector,
 ):
-    cfg = replace(live_docker, identity=f"test-{uuid.uuid4().hex[:6]}")
+    _, cfg = live_docker
     ep: ConnectorEndpoint = make_connector()
     client = RoomClient(cfg, ep)
 
@@ -244,7 +240,7 @@ async def test_room_client_connect(
 
 @pytest.mark.parametrize("standalone", [False, True], ids=["hub-proxy", "standalone"])
 async def test_livekit_rust_tls_accepts_generated_leaf(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: tuple[LiveKitServerConfig, LiveKitConnectorConfig],
     standalone: bool,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -256,22 +252,20 @@ async def test_livekit_rust_tls_accepts_generated_leaf(
     monkeypatch.setattr(_tls_mod, "_CERT_FILE", tmp_path / "web-server.crt")
     monkeypatch.setattr(_tls_mod, "_KEY_FILE", tmp_path / "web-server.key")
     monkeypatch.setattr(_tls_mod, "_local_ipv4_addrs", lambda: {"127.0.0.1"})
+    server, cfg = live_docker
     port = pick_free_port(8080)
     if standalone:
         cert, key, _ = _tls_mod.ensure_development_certificates()
-        web_server = LiveKitHTTPS(LiveKitServerConfig(
-            api_key=live_docker.api_key,
-            api_secret=live_docker.api_secret,
-            lk_port_ws=urlsplit(live_docker.lk_internal_url).port,
+        web_server = LiveKitHTTPS(replace(
+            server,
             https_host="127.0.0.1",
             https_port=port,
             cert_file=cert,
             key_file=key,
-            room_name=live_docker.room_name,
         ))
     else:
         web_server = WebServer(replace(
-            live_docker,
+            cfg,
             web_server_host="127.0.0.1",
             web_server_port=port,
             web_server_tls=True,

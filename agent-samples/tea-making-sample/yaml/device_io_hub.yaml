@@ -1,14 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Stock sample launches generate a pair when starting LiveKit locally.
-# Optional overrides: LIVEKIT_API_KEY and LIVEKIT_API_SECRET in the environment.
-# Refer to docs/source/getting_started/credentials.md for setup.
-api_key: ""
-api_secret: ""
 room_name: xr-room
 
 lk_internal_url: ws://127.0.0.1:7880
+# For a custom issuer or port, start LiveKit independently and use --hub-config.
+lk_token_url: http://127.0.0.1:7884/token
 
 enable_web_server: true
 web_server_port: 8080

@@ -27,7 +27,8 @@ ports. Open only the externally reachable ports required by the deployment.
 | 7880 | TCP | Plaintext LiveKit signaling (used behind the hub's `/rtc` proxy; optional direct native-client debugging path) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
-| 7883 | TCP | Standalone LiveKit HTTPS token issuer and WSS signaling for clients configured to use it |
+| 7883 | TCP | Standalone LiveKit HTTPS client tokens and WSS signaling for direct clients |
+| 7884 | TCP | Loopback-only token issuer used by DeviceIOHub |
 | 8080 | TCP | Web client, token server, and `wss://` `/rtc` proxy (HTTPS; the normal LiveKit signaling entry point for shipped clients) |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
@@ -82,8 +83,12 @@ cloud security group reject other inbound traffic. Shipped clients use the
 same-origin `wss://<host>:8080/rtc` proxy by default.
 
 Open TCP 7883 only for clients configured for standalone LiveKit over WSS.
-Restrict it to trusted development clients because the bundled token issuer
-issues room tokens without client authentication.
+Restrict access to that port to trusted development clients because the
+bundled service issues client tokens without client authentication.
+
+The bundled issuer on loopback TCP 7884 trusts any local process to request a
+hub token. On a shared host, configure a separate issuer that authenticates
+the hub.
 
 The native C++ executable defaults to port 7880 for direct, insecure debugging.
 Keep that traffic on the XR AI host whenever possible. If a native client must
@@ -167,14 +172,21 @@ passed to your sample.
 
 ```yaml
 lk_internal_url: "wss://livekit.example.com"
+lk_token_url: "https://issuer.internal.example.com/livekit/token"
 room_name: team-a-render-hub
 ```
 
-Set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the server's credentials.
 Assign each hub a distinct `room_name` on a shared LiveKit server. All clients
-in a room can send media to the hub in that room. The hub uses the configured
-credentials to sign room-scoped client tokens. For credential precedence,
-refer to {doc}`Credentials </getting_started/credentials>`.
+in a room can send media to the hub in that room. The issuer signs tokens for
+that server. Keep access to the hub's token issuer restricted to trusted
+services. The bundled issuer listens on `127.0.0.1:7884` and accepts requests
+for its configured hub identity and room. Use HTTPS for a remote issuer.
+
+DeviceIOHub sends a POST to `lk_token_url` with JSON fields
+`participant_identity` and `room_name` and reads `participant_token` from the
+response. If the response includes `room_name`, it must match the requested
+room. DeviceIOHub verifies remote HTTPS issuers with the system trust store.
+Install your deployment CA there if the OS does not already trust it.
 
 Configure media ports and ICE on the LiveKit server. The hub and its clients need
 access to the server's advertised WebRTC media ports. The hub's web and legacy
@@ -182,7 +194,8 @@ token servers proxy signaling to `lk_internal_url`. For direct connections,
 supply the client with a reachable LiveKit URL and a token signed for its
 identity and room by your LiveKit deployment.
 
-The hub's `/token` routes mint tokens without application authentication.
+The hub's `/token` routes forward client requests without application
+authentication.
 Client tokens can remain valid after the hub stops. Restrict access to both
 enabled listeners to trusted clients. For example, bind `web_server_host` and
 `token_server_host` to loopback behind an authenticating reverse proxy, or

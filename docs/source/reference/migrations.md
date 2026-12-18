@@ -19,25 +19,24 @@ If upgrading from an older release, first apply
 
 ### Standalone LiveKit service
 
-Before updating, stop the sample or hub from the old checkout so it releases
-its LiveKit container and signaling port. On `v0.4.0-beta`, running a sample
-started LiveKit and generated credentials when the API pair was blank. The
-updated sample command still starts LiveKit for a stock configuration. The
-sample launcher owns the separate server process and shares its generated
-credentials with the hub.
+Before updating, stop the old sample or hub so it releases its LiveKit container
+and signaling port. Stock sample commands start LiveKit automatically. The
+standalone service generates its own signing credentials and issues hub tokens
+on loopback TCP 7884. Development HTTPS also uses TCP 7883 for WSS and client
+tokens. To change these ports, follow the separately
+{ref}`configured LiveKit server <configured-livekit-server>` setup and pass your
+hub YAML with `--hub-config`.
 
-Stock samples using development HTTPS also need TCP 7883 free. To use a
-different HTTPS port, set `https_port`, `cert_file`, and `key_file` together in
-a private `livekit_server.yaml`. Follow the HTTPS setup for a separately
-{ref}`configured LiveKit server <configured-livekit-server>` and launch the
-sample with `--hub-config`.
-
-For an independently running server or a custom `--hub-config`, start LiveKit
-before the hub and use its credentials. Move `lk_port_ws`, `lk_port_tcp`,
-`lk_port_udp`, `lk_use_external_ip`, and `lk_skip_external_ip_validation` from
-the hub YAML to the LiveKit server configuration. For a custom signaling port or
-host, set `lk_internal_url` in the hub YAML to its full URL, for example
-`ws://127.0.0.1:9885`.
+For a custom `--hub-config`, start LiveKit and its token issuer first. Move
+`lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip` and
+`lk_skip_external_ip_validation` to the LiveKit server configuration. Remove
+`api_key`, `api_secret`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` from the hub
+configuration and environment. Put the pair in the issuer or the bundled
+service's private `credentials_file`. Replace SDK calls to `make_client_token`
+with issuer requests and omit those credential arguments from
+`LiveKitConnectorConfig`. Without `lk_token_url`, the hub requests its own token
+from `http://127.0.0.1:7884/token`. Keep TCP 7884 free for stock startup. See
+{ref}`existing-livekit-server` for the issuer contract.
 
 Fetch client tokens from the hub's `/token` endpoint or your deployment's token
 service. DeviceIOHub no longer prints a development JWT on startup. With

@@ -18,10 +18,10 @@ import dataclasses
 import os
 from pathlib import Path
 
+import yaml
 from loguru import logger
 from xr_ai_dev_tls import normalize_extra_sans
 
-from device_io_hub._livekit_settings import livekit_credentials, read_yaml_mapping
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from device_io_hub.video import VideoRecorderConfig
 
@@ -37,6 +37,19 @@ NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
 
 def _web_client_disabled() -> bool:
     return os.environ.get(NO_WEB_CLIENT_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def read_yaml_mapping(path: Path) -> dict:
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: configuration must be UTF-8 encoded") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: top-level configuration must be a YAML mapping")
+    return data
 
 
 def _resolve_path(value: str, base: Path) -> str:
@@ -59,8 +72,7 @@ def load_config() -> LiveKitConnectorConfig:
     a fully populated LiveKitConnectorConfig.
 
     A missing default file or empty YAML uses defaults. An explicitly selected
-    missing file raises an error. Unknown keys warn. The LiveKit credential
-    environment pair replaces both YAML credentials together.
+    missing file raises an error. Unknown keys warn.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--config", default=None)
@@ -87,6 +99,12 @@ def load_config() -> LiveKitConnectorConfig:
             "Set lk_internal_url to the server's signaling URL, including any custom port."
         )
 
+    if {"api_key", "api_secret"} & data.keys():
+        raise ValueError(
+            f"{config_path}: remove api_key and api_secret from the hub YAML. "
+            "Set lk_token_url to the configured room token issuer."
+        )
+
     base = config_path.parent
     valid = {f.name for f in dataclasses.fields(LiveKitConnectorConfig)}
     _warn_unknown_keys(data, valid, config_path, "top-level")
@@ -99,11 +117,6 @@ def load_config() -> LiveKitConnectorConfig:
             raise ValueError(f"{config_path}: video_recording must be a YAML mapping")
         recording_keys = {f.name for f in dataclasses.fields(VideoRecorderConfig)} | {"enabled"}
         _warn_unknown_keys(recording, recording_keys, config_path, "video_recording")
-    try:
-        data["api_key"], data["api_secret"] = livekit_credentials(data)
-    except ValueError as exc:
-        raise ValueError(f"{config_path}: {exc}") from exc
-
     if _web_client_disabled():
         data["web_client_dir"] = ""
 

@@ -16,8 +16,7 @@ LiveKit signaling for clients.
 Usage
 -----
     cfg = LiveKitConnectorConfig(
-        api_key="...",
-        api_secret="...",
+        lk_token_url="http://127.0.0.1:7884/token",
         room_name="my-room",
     )
     conn = LiveKitConnector(cfg)

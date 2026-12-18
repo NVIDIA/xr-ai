@@ -76,7 +76,7 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
         host = request.headers.get("host", "localhost").split(":")[0]
         scheme = "wss" if cfg.web_server_tls else "ws"
         lk_url = f"{scheme}://{host}:{cfg.web_server_port}"
-        return _token_response(cfg, identity, lk_url)
+        return await _token_response(cfg, identity, lk_url)
 
     lk_internal_http, lk_internal_ws = cfg._proxy_urls
     mount_rtc_proxy(

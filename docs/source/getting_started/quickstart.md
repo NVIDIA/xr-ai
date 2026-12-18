@@ -32,49 +32,40 @@ The remainder of this quickstart is the manual path.
 ### Automatic LiveKit for shipped samples
 
 Complete {ref}`docker-host-setup` and run the sample command below. With the
-shipped hub YAML and an unused local signaling port, the sample launcher starts
-LiveKit as a separate service before DeviceIOHub. It generates one credential
-pair for both processes when the environment pair is unset. The server listens
-on host interfaces for LAN clients. With development HTTPS enabled, the service
-also uses TCP 7883 for token issuance and WSS signaling. The sample stops its
-LiveKit server after shutting down the hub.
-
-For an already running server or an explicit `--hub-config`, use the
-configured-server setup below.
+shipped hub YAML and an unused local signaling port, the launcher starts LiveKit
+before DeviceIOHub. A reused service needs signaling on TCP 7880 and a token
+issuer on loopback TCP 7884. A separately started server needs its own TLS
+configuration for the browser defaults on TCP 7883. The service generates a
+signing pair for tokens issued to DeviceIOHub. With development HTTPS enabled,
+it also serves client tokens and WSS signaling on TCP 7883. The launcher stops
+its LiveKit service after shutting down the hub.
 
 (configured-livekit-server)=
 ### Configured LiveKit server
 
-Use this setup for an independently running server or a custom hub YAML. Set
-`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` to the server's credentials before
-starting the sample. For an endpoint other than `ws://127.0.0.1:7880`, set
-`lk_internal_url` in a private hub YAML and pass it with `--hub-config`. See
-{ref}`existing-livekit-server` for details on connecting to your server.
+For an independently running server or a custom hub YAML, start LiveKit and
+its token issuer before DeviceIOHub. Set `lk_internal_url` and `lk_token_url`
+in the hub YAML and pass it to the sample with `--hub-config`. See
+{ref}`existing-livekit-server` for URL and issuer requirements.
 
-To start the bundled service with your own credentials, generate a secret once
-with `openssl rand -hex 32`. Put that value in a private environment file and
-source the same file in both terminals before starting either process:
-
-```bash
-export LIVEKIT_API_KEY="xr-ai-local"
-export LIVEKIT_API_SECRET="<the generated secret>"
-```
-
-Start the service from the repository root:
+To start the bundled service independently, run from the repository root:
 
 ```bash
 uv run --project services/livekit-server livekit_server
 ```
 
 Use `--config PATH` with a private copy of
-`services/livekit-server/livekit_server.yaml` to change server settings. For a
-server without HTTPS enabled, wait for `LiveKit container ready` before starting
-the sample.
+`services/livekit-server/livekit_server.yaml` to customize the service. Set
+`room_name` and `hub_identity` to match the hub configuration. The default
+issuer URL is `http://127.0.0.1:7884/token`. Wait for
+`LiveKit local token issuer ready` before starting the sample. For a stable
+signing pair, set `credentials_file` as described in
+{doc}`credentials`.
 
-To expose HTTPS token issuance and WSS signaling, set `cert_file` and `key_file`
-in the service YAML. The service exposes `/token` on `https_port` (7883 by
-default) and scopes tokens to `room_name`. Wait for the service log message
-`LiveKit signaling and token issuer ready` before using this endpoint.
+To expose client tokens and WSS signaling over HTTPS, set `cert_file` and
+`key_file` in the service YAML. The service exposes client `GET /token` on
+`https_port` (7883 by default). Use it when the service reports
+`LiveKit signaling and token issuer ready`.
 
 LiveKit stays running across hub and sample restarts. Stop it with Ctrl-C in
 its own terminal when the connected samples have exited.

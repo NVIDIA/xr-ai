@@ -22,8 +22,6 @@ from xr_ai_livekit_http import mount_rtc_proxy
 @pytest.fixture(params=["ws://127.0.0.1:9750", "wss://lk.internal:7443/livekit/"], ids=["local", "remote"])
 def livekit_config(request) -> LiveKitConnectorConfig:
     return LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="secret",
         lk_internal_url=request.param,
     )
 

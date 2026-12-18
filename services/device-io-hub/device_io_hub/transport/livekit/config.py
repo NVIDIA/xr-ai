@@ -65,11 +65,9 @@ def _positive_float(name: str, value: object) -> float:
     return parsed
 
 
-def _validate_server_url(url: object) -> None:
-    error = (
-        "lk_internal_url must be a ws:// or wss:// server URL without "
-        "credentials, query, or fragment"
-    )
+def _validate_url(url: object, name: str, schemes: tuple[str, str]) -> None:
+    first, second = schemes
+    error = f"{name} must be a {first}:// or {second}:// URL without credentials, query, or fragment"
     if not isinstance(url, str) or any(char.isspace() for char in url):
         raise ValueError(error)
     try:
@@ -78,7 +76,7 @@ def _validate_server_url(url: object) -> None:
     except ValueError:
         raise ValueError(error) from None
     if (
-        parsed.scheme not in {"ws", "wss"}
+        parsed.scheme not in schemes
         or not parsed.hostname
         or port == 0
         or parsed.username is not None
@@ -86,16 +84,16 @@ def _validate_server_url(url: object) -> None:
         or "#" in url
     ):
         raise ValueError(error)
+    if parsed.scheme == "http" and parsed.hostname not in _LOOPBACK_HOSTS:
+        raise ValueError(f"{name} must use HTTPS for a non-loopback issuer")
 
 
 @dataclass
 class LiveKitConnectorConfig:
-    # ── LiveKit server credentials ────────────────────────────────────────────
-    api_key:    str
-    api_secret: str
-    room_name:  str = "xr-room"
+    room_name: str = "xr-room"
 
     lk_internal_url: str = "ws://127.0.0.1:7880"
+    lk_token_url: str = "http://127.0.0.1:7884/token"
 
     # ── Identity used when the connector joins the room ────────────────────────
     identity: str = "xr-hub-connector"
@@ -178,30 +176,13 @@ class LiveKitConnectorConfig:
         return upstream._replace(scheme=http_scheme).geturl(), upstream.geturl()
 
     def __post_init__(self) -> None:
-        _validate_server_url(self.lk_internal_url)
+        _validate_url(self.lk_internal_url, "lk_internal_url", ("ws", "wss"))
+        _validate_url(self.lk_token_url, "lk_token_url", ("http", "https"))
         if self.token_server_url is None:
             self.token_server_url = f"ws://localhost:{self.token_server_port}"
-        if (
-            not isinstance(self.api_key, str)
-            or not self.api_key.strip()
-            or not isinstance(self.api_secret, str)
-            or not self.api_secret.strip()
-        ):
-            raise ValueError(
-                "LiveKit credentials are required; set non-empty api_key and "
-                "api_secret values in device_io_hub.yaml, or set "
-                "LIVEKIT_API_KEY and LIVEKIT_API_SECRET"
-            )
-        dev_credentials = (self.api_key, self.api_secret) == ("devkey", "secret")
-        if dev_credentials and urlsplit(self.lk_internal_url).hostname not in _LOOPBACK_HOSTS:
-            raise ValueError("LiveKit development credentials require a loopback lk_internal_url")
-        default_host = "127.0.0.1" if dev_credentials else "0.0.0.0"
         for name in ("web_server_host", "token_server_host"):
-            host = getattr(self, name)
-            if host is None:
-                setattr(self, name, default_host)
-            elif dev_credentials and host not in _LOOPBACK_HOSTS:
-                raise ValueError(f"LiveKit development credentials require a loopback {name}")
+            if getattr(self, name) is None:
+                setattr(self, name, "0.0.0.0")
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(
             self.return_audio_max_buffer_s
         )

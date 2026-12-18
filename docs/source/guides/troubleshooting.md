@@ -552,8 +552,8 @@ they can also appear on successful starts.
 **Workaround:** use the IWER emulator built into the web client for desktop
 development. For a native client such as Quest 3 or Vision Pro on the same
 LAN, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with private
-credentials.
+{ref}`configured LiveKit server <configured-livekit-server>` with a token
+issuer.
 
 ### vLLM cold start takes 3–8 minutes
 

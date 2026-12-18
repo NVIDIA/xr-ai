@@ -30,9 +30,8 @@ are ignored with warnings naming the source file, section, unknown keys,
 and accepted keys. The top-level configuration and a non-null
 `video_recording` section must be YAML mappings.
 
-Configure the LiveKit signaling endpoint in `lk_internal_url` and supply the
-server's API key and secret. `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`
-override the YAML pair.
+Configure LiveKit signaling in `lk_internal_url` and the token issuer in
+`lk_token_url`. DeviceIOHub requests signed room tokens from the issuer.
 `services/device-io-hub/device_io_hub.yaml` is the reference copy documenting
 every field; each sample ships its own copy under its `yaml/` directory.
 Relative paths inside the YAML (such as `web_client_dir`) resolve against the
@@ -404,9 +403,11 @@ may connect directly to port 7880 only as a local or source-restricted trusted
 network debugging path. Refer to {doc}`/getting_started/networking`.
 
 When stock samples launch LiveKit with development HTTPS, the service exposes
-secure signaling and `/token` on port 7883 using the prepared leaf. The service
-signals readiness after LiveKit and its HTTPS listener start. The issuer signs
-tokens for the room configured by the sample.
+secure signaling and client `GET /token` on port 7883 using the prepared leaf.
+DeviceIOHub uses the local issuer on `127.0.0.1:7884`. The issuer signs for
+the sample's configured room and reserves the hub identity for local service
+requests. LiveKit signals readiness after its container and listeners start.
+The hub's client `/token` routes forward to `lk_token_url`.
 
 The hub web server (`_web_server.py`) mounts `/rtc` from `xr_ai_livekit_http`
 and forwards signaling to `lk_internal_url`. It terminates TLS on

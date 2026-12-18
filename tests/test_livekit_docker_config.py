@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import signal
 import socket
@@ -27,7 +28,7 @@ from livekit_server._docker import (
     _render_livekit_config,
     _write_livekit_config,
 )
-from livekit_server.config import LiveKitServerConfig, load_server_config, with_sample_https
+from livekit_server.config import LiveKitServerConfig, load_server_config, with_sample_config
 
 import _helpers_subprocess
 
@@ -158,6 +159,14 @@ def _mock_service(monkeypatch):
     monkeypatch.delenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", raising=False)
     docker = SimpleNamespace(start=AsyncMock(), wait=AsyncMock(return_value=7), stop=AsyncMock())
     handlers = {}
+
+    async def wait_for_shutdown():
+        await asyncio.Future()
+
+    issuer = SimpleNamespace(
+        prepare=Mock(), start=AsyncMock(), stop=AsyncMock(), wait=AsyncMock(side_effect=wait_for_shutdown),
+    )
+    monkeypatch.setattr(server_main, "LocalTokenIssuer", Mock(return_value=issuer))
     loop = asyncio.get_running_loop()
     monkeypatch.setattr(
         server_main, "load_server_config", Mock(return_value=LiveKitServerConfig("test-key", "test-secret"))
@@ -170,8 +179,6 @@ def _mock_service(monkeypatch):
 
 async def test_service_main_dev_skips_credential_configuration(monkeypatch):
     docker, handlers = _mock_service(monkeypatch)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
     async def wait():
         handlers[signal.SIGTERM]()
@@ -180,29 +187,9 @@ async def test_service_main_dev_skips_credential_configuration(monkeypatch):
     await asyncio.wait_for(server_main.main(None, dev=True), timeout=1)
 
     server_main.load_server_config.assert_not_called()
+    server_main.LocalTokenIssuer.assert_not_called()
     server_main.LiveKitDocker.assert_called_once_with(None)
     docker.stop.assert_awaited_once()
-
-
-@pytest.mark.parametrize("credential_var", ["LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"])
-def test_dev_cli_rejects_credential_environment(monkeypatch, credential_var, capsys):
-    monkeypatch.setattr(server_main, "setup_logging", Mock())
-    load = Mock()
-    spawn = Mock()
-    monkeypatch.setattr(server_main, "load_server_config", load)
-    monkeypatch.setattr(server_main, "LiveKitDocker", spawn)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-    monkeypatch.setenv(credential_var, "configured-value")
-    monkeypatch.setattr(sys, "argv", ["livekit_server", "--dev"])
-
-    with pytest.raises(SystemExit) as caught:
-        server_main.run()
-
-    assert caught.value.code == 1
-    assert "unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET" in capsys.readouterr().err
-    load.assert_not_called()
-    spawn.assert_not_called()
 
 
 def test_service_cli_rejects_dev_with_config(monkeypatch, capsys):
@@ -261,7 +248,8 @@ async def test_service_signal_after_start_returns_cleanly(monkeypatch, tmp_path)
     ready_file = tmp_path / "livekit.ready"
 
     async def wait():
-        assert ready_file.is_file()
+        while not ready_file.is_file():
+            await asyncio.sleep(0)
         handlers[signal.SIGTERM]()
         return 0
 
@@ -422,10 +410,9 @@ async def test_stop_distinguishes_an_already_removed_container_from_docker_failu
 
 @pytest.mark.parametrize("setting", ["lk_port_ws: 0", "lk_port_tcp: true", "lk_port_udp: 65536",
                                      "lk_use_external_ip: 'true'", "lk_skip_external_ip_validation: 1",
-                                     "room_name: ''", "https_port: 0", "cert_file: leaf.crt"])
+                                     "room_name: ''", "https_port: 0", "cert_file: leaf.crt",
+                                     "token_issuer_port: 7880", "token_issuer_port: 0"])
 def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     path = tmp_path / "livekit_server.yaml"
     path.write_text(setting)
     with pytest.raises(ValueError, match=setting.split(":", 1)[0]):
@@ -433,8 +420,6 @@ def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
 
 
 def test_server_config_resolves_supplied_https_files(monkeypatch, tmp_path):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     path = tmp_path / "livekit_server.yaml"
     path.write_text("cert_file: tls/server.crt\nkey_file: tls/server.key\n")
 
@@ -455,7 +440,7 @@ def test_stock_https_uses_the_prepared_certificate_and_hub_room(monkeypatch, tmp
     hub_config.write_text(hub_yaml)
     monkeypatch.setenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", str(hub_config))
 
-    cfg = with_sample_https(LiveKitServerConfig("test-key", "test-secret"))
+    cfg = with_sample_config(LiveKitServerConfig("test-key", "test-secret"))
     assert (cfg.cert_file, cfg.key_file) == (leaf, key)
     assert (cfg.room_name, cfg.hub_identity) == (room, identity)
 
@@ -463,7 +448,7 @@ def test_stock_https_uses_the_prepared_certificate_and_hub_room(monkeypatch, tmp
 def test_plain_mode_leaves_the_config_unchanged(monkeypatch):
     monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
     cfg = LiveKitServerConfig("test-key", "test-secret")
-    assert with_sample_https(cfg) is cfg
+    assert with_sample_config(cfg) is cfg
 
 
 async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatch, tmp_path):
@@ -496,29 +481,36 @@ async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatc
     ))
 
 
-def test_server_config_loads_reference_yaml(monkeypatch):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
+def test_server_config_loads_reference_yaml_and_generates_signing_credentials():
     path = Path(__file__).resolve().parents[1] / "services/livekit-server/livekit_server.yaml"
-    assert load_server_config(path) == LiveKitServerConfig("key", "secret")
+    cfg = load_server_config(path)
+    assert cfg == LiveKitServerConfig(cfg.api_key, cfg.api_secret)
+    assert len(cfg.api_secret) >= 32
+    next_cfg = load_server_config(path)
+    assert (next_cfg.api_key, next_cfg.api_secret) != (cfg.api_key, cfg.api_secret)
+    assert cfg.api_secret not in repr(cfg)
 
 
-@pytest.mark.parametrize("source", ["env", "yaml"])
-def test_server_config_refuses_public_dev_pair_outside_dev_mode(tmp_path, monkeypatch, source):
-    path = None
-    if source == "env":
-        monkeypatch.setenv("LIVEKIT_API_KEY", " devkey ")
-        monkeypatch.setenv("LIVEKIT_API_SECRET", " secret ")
-    else:
-        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-        path = tmp_path / "server.yaml"
-        path.write_text("api_key: ' devkey '\napi_secret: ' secret '\n")
+@pytest.mark.parametrize("absolute", [False, True])
+def test_server_config_loads_private_credentials(tmp_path, absolute):
+    path = tmp_path / "server.yaml"
+    credentials = tmp_path / "signing.yaml"
+    secret = "private-development-signing-key-long-enough"
+    path.write_text(f"credentials_file: {credentials if absolute else credentials.name}\n")
+    credentials.write_text(f"api_key: ' a-key '\napi_secret: ' {secret} '\n")
+    credentials.chmod(0o600)
+    cfg = load_server_config(path)
+    assert (cfg.api_key, cfg.api_secret) == ("a-key", secret)
 
-    with pytest.raises(ValueError, match="development credentials require loopback mode") as caught:
+
+def test_server_config_refuses_public_dev_pair_outside_dev_mode(tmp_path):
+    path = tmp_path / "server.yaml"
+    path.write_text("credentials_file: signing.yaml\n")
+    credentials = tmp_path / "signing.yaml"
+    credentials.write_text("api_key: ' devkey '\napi_secret: ' secret '\n")
+    credentials.chmod(0o600)
+    with pytest.raises(ValueError, match="development credentials are only available with --dev"):
         load_server_config(path)
-
-    assert "uv run --project services/livekit-server livekit_server --dev" in str(caught.value)
 
 
 def test_server_yaml_utf8_error_names_the_file(tmp_path):
@@ -527,3 +519,140 @@ def test_server_yaml_utf8_error_names_the_file(tmp_path):
     with pytest.raises(ValueError, match="configuration must be UTF-8 encoded") as caught:
         load_server_config(path)
     assert str(path) in str(caught.value)
+
+
+@pytest.mark.parametrize(("contents", "mode", "message"), [
+    (None, 0o600, "No such file"),
+    ("api_secret: [", 0o600, "invalid LiveKit credentials YAML"),
+    ("api_secret: secret", 0o600, "must contain api_key and api_secret"),
+    ("api_key: a\napi_secret: b\nextra: c", 0o600, "must contain api_key and api_secret"),
+    ("api_key: ''\napi_secret: non-empty", 0o600, "must be non-empty strings"),
+    ("api_key: non-empty\napi_secret: 17", 0o600, "must be non-empty strings"),
+    ("api_key: a\napi_secret: short", 0o600, "at least 32 characters"),
+    ("api_key: a\napi_secret: short", 0o640, "owner-only permissions"),
+    ("api_key: a\napi_secret: short", 0o604, "owner-only permissions"),
+])
+def test_credentials_file_rejects_unsafe_input(tmp_path, contents, mode, message):
+    path = tmp_path / "server.yaml"
+    credentials = tmp_path / "signing.yaml"
+    path.write_text("credentials_file: signing.yaml\n")
+    if contents is not None:
+        credentials.write_text(contents)
+        credentials.chmod(mode)
+    with pytest.raises(ValueError, match=message) as caught:
+        load_server_config(path)
+    assert str(credentials) in str(caught.value)
+
+
+def test_credentials_file_refuses_different_owner(tmp_path, monkeypatch):
+    path = tmp_path / "server.yaml"
+    credentials = tmp_path / "signing.yaml"
+    path.write_text("credentials_file: signing.yaml\n")
+    credentials.touch(mode=0o600)
+    monkeypatch.setattr(os, "geteuid", lambda: credentials.stat().st_uid + 1)
+    with pytest.raises(ValueError, match="owned by the service user"):
+        load_server_config(path)
+
+
+@pytest.mark.parametrize(("contents", "message"), [
+    ("credentials_file: null", "credentials_file must be a path"),
+    ("api_key: old\napi_secret: old", "move api_key and api_secret"),
+])
+def test_server_config_rejects_invalid_credential_setting(tmp_path, contents, message):
+    path = tmp_path / "server.yaml"
+    path.write_text(contents)
+    with pytest.raises(ValueError, match=message) as caught:
+        load_server_config(path)
+    assert str(path) in str(caught.value)
+
+
+async def test_service_waits_for_issuer_and_reports_its_exit(monkeypatch, tmp_path):
+    docker, _ = _mock_service(monkeypatch)
+    issuer = server_main.LocalTokenIssuer.return_value
+    ready_file = tmp_path / "livekit.ready"
+    warning = Mock()
+    monkeypatch.setattr(server_main.logger, "warning", warning)
+    starting_issuer, issuer_ready, issuer_exit = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def start_docker():
+        issuer.prepare.assert_called_once()
+
+    async def start_issuer():
+        starting_issuer.set()
+        await issuer_ready.wait()
+
+    async def wait_issuer():
+        await issuer_exit.wait()
+        raise StartupError("LiveKit local token issuer exited unexpectedly")
+
+    docker.start.side_effect = start_docker
+
+    async def wait_container():
+        await asyncio.Future()
+
+    docker.wait.side_effect = wait_container
+    issuer.start.side_effect = start_issuer
+    issuer.wait.side_effect = wait_issuer
+    async with asyncio.timeout(2):
+        service = asyncio.create_task(server_main.main(None, ready_file=ready_file))
+        try:
+            await starting_issuer.wait()
+            assert not ready_file.exists()
+            warning.assert_called_once()
+            assert "no public HTTPS listener" in warning.call_args.args[0]
+            issuer_ready.set()
+            while not ready_file.exists():
+                await asyncio.sleep(0)
+            issuer_exit.set()
+            with pytest.raises(StartupError, match="token issuer exited"):
+                await service
+        finally:
+            if not service.done():
+                service.cancel()
+                await asyncio.gather(service, return_exceptions=True)
+    issuer.stop.assert_awaited_once()
+    docker.stop.assert_awaited_once()
+
+
+async def test_service_refuses_occupied_issuer_before_starting_docker(monkeypatch):
+    issuer_type = server_main.LocalTokenIssuer
+    docker, _ = _mock_service(monkeypatch)
+    monkeypatch.setattr(server_main, "LocalTokenIssuer", issuer_type)
+    with socket.socket() as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen()
+        port = occupied.getsockname()[1]
+        cfg = server_main.load_server_config.return_value
+        server_main.load_server_config.return_value = replace(cfg, token_issuer_port=port)
+        with pytest.raises(StartupError, match=rf"issuer endpoint at 127\.0\.0\.1:{port}"):
+            await server_main.main(None)
+    docker.start.assert_not_awaited()
+
+
+async def test_service_closes_prepared_issuer_if_https_prepare_fails(monkeypatch):
+    issuer_type = server_main.LocalTokenIssuer
+    docker, _ = _mock_service(monkeypatch)
+    cfg = replace(
+        server_main.load_server_config.return_value,
+        cert_file="cert", key_file="key",
+    )
+    server_main.load_server_config.return_value = cfg
+    issuer = issuer_type(cfg)
+    # Let the OS assign an unused port without releasing the bound socket.
+    issuer._server.config.port = 0
+    monkeypatch.setattr(server_main, "LocalTokenIssuer", Mock(return_value=issuer))
+    https = SimpleNamespace(stop=AsyncMock())
+    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=https))
+    socket_before_failure = None
+
+    def fail_prepare():
+        nonlocal socket_before_failure
+        socket_before_failure = issuer._socket
+        assert socket_before_failure is not None
+        raise StartupError("HTTPS failed")
+
+    https.prepare = fail_prepare
+    with pytest.raises(StartupError, match="HTTPS failed"):
+        await server_main.main(None)
+    assert socket_before_failure is not None and socket_before_failure.fileno() == -1
+    docker.start.assert_not_awaited()

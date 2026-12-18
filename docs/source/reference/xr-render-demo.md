@@ -86,8 +86,8 @@ unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
 static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on
 the hub. To reach `https://<host>:8080/token` from Apple Vision Pro, use
 automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with private
-credentials.
+{ref}`configured LiveKit server <configured-livekit-server>` with a token
+issuer.
 
 ## GPU pinning for the XR side
 
@@ -441,8 +441,8 @@ the highest-leakage failure modes carry explicit contrast examples.
 CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until
 a streaming client connects. LOVR cannot start before then. For a client on
 another device, use automatic LiveKit startup or a
-{ref}`configured LiveKit server <configured-livekit-server>` with private
-credentials.
+{ref}`configured LiveKit server <configured-livekit-server>` with a token
+issuer.
 
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions

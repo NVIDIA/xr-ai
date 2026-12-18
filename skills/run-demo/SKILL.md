@@ -42,11 +42,11 @@ existing services, reuse requirements, replacement behavior, and shutdown
 scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
-Follow the Quickstart's LiveKit section. The stock sample starts local LiveKit
-when ports 7880 and 7883 are free. It generates matching credentials when both
-credential variables are unset. For a running or configured server, supply its
-credentials and record any LiveKit process started separately for this run. Keep
-keys out of chat and logs.
+Follow the Quickstart's LiveKit section. The stock sample starts LiveKit when
+TCP 7880 is free. If 7880 is in use, the launcher reuses LiveKit only when its
+local token issuer answers on TCP 7884. Check the signaling and issuer URLs, and
+record any LiveKit process started separately for this run. Keep keys out of
+chat and logs.
 
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the

@@ -11,12 +11,9 @@
 # Run from services/device-io-hub/:
 #   uv run device_io_hub  # auto-discovers this file
 #   uv run device_io_hub --config device_io_hub.yaml
-# Start LiveKit independently. Use the API key and secret configured on that server.
-# LIVEKIT_API_KEY and LIVEKIT_API_SECRET override these two values together.
-api_key:    ""
-api_secret: ""
-
-lk_internal_url: ws://127.0.0.1:7880  # LiveKit signaling URL used by the hub.
+# Start LiveKit and its token issuer before running DeviceIOHub.
+lk_internal_url: ws://127.0.0.1:7880        # LiveKit signaling
+lk_token_url: http://127.0.0.1:7884/token   # Loopback token issuer
 room_name:  xr-room
 
 # ── Return audio pacing ───────────────────────────────────────────────────────

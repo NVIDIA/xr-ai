@@ -703,8 +703,6 @@ def test_hub_configuration_web_client_paths_resolve(monkeypatch) -> None:
         "argv",
         ["device_io_hub", "--config", str(reference_path)],
     )
-    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     reference = load_config()
     assert Path(reference.web_client_dir) == _ROOT / "client-samples" / "web"
 

@@ -349,8 +349,6 @@ async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
     )
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="test-key",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -469,8 +467,6 @@ async def test_external_certificates_terminate_https_without_exposing_leaf(
     )
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
         cert_file=str(external_cert),
@@ -481,12 +477,10 @@ async def test_external_certificates_terminate_https_without_exposing_leaf(
     try:
         context = ssl.create_default_context(cafile=root_path)
         async with httpx.AsyncClient(verify=context) as client:
-            token_response = await client.get(f"https://localhost:{port}/token")
             cert_response = await client.get(f"https://localhost:{port}/cert")
     finally:
         await server.stop()
 
-    assert token_response.status_code == 200
     assert cert_response.status_code == 404
 
 
@@ -495,8 +489,6 @@ async def test_running_server_reloads_renewed_development_leaf(
 ) -> None:
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -549,8 +541,6 @@ async def test_running_server_exposes_replaced_development_root(
 ) -> None:
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -608,7 +598,7 @@ def test_loader_coerces_extra_sans(
     from device_io_hub._config_loader import load_config
 
     cfg_file = tmp_path / "device_io_hub.yaml"
-    cfg_file.write_text("api_key: devkey\napi_secret: secret\n" + yaml_value + "\n")
+    cfg_file.write_text(yaml_value + "\n")
     monkeypatch.setattr("sys.argv", ["prog", "--config", str(cfg_file)])
 
     assert load_config().web_server_extra_sans == expected

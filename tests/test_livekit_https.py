@@ -5,16 +5,23 @@
 
 from __future__ import annotations
 
+import json
+import ssl
 from contextlib import asynccontextmanager
 
 import httpx
 import pytest
+from device_io_hub._errors import StartupError
+from device_io_hub.transport.livekit._token import request_room_token
+from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from fastapi.testclient import TestClient
 from livekit.api import TokenVerifier
-from livekit_server._https import _build_app
+from livekit_server._https import LocalTokenIssuer, _build_app, _build_local_issuer
 from livekit_server.config import LiveKitServerConfig
 from starlette.websockets import WebSocketDisconnect
 from xr_ai_livekit_http import _proxy
+
+from _helpers_subprocess import pick_free_port
 
 
 async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identity():
@@ -30,6 +37,9 @@ async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identit
             reply = await client.get("/token", params={"identity": "guest", "room": "other-room"})
             rejected = await client.get("/token", params={"identity": cfg.hub_identity})
             empty_identity = await client.get("/token", params={"identity": ""})
+            hub_post = await client.post("/token", json={
+                "participant_identity": cfg.hub_identity, "room_name": cfg.room_name,
+            })
 
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "no-store"
@@ -43,6 +53,104 @@ async def test_issuer_signs_for_the_configured_room_and_reserves_the_hub_identit
     assert not claims.video.room_admin
     assert rejected.status_code == 400
     assert empty_identity.status_code == 422
+    assert hub_post.status_code == 405
+
+
+async def test_hub_and_client_tokens_use_the_bundled_local_issuer():
+    server = LiveKitServerConfig(
+        "test-key", "test-secret-at-least-32-bytes-long",
+        room_name="test-room", hub_identity="test-hub", token_issuer_port=pick_free_port(),
+    )
+    cfg = LiveKitConnectorConfig(
+        lk_token_url=f"http://127.0.0.1:{server.token_issuer_port}/token",
+        room_name=server.room_name, identity=server.hub_identity,
+    )
+    issuer = LocalTokenIssuer(server)
+    assert (issuer._server.config.host, issuer._server.config.proxy_headers) == ("127.0.0.1", False)
+    try:
+        await issuer.start()
+        hub_token = await request_room_token(cfg, cfg.identity, for_hub=True)
+        guest_token = await request_room_token(cfg, "guest")
+
+        verifier = TokenVerifier(server.api_key, server.api_secret)
+        hub, guest = map(verifier.verify, [hub_token, guest_token])
+        assert (hub.identity, guest.identity) == (cfg.identity, "guest")
+        assert hub.video.room == guest.video.room == cfg.room_name
+        with pytest.raises(StartupError, match="HTTP 400"):
+            await request_room_token(cfg, cfg.identity)
+        with pytest.raises(StartupError, match="HTTP 403"):
+            await request_room_token(cfg, "guest", for_hub=True)
+    finally:
+        await issuer.stop()
+
+
+@pytest.mark.parametrize(("remote", "headers"), [
+    ("192.0.2.5", {"X-Forwarded-For": "127.0.0.1"}),
+    ("127.0.0.1", {"Origin": "https://browser.test"}),
+])
+async def test_hub_token_rejects_remote_and_browser_requests(remote, headers):
+    cfg = LiveKitServerConfig("test-key", "test-secret-at-least-32-bytes-long")
+    transport = httpx.ASGITransport(app=_build_local_issuer(cfg), client=(remote, 42345))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        reply = await client.post("/token", headers=headers, json={
+            "participant_identity": cfg.hub_identity, "room_name": cfg.room_name,
+        })
+
+    assert reply.status_code == 403
+
+
+@pytest.mark.parametrize(("for_hub", "response", "error"), [
+    (True, httpx.Response(503, text="issuer response detail"), "HTTP 503"),
+    (True, httpx.Response(403, text="issuer response detail"), "room and identity match"),
+    (True, httpx.Response(307, headers={"Location": "https://elsewhere.example/token"}), "HTTP 307"),
+    (True, httpx.Response(200, content=b"x" * (64 * 1024 + 1)), "oversized response"),
+    (True, httpx.Response(200, text="issuer response detail"), "returned no room token"),
+    (True, httpx.Response(200, json=["issuer response detail"]), "returned no room token"),
+    (True, httpx.Response(200, json={"participant_token": " "}), "returned no room token"),
+    (True, httpx.Response(200, json={"participant_token": 10}), "returned no room token"),
+    (True, httpx.Response(200, json={"participant_token": "issuer response detail", "room_name": "other"}),
+     "returned a token for a different room"),
+    (False, httpx.Response(200, json={"token": "issuer response detail", "room": "other"}),
+     "returned a token for a different room"),
+    (True, None, "Could not reach LiveKit token issuer"),
+])
+async def test_token_client_validates_external_issuer_response(for_hub, response, error, monkeypatch):
+    from device_io_hub.transport.livekit import _token
+
+    cfg = LiveKitConnectorConfig(
+        lk_internal_url="wss://signaling.example/livekit",
+        lk_token_url="https://issuer.example/service/token",
+    )
+
+    def issue(request):
+        if for_hub:
+            assert request.method == "POST"
+            assert str(request.url) == cfg.lk_token_url
+            assert json.loads(request.content) == {
+                "participant_identity": cfg.identity, "room_name": cfg.room_name,
+            }
+        else:
+            assert request.method == "GET"
+            assert str(request.url) == f"{cfg.lk_token_url}?identity={cfg.identity}"
+        if response is None:
+            raise httpx.ConnectError("issuer response detail", request=request)
+        return response
+
+    http_client = httpx.AsyncClient
+
+    def client(**options):
+        assert options["trust_env"] is False
+        assert isinstance(options["verify"], ssl.SSLContext)
+        assert options["verify"].verify_mode == ssl.CERT_REQUIRED
+        return http_client(transport=httpx.MockTransport(issue), **options)
+
+    monkeypatch.setattr(_token.httpx, "AsyncClient", client)
+    with pytest.raises(StartupError, match=error) as caught:
+        await request_room_token(cfg, cfg.identity, for_hub=for_hub)
+
+    assert cfg.lk_token_url in str(caught.value)
+    assert "issuer response detail" not in str(caught.value)
+    assert caught.value.__cause__ is None
 
 
 async def test_standalone_https_validation_only_forwards_signaling_paths():

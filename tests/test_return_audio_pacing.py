@@ -192,8 +192,6 @@ async def test_room_client_applies_buffer_limit_per_participant(monkeypatch):
     )
     client = RoomClient.__new__(RoomClient)
     client._cfg = LiveKitConnectorConfig(
-        api_key="test-key",
-        api_secret="test-secret",
         return_audio_max_buffer_s=0.02,
     )
     client._room = SimpleNamespace(local_participant=_FakeLocalParticipant())

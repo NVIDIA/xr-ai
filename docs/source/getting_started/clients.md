@@ -236,8 +236,7 @@ telemetry service is involved.
 
 A sample with automatic LiveKit startup can serve clients on the network. With
 an existing server, follow the
-{ref}`configured LiveKit server <configured-livekit-server>` steps. The optional
-public LiveKit development pair allows only same-machine clients.
+{ref}`configured LiveKit server <configured-livekit-server>` setup.
 
 The hub prints the signaling URL, room, and web-client URL at startup.
 Browser, Android, and Apple clients connect to the hub's web-server port `8080`,

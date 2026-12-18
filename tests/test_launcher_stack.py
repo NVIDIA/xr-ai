@@ -195,22 +195,14 @@ class _FakePopen:
         return None
 
 
-@pytest.mark.parametrize(("parallel", "use_tls", "supplied_credentials"), [
-    (False, True, False), (True, True, False), (False, False, False), (False, True, True),
-])
-def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(
-    monkeypatch, tmp_path, parallel, use_tls, supplied_credentials,
-):
-    if supplied_credentials:
-        monkeypatch.setenv("LIVEKIT_API_KEY", "supplied-key")
-        monkeypatch.setenv("LIVEKIT_API_SECRET", "supplied-secret")
-    else:
-        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+@pytest.mark.parametrize(("parallel", "use_tls"), [(False, True), (True, True), (False, False)])
+def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(monkeypatch, tmp_path, parallel, use_tls):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(_stack, "load_credentials", Mock())
     monkeypatch.setattr(_stack, "_monitor", Mock(return_value=None))
+    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     events = []
     specs = []
 
@@ -232,6 +224,8 @@ def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(
     monkeypatch.setattr(_stack.subprocess, "Popen", prepare_tls)
 
     def spawn(process, *_args, **_kwargs):
+        if process.command in {"device_io_hub", "livekit_server"}:
+            assert not {"LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"} & _stack._child_environment(process).keys()
         specs.append(process)
         events.append(f"start {process.name}")
         return _FakePopen(process.name)
@@ -266,32 +260,21 @@ def test_stock_sample_prepares_tls_then_starts_livekit_and_hub(
     )
     assert events == ["prepare TLS", "start livekit", "ready livekit", *child_order, "stop hub, worker", "stop livekit"]
     livekit, launched_hub, launched_worker = specs
-    credentials = {} if supplied_credentials else {
-        key: livekit.environment[key] for key in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+    expected_hub_environment = dict(hub.environment)
+    expected_livekit_environment = {
+        "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str(tmp_path / "yaml/device_io_hub.yaml"),
     }
-    expected_hub_environment = {**hub.environment, **credentials}
-    expected_livekit_environment = dict(credentials)
     if use_tls:
         expected_hub_environment["_XR_AI_PREPARED_DEV_TLS"] = json.dumps(tls_paths)
-        expected_livekit_environment.update({
-            "_XR_AI_PREPARED_DEV_TLS": json.dumps(tls_paths),
-            "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str(tmp_path / "yaml/device_io_hub.yaml"),
-        })
+        expected_livekit_environment["_XR_AI_PREPARED_DEV_TLS"] = json.dumps(tls_paths)
     assert launched_hub.environment == expected_hub_environment
     assert livekit.environment == expected_livekit_environment
     assert not launched_worker.environment
     assert hub.environment == {"XR_AI_TEST_HUB_SETTING": "hub-only"}
-    if supplied_credentials:
-        assert os.environ["LIVEKIT_API_SECRET"] == "supplied-secret"
-    else:
-        assert len(livekit.environment["LIVEKIT_API_SECRET"]) >= 32
-        assert "LIVEKIT_API_KEY" not in os.environ and "LIVEKIT_API_SECRET" not in os.environ
 
 
 @pytest.mark.parametrize("case", ["reuse-hub", "no-config", "reuse-livekit"])
 def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypatch, tmp_path, case):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "supplied-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "supplied-secret")
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     probe = Mock(return_value=Mock()) if case == "reuse-livekit" else Mock(side_effect=ConnectionRefusedError)
     monkeypatch.setattr(_stack.socket, "create_connection", probe)
@@ -324,8 +307,6 @@ def test_local_livekit_prepares_tls_only_for_a_configured_hub_it_starts(monkeypa
 
 
 def test_failed_development_tls_preflight_starts_no_children(monkeypatch, tmp_path):
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(_stack, "load_credentials", Mock())
@@ -370,8 +351,6 @@ def test_interrupted_development_tls_preflight_preserves_exit_status(monkeypatch
 
 
 def test_local_livekit_selection_reuses_listener_and_honors_explicit_server(monkeypatch, tmp_path):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret")
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     connection = Mock()
     probe = Mock(return_value=connection)
@@ -383,49 +362,26 @@ def test_local_livekit_selection_reuses_listener_and_honors_explicit_server(monk
 
     with _stack._local_livekit(True) as running:
         assert running is None
-    probe.assert_called_once_with(("127.0.0.1", 7880), timeout=0.25)
-    connection.close.assert_called_once()
+    assert probe.call_args_list == [
+        call(("127.0.0.1", 7880), timeout=0.25),
+        call(("127.0.0.1", 7884), timeout=0.25),
+    ]
+    assert connection.close.call_count == 2
 
 
-def test_local_livekit_requires_existing_listener_credentials(monkeypatch, tmp_path):
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+def test_local_livekit_reports_missing_issuer_before_starting_hub(monkeypatch, tmp_path):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     connection = Mock()
-    monkeypatch.setattr(_stack.socket, "create_connection", Mock(return_value=connection))
+    probe = Mock(side_effect=[connection, ConnectionRefusedError])
+    monkeypatch.setattr(_stack.socket, "create_connection", probe)
 
-    with pytest.raises(SystemExit, match=r"listener is already using 127\.0\.0\.1:7880") as caught:
+    with pytest.raises(SystemExit, match="7880.*7884") as caught:
         with _stack._local_livekit(True):
-            pytest.fail("reused a listener without credentials")
+            pytest.fail("selected a deployment without an issuer")
 
-    assert "LIVEKIT_API_KEY and LIVEKIT_API_SECRET" in str(caught.value)
+    assert "--hub-config" in str(caught.value)
+    assert "docker stop xr-ai-livekit-server" in str(caught.value)
     connection.close.assert_called_once()
-
-
-@pytest.mark.parametrize("secret", [None, "a-private-secret"])
-def test_local_livekit_leaves_explicit_credentials_to_the_service(monkeypatch, tmp_path, secret):
-    monkeypatch.setenv("LIVEKIT_API_KEY", "private-key")
-    if secret is None:
-        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-    else:
-        monkeypatch.setenv("LIVEKIT_API_SECRET", secret)
-    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
-    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
-
-    with _stack._local_livekit(True) as process:
-        assert process is not None
-        assert process.environment == {}
-
-
-def test_local_livekit_refuses_to_serve_public_dev_credentials(monkeypatch, tmp_path):
-    monkeypatch.setenv("LIVEKIT_API_KEY", " devkey ")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", " secret ")
-    monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
-    monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
-
-    with pytest.raises(SystemExit, match="uv run --project services/livekit-server livekit_server --dev"):
-        with _stack._local_livekit(True):
-            pytest.fail("started a non-dev server with the public pair")
 
 
 def test_local_livekit_lock_permission_error_names_file_and_owner(monkeypatch, tmp_path):
@@ -535,8 +491,6 @@ class TestRunStackShutdownContract:
         local = _stack.Process("livekit", "livekit", "livekit_server")
         monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
         monkeypatch.setattr(_stack.socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
-        monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-        monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
         monkeypatch.setattr(_stack, "_wait_ready", Mock())
         monkeypatch.setattr(_stack, "_emit_failure_summary", Mock())
         shutdowns = []

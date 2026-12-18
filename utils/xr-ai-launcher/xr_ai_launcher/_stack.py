@@ -37,7 +37,6 @@ import glob
 import logging
 import os
 import re
-import secrets
 import shutil
 import signal
 import socket
@@ -226,6 +225,9 @@ def _project_command(project: Path, command: str) -> list[str]:
 def _child_environment(proc: Process) -> dict[str, str]:
     env = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
     env.update(proc.environment)
+    if proc.command in {"device_io_hub", "livekit_server"}:
+        env.pop("LIVEKIT_API_KEY", None)
+        env.pop("LIVEKIT_API_SECRET", None)
     return env
 
 
@@ -612,36 +614,24 @@ def _local_livekit(enabled: bool) -> Iterator[Process | None]:
                 f"To find it, run: fuser -v {_LOCAL_LIVEKIT_LOCK}"
             ) from None
 
-        credential_names = ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
-        has_credentials = any(name in os.environ for name in credential_names)
         try:
             connection = socket.create_connection(("127.0.0.1", 7880), timeout=0.25)
         except OSError:
-            if tuple(os.environ.get(name, "").strip() for name in credential_names) == ("devkey", "secret"):
-                raise SystemExit(
-                    "No LiveKit server is listening at 127.0.0.1:7880. To use the public pair, run "
-                    "`uv run --project services/livekit-server livekit_server --dev` from the repository "
-                    "root without credential overrides. To let the sample generate a private pair, "
-                    "unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET."
-                ) from None
-            credentials = {}
-            if not has_credentials:
-                credentials = {
-                    "LIVEKIT_API_KEY": "xr-ai-" + secrets.token_hex(16),
-                    "LIVEKIT_API_SECRET": "xr-ai-" + secrets.token_hex(32),
-                }
-            process = Process("livekit", "../../services/livekit-server", "livekit_server", environment=credentials)
+            yield Process("livekit", "../../services/livekit-server", "livekit_server")
         else:
             connection.close()
-            if not has_credentials:
+            try:
+                issuer = socket.create_connection(("127.0.0.1", 7884), timeout=0.25)
+            except OSError:
                 raise SystemExit(
-                    "A listener is already using 127.0.0.1:7880. Set LIVEKIT_API_KEY and "
-                    "LIVEKIT_API_SECRET to the running server's credentials. If a leftover "
-                    "xr-ai-livekit-server container owns the port, run: docker stop xr-ai-livekit-server"
-                )
-            log.info("Found a listener at the local LiveKit endpoint 127.0.0.1:7880")
-            process = None
-        yield process
+                    "Found LiveKit signaling on 127.0.0.1:7880 but no stock token issuer on 127.0.0.1:7884. "
+                    "If a leftover sample container owns port 7880, stop it with "
+                    "'docker stop xr-ai-livekit-server' and retry. For your own deployment, "
+                    "use --hub-config with its lk_internal_url and lk_token_url."
+                ) from None
+            issuer.close()
+            log.info("Reusing local LiveKit signaling on 127.0.0.1:7880 and issuer on 127.0.0.1:7884")
+            yield None
 
 
 def _prepare_development_tls(base: Path, hub: Process, cancellation: _Cancellation) -> dict[str, str]:
@@ -715,52 +705,49 @@ def run_stack(
     ``Parallel`` group (all members started at once; the launcher waits for
     *every* member before moving on).
 
-    Each process receives ``--ready-file <path>``.  When fully initialized
-    it must ``Path(ready_file).touch()`` to signal the launcher.  Progress
-    is printed every five seconds so model-loading or CloudXR start-up
-    remains visible.
+    Each process receives ``--ready-file <path>``. When initialized, it must
+    call ``Path(ready_file).touch()`` to signal the launcher. The launcher
+    reports progress every five seconds while models or CloudXR start.
 
     Shipped samples can pass ``start_local_livekit=True`` with their stock hub
-    config. If there is no local signaling listener, the launcher starts a
-    separate LiveKit service before the hub. It generates one credential
-    pair for both processes when neither credential variable is set. The
-    launcher stops the owned service after the other owned processes.
-    Before spawning either service, it prepares the development HTTPS
-    certificate described by the stock hub config. It supplies the certificate
-    paths and the sample hub YAML path to the LiveKit service it starts.
+    config. Reusing local LiveKit requires signaling on TCP 7880 and a token
+    issuer on TCP 7884. If the signaling port is free, the launcher starts a
+    LiveKit service before the hub. That service owns its signing credentials
+    and stops after the other owned processes. Before spawning either service,
+    it prepares the development HTTPS certificate described by the stock hub
+    config. It supplies the certificate paths and the sample hub YAML path to
+    the LiveKit service it starts.
 
-    Pass ``health_port`` as an integer TCP port (1–65535) to expose
-    ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
-    503 during startup and cleanup, or when any spawned process has exited;
-    200 means startup completed and every spawned process is still running.
-    The endpoint is disabled with ``health_port=None`` (the default) and for
-    ``exit_after_ready=True``. Invalid ports and bind failures abort
-    before any process is launched. This is process health, not an inference
-    probe, and does not check services declared with ``launch_mode="reuse"``.
-    The JSON body reports ``status``, spawned ``processes`` (running or exited),
-    and ``unchecked_reuse`` process names. HEAD is also supported.
+    To expose ``GET http://127.0.0.1:<port>/healthz`` for the foreground stack,
+    pass ``health_port`` as an integer TCP port (1–65535). It returns 503 during
+    startup or cleanup, or after any spawned process exits. It returns 200 when
+    startup completes and every spawned process is still running. The endpoint
+    is disabled with ``health_port=None`` (the default) and for
+    ``exit_after_ready=True``. Invalid ports and bind failures abort before any
+    process is launched. This is process health, not an inference probe, and
+    does not check services declared with ``launch_mode="reuse"``. The JSON body
+    reports ``status``, spawned ``processes`` (running or exited), and
+    ``unchecked_reuse`` process names. HEAD is also supported.
 
     Every launched child is supervised throughout startup. Only a ``persist``
-    wrapper under ``exit_after_ready=True`` may exit with status 0 after creating
-    its ready file; all other exits abort startup.
-    After all processes are ready the launcher monitors them: if any exits,
-    the remaining foreground processes are terminated. The launcher preserves
-    a positive child status, maps a signal to ``128 + signal``, and maps an
-    unexpected zero exit to 1.
+    wrapper under ``exit_after_ready=True`` may exit with status 0 after
+    creating its ready file; all other exits abort startup. After all processes
+    are ready the launcher monitors them: if any exits, the remaining foreground
+    processes are terminated. The launcher preserves a positive child status,
+    maps a signal to ``128 + signal``, and maps an unexpected zero exit to 1.
     Startup failure or cancellation stops owned processes and persistent
     processes that have not signaled readiness. Already-ready persistent
-    processes and reused services are left running. SIGINT, SIGTERM, or
-    SIGHUP during startup exits with ``128 + signal``. After readiness,
-    signals follow normal shutdown.
-    Spawn errors, readiness failures, and unexpected monitored exits print a
-    concise summary with the constructed command and an existing configured
-    run-log directory when available. Pass
-    ``exit_after_ready=True`` to return immediately once everything is ready
-    instead — useful for launchers whose processes are all ``launch_mode="persist"``
-    and should outlive the orchestrator (e.g. ``model-servers``).
+    processes and reused services are left running. SIGINT, SIGTERM, or SIGHUP
+    during startup exits with ``128 + signal``. After readiness, signals follow
+    normal shutdown. Spawn errors, readiness failures, and unexpected monitored
+    exits print a concise summary with the constructed command and an existing
+    configured run-log directory when available. Pass ``exit_after_ready=True``
+    to return immediately once everything is ready instead — useful for
+    launchers whose processes are all ``launch_mode="persist"`` and should
+    outlive the orchestrator (e.g. ``model-servers``).
 
-    *base* is the sample root — all relative paths in ``Process.project``
-    and ``Process.config`` are resolved against it::
+    *base* is the sample root — all relative paths in ``Process.project`` and
+    ``Process.config`` are resolved against it::
 
         _BASE = Path(__file__).resolve().parent
 
@@ -812,14 +799,12 @@ def run_stack(
             hub = next((
                 p for p in declared if p.command == "device_io_hub" and p.launch_mode != "reuse"
             ), None)
-            hub_environment = dict(local_livekit.environment) if local_livekit is not None else {}
+            hub_environment = {}
             if hub is not None and hub.config is not None:
-                tls_environment = _prepare_development_tls(base, hub, cancellation)
-                hub_environment.update(tls_environment)
-                if local_livekit is not None and tls_environment:
+                hub_environment = _prepare_development_tls(base, hub, cancellation)
+                if local_livekit is not None:
                     local_livekit = replace(local_livekit, environment={
-                        **local_livekit.environment,
-                        **tls_environment,
+                        **hub_environment,
                         "_XR_AI_LIVEKIT_SAMPLE_CONFIG": str((base / hub.config).resolve()),
                     })
             processes = _with_sample_livekit(processes, local_livekit, hub_environment)
