@@ -56,13 +56,13 @@ The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording
 starts passive session capture; capture is disabled by default. The
 `yaml/models.json` profile configures client adapters and endpoints for
 Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), Pocket TTS, and
-the sample's pinned Clef decision endpoint. `yaml/voice_gate.yaml` requires the
-speaker-conditioned multi-talker STT service at `127.0.0.1:8102`; the local
+the sample's pinned Clef decision endpoint, and its `speaker_stt` entry selects
+the speaker-conditioned multi-talker STT service at `127.0.0.1:8102`; the local
 model-server stack configures that service's models and GPU placement. The LLM adapter
 enables Omni reasoning with a 4096-token soft reasoning hint and a 4608-token
 total output limit. Start those endpoints together with
 the sample's local model-server stack. The worker checks LLM, Clef, and VLM
-health and waits for the required speaker STT service before opening the voice
+health and waits for the speaker STT service before opening the voice
 session; readiness does not send an inference request through the VLM.
 
 `VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
@@ -329,8 +329,8 @@ destination that already declined the same request is excluded from fallback.
 
 Before announcing readiness, VoiceAgent retries health probes for the configured
 LLM, Clef router, and VLM. These probes do not generate an answer or warm up the
-multimodal inference path. Because `yaml/voice_gate.yaml` sets
-`speaker.backend: required`, VoiceAgent also waits for the speaker STT service
+multimodal inference path. Because `yaml/models.json` selects speaker ASR with
+its `speaker_stt` entry, VoiceAgent also waits for the speaker STT service
 before announcing readiness. The sample uses no batch STT client, and TTS
 health does not gate startup; start the sample's local model-server stack
 before the sample so speech requests can succeed.

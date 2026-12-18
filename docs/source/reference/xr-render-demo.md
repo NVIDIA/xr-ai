@@ -256,7 +256,7 @@ disabled, perception uses current frames only.
 
 Start the sample's model-server stack and wait for its launcher to return before
 starting the sample. Server wrappers check model loading and service reuse.
-The worker waits for required speaker ASR; it does not poll batch STT or TTS
+The worker waits for speaker ASR; it does not poll batch STT or TTS
 health endpoints. It retains a tool-shaped LLM
 inference warmup before announcing readiness so that LLM memory settles before
 LOVR creates its Vulkan device. This explicit warmup also runs for hosted LLMs.

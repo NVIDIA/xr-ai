@@ -12,6 +12,7 @@ description = "Multi-client / multi-agent integration tests for xr-ai."
 requires-python = ">=3.11,<3.15"
 dependencies = [
     # Pulled in via editable installs of the workspace packages.
+    "xr-ai-app[video]",
     "xr-ai-agent-runtime",
     "xr-ai-interaction",
     "xr-ai-conversation",
@@ -53,6 +54,7 @@ dependencies = [
 
 [tool.uv.sources]
 xr-ai-gpu = { path = "../utils/xr-ai-gpu", editable = true }
+xr-ai-app             = { path = "../app-sdk/xr-ai-app", editable = true }
 xr-ai-model-server-stack = { path = "../utils/xr-ai-model-server-stack", editable = true }
 xr-ai-agent-runtime      = { path = "../agent-sdk/xr-ai-runtime",       editable = true }
 xr-ai-routing            = { path = "../agent-sdk/xr-ai-routing",       editable = true }
