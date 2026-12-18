@@ -4,6 +4,7 @@
 """Exercise Clef's production load path with real Hub cache resolution."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,12 +20,16 @@ from clef_server._config import DEFAULT_MODEL, DEFAULT_REVISION, ServerConfig  #
 from clef_server._service import ClefBackend  # noqa: E402
 
 _LOADER = """
+import os
 from types import SimpleNamespace
 def load_release_model(directory, *, device, dtype):
     processor = SimpleNamespace(image_processor=SimpleNamespace(
         patch_size=8, merge_size=2, size={"shortest_edge": 4096},
     ))
-    return {"directory": directory, "device": device, "dtype": dtype}, processor
+    return {
+        "directory": directory, "device": device, "dtype": dtype,
+        "kernels_cache": os.environ.get("KERNELS_CACHE"),
+    }, processor
 def systemone(*args, **kwargs):
     return {}
 def encode_record(*args, **kwargs):
@@ -41,7 +46,6 @@ def _snapshot(cache: Path, *, commit=DEFAULT_REVISION) -> Path:
 
 @pytest.fixture
 def backend(tmp_path, monkeypatch):
-    monkeypatch.delenv("KERNELS_CACHE", raising=False)
     use_hub_cache(monkeypatch, tmp_path / "unused-default-cache")
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         bfloat16="bf16", float16="fp16", float32="fp32",
@@ -58,9 +62,17 @@ def backend(tmp_path, monkeypatch):
         max_body_bytes=1_048_576,
     )
     instance = ClefBackend(config)
-    yield instance
-    instance.executor.shutdown(wait=True)
-    monkeypatch.delitem(sys.modules, "_clef_release_model", raising=False)
+    previous_kernels_cache = os.environ.pop("KERNELS_CACHE", None)
+    try:
+        yield instance
+    finally:
+        # Undo changes made directly by both the backend and the test.
+        if previous_kernels_cache is None:
+            os.environ.pop("KERNELS_CACHE", None)
+        else:
+            os.environ["KERNELS_CACHE"] = previous_kernels_cache
+        instance.executor.shutdown(wait=True)
+        monkeypatch.delitem(sys.modules, "_clef_release_model", raising=False)
 
 
 @pytest.mark.parametrize("cached,offline", [(True, False), (True, True), (False, False), (False, True)])
@@ -107,23 +119,11 @@ def test_configured_revision_is_required(backend, monkeypatch):
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_model_loader_writes_kernel_artifacts_to_owned_cache(backend, monkeypatch, tmp_path, explicit):
+def test_model_loader_sees_kernels_cache_environment_value(backend, monkeypatch, tmp_path, explicit):
     expected = tmp_path / "explicit-kernels" if explicit else backend.config.model_cache / "kernels"
     if explicit:
-        monkeypatch.setenv("KERNELS_CACHE", str(expected))
-    directory = _snapshot(backend.config.model_cache)
-    source = directory / "joint_schema_model.py"
-    loader = _LOADER.replace(
-        "    processor = SimpleNamespace(",
-        "    import os\n"
-        "    from pathlib import Path\n"
-        "    cache = Path(os.environ['KERNELS_CACHE'])\n"
-        "    cache.mkdir(parents=True, exist_ok=True)\n"
-        "    (cache / 'activation.bin').write_bytes(b'kernel')\n"
-        "    processor = SimpleNamespace(",
-    )
-    source.write_text(loader)
+        os.environ["KERNELS_CACHE"] = str(expected)
+    _snapshot(backend.config.model_cache)
     block_network(monkeypatch)
     backend.load()
-    assert (expected / "activation.bin").read_bytes() == b"kernel"
-    assert not (tmp_path / "unused-default-cache" / "activation.bin").exists()
+    assert backend.model["kernels_cache"] == str(expected)
