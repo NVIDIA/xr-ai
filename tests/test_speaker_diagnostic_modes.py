@@ -6,7 +6,6 @@
 import asyncio
 import json
 import socket
-from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -25,7 +24,7 @@ from xr_ai_voice import VadConfig, VoiceAgent
 from xr_ai_voice._frames import ParticipantJoinedFrame, ParticipantLeftFrame
 from xr_ai_voice._pipeline import _build_voice_pipeline
 from xr_ai_voice._processors.io import _VoiceIOProcessor
-from xr_ai_voice._speaker_client import _select_speaker_asr
+from xr_ai_voice._speaker_client import _wait_for_speaker_asr
 from xr_ai_voice._transport import HubVoiceTransport
 from xr_ai_voicegate import load_voice_gate_config
 from xr_ai_voicegate._speaker import _SpeakerConfig
@@ -53,8 +52,7 @@ async def test_protocol4_socket_is_rejected_before_audio():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("backend", ["auto", "required"])
-async def test_protocol4_health_cannot_silently_fall_back(backend):
+async def test_protocol4_health_fails_instead_of_waiting():
     requests = []
 
     async def peer(reader, writer):
@@ -67,9 +65,8 @@ async def test_protocol4_health_cannot_silently_fall_back(backend):
         await writer.wait_closed()
 
     async with await asyncio.start_server(peer, "127.0.0.1", 0) as server:
-        cfg = _SpeakerConfig(base_url=f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}", backend=backend)
         with pytest.raises(RuntimeError, match="incompatible service"):
-            await _select_speaker_asr(cfg)
+            await _wait_for_speaker_asr(f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}", 1.0)
     assert len(requests) == 1 and requests[0].startswith(b"GET /health ")
 
 
@@ -182,16 +179,14 @@ async def test_actual_speaker_wire_modes_reach_shared_display_and_runtime(
     path = tmp_path / "voice.yaml"
     path.write_text(yaml.safe_dump({
         "mode": mode, "magic_phrases": ["hey assistant"], "listening_chime": False,
-        "speaker": {"enabled": True, "backend": "required", "diagnostics": diagnostics},
+        "speaker": {"diagnostics": diagnostics, "silence_duration": 0.3},
     }))
     cfg = load_voice_gate_config(path)
-    object.__setattr__(cfg, "_speaker", replace(
-        cfg._speaker, base_url=f"http://127.0.0.1:{port}", silence_duration=0.3,
-    ))
+    url = f"http://127.0.0.1:{port}"
     runtime, recorder = AgentRuntime(), _Recorder()
     runtime.register("recorder", recorder)
     voice = VoiceAgent(
-        query_topic=_QUERIES, stt=None, tts=SimpleNamespace(),
+        query_topic=_QUERIES, speaker_base_url=url, tts=SimpleNamespace(),
         vad=VadConfig(silence_duration=0.3), voice_gate=cfg,
     )
     runtime.register("voice", voice)
@@ -207,7 +202,7 @@ async def test_actual_speaker_wire_modes_reach_shared_display_and_runtime(
     pipeline, _worker = _build_voice_pipeline(
         transport=transport, stt=None, tts=SimpleNamespace(), io_processor=output,
         vad_cfg=VadConfig(silence_duration=0.3, stop_probe_after_s=0), voice_gate_cfg=cfg,
-        on_final_transcript=captions, use_speaker_asr=True,
+        on_final_transcript=captions, speaker_base_url=url,
     )
     audio, gate = pipeline.processors[2:4]
 

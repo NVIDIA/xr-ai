@@ -14,7 +14,7 @@ from typing import Protocol
 import yaml
 
 from ._conversation import _ConversationConfig
-from ._speaker import _SpeakerConfig
+from ._speaker import _SPEAKER_BEHAVIOUR, _SpeakerConfig
 
 _TRUE_BOOL_STRINGS = {"1", "true", "yes", "on"}
 _FALSE_BOOL_STRINGS = {"0", "false", "no", "off"}
@@ -73,13 +73,44 @@ class VoiceGateConfig:
     Scoped application commands such as "stop recording" remain queries.
     """
 
-    _speaker: _SpeakerConfig | None = field(default=None, init=False, repr=False)
+    _speaker: _SpeakerConfig = field(default_factory=_SpeakerConfig, init=False, repr=False)
     _conversation: _ConversationConfig | None = field(default=None, init=False, repr=False)
     _mode: str = field(default="always_on", init=False, repr=False)
 
     def __post_init__(self) -> None:
         # Direct construction still opts in through its existing phrase field.
-        object.__setattr__(self, "_mode", "wake_only" if self.magic_phrases else "always_on")
+        mode = "wake_only" if self.magic_phrases else "always_on"
+        object.__setattr__(self, "_mode", mode)
+        object.__setattr__(self, "_speaker", _SpeakerConfig(
+            mode=mode, magic_phrases=tuple(self.magic_phrases), followup_grace_s=self.followup_grace_s,
+            stop_commands_enabled=self.stop_commands_enabled,
+        ))
+
+
+_MOVED_SPEAKER_SETTINGS = {
+    "base_url": "the speaker ASR address is the base_url of the 'speaker_stt' entry in models.json",
+    "enabled": "models.json selects speech input: a 'speaker_stt' entry selects speaker ASR, an 'stt' entry batch STT",
+    "backend": "models.json selects speech input, and speaker ASR always waits for its service",
+}
+
+
+def _speaker_settings(raw: object, path: pathlib.Path) -> dict:
+    """Return the speaker behaviour mapping, or explain where a setting moved."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("speaker must be a YAML mapping")
+    for key, where in _MOVED_SPEAKER_SETTINGS.items():
+        if key in raw:
+            raise ValueError(f"{path}: speaker.{key} is no longer a voice-gate setting; {where}")
+    if raw.keys() & {"mode", "magic_phrases", "followup_grace_s", "stop_commands_enabled"}:
+        raise ValueError("interaction policy settings belong at the top level, not under speaker")
+    if raw.keys() & {f.name for f in fields(_ConversationConfig)}:
+        raise ValueError("move conversation controls from speaker to conversation")
+    unknown = raw.keys() - set(_SPEAKER_BEHAVIOUR)
+    if unknown:
+        raise ValueError(f"unknown speaker settings: {sorted(unknown)}")
+    return raw
 
 
 def load_voice_gate_config(path: pathlib.Path) -> VoiceGateConfig:
@@ -90,12 +121,13 @@ def load_voice_gate_config(path: pathlib.Path) -> VoiceGateConfig:
     bare str), ``listening_chime`` (bool), ``followup_grace_s`` (float),
     ``stop_commands_enabled`` (bool, default true).
     Optional ``conversation`` and ``speaker`` mappings configure session
-    controls and speech-backend selection for the unified voice pipeline.
-    Their settings remain private to that path.
+    controls and speaker-ASR behaviour for the unified voice pipeline.
+    Their settings remain private to that path. The model profile, not this
+    file, selects speaker ASR or batch STT and gives the service address.
     The package's annotated ``voice_gate.yaml`` supplies defaults; the selected
     file overrides individual top-level and section fields. Missing or empty
     files use the packaged ``always_on`` baseline. Mode chooses activation;
-    the optional mappings tune controls and choose ASR independently. Addressed
+    the optional mappings tune controls and speaker ASR independently. Addressed
     modes require non-empty phrases. Current mode-less configurations normalize
     once using their conversation and phrase settings; explicit mode must not be
     mixed with ``conversation.enabled``. ``magic_phrases: null`` and trailing
@@ -109,20 +141,10 @@ def load_voice_gate_config(path: pathlib.Path) -> VoiceGateConfig:
         raise ValueError(f"{path}: top-level must be a mapping")
 
     values = {**defaults, **raw}
-    for section in ("conversation", "speaker"):
-        if section not in raw or not isinstance(raw[section], dict):
-            continue
-        section_defaults = dict(defaults[section])
-        if section == "conversation":
-            # Legacy mapping presence enables controls unless explicitly disabled.
-            section_defaults.pop("enabled", None)
-        else:
-            # Legacy speaker-only files also carry the conversation controls.
-            section_defaults = {
-                **{k: v for k, v in defaults["conversation"].items() if k != "enabled"},
-                **section_defaults,
-            }
-        values[section] = {**section_defaults, **raw[section]}
+    if isinstance(raw.get("conversation"), dict):
+        # Legacy mapping presence enables controls unless explicitly disabled.
+        conversation_defaults = {k: v for k, v in defaults["conversation"].items() if k != "enabled"}
+        values["conversation"] = {**conversation_defaults, **raw["conversation"]}
 
     phrases_raw = values.get("magic_phrases") or []
     if isinstance(phrases_raw, str):
@@ -144,27 +166,18 @@ def load_voice_gate_config(path: pathlib.Path) -> VoiceGateConfig:
         or not math.isfinite(cfg.followup_grace_s) or cfg.followup_grace_s < 0
     ):
         raise ValueError("followup_grace_s must be finite and non-negative")
-    policy_keys = {"mode", "magic_phrases", "followup_grace_s", "stop_commands_enabled"}
-    if isinstance(raw.get("speaker"), dict) and raw["speaker"].keys() & policy_keys:
-        raise ValueError("interaction policy settings belong at the top level, not under speaker")
     explicit_mode = "mode" in raw
-    control_keys = {f.name for f in fields(_ConversationConfig)}
-    if explicit_mode and isinstance(raw.get("speaker"), dict) and raw["speaker"].keys() & control_keys:
-        raise ValueError("with explicit mode, move conversation controls from speaker to conversation")
     if explicit_mode and isinstance(raw.get("conversation"), dict) and "enabled" in raw["conversation"]:
         raise ValueError("mode replaces conversation.enabled; remove enabled from the conversation mapping")
-    speaker = _SpeakerConfig._from_yaml(values.get("speaker"))
+    speaker = _SpeakerConfig(**{**defaults["speaker"], **_speaker_settings(raw.get("speaker"), path)})
+    speaker._validate()
     conversation_values = values.get("conversation")
     if isinstance(conversation_values, dict) and explicit_mode:
         conversation_values = {k: v for k, v in conversation_values.items() if k != "enabled"}
     conversation = _ConversationConfig._from_yaml(conversation_values)
-    if not explicit_mode and "conversation" not in raw and speaker is not None:
-        # Preserve existing speaker-only YAML while separating the two concerns
-        # for newly configured workers.
-        conversation = _ConversationConfig(**{f.name: getattr(speaker, f.name) for f in fields(_ConversationConfig)})
     if explicit_mode:
         mode = raw["mode"]
-    elif "conversation" in raw or ("speaker" in raw and speaker is not None):
+    elif "conversation" in raw:
         mode = "conversation" if conversation is not None else ("wake_only" if phrases else "always_on")
     elif "magic_phrases" in raw:
         mode = "wake_only" if phrases else "always_on"
@@ -183,14 +196,13 @@ def load_voice_gate_config(path: pathlib.Path) -> VoiceGateConfig:
             raise ValueError("conversation.require_wake_phrase requires non-empty magic_phrases")
     else:
         conversation = None
-    if speaker is not None:
-        controls = conversation or _ConversationConfig()
-        speaker = replace(speaker, **{f.name: getattr(controls, f.name) for f in fields(_ConversationConfig)})
-        speaker = replace(
-            speaker, mode=mode, magic_phrases=phrases, followup_grace_s=cfg.followup_grace_s,
-            stop_commands_enabled=cfg.stop_commands_enabled,
-        )
-        speaker._validate_interaction()
+    controls = conversation or _ConversationConfig()
+    speaker = replace(
+        speaker, **{f.name: getattr(controls, f.name) for f in fields(_ConversationConfig)},
+        mode=mode, magic_phrases=phrases, followup_grace_s=cfg.followup_grace_s,
+        stop_commands_enabled=cfg.stop_commands_enabled,
+    )
+    speaker._validate_interaction()
     object.__setattr__(cfg, "_mode", mode)
     object.__setattr__(cfg, "_speaker", speaker)
     object.__setattr__(cfg, "_conversation", conversation)
