@@ -42,11 +42,8 @@ conversation:
   # Join exact control fragments whose onsets are within this window.
   phrase_window_s: 6.0
 
-# The default stack supplies speaker ASR; wait for it before worker readiness.
-# For explicit batch STT, set speaker.enabled false and add an stt model entry.
+# Speaker-ASR behaviour. models.json selects speaker ASR (its speaker_stt
+# entry) and the worker waits for that service before readiness.
 speaker:
-  enabled: true
-  backend: required
-  base_url: http://127.0.0.1:8102
   # Display detected/ignored speakers in RECEIVED; adds ASR work for other voices.
   diagnostics: true
