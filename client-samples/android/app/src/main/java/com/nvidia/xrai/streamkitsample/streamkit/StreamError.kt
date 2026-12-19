@@ -14,13 +14,19 @@ sealed class StreamError(message: String) : Exception(message) {
     class InvalidHost(host: String) :
         StreamError("'$host' is not a valid hostname.")
 
+    object InvalidLiveKitURL :
+        StreamError("Enter a full wss:// LiveKit URL.")
+
+    object InvalidTokenURL :
+        StreamError("Enter a full HTTPS token URL.")
+
     /** An operation that requires an active connection was called while disconnected. */
     object NotConnected :
         StreamError("Not connected. Call connect() first.")
 
     /** Neither a token nor a tokenURL was provided to the LiveKit backend. */
     object MissingToken :
-        StreamError("Provide a token or tokenURL in LiveKitConfig.")
+        StreamError("Enter a Token URL or paste a JWT.")
 
     /** Token-server request failed or returned an unparseable body. */
     class TokenFetchFailed(url: String, detail: String? = null) :

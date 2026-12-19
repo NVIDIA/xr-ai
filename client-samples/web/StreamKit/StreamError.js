@@ -56,6 +56,26 @@ export class StreamError extends Error {
     return new StreamError('invalidHost', `'${host}' is not a valid hostname.`);
   }
 
+  /** The signaling URL has an invalid scheme, authority, or port. */
+  static invalidLiveKitURL() {
+    return new StreamError('invalidLiveKitURL', 'Enter a full ws:// or wss:// LiveKit URL.');
+  }
+
+  /** The token URL is unsuitable for fetching credentials. */
+  static invalidTokenURL() {
+    return new StreamError('invalidTokenURL', 'Enter a valid HTTP or HTTPS token URL.');
+  }
+
+  /** An HTTPS browser page cannot use plaintext remote signaling. */
+  static insecureLiveKitURL() {
+    return new StreamError('insecureLiveKitURL', 'Use a wss:// LiveKit URL on an HTTPS page.');
+  }
+
+  /** An HTTPS browser page cannot fetch credentials over remote HTTP. */
+  static insecureTokenURL() {
+    return new StreamError('insecureTokenURL', 'Use an HTTPS Token URL on an HTTPS page.');
+  }
+
   /**
    * An operation that requires an active connection was called while disconnected.
    *
@@ -77,11 +97,12 @@ export class StreamError extends Error {
   /**
    * Token-server request failed or returned an unparseable body.
    *
-   * @param {string|URL} url - The token endpoint that failed.
+   * @param {URL} url - The token endpoint that failed.
+   * @param {Error} [cause] - Browser request failure.
    * @returns {StreamError}
    */
-  static tokenFetchFailed(url) {
-    return new StreamError('tokenFetchFailed', `Failed to fetch token from ${url}.`);
+  static tokenFetchFailed(url, cause) {
+    return new StreamError('tokenFetchFailed', 'Failed to fetch token from ' + url.origin + url.pathname + '.', cause);
   }
 
   /**

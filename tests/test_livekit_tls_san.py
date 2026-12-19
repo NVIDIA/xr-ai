@@ -6,11 +6,19 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import errno
+import fcntl
+import json
 import shutil
+import socket
 import ssl
 import stat
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
@@ -18,9 +26,17 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from device_io_hub.transport.livekit import _tls, _web_server
+from device_io_hub.transport.livekit import _web_server
+from device_io_hub.transport.livekit._token import request_room_token
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit.api import TokenVerifier
+from livekit_server import __main__ as _livekit_cli
+from livekit_server import _https
+from livekit_server._docker import StartupError
+from livekit_server.config import LiveKitServerConfig
 from loguru import logger
+from xr_ai_dev_tls import __main__ as _tls_cli
+from xr_ai_dev_tls import _certificates as _tls
 
 from _helpers_subprocess import pick_free_port
 
@@ -254,10 +270,239 @@ def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     root_pem = Path(root_path).read_bytes()
     root_key_pem = Path(_tls._ROOT_KEY_FILE).read_bytes()
     Path(root_path).write_bytes(root_pem + root_key_pem)
-    exposed = _tls._read_public_root_ca(root_path)
+    exposed = _tls.read_public_root_ca(root_path)
 
     assert exposed == root_pem
     assert b"PRIVATE KEY" not in exposed
+
+
+def test_preflight_cli_prepares_tls_without_a_frontend(cert_env, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["check_hub_web_settings", "--prepare-tls"])
+    _tls_cli.run()
+    assert json.loads(capsys.readouterr().out) == [
+        str(cert_env / name) for name in ("web-server.crt", "web-server.key", "root-ca.crt")
+    ]
+
+
+def test_preflight_cli_checks_hub_token_scheme_with_development_tls(tmp_path, monkeypatch, capsys):
+    hub = tmp_path / "hub.yaml"
+    hub.write_text("lk_token_url: http://127.0.0.1:7883/token\n")
+    monkeypatch.setattr(sys, "argv", [
+        "livekit_server", "--check-stack", "--development-tls", "--hub-config", str(hub),
+    ])
+
+    with pytest.raises(SystemExit) as caught:
+        _livekit_cli.run()
+
+    assert caught.value.code == 1
+    assert "lk_token_url must be https://127.0.0.1:7883/token" in capsys.readouterr().err
+
+
+def test_preflight_cli_handles_keyboard_interrupt(monkeypatch, capsys) -> None:
+    def interrupt(_config, _frontend):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_tls_cli, "hub_web_port", interrupt)
+    monkeypatch.setattr(sys, "argv", [
+        "check_hub_web_settings", "--config", "device_io_hub.yaml", "--frontend-config", "frontend.yaml",
+    ])
+
+    with pytest.raises(SystemExit) as caught:
+        _tls_cli.run()
+
+    assert caught.value.code == 130
+    assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["not json", '["/cert", "/key"]', '["relative", "/key", "/ca"]'])
+def test_prepared_tls_rejects_invalid_paths(monkeypatch, value) -> None:
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", value)
+
+    with pytest.raises(ValueError, match="Invalid prepared development TLS paths"):
+        _tls.prepared_development_certificates()
+
+
+def test_cache_provisioning_waits_for_another_owner(cert_env: Path, monkeypatch) -> None:
+    lock_attempted = Event()
+    real_flock = fcntl.flock
+    expected = ("cert", "key", "ca")
+
+    def observe_flock(lock, flags):
+        lock_attempted.set()
+        real_flock(lock, flags)
+
+    monkeypatch.setattr(_tls.fcntl, "flock", observe_flock)
+    monkeypatch.setattr(_tls, "_ensure_cached_certificates", lambda _sans: expected)
+    with (cert_env / "development-tls.lock").open("a") as lock, ThreadPoolExecutor() as pool:
+        real_flock(lock, fcntl.LOCK_EX)
+        try:
+            pending = pool.submit(_tls.ensure_development_certificates)
+            assert lock_attempted.wait(timeout=2)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.05)
+        finally:
+            real_flock(lock, fcntl.LOCK_UN)
+        assert pending.result(timeout=2) == expected
+
+
+async def test_web_server_uses_prepared_tls_and_serves_its_public_root(
+    cert_env: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = _tls.ensure_development_certificates(("dev.example.com",))
+    leaf_path, _, root_path = paths
+    san = _cert(leaf_path).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert x509.DNSName("dev.example.com") in san
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps(paths))
+    monkeypatch.setattr(
+        _web_server,
+        "ensure_development_certificates",
+        lambda *_: pytest.fail("the stock hub must use the prepared certificate on startup"),
+    )
+    port = pick_free_port(8080)
+    web_dir = cert_env / "public"
+    web_dir.mkdir()
+    warnings = []
+    monkeypatch.setattr(_web_server.logger, "warning", lambda message, *args: warnings.append(message.format(*args)))
+    cfg = LiveKitConnectorConfig(
+        web_client_dir=str(web_dir),
+        web_server_host="127.0.0.1",
+        web_server_port=port,
+    )
+    server = _web_server.WebServer(cfg)
+    await server.start()
+    try:
+        context = ssl.create_default_context(cafile=root_path)
+        async with httpx.AsyncClient(verify=context, trust_env=False) as client:
+            response = await client.get(f"https://localhost:{port}/cert")
+            defaults = await client.get(f"https://localhost:{port}/connection-config.json")
+    finally:
+        await server.stop()
+
+    assert warnings == [
+        "Browser connection fields require manual entry unless configured: "
+        "web_client_livekit_url, web_client_token_url",
+    ]
+    assert defaults.json() == {"developmentCA": True}
+    assert response.status_code == 200
+    assert response.content == Path(root_path).read_bytes()
+
+
+@pytest.fixture()
+def standalone_https_config(cert_env: Path) -> LiveKitServerConfig:
+    cert, key, _ = _tls.ensure_development_certificates()
+    return LiveKitServerConfig(
+        "test-key", "test-secret-at-least-32-bytes-long",
+        https_host="127.0.0.1", https_port=pick_free_port(), cert_file=cert, key_file=key,
+    )
+
+
+async def test_https_issuer_uses_configured_listener_host(standalone_https_config):
+    cfg = replace(standalone_https_config, https_host="0.0.0.0")
+    endpoint = _https.LiveKitEndpoint(cfg)
+    try:
+        assert (endpoint._server.config.host, endpoint._server.config.ssl_certfile) == ("0.0.0.0", cfg.cert_file)
+    finally:
+        await endpoint.stop()
+
+
+async def test_hub_uses_shared_local_https_issuer(standalone_https_config, cert_env, monkeypatch):
+    server = standalone_https_config
+    root_ca = str(cert_env / "root-ca.crt")
+    monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([server.cert_file, server.key_file, root_ca]))
+    cfg = LiveKitConnectorConfig(
+        lk_token_url=f"https://127.0.0.1:{server.https_port}/token",
+        room_name=server.room_name,
+    )
+    endpoint = _https.LiveKitEndpoint(server)
+    try:
+        await endpoint.start()
+        hub_token = await request_room_token(cfg)
+        context = ssl.create_default_context(cafile=root_ca)
+        async with httpx.AsyncClient(verify=context, trust_env=False) as client:
+            reply = await client.get(cfg.lk_token_url, params={"identity": "client"})
+        verifier = TokenVerifier(server.api_key, server.api_secret)
+        assert verifier.verify(hub_token).identity == cfg.identity
+        assert verifier.verify(reply.json()["token"]).identity == "client"
+    finally:
+        await endpoint.stop()
+
+
+@pytest.mark.parametrize("setting", ["cert_file", "key_file"])
+async def test_standalone_https_names_a_missing_tls_file(standalone_https_config, cert_env, setting):
+    missing = str(cert_env / "missing.pem")
+    endpoint = _https.LiveKitEndpoint(replace(standalone_https_config, **{setting: missing}))
+    try:
+        with pytest.raises(StartupError, match=rf"Cannot read LiveKit HTTPS {setting} ") as caught:
+            await endpoint.start()
+        assert missing in str(caught.value)
+        assert endpoint._task is None
+    finally:
+        await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_standalone_https_names_a_mismatched_tls_pair(standalone_https_config, cert_env):
+    other_key = cert_env / "other-key.pem"
+    _tls._write_private_key(other_key, rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    endpoint = _https.LiveKitEndpoint(replace(standalone_https_config, key_file=str(other_key)))
+    try:
+        with pytest.raises(StartupError, match="cert_file.*key_file") as caught:
+            await endpoint.start()
+        assert standalone_https_config.cert_file in str(caught.value)
+        assert str(other_key) in str(caught.value)
+    finally:
+        await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_standalone_https_reports_an_occupied_port(standalone_https_config):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        endpoint = _https.LiveKitEndpoint(replace(standalone_https_config, https_port=port))
+        try:
+            with pytest.raises(StartupError, match=f"Could not bind.*{port}.*sudo fuser -v {port}/tcp"):
+                await endpoint.start()
+            assert endpoint._task is None
+        finally:
+            await endpoint.stop()
+    assert endpoint._upstream.is_closed
+
+
+async def test_https_preflight_reserves_the_port_against_other_reusable_sockets(standalone_https_config):
+    endpoint = _https.LiveKitEndpoint(standalone_https_config)
+    try:
+        endpoint.prepare()
+        with socket.socket() as competitor:
+            competitor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with pytest.raises(OSError) as caught:
+                competitor.bind(("127.0.0.1", standalone_https_config.https_port))
+            assert caught.value.errno == errno.EADDRINUSE
+    finally:
+        await endpoint.stop()
+
+
+async def test_timed_out_standalone_endpoint_releases_its_socket(standalone_https_config, monkeypatch):
+    serving = asyncio.Event()
+
+    async def stall(*, sockets):
+        serving.set()
+        await asyncio.Future()
+
+    endpoint = _https.LiveKitEndpoint(standalone_https_config)
+    monkeypatch.setattr(endpoint._server, "serve", stall)
+    monkeypatch.setattr(_https, "_STARTUP_TIMEOUT_S", 0.1)
+    try:
+        with pytest.raises(StartupError, match="Timed out starting LiveKit HTTPS"):
+            await endpoint.start()
+        assert serving.is_set()
+    finally:
+        await asyncio.wait_for(endpoint.stop(), 5)
+    assert endpoint._task is None
+    assert endpoint._upstream.is_closed
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", standalone_https_config.https_port))
 
 
 async def test_external_certificates_terminate_https_without_exposing_leaf(
@@ -275,8 +520,6 @@ async def test_external_certificates_terminate_https_without_exposing_leaf(
     )
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
         cert_file=str(external_cert),
@@ -287,12 +530,10 @@ async def test_external_certificates_terminate_https_without_exposing_leaf(
     try:
         context = ssl.create_default_context(cafile=root_path)
         async with httpx.AsyncClient(verify=context) as client:
-            token_response = await client.get(f"https://localhost:{port}/token")
             cert_response = await client.get(f"https://localhost:{port}/cert")
     finally:
         await server.stop()
 
-    assert token_response.status_code == 200
     assert cert_response.status_code == 404
 
 
@@ -301,8 +542,6 @@ async def test_running_server_reloads_renewed_development_leaf(
 ) -> None:
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -355,8 +594,6 @@ async def test_running_server_exposes_replaced_development_root(
 ) -> None:
     port = pick_free_port(8080)
     cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
         web_server_host="127.0.0.1",
         web_server_port=port,
     )
@@ -414,7 +651,22 @@ def test_loader_coerces_extra_sans(
     from device_io_hub._config_loader import load_config
 
     cfg_file = tmp_path / "device_io_hub.yaml"
-    cfg_file.write_text("api_key: devkey\napi_secret: secret\n" + yaml_value + "\n")
+    cfg_file.write_text(yaml_value + "\n")
     monkeypatch.setattr("sys.argv", ["prog", "--config", str(cfg_file)])
 
     assert load_config().web_server_extra_sans == expected
+
+
+
+def test_frontend_preflight_rejects_mismatched_cert_and_key(standalone_https_config, cert_env, monkeypatch, capsys):
+    from web_frontend.__main__ import run
+
+    other_key = cert_env / "other-key.pem"
+    _tls._write_private_key(other_key, rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    config = cert_env / "frontend.yaml"
+    config.write_text(f"cert_file: {standalone_https_config.cert_file}\nkey_file: {other_key}\n")
+    monkeypatch.setattr(sys, "argv", ["web_frontend", "--config", str(config), "--check-config"])
+    with pytest.raises(SystemExit) as error:
+        run()
+    assert error.value.code == 1
+    assert "KEY_VALUES_MISMATCH" in capsys.readouterr().err

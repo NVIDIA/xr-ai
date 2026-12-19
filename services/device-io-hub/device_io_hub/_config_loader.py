@@ -16,20 +16,22 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import os
-import secrets
 from pathlib import Path
 
 import yaml
 from loguru import logger
+from xr_ai_dev_tls import normalize_extra_sans
 
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from device_io_hub.video import VideoRecorderConfig
 
 DEFAULT_CONFIG_NAME = "device_io_hub.yaml"
-LIVEKIT_API_KEY_ENV = "LIVEKIT_API_KEY"
-LIVEKIT_API_SECRET_ENV = "LIVEKIT_API_SECRET"
 
-# Clears web_client_dir when set; /token, /cert, /rtc stay up.
+_MOVED_LIVEKIT_SERVER_KEYS = {
+    "lk_port_ws", "lk_port_tcp", "lk_port_udp", "lk_use_external_ip", "lk_skip_external_ip_validation",
+}
+
+# Disables static web assets. The web server can still serve the public CA and settings.
 NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
 
 
@@ -37,24 +39,22 @@ def _web_client_disabled() -> bool:
     return os.environ.get(NO_WEB_CLIENT_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def read_yaml_mapping(path: Path) -> dict:
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: configuration must be UTF-8 encoded") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: top-level configuration must be a YAML mapping")
+    return data
+
+
 def _resolve_path(value: str, base: Path) -> str:
     p = Path(value)
     return str((base / p).resolve()) if not p.is_absolute() else value
-
-
-def _apply_env_credentials(data: dict) -> None:
-    if LIVEKIT_API_KEY_ENV in os.environ or LIVEKIT_API_SECRET_ENV in os.environ:
-        data["api_key"] = os.environ.get(LIVEKIT_API_KEY_ENV, "").strip()
-        data["api_secret"] = os.environ.get(LIVEKIT_API_SECRET_ENV, "").strip()
-        return
-    data.setdefault("api_key", "")
-    data.setdefault("api_secret", "")
-    for key in ("api_key", "api_secret"):
-        if isinstance(data[key], str):
-            data[key] = data[key].strip()
-    if data["api_key"] == "" and data["api_secret"] == "":
-        data["api_key"] = "xr-ai-" + secrets.token_hex(16)
-        data["api_secret"] = "xr-ai-" + secrets.token_hex(32)
 
 
 def _warn_unknown_keys(data: dict, valid: set[str], path: Path, section: str) -> None:
@@ -71,13 +71,8 @@ def load_config() -> LiveKitConnectorConfig:
     Parse --config from argv, load the YAML file if it exists, and return
     a fully populated LiveKitConnectorConfig.
 
-    If either environment credential is set, require a complete, non-blank
-    environment pair instead of YAML credentials. Otherwise, use the YAML pair
-    or generate a fresh pair when both YAML values are missing or blank.
-    A partial pair remains an error. With no --config flag, a missing
-    device_io_hub.yaml in CWD uses configuration defaults. An empty YAML
-    document also uses defaults. Unknown top-level and video_recording keys
-    are ignored with a warning.
+    A missing default file or empty YAML uses defaults. An explicitly selected
+    missing file raises an error. Unknown keys warn.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--config", default=None)
@@ -90,50 +85,58 @@ def load_config() -> LiveKitConnectorConfig:
             raise FileNotFoundError(f"Config file not found: {config_path}")
         logger.info("No {} found; using defaults. Supply --config <path> to load a configuration", config_path)
         data: dict = {"enable_web_server": False, "web_client_dir": ""}
-        _apply_env_credentials(data)
-        return LiveKitConnectorConfig(**data)
+    else:
+        logger.info("Loading config from {}", config_path)
+        data = read_yaml_mapping(config_path)
+        if not data:
+            logger.info("{} is empty; using defaults", config_path)
 
-    logger.info("Loading config from {}", config_path)
+    moved_keys = _MOVED_LIVEKIT_SERVER_KEYS & data.keys()
+    if moved_keys:
+        names = ", ".join(sorted(moved_keys))
+        raise ValueError(
+            f"{config_path}: move LiveKit server settings ({names}) to livekit_server.yaml. "
+            "Set lk_internal_url to the server's signaling URL, including any custom port."
+        )
+
+    if {"api_key", "api_secret"} & data.keys():
+        raise ValueError(
+            f"{config_path}: remove api_key and api_secret from the hub YAML. "
+            "Set lk_token_url to the configured room token issuer."
+        )
+
+    retired_web_settings = {
+        "enable_token_server", "token_server_host", "token_server_port", "token_server_url", "browser_dir",
+    } & data.keys()
+    if retired_web_settings:
+        names = ", ".join(sorted(retired_web_settings))
+        raise ValueError(
+            f"{config_path}: remove retired hub token server settings ({names}). "
+            "Use web_client_dir for static files and configure web_client_livekit_url and web_client_token_url."
+        )
+
     base = config_path.parent
-
-    try:
-        with config_path.open(encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-    except UnicodeDecodeError as exc:
-        raise ValueError(f"{config_path}: configuration must be UTF-8 encoded") from exc
-    if data is None:
-        logger.info("{} is empty; using defaults", config_path)
-        data = {}
-    if not isinstance(data, dict):
-        raise ValueError(f"{config_path}: top-level configuration must be a YAML mapping")
-
     valid = {f.name for f in dataclasses.fields(LiveKitConnectorConfig)}
     _warn_unknown_keys(data, valid, config_path, "top-level")
+    if "web_server_host" in data and (
+        not isinstance(data["web_server_host"], str) or not data["web_server_host"].strip()
+    ):
+        raise ValueError(f"{config_path}: web_server_host must be a non-empty host name or address")
     recording = data.get("video_recording")
     if recording is not None:
         if not isinstance(recording, dict):
             raise ValueError(f"{config_path}: video_recording must be a YAML mapping")
         recording_keys = {f.name for f in dataclasses.fields(VideoRecorderConfig)} | {"enabled"}
         _warn_unknown_keys(recording, recording_keys, config_path, "video_recording")
-    _apply_env_credentials(data)
-
     if _web_client_disabled():
         data["web_client_dir"] = ""
-
     # Resolve any relative path fields relative to the YAML file's directory.
-    for key in ("web_client_dir", "browser_dir", "cert_file", "key_file"):
+    for key in ("web_client_dir", "cert_file", "key_file"):
         if data.get(key):
             data[key] = _resolve_path(data[key], base)
 
     if "web_server_extra_sans" in data:
-        sans = data["web_server_extra_sans"]
-        if sans is None:
-            data["web_server_extra_sans"] = []
-        elif isinstance(sans, str):
-            data["web_server_extra_sans"] = [sans]
-        elif not isinstance(sans, list):
-            logger.warning("web_server_extra_sans must be a list of strings; ignoring {!r}", sans)
-            data["web_server_extra_sans"] = []
+        data["web_server_extra_sans"] = normalize_extra_sans(data["web_server_extra_sans"])
 
     filtered = {k: v for k, v in data.items() if k in valid}
 

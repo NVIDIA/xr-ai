@@ -407,22 +407,13 @@ private fun ConnectionSection(vm: AppViewModel) {
         val fieldAlpha = if (isDisconnected) 1f else 0.4f
 
         FieldRow(
-            label = "Host / IP",
-            value = vm.host,
-            onValueChange = { vm.host = it },
+            label = "LiveKit URL",
+            value = vm.liveKitURL,
+            onValueChange = { vm.liveKitURL = it },
             enabled = isDisconnected,
             alpha = fieldAlpha,
             keyboardType = KeyboardType.Uri,
-            placeholder = "192.168.1.100",
-        )
-        FieldRow(
-            label = "Port",
-            value = vm.port,
-            onValueChange = { vm.port = it },
-            enabled = isDisconnected,
-            alpha = fieldAlpha,
-            keyboardType = KeyboardType.Number,
-            placeholder = "8080",
+            placeholder = "wss://livekit.example.com",
         )
         FieldRow(
             label = "Token",
@@ -440,7 +431,7 @@ private fun ConnectionSection(vm: AppViewModel) {
             enabled = isDisconnected,
             alpha = fieldAlpha,
             keyboardType = KeyboardType.Uri,
-            placeholder = "/token (default)",
+            placeholder = "https://issuer.example.com/token",
         )
         FieldRow(
             label = "Identity",
@@ -455,15 +446,28 @@ private fun ConnectionSection(vm: AppViewModel) {
         // Cert install — shown in the disconnected state so the user can trust
         // the hub's self-signed CA before the first connection attempt.
         if (isDisconnected) {
+            FieldRow(
+                label = "Hub URL",
+                value = vm.hubURL,
+                onValueChange = { vm.hubURL = it },
+                enabled = true,
+                alpha = fieldAlpha,
+                keyboardType = KeyboardType.Uri,
+                placeholder = "https://hub.example.com:8080",
+            )
             CardRow(showDivider = true) {
                 TextButton(
                     onClick = {
                         scope.launch {
-                            val intent = fetchCertInstallIntent(vm.host, vm.port)
-                            if (intent != null) context.startActivity(intent)
+                            val intent = fetchCertInstallIntent(vm.hubURL)
+                            if (intent != null) {
+                                context.startActivity(intent)
+                            } else {
+                                vm.reportError("Could not download the hub certificate. Check the Hub URL.")
+                            }
                         }
                     },
-                    enabled = vm.host.isNotBlank(),
+                    enabled = vm.hubURL.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Install hub certificate", color = ColorBlue)

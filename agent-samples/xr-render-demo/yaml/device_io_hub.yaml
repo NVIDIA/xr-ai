@@ -6,36 +6,15 @@
 # See services/device-io-hub/device_io_hub.yaml for all available options.
 
 # ── LiveKit server ────────────────────────────────────────────────────────────
-# Leave both blank to generate credentials for this hub run.
-# Optional overrides: LIVEKIT_API_KEY and LIVEKIT_API_SECRET in the environment.
-# Refer to docs/source/getting_started/credentials.md for setup.
-api_key:    ""
-api_secret: ""
 room_name:  xr-room
 
-lk_port_ws:  7880
-lk_port_tcp: 7881
-lk_port_udp: 7882
+lk_internal_url: ws://127.0.0.1:7880
+# For an external issuer, start LiveKit independently and pass --hub-config
+# with livekit.launch_mode = "reuse" in the sample's services.toml.
+lk_token_url: https://127.0.0.1:7883/token
 
-# Cloud VMs behind NAT may need STUN-based public-IP discovery. Also skip
-# validation when the NAT does not support LiveKit's public-IP self-ping.
-# lk_use_external_ip: true
-# lk_skip_external_ip_validation: true
-
-# ── Web client server ─────────────────────────────────────────────────────────
-# The page serves both stacks: LiveKit (agent audio/data over the WSS proxy on
-# this port) AND CloudXR (one-tap Launch XR → WebXR over wss://<host>:48322).
-# Because both live in the same JS context, entering XR does not drop the
-# agent connection.
-enable_web_server: true
-web_server_port:   8080
-web_client_dir:    ../../../client-samples/web-xr
-
-# ── Optional: token server ────────────────────────────────────────────────────
-enable_token_server: true
-# Change if another service holds port 8000 (e.g. iphlpsvc under WSL2 mirrored
-# networking; see the note in services/device-io-hub/device_io_hub.yaml).
-# token_server_port: 8000
+# The web frontend serves the stock browser page.
+enable_web_server: false
 
 # ── Video recording ──────────────────────────────────────────────────────────
 # Disabled: xr-render-demo obtains current frames through LiveFrameSource.

@@ -6,8 +6,8 @@ cloudxr_runtime — run the CloudXR OpenXR runtime for XR AI.
 
 Fetches the pinned CloudXR Runtime SDK on first use, starts the native
 service (libcloudxr.so) in a subprocess, waits for it to become ready, then
-runs the WSS proxy (port 48322) required by WebRTC device profiles. Native
-device profiles skip the WSS step.
+runs the WSS proxy (port 48322) for WebRTC device profiles when the sample
+HTTPS listener does not provide signaling. Native profiles connect directly.
 
 Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
 """
@@ -224,6 +224,9 @@ async def _run(
         profile = read_device_profile(config_path)
         if is_native_profile(profile):
             logger.info("native device profile {}, skipping WSS proxy", profile)
+            await stop
+        elif os.environ.get("XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING") == "1":
+            logger.info("WebRTC signaling is served by the web frontend")
             await stop
         else:
             await _wss.run(layout.install_dir / "certs", stop)

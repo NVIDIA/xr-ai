@@ -54,11 +54,13 @@ import subprocess
 import sys
 import urllib.request
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from loguru import logger
 from xr_ai_launcher import (
     Process,
+    configure_sample_services,
     is_native_profile,
     read_device_profile,
     run_stack,
@@ -69,9 +71,6 @@ _BASE = Path(__file__).resolve().parent
 
 _WORKER_CONFIG = "yaml/xr_render_demo_worker.yaml"
 _CLOUDXR_CONFIG = "yaml/cloudxr_runtime.yaml"
-
-# Must match _config_loader.NO_WEB_CLIENT_ENV.
-_NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
 
 
 # ── Process stack ─────────────────────────────────────────────────────────────
@@ -97,7 +96,7 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help="use hub YAML instead of the sample default (relative to launch directory)")
+                        help="use hub YAML (relative to launch directory)")
     parser.add_argument("--health-port", type=int, metavar="PORT",
                         help="serve stack process health on loopback PORT (1–65535; disabled by default)")
     return parser
@@ -107,7 +106,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return _parser().parse_args(sys.argv[1:] if argv is None else argv)
 
 
-def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -> list[Process]:
+def _build_processes(
+    *, capture: bool = False, hub_config: Path | None = None,
+    frontend_config: str = "yaml/web_frontend.yaml",
+) -> list[Process]:
     processes = [
         Process("hub",        "../../services/device-io-hub",                "device_io_hub",
                 config=hub_config or "yaml/device_io_hub.yaml"),
@@ -128,6 +130,8 @@ def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -
             index for index, process in enumerate(processes) if process.name == "hub"
         )
         processes.insert(hub_index + 1, _CAPTURE_PROCESS)
+    processes.insert(0, Process("livekit", "../../services/livekit-server", "livekit_server"))
+    processes.append(Process("web-frontend", "../../services/web-frontend", "web_frontend", config=frontend_config))
     return processes
 
 
@@ -324,15 +328,21 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     setup_logging("orchestrator", namespace="xr-render-demo")
-    if hub_config is None:
-        if is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG)):
-            os.environ[_NO_WEB_CLIENT_ENV] = "1"
-            logger.info("native device profile: web client page disabled, skipping vendor build")
-        else:
-            _ensure_web_vendor()
+    native = is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG))
+    frontend_config = "yaml/native_frontend.yaml" if native else "yaml/web_frontend.yaml"
+    processes = configure_sample_services(
+        _build_processes(capture=args.session_recording, hub_config=hub_config, frontend_config=frontend_config),
+        _BASE,
+    )
+    frontend = next(process for process in processes if process.name == "web-frontend")
+    if frontend.launch_mode == "own" and not native:
+        _ensure_web_vendor()
+        cloudxr_index = next(i for i, process in enumerate(processes) if process.name == "cloudxr")
+        processes[cloudxr_index] = replace(
+            processes[cloudxr_index], environment={"XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING": "1"},
+        )
     _ensure_lovr_bin()
-    run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-              health_port=args.health_port)
+    run_stack(processes, _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":

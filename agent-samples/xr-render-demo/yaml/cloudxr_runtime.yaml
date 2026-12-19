@@ -28,6 +28,7 @@ cloudxr_env:
 # when it sources the file (and LOVR inherits from the scene spawn env).
 gpu_index: 0
 
-# ── Network ports (CloudXR owns these — do not conflict with LiveKit) ─────────
-# CloudXR native service:  localhost:49100  (internal, not exposed)
-# WSS proxy (TLS):         0.0.0.0:48322   (XR clients connect here)
+# ── Network ports ───────────────────────────────────────────────────────────
+# CloudXR Runtime signaling: localhost:49100 (internal)
+# WebXR signaling: wss://<host>:8080/sign_in in stock XR Render.
+# Standalone CloudXR WSS proxy: 0.0.0.0:48322.

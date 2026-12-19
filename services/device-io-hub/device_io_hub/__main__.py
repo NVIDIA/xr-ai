@@ -25,7 +25,7 @@ from device_io_hub._config_loader import load_config
 from device_io_hub._errors import StartupError
 from device_io_hub._instance import acquire_instance_lock
 from device_io_hub.ipc import AudioChunk, DataMessage, HubEndpoint, ParticipantEvent, SlotView
-from device_io_hub.transport.livekit import LiveKitConnector, make_client_token
+from device_io_hub.transport.livekit import LiveKitConnector
 
 STATS_INTERVAL = 5.0
 
@@ -89,7 +89,10 @@ async def main(ready_file: Path | None = None) -> None:
 
     setup_logging("hub")
 
-    cfg = load_config()
+    try:
+        cfg = load_config()
+    except (OSError, ValueError) as exc:
+        raise StartupError(str(exc)) from exc
 
     hub = HubEndpoint(
         pull_addr=cfg.hub_push_addr,
@@ -130,23 +133,23 @@ async def main(ready_file: Path | None = None) -> None:
             _recorder = VideoRecorder(rc)
             logger.info("Video recording enabled  out_dir={}", rc.out_dir)
 
-        token = make_client_token(cfg, identity="ios-client")
         web_scheme = "https" if cfg.web_server_tls else "http"
-        # External clients reach LiveKit via the web server's /rtc proxy;
-        # without that, LiveKit's native plain ws:// is the only path.
+        if cfg.enable_web_server and cfg.web_client_livekit_url:
+            logger.info("Browser LiveKit : {}", cfg.web_client_livekit_url)
+        if cfg.enable_web_server and cfg.web_client_token_url:
+            logger.info("Browser Token   : configured")
+        logger.info("Hub LiveKit     : {}", cfg.lk_internal_url)
+        logger.info("Room            : {}", cfg.room_name)
         if cfg.enable_web_server:
-            lk_scheme   = "wss" if cfg.web_server_tls else "ws"
-            lk_url_port = cfg.web_server_port
+            host = cfg.web_server_host
+            host = "localhost" if host in {"0.0.0.0", "::"} else host
+            if ":" in host:
+                host = f"[{host}]"
+            logger.info("Web client      : {}://{}:{}", web_scheme, host, cfg.web_server_port)
         else:
-            lk_scheme   = "ws"
-            lk_url_port = cfg.lk_port_ws
-        logger.info("LiveKit URL : {}://localhost:{}", lk_scheme, lk_url_port)
-        logger.info("Room        : {}", cfg.room_name)
-        logger.info("Token       : {}", token)
-        if cfg.enable_web_server:
-            logger.info("Web client  : {}://localhost:{}", web_scheme, cfg.web_server_port)
+            logger.info("DeviceIOHub web server is disabled")
         if _recorder is not None:
-            logger.info("Recording   : {}", rc.out_dir)
+            logger.info("Recording       : {}", rc.out_dir)
 
         if ready_file:
             ready_file.touch()
@@ -159,8 +162,14 @@ async def main(ready_file: Path | None = None) -> None:
         logger.info("DeviceIOHub running — press Ctrl-C to exit")
         conn_task  = asyncio.create_task(connector.run(), name="connector")
         stats_task = asyncio.create_task(_stats_loop(),   name="stats")
-        tasks.extend([conn_task, stats_task])
-        await stop.wait()
+        stop_task = asyncio.create_task(stop.wait(), name="shutdown-signal")
+        tasks.extend([conn_task, stats_task, stop_task])
+        done, _ = await asyncio.wait(
+            (stop_task, conn_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if conn_task in done:
+            await conn_task
     finally:
         logger.info("Shutting down…")
         failure = sys.exception()
@@ -187,8 +196,7 @@ def run() -> None:
     ns, _ = p.parse_known_args()
     try:
         # Taken before main() binds or starts anything; see _instance. Never
-        # released here: the kernel drops it at process exit, after atexit
-        # handlers such as the LiveKit container stop have run.
+        # released here: the kernel drops it at process exit.
         acquire_instance_lock()
         asyncio.run(main(ready_file=ns.ready_file))
     except StartupError as e:

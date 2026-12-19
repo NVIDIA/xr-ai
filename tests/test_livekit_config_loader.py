@@ -3,17 +3,13 @@
 
 from __future__ import annotations
 
-import os
-import re
 import sys
 from pathlib import Path
 
-import jwt
+import httpx
 import pytest
 import yaml
 from device_io_hub._config_loader import load_config
-from device_io_hub.transport.livekit._docker import _render_livekit_config
-from device_io_hub.transport.livekit._token import make_client_token
 from loguru import logger
 
 
@@ -27,9 +23,10 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     deployment = tmp_path / "deployment"
     deployment.mkdir()
     selected = deployment / "hub.yaml"
-    selected.write_text("web_client_dir: assets\nbrowser_dir: legacy-assets\n"
+    selected.write_text("web_client_dir: assets\n"
                         "cert_file: tls/server.crt\nkey_file: tls/server.key\n"
-                        "lk_port_ws: 9880\ntoken_server_port: 9000\n")
+                        "lk_internal_url: ws://127.0.0.1:9880\n"
+                        "lk_token_url: https://auth.example/rooms/token\n")
     sample = tmp_path / "sample"
     sample.mkdir()
     default = sample / "device_io_hub.yaml"
@@ -40,33 +37,144 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     assert cfg.room_name == "xr-room"
     assert cfg.web_server_port == 8080
     assert cfg.web_client_dir == str(deployment / "assets")
-    assert cfg.browser_dir == str(deployment / "legacy-assets")
     assert cfg.cert_file == str(deployment / "tls/server.crt")
     assert cfg.key_file == str(deployment / "tls/server.key")
     assert cfg.lk_internal_url == "ws://127.0.0.1:9880"
-    assert cfg.token_server_url == "ws://localhost:9000"
     assert default.read_text() == "room_name: sample-room\nweb_server_port: 9999\n"
-    direct = LiveKitConnectorConfig(api_key="key", api_secret="secret", lk_port_ws=9880)
+    direct = LiveKitConnectorConfig(lk_internal_url="ws://127.0.0.1:9880")
     assert direct.lk_internal_url == cfg.lk_internal_url
 
 
-@pytest.mark.parametrize("ports", [(7880, 8000), (9880, 9000)])
-@pytest.mark.parametrize("explicit", [None, ("ws://127.0.0.1:7880", "ws://localhost:8000"),
-                                     ("wss://internal.example:9443/rtc", "wss://public.example/rtc")])
-def test_listener_url_derivation_is_identical_for_yaml_and_direct_config(tmp_path, monkeypatch, explicit, ports):
+@pytest.mark.parametrize(("field", "url", "valid"), [
+    ("lk_internal_url", None, False),
+    ("lk_internal_url", "https://livekit.example", False),
+    ("lk_internal_url", "wss://:9443", False),
+    ("lk_internal_url", "ws://livekit.example:port", False),
+    ("lk_internal_url", "wss://livekit.example?token=x", False),
+    ("lk_internal_url", "wss://livekit.example#fragment", False),
+    ("lk_internal_url", "wss://livekit.example:0", False),
+    ("lk_internal_url", "wss://livekit.example ", False),
+    ("lk_internal_url", "wss://user:placeholder@livekit.example", False),
+    ("lk_internal_url", "wss://livekit.example:9443/livekit", True),
+    ("lk_token_url", "wss://issuer.example/token", False),
+    ("lk_token_url", "http://issuer.example/token", False),
+    ("lk_token_url", "https://issuer.example/token?secret=x", False),
+    ("lk_token_url", "https://user:secret@issuer.example/token", False),
+    ("lk_token_url", "http://[::1]:9000/token", True),
+    ("lk_token_url", "https://issuer.example/service/room-token", True),
+])
+def test_config_validates_independent_livekit_urls(tmp_path, monkeypatch, field, url, valid):
+    selected = tmp_path / "hub.yaml"
+    selected.write_text(yaml.safe_dump({field: url}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
+
+    if valid:
+        assert getattr(load_config(), field) == url
+    else:
+        with pytest.raises(ValueError, match=field):
+            load_config()
+
+
+@pytest.mark.parametrize("port", [0, 65536, "8080", True])
+def test_web_connection_config_rejects_invalid_cloudxr_port(port):
     from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 
-    values = {"lk_port_ws": ports[0], "token_server_port": ports[1]}
-    if explicit is not None:
-        values.update(lk_internal_url=explicit[0], token_server_url=explicit[1])
-    selected = tmp_path / "hub.yaml"
-    selected.write_text(yaml.safe_dump(values))
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
-    loaded = load_config()
-    direct = LiveKitConnectorConfig(api_key="key", api_secret="secret", **values)
-    for cfg in (loaded, direct):
-        assert cfg.lk_internal_url == (explicit[0] if explicit else f"ws://127.0.0.1:{ports[0]}")
-        assert cfg.token_server_url == (explicit[1] if explicit else f"ws://localhost:{ports[1]}")
+    with pytest.raises(ValueError, match="web_client_cloudxr_port"):
+        LiveKitConnectorConfig(web_client_cloudxr_port=port)
+
+
+def test_stock_hub_configs_leave_web_serving_to_the_frontend():
+    root = Path(__file__).resolve().parents[1] / "agent-samples"
+    configs = list(root.glob("*/yaml/device_io_hub.yaml"))
+    assert {path.parents[1].name for path in configs} == {
+        "conversation-example", "lab-instrument-monitoring", "procedure-capture-guide",
+        "simple-vlm-example", "tea-making-sample", "xr-render-demo",
+    }
+    for path in configs:
+        data = yaml.safe_load(path.read_text())
+        assert data["enable_web_server"] is False, path
+        assert "web_client_dir" not in data, path
+
+
+def test_web_connection_config_accepts_plaintext_loopback_signaling():
+    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+
+    cfg = LiveKitConnectorConfig(web_client_livekit_url="ws://127.0.0.1:7880")
+    assert cfg.web_client_livekit_url == "ws://127.0.0.1:7880"
+
+
+@pytest.mark.parametrize(("field", "url"), [
+    ("web_client_livekit_url", "https://livekit.example"),
+    ("web_client_livekit_url", "wss://{host}.example.com"),
+    ("web_client_livekit_url", "wss://livekit.example/{host}"),
+    ("web_client_livekit_url", "wss://{host}:7883/{extra}"),
+    ("web_client_livekit_url", "wss://livekit.example/tenant?a=1"),
+    ("web_client_livekit_url", "ws://{host}:7883"),
+    ("web_client_livekit_url", "ws://livekit.example:7883"),
+    ("web_client_token_url", "http://{host}:7883/token"),
+    ("web_client_token_url", "http://livekit.example:7883/token"),
+    ("web_client_token_url", "https://user:private@issuer.example/token"),
+    ("web_client_token_url", "https://issuer.example/token#{host}"),
+])
+def test_web_connection_config_rejects_invalid_urls(tmp_path, monkeypatch, field, url):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({field: url}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+
+    with pytest.raises(ValueError, match=field):
+        load_config()
+
+
+@pytest.mark.parametrize(("overrides", "expected"), [
+    ({}, {}),
+    ({"web_client_cloudxr_port": 8080}, {"cloudXRPort": 8080}),
+    (
+        {"web_client_livekit_url": "wss://{host}:7883/rtc-base"},
+        {"liveKitURL": "wss://{host}:7883/rtc-base"},
+    ),
+    (
+        {"web_client_token_url": "https://{host}:7883/deployment/token"},
+        {"tokenURL": "https://{host}:7883/deployment/token"},
+    ),
+    (
+        {"web_client_livekit_url": "wss://signaling.example:8443/tenant",
+         "web_client_token_url": "https://issuer.example:9443/mint?room=team"},
+        {"liveKitURL": "wss://signaling.example:8443/tenant",
+         "tokenURL": "https://issuer.example:9443/mint?room=team"},
+    ),
+])
+async def test_hub_serves_configured_web_endpoints_without_deriving_other_urls(overrides, expected, tmp_path):
+    from device_io_hub.transport.livekit._web_server import _build_app
+    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+
+    (tmp_path / "connection-config.json").write_text('{"stale": true}')
+    cfg = LiveKitConnectorConfig(
+        lk_internal_url="ws://127.0.0.1:7880",
+        lk_token_url="http://127.0.0.1:7883/token",
+        web_client_dir=str(tmp_path),
+        **overrides,
+    )
+    app = _build_app(cfg, None)
+    transport = httpx.ASGITransport(app=app, client=("192.0.2.5", 1111))
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=transport, base_url="http://hub-internal:8080") as client:
+            response = await client.get("/connection-config.json", headers={
+                "Host": "[bad", "X-Forwarded-Proto": "https",
+            })
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == expected
+
+
+@pytest.mark.parametrize("retired", ["lk_port_ws", "lk_port_tcp", "lk_port_udp",
+                                     "lk_use_external_ip", "lk_skip_external_ip_validation"])
+def test_hub_yaml_rejects_moved_livekit_server_settings(tmp_path, monkeypatch, retired):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({retired: 9000}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    with pytest.raises(ValueError, match=f"{retired}.*livekit_server.yaml.*lk_internal_url"):
+        load_config()
 
 
 @pytest.mark.parametrize("selected", [False, True])
@@ -79,207 +187,55 @@ def test_selected_and_default_config_share_validation(tmp_path, monkeypatch, sel
         load_config()
 
 
-@pytest.mark.parametrize("advertised", [None, "wss://external.example/rtc"])
-@pytest.mark.asyncio
-async def test_token_response_tracks_listener_unless_url_is_explicit(advertised):
-    import httpx
-    from device_io_hub.transport.livekit._token_server import build_app
-    from device_io_hub.transport.livekit._web_server import _build_app
-    from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+@pytest.mark.parametrize(("field", "value"), [
+    ("enable_token_server", True),
+    ("enable_token_server", False),
+    ("token_server_host", "localhost"),
+    ("token_server_port", 8000),
+    ("token_server_url", "wss://hub.example"),
+    ("browser_dir", "./web"),
+])
+def test_retired_hub_token_server_settings_name_their_replacements(tmp_path, monkeypatch, field, value):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({field: value}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
 
-    cfg = LiveKitConnectorConfig(api_key="key", api_secret="test-secret-" * 4,
-                                lk_port_ws=9880, token_server_port=9000, token_server_url=advertised,
-                                web_server_port=9443)
-    for app, expected in ((build_app(cfg), advertised or "ws://localhost:9000"),
-                          (_build_app(cfg, None), "wss://web.example:9443")):
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="https://web.example",
-            ) as client:
-                result = await client.get("/token")
-                assert result.status_code == 200
-                assert result.json()["url"] == expected
-
-
-@pytest.mark.parametrize(
-    ("api_key", "api_secret"),
-    [
-        ("env-key", None),
-        (None, "env-secret"),
-        ("   ", "env-secret"),
-        ("env-key", "   "),
-        ("", None),
-        (None, ""),
-        ("   ", None),
-        (None, "   "),
-        ("", ""),
-        ("   ", "   "),
-    ],
-)
-@pytest.mark.parametrize(
-    "yaml_text",
-    [
-        None,
-        'api_key: ""\napi_secret: ""\n',
-        "api_key: yaml-key\napi_secret: yaml-secret\n",
-    ],
-)
-def test_load_config_rejects_partial_livekit_credentials(
-    tmp_path,
-    monkeypatch,
-    api_key,
-    api_secret,
-    yaml_text,
-) -> None:
-    if yaml_text is not None:
-        (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-    if api_key is not None:
-        monkeypatch.setenv("LIVEKIT_API_KEY", api_key)
-    if api_secret is not None:
-        monkeypatch.setenv("LIVEKIT_API_SECRET", api_secret)
-
-    with pytest.raises(ValueError, match="LiveKit credentials are required") as exc_info:
+    with pytest.raises(ValueError, match=f"{field}.*web_client_livekit_url.*web_client_token_url") as caught:
         load_config()
 
-    message = str(exc_info.value)
-    assert "device_io_hub.yaml" in message
-    assert "LIVEKIT_API_KEY" in message
-    assert "LIVEKIT_API_SECRET" in message
+    assert str(path) in str(caught.value)
 
 
-def test_load_config_accepts_livekit_credentials_from_environment(
-    tmp_path, monkeypatch
-) -> None:
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
+def test_hub_accepts_explicit_listener_addresses(tmp_path, monkeypatch):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text("web_server_host: 0.0.0.0\n")
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
 
-    cfg = load_config()
+    assert load_config().web_server_host == "0.0.0.0"
 
-    assert cfg.api_key == "env-key"
-    assert cfg.api_secret == "env-secret"
-    assert cfg.enable_web_server is False
+    path.write_text("web_server_host: localhost\n")
+    assert load_config().web_server_host == "localhost"
 
 
-def test_load_config_strips_livekit_credentials(tmp_path, monkeypatch) -> None:
-    config_path = tmp_path / "device_io_hub.yaml"
-    config_path.write_text(
-        "api_key: ' yaml-key  '\napi_secret: ' yaml-secret  '\n",
-        encoding="utf-8",
-    )
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", " env-key\n")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", " env-secret\n")
-
-    cfg = load_config()
-
-    assert cfg.api_key == "env-key"
-    assert cfg.api_secret == "env-secret"
-
-
-def test_load_config_environment_overrides_yaml_credentials(
-    tmp_path, monkeypatch
-) -> None:
-    config_path = tmp_path / "device_io_hub.yaml"
-    config_path.write_text(
-        "api_key: yaml-key\n"
-        "api_secret: yaml-secret\n"
-        "room_name: yaml-room\n",
-        encoding="utf-8",
-    )
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
-
-    cfg = load_config()
-
-    assert cfg.api_key == "env-key"
-    assert cfg.api_secret == "env-secret"
-    assert cfg.room_name == "yaml-room"
-
-
-def test_load_config_accepts_yaml_credentials(tmp_path, monkeypatch) -> None:
-    config_path = tmp_path / "device_io_hub.yaml"
-    config_path.write_text(
-        "api_key: yaml-key\napi_secret: yaml-secret\n",
-        encoding="utf-8",
-    )
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-
-    cfg = load_config()
-
-    assert cfg.api_key == "yaml-key"
-    assert cfg.api_secret == "yaml-secret"
-
-
-@pytest.mark.parametrize(
-    "yaml_text",
-    [
-        None,
-        "room_name: yaml-room\n",
-        'api_key: ""\napi_secret: ""\n',
-        'api_key: "  "\napi_secret: "  "\n',
-    ],
-)
-def test_load_config_generates_fresh_credentials(tmp_path, monkeypatch, yaml_text) -> None:
-    if yaml_text is not None:
-        (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-
-    first = load_config()
-    second = load_config()
-
-    assert re.fullmatch(r"xr-ai-[0-9a-f]{32}", first.api_key)
-    assert re.fullmatch(r"xr-ai-[0-9a-f]{64}", first.api_secret)
-    assert first.api_key != second.api_key
-    assert first.api_secret != second.api_secret
-    assert "LIVEKIT_API_KEY" not in os.environ
-    assert "LIVEKIT_API_SECRET" not in os.environ
-
-    # The server and token endpoint use the same generated pair.
-    server = yaml.safe_load(_render_livekit_config(first))
-    claims = jwt.decode(
-        make_client_token(first, identity="alice"),
-        server["keys"][first.api_key],
-        algorithms=["HS256"],
-        issuer=first.api_key,
-    )
-    assert claims["sub"] == "alice"
-    assert claims["video"]["room"] == first.room_name
-
-
-@pytest.mark.parametrize(
-    "yaml_text",
-    [
-        "api_key: yaml-key\n",
-        "api_secret: yaml-secret\n",
-        'api_key: null\napi_secret: ""\n',
-    ],
-)
-def test_load_config_rejects_partial_or_invalid_yaml_credentials(
-    tmp_path, monkeypatch, yaml_text
-) -> None:
-    (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-
-    with pytest.raises(ValueError, match="LiveKit credentials are required"):
+@pytest.mark.parametrize("value", [None, "", " "])
+def test_yaml_rejects_empty_listener_hosts(tmp_path, monkeypatch, value):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({"web_server_host": value}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    with pytest.raises(ValueError, match="web_server_host must be a non-empty host name or address") as caught:
         load_config()
+    assert str(path) in str(caught.value)
+
+
+@pytest.mark.parametrize("key", ["api_key", "api_secret"])
+def test_hub_rejects_inline_livekit_signing_credentials(tmp_path, monkeypatch, key):
+    path = tmp_path / "device_io_hub.yaml"
+    path.write_text(yaml.safe_dump({key: "private-value"}))
+    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)])
+    with pytest.raises(ValueError, match=f"{key}.*lk_token_url") as caught:
+        load_config()
+    assert str(path) in str(caught.value)
+    assert "private-value" not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -287,19 +243,18 @@ def test_load_config_rejects_partial_or_invalid_yaml_credentials(
     [Path("services/device-io-hub/device_io_hub.yaml")]
     + sorted(Path(__file__).resolve().parents[1].glob("agent-samples/*/yaml/device_io_hub.yaml")),
 )
-def test_shipped_hub_config_runs_without_credential_setup(monkeypatch, config_path) -> None:
+def test_shipped_hub_config_uses_local_issuer_without_credentials(monkeypatch, config_path):
     root = Path(__file__).resolve().parents[1]
     config_path = root / config_path
     data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    assert data["api_key"] == data["api_secret"] == ""
+    assert "api_key" not in data and "api_secret" not in data
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
     config = load_config()
 
-    assert config.api_key
-    assert config.api_secret
+    scheme = "https" if "agent-samples" in config_path.parts else "http"
+    assert config.lk_token_url == f"{scheme}://127.0.0.1:7883/token"
+    assert config.web_server_host == data.get("web_server_host", "0.0.0.0")
 
 
 @pytest.fixture
@@ -316,7 +271,7 @@ def config_logs():
     ("contents", "section", "unknown", "accepted", "secret_value"),
     [
         ("web_server_prt: port-secret\n", "top-level", "web_server_prt", "web_server_port", "port-secret"),
-        ("api_secert: credential-secret\n", "top-level", "api_secert", "api_secret", "credential-secret"),
+        ("api_secert: credential-secret\n", "top-level", "api_secert", "lk_token_url", "credential-secret"),
         ("video_recording:\n  enabld: enabled-secret\n", "video_recording", "enabld", "enabled", "enabled-secret"),
         ("video_recording:\n  bit_rate: bitrate-secret\n", "video_recording", "bit_rate", "bitrate", "bitrate-secret"),
     ],
@@ -327,8 +282,6 @@ def test_unknown_config_keys_warn_with_source_and_accepted_keys(
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_text(contents + "web_server_port: 8123\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
     cfg = load_config()
 
@@ -350,8 +303,6 @@ def test_unknown_keys_are_grouped_by_section(tmp_path, monkeypatch, config_logs)
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
     load_config()
 
@@ -375,28 +326,9 @@ def test_known_config_keys_do_not_warn(tmp_path, monkeypatch, config_logs) -> No
     )
     _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
     assert load_config().room_name == "configured"
     assert not any(message.record["level"].name == "WARNING" for message in config_logs)
-
-
-def test_credential_typo_warns_when_hub_generates_credentials(tmp_path, monkeypatch, config_logs) -> None:
-    config_path = (tmp_path / "device_io_hub.yaml").resolve()
-    config_path.write_text("api_secert: intended-secret\n", encoding="utf-8")
-    _reset_argv(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
-    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
-
-    config = load_config()
-
-    assert re.fullmatch(r"xr-ai-[0-9a-f]{32}", config.api_key)
-    assert re.fullmatch(r"xr-ai-[0-9a-f]{64}", config.api_secret)
-    messages = [message.record["message"] for message in config_logs]
-    assert any(str(config_path) in message and "api_secert" in message for message in messages)
-    assert all("intended-secret" not in message and config.api_secret not in message for message in messages)
 
 
 @pytest.mark.parametrize("contents", [None, "", "# Empty configuration\n"])
@@ -406,8 +338,6 @@ def test_config_default_fallback_is_visible(tmp_path, monkeypatch, config_logs, 
         config_path.write_text(contents, encoding="utf-8")
     _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
     load_config()
 
@@ -446,8 +376,6 @@ def test_null_or_empty_recording_config_is_disabled(tmp_path, monkeypatch, conte
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_text(f"video_recording: {contents}\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
-    monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
     assert load_config().video_recording in (None, {})
 

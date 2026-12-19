@@ -55,11 +55,8 @@
 "services/device-io-hub/device_io_hub/capture/_video.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_connector.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_hub.py" = ["BLE001"]  # BLE001=9
-"services/device-io-hub/device_io_hub/transport/livekit/_docker.py" = ["B904", "BLE001", "S110"]  # B904=1 BLE001=4 S110=2
-"services/device-io-hub/device_io_hub/transport/livekit/_lk_proxy.py" = ["BLE001", "S110"]  # BLE001=4 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_room_client.py" = ["BLE001", "S110"]  # BLE001=7 S110=1
-"services/device-io-hub/device_io_hub/transport/livekit/_token_server.py" = ["BLE001"]  # BLE001=1
-"services/device-io-hub/device_io_hub/transport/livekit/_web_server.py" = ["BLE001"]  # BLE001=1
+"services/device-io-hub/device_io_hub/transport/livekit/_web_server.py" = ["BLE001"]  # BLE001=2
 "services/device-io-hub/device_io_hub/transport/livekit/connector.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/video/_recorder.py" = ["BLE001"]  # BLE001=6
 "services/openxr-service/openxr_service/session.py" = ["BLE001"]  # BLE001=3

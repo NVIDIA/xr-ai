@@ -45,7 +45,17 @@ for the workflow and path-resolution rules and to the generated
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html) for
 every checked-in field and example value.
 
+[configured LiveKit setup]: https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server
+
 ## Run
+
+Complete the
+[Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+for automatic LiveKit startup. The sample declares a separate LiveKit service
+that generates signing credentials and issues room tokens. Connect through HTTPS
+port 8080. Keep TCP ports 7880, 7883, and 8080 free for the stock launch.
+
+For an existing LiveKit server, follow the [configured LiveKit setup].
 
 Run all commands from `agent-samples/tea-making-sample/`. Start the sample’s local
 models first:
@@ -84,11 +94,11 @@ network, use this alternative sample command:
 uv run tea_making_sample --expose-web-events
 ```
 
-Open the authenticated web-client URL printed by DeviceIOHub, accept the
-development certificate on first use, allow microphone and camera access, and
-connect. Say “Start talking to me,” then speak commands without a wake phrase.
-Say “Stop talking to me” to close the conversation. The optional event viewer is available at
-`http://127.0.0.1:8092` by default, and durable output is written below
+Open the web client URL printed by the launcher, accept the development
+certificate on first use, allow microphone and camera access, and connect. Say
+“Start talking to me,” then speak commands without a wake phrase. Say “Stop
+talking to me” to close the conversation. The optional event viewer is available
+at `http://127.0.0.1:8092` by default, and durable output is written below
 `artifacts/`.
 
 The local models remain running after the sample stops. From this directory,

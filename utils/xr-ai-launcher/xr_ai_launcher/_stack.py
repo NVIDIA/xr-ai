@@ -34,19 +34,22 @@ the IPC socket connects, after the HTTP server starts listening, etc.
 from __future__ import annotations
 
 import glob
+import json
 import logging
 import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Sequence, Union
+from typing import Iterator, Sequence, Union
 
 from ._credentials import load_credentials
 from ._failure import FailureContext, emit_failure_summary, failure_exit_status
@@ -58,6 +61,8 @@ _KILL_TIMEOUT = 5.0
 _OUTPUT_DRAIN_TIMEOUT = 1.0
 _PROCESS_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
 _READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
+_LOCAL_LIVEKIT_LOCK = Path("/tmp/xr-ai-sample-livekit.lock")
+_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS = 7880, 7883
 
 # Launcher logging uses the standard library, so this module uses
 # ``logging.getLogger`` rather than loguru. The orchestrator's
@@ -111,6 +116,8 @@ class Process:
     Use this for processes that interleave native C/C++ output with Python
     loguru records. All output remains available in the per-process log file.
     """
+    environment: dict[str, str] = field(default_factory=dict, hash=False, repr=False)
+    """Overrides for this child process environment."""
 
 
 @dataclass(frozen=True)
@@ -210,6 +217,28 @@ def _strip_conflicting_cudnn(ld_library_path: str | None) -> tuple[str | None, l
     return (os.pathsep.join(kept) if kept else None), dropped
 
 
+def _project_command(project: Path, command: str, *, module: str | None = None) -> list[str]:
+    if shutil.which("uv"):
+        # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
+        return ["uv", "run", "--quiet", "--project", str(project), command]
+    return [sys.executable, "-m", module or command]
+
+
+def _child_environment(proc: Process) -> dict[str, str]:
+    env = os.environ.copy()
+    for name in (
+        "VIRTUAL_ENV",
+        "XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING",
+        "_XR_AI_PREPARED_DEV_TLS",
+    ):
+        env.pop(name, None)
+    env.update(proc.environment)
+    if proc.command in {"device_io_hub", "livekit_server"}:
+        env.pop("LIVEKIT_API_KEY", None)
+        env.pop("LIVEKIT_API_SECRET", None)
+    return env
+
+
 def _spawn(
     proc: Process,
     base: Path,
@@ -221,11 +250,7 @@ def _spawn(
 ) -> subprocess.Popen:
     project = (base / proc.project).resolve()
 
-    if shutil.which("uv"):
-        # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
-        cmd: list[str] = ["uv", "run", "--quiet", "--project", str(project), proc.command]
-    else:
-        cmd = [sys.executable, "-m", proc.command]
+    cmd = _project_command(project, proc.command)
 
     config_path = (base / proc.config).resolve() if proc.config is not None else None
     if config_path is not None:
@@ -238,7 +263,7 @@ def _spawn(
         config_path=config_path,
     )
 
-    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env = _child_environment(proc)
     # The child can record this launcher's dedicated session without creating
     # a nested session that would escape _shutdown's SIGKILL escalation.
     env[_PROCESS_GROUP_OWNER_ENV] = proc.command
@@ -335,7 +360,11 @@ class _Cancellation:
             raise SystemExit(128 + self.signum)
 
     def __enter__(self):
-        self._original = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        self._original = {sig: signal.getsignal(sig) for sig in signals}
+        if self._original[signal.SIGHUP] == signal.SIG_IGN:
+            # Preserve the disposition set by nohup or an ignoring parent.
+            del self._original[signal.SIGHUP]
         for sig in self._original:
             signal.signal(sig, self._request)
         return self
@@ -429,7 +458,7 @@ def _monitor(
     procs: dict[str, subprocess.Popen],
     cancellation: _Cancellation,
 ) -> tuple[str, subprocess.Popen] | None:
-    """Return the first exited process, or ``None`` after SIGINT / SIGTERM."""
+    """Return the first exited process, or ``None`` after a shutdown signal."""
     while cancellation.signum is None:
         for name, p in procs.items():
             if p.poll() is not None:
@@ -547,6 +576,208 @@ def _print_ready_banner(names: list[str]) -> None:
     print(f"{dim}{bar}{off}\n",                  file=sys.stderr, flush=True)
 
 
+def _open_local_livekit_lock(path: Path) -> int:
+    # In sticky /tmp, open an existing file without O_CREAT so other users
+    # can take the same lock under Linux fs.protected_regular.
+    flags = os.O_RDONLY | os.O_NOFOLLOW
+    try:
+        try:
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            return os.open(path, flags)
+        with ExitStack() as on_failure:
+            on_failure.callback(os.close, fd)
+            # A restrictive umask must not block the next user.
+            os.fchmod(fd, 0o644)
+            on_failure.pop_all()
+        return fd
+    except PermissionError as exc:
+        try:
+            owner = f"UID {path.lstat().st_uid}"
+        except OSError:
+            owner = "unknown"
+        raise SystemExit(
+            f"Cannot open local LiveKit launch lock {path} (owner: {owner}): {exc.strerror}. "
+            "Ask the owner to make the file readable."
+        ) from None
+
+
+@contextmanager
+def _local_livekit_lock(owned: bool) -> Iterator[None]:
+    if not owned:
+        yield
+        return
+
+    import fcntl
+
+    # Hold the lock through the port probe and the owned server's lifetime.
+    with os.fdopen(_open_local_livekit_lock(_LOCAL_LIVEKIT_LOCK)) as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(
+                "A sample already holds the local LiveKit launch lock. "
+                "Stop it with Ctrl-C and retry. "
+                f"To find it, run: fuser -v {_LOCAL_LIVEKIT_LOCK}"
+            ) from None
+
+        yield
+
+
+def _reuse_local_livekit() -> bool:
+    try:
+        connection = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_SIGNALING), timeout=0.25)
+    except OSError:
+        return False
+    connection.close()
+    try:
+        issuer = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_HTTPS), timeout=0.25)
+    except OSError:
+        raise SystemExit(
+            f"Found LiveKit signaling on 127.0.0.1:{_STOCK_LIVEKIT_SIGNALING} but no "
+            f"stock token issuer on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS}. "
+            "If a leftover sample container owns port 7880, stop it with "
+            "'docker stop xr-ai-livekit-server' and retry. For your own deployment, "
+            "set livekit.launch_mode to reuse in the sample's services.toml and set "
+            "lk_internal_url and lk_token_url in the hub YAML."
+        ) from None
+    issuer.close()
+    log.info(
+        "Reusing local LiveKit signaling on 127.0.0.1:%s and issuer on 127.0.0.1:%s",
+        _STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS,
+    )
+    return True
+
+def _require_reused_livekit_https(tls_paths: str) -> None:
+    import ssl
+
+    _, _, root_ca = json.loads(tls_paths)
+    address = ("127.0.0.1", _STOCK_LIVEKIT_HTTPS)
+    try:
+        context = ssl.create_default_context(cafile=root_ca)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        with socket.create_connection(address, timeout=2) as connection:
+            with context.wrap_socket(connection, server_hostname=address[0]):
+                pass
+    except OSError as exc:
+        raise SystemExit(
+            f"Reusing local LiveKit requires HTTPS on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS} with the sample "
+            f"development CA ({exc}). "
+            "If another sample started this LiveKit before the development CA changed, stop that sample and retry. "
+            "Otherwise configure local HTTPS, or set livekit.launch_mode to reuse in the sample's services.toml "
+            "and point lk_internal_url and lk_token_url in the hub YAML at your server."
+        ) from None
+    log.info("Verified reused LiveKit HTTPS on 127.0.0.1:%s", _STOCK_LIVEKIT_HTTPS)
+
+
+def _prepare_development_tls(base: Path, frontend: Process, cancellation: _Cancellation) -> dict[str, str]:
+    command = _project_command((base / frontend.project).resolve(), frontend.command)
+    if frontend.config is not None:
+        command += ["--config", str((base / frontend.config).resolve())]
+    command.append("--prepare-tls")
+    paths = _run_preflight(
+        command, frontend, cancellation, label="development TLS certificate",
+        failure="Could not prepare development TLS via services/web-frontend",
+    )
+    return {"_XR_AI_PREPARED_DEV_TLS": paths} if paths else {}
+
+
+def _prepare_livekit_tls(base: Path, livekit: Process, cancellation: _Cancellation) -> dict[str, str]:
+    project = (base / livekit.project).resolve()
+    command = _project_command(project, "check_hub_web_settings", module="xr_ai_dev_tls")
+    paths = _run_preflight(
+        [*command, "--prepare-tls"], livekit, cancellation, label="development TLS certificate",
+        failure=f"Could not prepare development TLS via {project}",
+    )
+    return {"_XR_AI_PREPARED_DEV_TLS": paths}
+
+
+def _sample_hub_web_port(
+    base: Path, hub: Process, frontend: Process, cancellation: _Cancellation,
+) -> int | None:
+    project = (base / hub.project).resolve()
+    command = _project_command(project, "check_hub_web_settings", module="xr_ai_dev_tls")
+    hub_config = (base / hub.config).resolve()
+    command += ["--config", str(hub_config)]
+    if frontend.config is not None:
+        command += ["--frontend-config", str((base / frontend.config).resolve())]
+    frontend_yaml = (base / frontend.config).resolve() if frontend.config is not None else "the frontend defaults"
+    log.info(
+        "Checking DeviceIOHub web settings in %s for %s. First run installs the DeviceIOHub environment.",
+        hub_config, frontend_yaml,
+    )
+    port = _run_preflight(
+        command, hub, cancellation, label="hub web settings",
+        failure=f"Could not check hub web settings via {project}",
+    )
+    return int(port) if port else None
+
+
+def _sample_livekit_ports(
+    base: Path, hub: Process | None, livekit: Process, cancellation: _Cancellation, *, development_tls: bool,
+) -> dict[str, int]:
+    project = (base / livekit.project).resolve()
+    command = _project_command(project, livekit.command)
+    command.append("--check-stack")
+    if development_tls:
+        command.append("--development-tls")
+    if livekit.config is not None:
+        command += ["--config", str((base / livekit.config).resolve())]
+    if hub is not None and hub.config is not None:
+        command += ["--hub-config", str((base / hub.config).resolve())]
+    output = _run_preflight(
+        command, livekit, cancellation, label="LiveKit settings",
+        failure=f"Could not check sample LiveKit settings via {project}",
+    )
+    return json.loads(output)
+
+
+def _run_preflight(
+    command: list[str], process: Process, cancellation: _Cancellation, *, label: str, failure: str,
+) -> str:
+    try:
+        proc = subprocess.Popen(
+            command, env=_child_environment(process), stdout=subprocess.PIPE, text=True, start_new_session=True,
+        )
+    except OSError as exc:
+        cancellation.check()
+        raise SystemExit(f"{failure}: {exc}") from None
+
+    try:
+        while True:
+            cancellation.check()
+            try:
+                output, _ = proc.communicate(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                continue
+            break
+        cancellation.check()
+    except BaseException:
+        _shutdown({label: proc})
+        raise
+    finally:
+        proc.stdout.close()
+
+    if proc.returncode != 0:
+        raise SystemExit(f"{failure} (status {proc.returncode}); see the message above.")
+    return output.strip()
+
+
+def _check_frontend(
+    base: Path, frontend: Process, cancellation: _Cancellation, reserved_ports: dict[int, str],
+) -> None:
+    command = _project_command((base / frontend.project).resolve(), frontend.command)
+    if frontend.config is not None:
+        command += ["--config", str((base / frontend.config).resolve())]
+    command.append("--check-config")
+    for port, owner in reserved_ports.items():
+        command.extend(["--reserved-port", f"{port}={owner}"])
+    _run_preflight(
+        command, frontend, cancellation, label="web frontend",
+        failure="The web frontend check failed",
+    )
+
+
 # ── public API ─────────────────────────────────────────────────────────────────
 
 def run_stack(
@@ -564,43 +795,47 @@ def run_stack(
     ``Parallel`` group (all members started at once; the launcher waits for
     *every* member before moving on).
 
-    Each process receives ``--ready-file <path>``.  When fully initialized
-    it must ``Path(ready_file).touch()`` to signal the launcher.  Progress
-    is printed every five seconds so model-loading or CloudXR start-up
-    remains visible.
+    Each process receives ``--ready-file <path>``. When initialized, it must
+    call ``Path(ready_file).touch()`` to signal the launcher. The launcher
+    reports progress every five seconds while models or CloudXR start.
 
-    Pass ``health_port`` as an integer TCP port (1–65535) to expose
-    ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
-    503 during startup and cleanup, or when any spawned process has exited;
-    200 means startup completed and every spawned process is still running.
-    The endpoint is disabled with ``health_port=None`` (the default) and for
-    ``exit_after_ready=True``. Invalid ports and bind failures abort
-    before any process is launched. This is process health, not an inference
-    probe, and does not check services declared with ``launch_mode="reuse"``.
-    The JSON body reports ``status``, spawned ``processes`` (running or exited),
-    and ``unchecked_reuse`` process names. HEAD is also supported.
+    Declare LiveKit and the web frontend as separate processes when the sample
+    owns them. Put LiveKit before the hub in its own stack step and the web
+    frontend after the application services. The launcher checks a declared
+    LiveKit against the hub YAML. With a declared frontend, it also checks the
+    hub web settings and prepares shared development TLS before startup. A
+    LiveKit process declared without ``config`` can reuse a compatible server.
+
+    To expose ``GET http://127.0.0.1:<port>/healthz`` for the foreground stack,
+    pass ``health_port`` as an integer TCP port (1–65535). It returns 503 during
+    startup or cleanup, or after any spawned process exits. It returns 200 when
+    startup completes and every spawned process is still running. The endpoint
+    is disabled with ``health_port=None`` (the default) and for
+    ``exit_after_ready=True``. Invalid ports and bind failures abort before any
+    process is launched. This is process health, not an inference probe, and
+    does not check services declared with ``launch_mode="reuse"``. The JSON body
+    reports ``status``, spawned ``processes`` (running or exited), and
+    ``unchecked_reuse`` process names. HEAD is also supported.
 
     Every launched child is supervised throughout startup. Only a ``persist``
-    wrapper under ``exit_after_ready=True`` may exit with status 0 after creating
-    its ready file; all other exits abort startup.
-    After all processes are ready the launcher monitors them: if any exits,
-    the remaining foreground processes are terminated. The launcher preserves
-    a positive child status, maps a signal to ``128 + signal``, and maps an
-    unexpected zero exit to 1.
+    wrapper under ``exit_after_ready=True`` may exit with status 0 after
+    creating its ready file; all other exits abort startup. After all processes
+    are ready the launcher monitors them: if any exits, the remaining foreground
+    processes are terminated. The launcher preserves a positive child status,
+    maps a signal to ``128 + signal``, and maps an unexpected zero exit to 1.
     Startup failure or cancellation stops owned processes and persistent
     processes that have not signaled readiness. Already-ready persistent
-    processes and reused services are left running. SIGINT or SIGTERM during
-    startup exits with ``128 + signal``. After readiness, signals follow
-    normal shutdown.
-    Spawn errors, readiness failures, and unexpected monitored exits print a
-    concise summary with the constructed command and an existing configured
-    run-log directory when available. Pass
-    ``exit_after_ready=True`` to return immediately once everything is ready
-    instead — useful for launchers whose processes are all ``launch_mode="persist"``
-    and should outlive the orchestrator (e.g. ``model-servers``).
+    processes and reused services are left running. SIGINT, SIGTERM, or SIGHUP
+    during startup exits with ``128 + signal``. After readiness, signals follow
+    normal shutdown. Spawn errors, readiness failures, and unexpected monitored
+    exits print a concise summary with the constructed command and an existing
+    configured run-log directory when available. Pass ``exit_after_ready=True``
+    to return immediately once everything is ready instead — useful for
+    launchers whose processes are all ``launch_mode="persist"`` and should
+    outlive the orchestrator (e.g. ``model-servers``).
 
-    *base* is the sample root — all relative paths in ``Process.project``
-    and ``Process.config`` are resolved against it::
+    *base* is the sample root — all relative paths in ``Process.project`` and
+    ``Process.config`` are resolved against it::
 
         _BASE = Path(__file__).resolve().parent
 
@@ -623,6 +858,9 @@ def run_stack(
     # "persist" and "reuse" processes are left running on shutdown.
     # "reuse" processes are not spawned at all — assumed already running.
     declared = [p for item in processes for p in (item.processes if isinstance(item, Parallel) else [item])]
+    livekit = next((p for p in declared if p.command == "livekit_server" and p.launch_mode == "own"), None)
+    frontend = next((p for p in declared if p.command == "web_frontend" and p.launch_mode != "reuse"), None)
+    stock_livekit = livekit is not None and livekit.config is None
     _no_kill = {p.name for p in declared if p.launch_mode in ("persist", "reuse")}
     unchecked_reuse = tuple(p.name for p in declared if p.launch_mode == "reuse")
     allowed_exits = {p.name for p in declared if exit_after_ready and p.launch_mode == "persist"}
@@ -641,16 +879,68 @@ def run_stack(
         health_port = None
 
     with (
+        _local_livekit_lock(livekit is not None),
         stack_health(launched, health_port, unchecked_reuse) as initialized,
         _Cancellation() as cancellation,
         tempfile.TemporaryDirectory(prefix="xr-ai-") as _tmpdir,
     ):
         tmpdir = Path(_tmpdir)
+        prepared: dict[str, Process] = {}
+        tls: dict[str, str] = {}
+        hub = next((p for p in declared if p.command == "device_io_hub"), None)
+        if frontend is not None:
+            tls = _prepare_development_tls(base, frontend, cancellation)
+        elif livekit is not None:
+            tls = _prepare_livekit_tls(base, livekit, cancellation)
+        ports = {}
+        if livekit is not None:
+            ports = _sample_livekit_ports(base, hub, livekit, cancellation, development_tls=bool(tls))
+            if hub is not None and hub.launch_mode != "reuse" and hub.config is None and tls:
+                raise SystemExit(
+                    "DeviceIOHub has no YAML, so it would request its default http://127.0.0.1:7883/token, "
+                    f"but the declared LiveKit serves HTTPS on port {ports['https_port']}. "
+                    "Give the hub process a config YAML that sets "
+                    f"lk_token_url: https://127.0.0.1:{ports['https_port']}/token."
+                )
+        probe_stock = stock_livekit and (
+            ports["lk_port_ws"], ports["https_port"],
+        ) == (_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS)
+        reused_livekit = probe_stock and _reuse_local_livekit()
+        if frontend is not None:
+            reserved_ports = {
+                ports[key]: owner for key, owner in (
+                    ("lk_port_ws", "LiveKit signaling"), ("lk_port_tcp", "LiveKit WebRTC TCP fallback"),
+                    ("https_port", "the LiveKit token and signaling endpoint"),
+                ) if key in ports
+            }
+            if hub is not None and hub.config is not None and hub.launch_mode != "reuse":
+                hub_port = _sample_hub_web_port(base, hub, frontend, cancellation)
+                if hub_port is not None:
+                    reserved_ports[hub_port] = (
+                        f"the DeviceIOHub web server in {(base / hub.config).resolve()}. "
+                        "To keep the hub page, set web-frontend.launch_mode to reuse in the sample's services.toml. "
+                        "To use the frontend, set enable_web_server: false in the hub YAML."
+                    )
+            if any(p.command == "cloudxr_runtime" and p.launch_mode != "reuse" for p in declared):
+                reserved_ports[49100] = "CloudXR Runtime signaling"
+            frontend = replace(frontend, environment={**frontend.environment, **tls})
+            prepared[frontend.name] = frontend
+            _check_frontend(base, frontend, cancellation, reserved_ports)
+        if reused_livekit and tls:
+            _require_reused_livekit_https(tls["_XR_AI_PREPARED_DEV_TLS"])
+        if livekit is not None:
+            if hub is not None and tls:
+                prepared[hub.name] = replace(hub, environment={**hub.environment, **tls})
+            prepared[livekit.name] = replace(
+                livekit, environment={**livekit.environment, **tls},
+                launch_mode="reuse" if reused_livekit else livekit.launch_mode,
+            )
         try:
             for item in processes:
                 cancellation.check()
                 if isinstance(item, Parallel):
-                    to_spawn = [p for p in item.processes if p.launch_mode != "reuse"]
+                    members = [prepared.get(p.name, p) for p in item.processes]
+                    to_spawn = [p for p in members if p.launch_mode != "reuse"]
                     if not to_spawn:
                         continue
                     group: list[_ReadyEntry] = []
@@ -676,6 +966,7 @@ def run_stack(
                         ready_processes_may_exit=allowed_exits, launched=launched,
                     )
                 else:
+                    item = prepared.get(item.name, item)
                     if item.launch_mode == "reuse":
                         continue
                     ready_file = tmpdir / f"{item.name}.ready"
@@ -759,7 +1050,12 @@ def run_stack(
                     name for name in _no_kill
                     if (tmpdir / f"{name}.ready").exists()
                 }
-            _shutdown(launched, no_kill=no_kill)
+            livekit_child = launched.pop(livekit.name, None) if livekit is not None else None
+            try:
+                _shutdown(launched, no_kill=no_kill)
+            finally:
+                if livekit_child is not None:
+                    _shutdown({livekit.name: livekit_child})
 
     if failure_status is not None:
         sys.exit(failure_status)

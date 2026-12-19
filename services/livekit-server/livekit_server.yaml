@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Server settings for `uv run livekit_server --config livekit_server.yaml`.
+# The service generates a signing pair on startup. To supply your own pair,
+# point credentials_file at an owner-only YAML file owned by the service user.
+# It must contain api_key and an api_secret of at least 32 characters.
+# credentials_file: livekit-credentials.yaml
+
+lk_port_ws: 7880    # WebSocket signaling
+lk_port_tcp: 7881   # WebRTC TCP fallback
+lk_port_udp: 7882   # WebRTC UDP media
+# Room for tokens issued by this service.
+# room_name: xr-room
+
+# The listener serves HTTP on loopback without certificate settings.
+# Configure both files to serve HTTPS /token and WSS signaling on this listener.
+# The stock web frontend serves public HTTPS on port 8080.
+# Without --config, livekit_server uses livekit_server/default.yaml.
+# https_host: 0.0.0.0
+# https_port: 7883
+# cert_file: tls/server.crt
+# key_file: tls/server.key
+
+# For NAT deployments, see docs/source/getting_started/networking.md.
+# Skip validation only when external IP discovery is enabled.
+lk_use_external_ip: false
+lk_skip_external_ip_validation: false

@@ -42,6 +42,12 @@ existing services, reuse requirements, replacement behavior, and shutdown
 scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
+Follow the Quickstart's LiveKit section. The stock sample starts LiveKit when
+TCP 7880 is free. If 7880 is in use, a reused server needs HTTPS for tokens and
+signaling on TCP 7883 with the shared development CA. Verify that endpoint and
+record any LiveKit process started separately for this run. Keep keys out of
+chat and logs.
+
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the
 endpoint configuration validated during setup and skip local model startup.
@@ -69,7 +75,9 @@ actions, one interaction from the quickstart, verification status, any
 configuration edits, and how to stop this run. Leave the demo running for the
 user. In the stop instructions, identify the recorded launcher task or PID and
 explain how to send it Ctrl+C (SIGINT) or SIGTERM so it cleans up its children
-when the user is finished.
+when the user is finished. The sample stops the local LiveKit instance it owns.
+For a separately started LiveKit process, include its stop handle and stop it
+after the sample exits. Keep preexisting LiveKit services running.
 
 Give model shutdown instructions from the model-server guide using the launch
 checkout and GPU profile, explaining their whole-stack scope. If services

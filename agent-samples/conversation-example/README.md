@@ -51,7 +51,17 @@ for the edit workflow and to the generated
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html) for
 every checked-in field and example value.
 
+[configured LiveKit setup]: https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server
+
 ## Run
+
+Complete the
+[Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+for automatic LiveKit startup. The sample declares a separate LiveKit service
+that generates signing credentials and issues room tokens. Connect through HTTPS
+port 8080. Keep TCP ports 7880, 7883, and 8080 free for the stock launch.
+
+For an existing LiveKit server, follow the [configured LiveKit setup].
 
 Run all commands from `agent-samples/conversation-example/`. Start the sample’s
 local models first:
@@ -81,16 +91,16 @@ audio, and data-channel traffic, opt in explicitly:
 uv run conversation_example --session-recording
 ```
 
-Open the authenticated web-client URL printed by DeviceIOHub and select
-**Connect**. Choose **Live video** or **On-demand images** under **Camera Mode**,
-then select **Start Microphone** and grant camera and microphone access when
-prompted. After the agent reports ready, say
-“Start talking to me,” then speak questions without a wake phrase.
-Say “Stop talking to me” to close the conversation. Typed questions
-remain available without opening a voice conversation. With `--session-recording`, each connection is recorded under
+Open the web client URL printed by the launcher and select **Connect**. Choose
+**Live video** or **On-demand images** under **Camera Mode**, then select
+**Start Microphone** and grant camera and microphone access when prompted. After
+the agent reports ready, say “Start talking to me,” then speak questions without
+a wake phrase. Say “Stop talking to me” to close the conversation. Typed
+questions remain available without opening a voice conversation. With
+`--session-recording`, each connection is recorded under
 `~/.local/share/xr-ai/captures/conversation-example/` and finalized when the
-participant disconnects or the stack stops. The normal command writes no
-session recording.
+participant disconnects or the stack stops. The normal command writes no session
+recording.
 
 The local models remain running after the sample stops. From this directory,
 stop them with:

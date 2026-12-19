@@ -3,36 +3,18 @@
 
 # DeviceIOHub — reference configuration
 #
-# All available options are listed here. Blank LiveKit credentials generate
-# a fresh pair for this hub run. Optional overrides: LIVEKIT_API_KEY and
-# LIVEKIT_API_SECRET in the environment.
+# All hub options are listed here.
 # Refer to docs/source/getting_started/credentials.md for setup.
 # Copy this file (or a subset of it) to your agent sample directory and
 # edit as needed.  Relative paths are resolved from this file's directory.
 #
 # Run from services/device-io-hub/:
-#   uv run device_io_hub            # auto-discovers this file
+#   uv run device_io_hub  # auto-discovers this file
 #   uv run device_io_hub --config device_io_hub.yaml
-
-# ── LiveKit server ────────────────────────────────────────────────────────────
-api_key:    ""
-api_secret: ""
+# Start LiveKit and its token issuer before running DeviceIOHub.
+lk_internal_url: ws://127.0.0.1:7880        # LiveKit signaling
+lk_token_url: http://127.0.0.1:7883/token   # Loopback token issuer
 room_name:  xr-room
-
-lk_port_ws:  7880   # WebSocket signaling
-lk_port_tcp: 7881   # WebRTC TCP fallback
-lk_port_udp: 7882   # WebRTC UDP media
-
-# Omit to derive the Python room client's loopback URL from lk_port_ws.
-# Set an explicit URL only when the room client needs a different endpoint.
-# lk_internal_url: "ws://127.0.0.1:7880"
-
-# Cloud VMs commonly have a private interface behind a public NAT. Enable
-# STUN-based public-IP discovery so LiveKit advertises a reachable ICE address.
-lk_use_external_ip: false
-# Enable only when the cloud NAT does not support LiveKit's public-IP self-ping
-# validation. Requires lk_use_external_ip: true.
-lk_skip_external_ip_validation: false
 
 # ── Return audio pacing ───────────────────────────────────────────────────────
 # Maximum queued TTS audio per participant. Built-in voice output is paced
@@ -59,16 +41,18 @@ web_server_host:   "0.0.0.0"
 web_server_port:   8080
 # Path is relative to this file's directory.
 web_client_dir:    ../../client-samples/web
+# Independent browser URLs. Use {host} to copy the web page hostname.
+# An omitted value is entered manually on the page. Match the public HTTPS
+# port and token path for every value you supply.
+# web_client_livekit_url: "wss://{host}:7883"
+# web_client_token_url: "https://{host}:7883/token"
+# Optional default signaling port for the Web-XR page.
+# web_client_cloudxr_port: 48322
 # HTTPS is on by default. A stable development root CA and a signed server
-# leaf are auto-generated on first run under ~/.local/share/xr-ai/. Browsers
-# reach LiveKit via the same-origin wss://<host>:web_server_port/rtc proxy.
-# Set web_server_tls: false only when the hub should *not* terminate TLS
-# itself — either a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
-# Tunnel) sits in front and speaks plain http://+ws:// to the hub on the
-# loopback, or you're doing localhost-only dev where browsers grant
-# camera/mic on http://localhost. Supply your own server cert/key with
-# cert_file / key_file. /cert is disabled when DeviceIOHub does not own the
-# root CA:
+# leaf are auto-generated on first run under ~/.local/share/xr-ai/.
+# Set web_server_tls: false when a reverse proxy terminates TLS or the page
+# is served on localhost over HTTP. cert_file and key_file set the hub's
+# certificate. With a supplied certificate, install its CA separately.
 # cert_file: /path/to/server.crt
 # key_file:  /path/to/server.key
 # The auto-generated leaf's SAN covers localhost, the hostname, and every
@@ -78,18 +62,6 @@ web_client_dir:    ../../client-samples/web
 # web_server_extra_sans:
 #   - 203.0.113.7
 #   - hub.example.com
-
-# ── Optional: token server (legacy plain-HTTP entry point) ────────────────────
-enable_token_server: true
-# Bind port for the token server (default 8000). Change it if another service
-# already holds 8000. Under WSL2 mirrored networking, Windows' IP Helper
-# service (iphlpsvc) occupies 8000 and the hub aborts with "[Errno 98] address
-# already in use"; either set a free port here, or add `ignoredPorts=8000`
-# under `[experimental]` in %UserProfile%\.wslconfig and run `wsl --shutdown`.
-# token_server_port: 8000
-# URL advertised by this server's /token response. When omitted, its port
-# follows token_server_port. An explicit URL is used unchanged.
-# token_server_url: "ws://localhost:8000"
 
 # ── Video recording (NVENC, optional) ─────────────────────────────────────────
 # Requires pynvvideocodec.  Frames are encoded via NVENC and written as

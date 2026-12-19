@@ -47,8 +47,8 @@ cloudxr_env:
   NV_DEVICE_PROFILE: auto-webrtc
 
 # ── Ports (do not conflict with LiveKit) ──────────────────────────────────────
-# CloudXR native service:  localhost:49100  (internal)
-# WSS proxy (TLS):         0.0.0.0:48322   (XR clients connect here; WebRTC profiles only)
+# CloudXR Runtime signaling: localhost:49100 (internal)
+# Standalone WSS proxy:    0.0.0.0:48322   (WebRTC profiles only)
 ```
 
 ## Select one client profile
@@ -57,10 +57,10 @@ cloudxr_env:
 choice is exclusive per run: one stack serves either WebRTC clients or native
 clients, not both. Change the profile and restart the stack when switching.
 
-| Client | `NV_DEVICE_PROFILE` | WSS proxy on 48322 |
+| Client | `NV_DEVICE_PROFILE` | Signaling |
 |---|---|---|
-| `client-samples/web-xr/` | `auto-webrtc` | used |
-| `client-samples/ios-visionos/` | `auto-native` | unused |
+| `client-samples/web-xr/` | `auto-webrtc` | WSS on 8080 in XR Render or 48322 for the standalone proxy |
+| `client-samples/ios-visionos/` | `auto-native` | CloudXR native signaling |
 
 The runtime also accepts the legacy device-specific profiles `apple-vision-pro`,
 `ipad-pro`, and `quest3`. Use `auto-webrtc` for the Quest 2/3/3S path documented in the
@@ -77,13 +77,18 @@ dynamically.
   the system `libssl3` and `libbsd0` packages, which Ubuntu installs by default.
 - CloudXR and the DeviceIOHub are **independent stacks**. CloudXR streams
   simulation and render content through the transport selected by the device
-  profile; the hub handles agent media via LiveKit. They share no ports.
-- WebRTC profiles (`auto-webrtc` and `quest3`) start a WSS proxy on port 48322
-  for signaling. Native profiles use a direct native transport and do not need
-  the proxy. To change the proxy port, set `PROXY_PORT` in the process
-  environment, `cloudxr_env`, or the configured env file; the env file wins,
-  followed by the process environment and then `cloudxr_env`. The value must
-  be an integer from 1 to 65535. Configure Web-XR clients to use that same port.
+  profile; the hub handles agent media via LiveKit. XR Render routes both
+  services' web signaling through its web frontend on port 8080.
+- Standalone WebRTC profiles (`auto-webrtc` and `quest3`) start a WSS proxy on
+  port 48322. Native profiles connect directly. To change the standalone proxy
+  port, set `PROXY_PORT` in the configured env file, process environment, or
+  `cloudxr_env`, in that precedence order. Set `cloudXRPort` under
+  `client_defaults` in the frontend YAML to prefill the public port, or enter it
+  in the WebXR client. For a direct DeviceIOHub web server, the equivalent hub
+  key is `web_client_cloudxr_port`. When a frontend serves the WebXR route, set
+  `XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING=1` in the CloudXR process to delegate
+  public WebSockets to that frontend. With the launcher, set it in the CloudXR
+  `Process` environment.
 - After CloudXR is ready, activate its environment to run an OpenXR app against
   it. Run this in a separate terminal each time you start a new shell against a
   running stack:

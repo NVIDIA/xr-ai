@@ -60,6 +60,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.ByteBuffer
@@ -176,9 +177,17 @@ internal class LiveKitBackend(
         tearDown(TeardownPurpose.RECONNECT)
         val generation = connectionGeneration.get()
 
-        if (config.host.isBlank()) throw StreamError.InvalidHost(config.host)
-
-        val wsUrl = "wss://${config.host}:${config.port}"
+        // Signaling requires WSS, including on loopback.
+        val wsUrl = config.liveKitURL?.let {
+            val url = runCatching { URI(it) }.getOrNull()
+            if (url == null || url.scheme != "wss" || url.host == null ||
+                url.userInfo != null || url.port == 0 || url.port > 65535 || url.rawQuery != null || url.fragment != null
+            ) throw StreamError.InvalidLiveKitURL
+            url.toString().trimEnd('/')
+        } ?: run {
+            if (config.host.isBlank()) throw StreamError.InvalidHost(config.host)
+            "wss://${config.host}:${config.port}"
+        }
 
         val token = when {
             !config.token.isNullOrBlank() -> config.token
@@ -907,16 +916,11 @@ internal class LiveKitBackend(
      *
      * Called as `GET <tokenURL>?identity=<identity>`. The endpoint must return
      * either a plain JWT string or `{ "token": "eyJ…" }`.
-     *
-     * Mirrors the web [fetchToken] and Swift [fetchToken] implementations exactly.
      */
     private suspend fun fetchToken(tokenURL: String, identity: String): String =
         withContext(Dispatchers.IO) {
-            val encodedIdentity = URLEncoder.encode(identity, "UTF-8")
-            val separator       = if (tokenURL.contains('?')) '&' else '?'
-            val urlStr          = "$tokenURL${separator}identity=$encodedIdentity"
-
-            val conn = URL(urlStr).openConnection().apply {
+            val (url, displayURL) = tokenRequestURL(tokenURL, identity)
+            val conn = url.openConnection().apply {
                 connectTimeout = 5_000
                 readTimeout    = 5_000
                 (this as? java.net.HttpURLConnection)?.requestMethod = "GET"
@@ -924,15 +928,9 @@ internal class LiveKitBackend(
 
             try {
                 val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code !in 200..299) throw StreamError.TokenFetchFailed(displayURL, "HTTP $code")
 
-                if (code !in 200..299) {
-                    throw StreamError.TokenFetchFailed(
-                        urlStr,
-                        "HTTP $code${if (body.isNotBlank()) ": ${body.take(200)}" else ""}",
-                    )
-                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
 
                 // JSON form: { "token": "eyJ…" }
                 try {
@@ -946,19 +944,11 @@ internal class LiveKitBackend(
                     return@withContext trimmed
                 }
 
-                throw StreamError.TokenFetchFailed(
-                    urlStr,
-                    "Unexpected response body: ${body.take(200)}",
-                )
+                throw StreamError.TokenFetchFailed(displayURL, "Response did not include a token")
             } catch (e: StreamError) {
                 throw e
-            } catch (e: Exception) {
-                // Surface the underlying failure (DNS, ConnectException, SSL, …) — the
-                // generic "Token fetch failed" was useless for debugging.
-                throw StreamError.TokenFetchFailed(
-                    urlStr,
-                    "${e.javaClass.simpleName}: ${e.message ?: "no message"}",
-                )
+            } catch (e: java.io.IOException) {
+                throw StreamError.TokenFetchFailed(displayURL, e.javaClass.simpleName)
             } finally {
                 conn.disconnect()
             }
@@ -967,6 +957,22 @@ internal class LiveKitBackend(
     // ── Constants ──────────────────────────────────────────────────────────────
 
     companion object {
+
+        internal fun tokenRequestURL(tokenURL: String, identity: String): Pair<URL, String> {
+            val tokenUri = runCatching { URI(tokenURL) }.getOrNull()
+            if (tokenUri == null || tokenUri.scheme != "https" || tokenUri.host == null ||
+                tokenUri.userInfo != null || tokenUri.port == 0 || tokenUri.port > 65535 ||
+                tokenUri.fragment != null
+            ) throw StreamError.InvalidTokenURL
+            val displayURL = "${tokenUri.scheme}://${tokenUri.rawAuthority}${tokenUri.rawPath}"
+            val encodedIdentity = URLEncoder.encode(identity, "UTF-8")
+            val query = tokenUri.rawQuery.orEmpty().split('&').filter { param ->
+                param.isNotEmpty() && java.net.URLDecoder.decode(param.substringBefore('='), "UTF-8") != "identity"
+            }
+            val queryWithIdentity = (query + "identity=$encodedIdentity").joinToString("&")
+            return URL("$displayURL?$queryWithIdentity") to displayURL
+        }
+
         /** Reserved LiveKit topic for internal agent status messages. Matches web and Swift. */
         private const val AGENT_STATUS_TOPIC = "_agent.status"
         private const val FILE_STREAM_TOPIC = "_streamkit.file"

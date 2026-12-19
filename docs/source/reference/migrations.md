@@ -17,6 +17,92 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Standalone LiveKit service
+
+Before updating, stop the old sample or hub so it releases its LiveKit container
+and signaling port. Stock sample commands start LiveKit automatically. The
+standalone service generates its own signing credentials and issues participant
+tokens on TCP 7883. Stock samples use HTTPS port 8080 for the page, client
+tokens and signaling. For independent endpoints, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` setup. Start the
+external services first, set their launch modes to `reuse` in
+{ref}`services.toml <sample-service-configuration>`, and pass `--hub-config` for
+the hub YAML. The sample starts services using their own defaults. To customize
+LiveKit started by the sample, set `livekit.config` to a LiveKit YAML. The
+sample starts only when that configuration's `room_name` matches the hub YAML's
+`room_name` and the hub's `lk_internal_url` and `lk_token_url` point to that
+LiveKit on loopback. Copied orchestrators declare LiveKit before the hub and the
+web frontend last, and pass their processes through `configure_sample_services`
+to read `services.toml`.
+
+Move `lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip` and
+`lk_skip_external_ip_validation` to the LiveKit server configuration. Remove
+`api_key`, `api_secret`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` from the hub
+configuration and environment. Put the pair in the issuer or the bundled
+service's private `credentials_file`. Replace SDK calls to `make_client_token`
+with issuer requests and omit those credential arguments from
+`LiveKitConnectorConfig`. Without `lk_token_url`, the hub requests its own token
+from `http://127.0.0.1:7883/token` using the same GET request format as the
+clients. Stock samples use HTTPS on that port with the prepared development
+certificate. Upgrade a separately running hub along with the bundled issuer. See
+{ref}`existing-livekit-server` for the issuer contract.
+
+DeviceIOHub can still serve a page, public connection settings and the
+development CA when requested in a deployment's hub YAML. Stock samples use the
+web frontend for those assets. The hub no longer serves `/rtc`, `/rtc/validate`,
+`/rtc/v1/validate` or `/token`. Remove `enable_token_server`,
+`token_server_host`, `token_server_port`, `token_server_url` and `browser_dir`
+from hub YAML and Python calls to `LiveKitConnectorConfig`. The hub rejects YAML
+with any of these keys, and Python raises `TypeError` for the retired arguments.
+Use `web_client_dir` for browser assets and replace old hub URLs with reachable
+LiveKit and issuer addresses. A stock sample automatically provides the public
+routes on port 8080. The C++ sample can use `--secure --port 8080` with a
+pre-issued JWT.
+
+Web and WebXR load endpoints from `connection-config.json`. The stock sample
+uses one HTTPS origin on 8080 for the page, tokens, and signaling. The old TCP
+48322 WebXR proxy rule can be removed for this stock path. Native CloudXR still
+uses its own ports. A separately hosted page needs a token issuer that allows
+its origin, such as the standalone LiveKit HTTPS service on 7883. Use `host`,
+`port`, `web_client_dir` and `client_defaults` in the frontend YAML to change
+the public listener, files and prefilled endpoints. Set WebXR's `cloudXRPort` to
+the public port that serves the WebXR WebSocket route.
+
+On Android, iOS, and visionOS, enter the full LiveKit and token URLs for the
+deployment. At `192.168.1.100`, a stock sample uses
+`wss://192.168.1.100:8080` for LiveKit, `https://192.168.1.100:8080` for
+**Hub URL**, and `https://192.168.1.100:8080/token` for **Token URL**. A pasted
+JWT can replace the token URL.
+
+On Apple, an upgrade from legacy Host and Port settings retains the Hub URL
+and fills any unset LiveKit and token URLs from that address. For a custom
+deployment, update the resulting endpoints as needed.
+
+Stock sample web settings now live in the frontend YAML. Move
+`web_server_extra_sans` to `extra_sans`, and replace `web_server_tls: false` in
+the stock hub YAML with `development_tls: false` in the frontend YAML. For your
+own frontend certificate, set `cert_file` and `key_file` and turn off
+`development_tls`. Paths resolve relative to the frontend YAML. A launch that
+starts the web frontend, including one with `--hub-config`, stops if the
+disabled hub web server still has those web settings. Set
+`web-frontend.launch_mode = "reuse"` in the sample's `services.toml` when the
+deployment serves the page. Set the browser endpoints under `client_defaults` to
+match the deployment. For a custom hub that serves the page, set the hub's
+`web_client_livekit_url`, `web_client_token_url` and `web_client_cloudxr_port`
+as needed. See {ref}`tls-for-the-web-client` for token and certificate options.
+
+StreamKit's host-only secure configuration uses port 8080 in JavaScript,
+Swift, and Kotlin. Set an explicit port or complete signaling URL when
+connecting to another endpoint. In JavaScript, keep `secure: false` for
+existing plaintext configurations; the plaintext default port is 7880.
+
+Native token URLs require HTTPS and platform certificate trust, including on
+loopback. Exhaustive Swift `StreamError` switches need cases for
+`invalidLiveKitURL` and `invalidTokenURL`. The `tokenFetchFailed` case carries
+optional HTTP status or network error detail. Patterns that bind its URL must
+also match the detail. Kotlin `when` expressions on `StreamError` need
+`InvalidLiveKitURL` and `InvalidTokenURL` cases.
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

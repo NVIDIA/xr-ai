@@ -40,7 +40,17 @@ separate implementation. Refer to the
 [evaluation reference](https://nvidia.github.io/xr-ai/latest/reference/procedure-capture-guide.html#local-model-guide-evaluation)
 for commands, coverage, and result interpretation.
 
+[configured LiveKit setup]: https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html#configured-livekit-server
+
 ## Run
+
+Complete the
+[Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
+for automatic LiveKit startup. The sample declares a separate LiveKit service
+that generates signing credentials and issues room tokens. Connect through HTTPS
+port 8080. Keep TCP ports 7880, 7883, and 8080 free for the stock launch.
+
+For an existing LiveKit server, follow the [configured LiveKit setup].
 
 Run all commands from `agent-samples/procedure-capture-guide/`. Start the sample's model
 servers and wait for them to report ready:
@@ -63,17 +73,16 @@ Alternatively, use the installed entry point:
 uv run procedure_capture_guide --mode capture
 ```
 
-Open the authenticated web-client URL printed by the hub and connect. Enable
-the microphone and use live video or on-demand image capture. Say **start
-capture**, narrate the demonstration, then say **stop capture**. Repeat
-these commands to record another task without reconnecting. The worker announces
-"Capture started." and "Capture stopped." Media-quality notifications can be
-spoken during recording; finalization is silent.
-Before recording, optionally say **check setup** for a spoken frame-rate
-and resolution report. See the
+Open the web client URL printed by the launcher and connect. Enable the
+microphone and use live video or on-demand image capture. Say **start capture**,
+narrate the demonstration, then say **stop capture**. Repeat these commands to
+record another task without reconnecting. The worker announces "Capture
+started." and "Capture stopped." Media-quality notifications can be spoken
+during recording; finalization is silent. Before recording, optionally say
+**check setup** for a spoken frame-rate and resolution report. See the
 [media-check reference](https://nvidia.github.io/xr-ai/latest/reference/procedure-capture-guide.html#optional-setup-check-and-recording-alerts).
-On connection, the worker explains the commands once.
-Other speech while idle does not trigger a reply.
+On connection, the worker explains the commands once. Other speech while idle
+does not trigger a reply.
 
 Recorded procedures are saved under
 `artifacts/sessions/<session-id>/` (frames, captions,

@@ -102,3 +102,14 @@ class TestVerboseFlag:
     def test_verbose_flag_accepted(self, tmp_path, monkeypatch):
         monkeypatch.setenv("XR_AI_VERBOSE", "1")
         setup_logging("verbose-proc")  # must not raise
+
+
+def test_setup_logging_drops_websocket_handshake_debug_with_room_tokens(tmp_path, monkeypatch):
+    monkeypatch.setenv("XR_AI_LOG_ROOT", str(tmp_path))
+    path = setup_logging("web-frontend")
+    logging.getLogger("websockets.client").debug("Authorization: Bearer private-room-token")
+    logging.getLogger("websockets.client").warning("Connection failed")
+    logger.complete()
+    contents = path.read_text()
+    assert "Connection failed" in contents
+    assert "private-room-token" not in contents

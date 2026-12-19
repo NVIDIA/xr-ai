@@ -262,6 +262,19 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 ### Utilities
 
+#### `xr-ai-dev-tls` — [`utils/xr-ai-dev-tls/`](utils/xr-ai-dev-tls/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `cryptography>=42.0`
+  - `loguru`
+  - `pyyaml>=6.0`
+- Optional dependency groups: none
+- Commands:
+  - `check_hub_web_settings` → `xr_ai_dev_tls.__main__:run`
+
 #### `xr-ai-gpu` — [`utils/xr-ai-gpu/`](utils/xr-ai-gpu/)
 
 - Python: `>=3.11,<3.15`
@@ -278,6 +291,20 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `hatchling`
 - Runtime dependencies:
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
+- Optional dependency groups: none
+- Commands: none
+
+#### `xr-ai-livekit-http` — [`utils/xr-ai-livekit-http/`](utils/xr-ai-livekit-http/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
+  - `livekit-api>=1.0`
+  - `loguru`
+  - `xr-ai-web-proxy` → [`xr-ai-web-proxy`](utils/xr-ai-web-proxy/) (local, editable)
 - Optional dependency groups: none
 - Commands: none
 
@@ -338,6 +365,18 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands: none
 
+#### `xr-ai-web-proxy` — [`utils/xr-ai-web-proxy/`](utils/xr-ai-web-proxy/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `loguru`
+  - `websockets>=15.0`
+- Optional dependency groups: none
+- Commands: none
+
 ### Services
 
 #### `clef-server` — [`services/clef-server/`](services/clef-server/)
@@ -389,20 +428,16 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
-  - `pyjwt>=2.15.1`
-  - `urllib3>=2.8.0`
   - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `pyzmq>=27.0`
   - `livekit>=1.1.16`
-  - `livekit-api>=1.0`
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `httpx>=0.27`
-  - `websockets>=12.0`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
-  - `cryptography>=42.0`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
   - `PyNvVideoCodec>=2.2`
 - Optional dependency groups: none
 - Commands:
@@ -437,6 +472,24 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands:
   - `embedding_server` → `embedding_server.__main__:run`
+
+#### `xr-ai-livekit-server` — [`services/livekit-server/`](services/livekit-server/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
+  - `loguru`
+  - `pyyaml>=6.0`
+  - `uvicorn[standard]>=0.29`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `livekit_server` → `livekit_server.__main__:run`
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
@@ -675,6 +728,24 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands:
   - `vlm_server` → `vlm_server.__main__:run`
+
+#### `xr-ai-web-frontend` — [`services/web-frontend/`](services/web-frontend/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
+  - `loguru`
+  - `pyyaml>=6.0`
+  - `uvicorn[standard]>=0.29`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-web-proxy` → [`xr-ai-web-proxy`](utils/xr-ai-web-proxy/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `web_frontend` → `web_frontend.__main__:run`
 
 ### Agent samples
 
@@ -1009,6 +1080,10 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-voice` → [`xr-ai-voice`](agent-sdk/xr-ai-voice/) (local, editable)
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
+  - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
+  - `xr-ai-web-frontend` → [`xr-ai-web-frontend`](services/web-frontend/) (local, editable)
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
@@ -1016,6 +1091,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `xr-ai-vllm` → [`xr-ai-vllm`](utils/xr-ai-vllm/) (local, editable)
+  - `xr-ai-web-proxy` → [`xr-ai-web-proxy`](utils/xr-ai-web-proxy/) (local, editable)
   - `xr-render-demo-eval` → [`xr-render-demo-eval`](agent-samples/xr-render-demo/eval/) (local, editable)
   - `xr-render-demo-worker` → [`xr-render-demo-worker`](agent-samples/xr-render-demo/worker/) (local, editable)
   - `xr-render-scene` → [`xr-render-scene`](agent-samples/xr-render-demo/scene/) (local, editable)
@@ -1075,20 +1151,25 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `clef-server` → [`clef-server`](services/clef-server/) (local, editable)
     - `cloudxr-runtime` → [`cloudxr-runtime`](services/cloudxr-runtime/) (local, editable)
     - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
+    - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
     - `magpie-tts-server` → [`magpie-tts-server`](services/magpie-tts/) (local, editable)
     - `xr-openxr-service` → [`xr-openxr-service`](services/openxr-service/) (local, editable)
     - `pocket-tts-server` → [`pocket-tts-server`](services/pocket-tts/) (local, editable)
     - `xr-rag-service` → [`xr-rag-service`](services/rag-service/) (local, editable)
     - `stt-server` → [`stt-server`](services/stt-server/) (local, editable)
     - `xr-video-memory-service` → [`xr-video-memory-service`](services/video-memory-service/) (local, editable)
+    - `xr-ai-web-frontend` → [`xr-ai-web-frontend`](services/web-frontend/) (local, editable)
     - `xr-ai-tests` → [`xr-ai-tests`](tests/) (local, editable)
+    - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
     - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
     - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+    - `xr-ai-livekit-http` → [`xr-ai-livekit-http`](utils/xr-ai-livekit-http/) (local, editable)
     - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
     - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
     - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
     - `xr-ai-vllm` → [`xr-ai-vllm`](utils/xr-ai-vllm/) (local, editable)
     - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
+    - `xr-ai-web-proxy` → [`xr-ai-web-proxy`](utils/xr-ai-web-proxy/) (local, editable)
   - `vllm`:
     - `embedding-server` → [`embedding-server`](services/embedding-server/) (local, editable)
     - `nemotron-omni-llm-server` → [`nemotron-omni-llm-server`](services/nemotron-omni-llm/) (local, editable)
@@ -1165,7 +1246,17 @@ Keep non-obvious fan-out in the same change:
 ## Dependency rules (enforced)
 
 - `utils/xr-ai-gpu/` has zero runtime dependencies and uses only the standard library.
-- `utils/xr-ai-launcher/` depends only on `xr-ai-gpu`; neither pulls in service dependencies.
+- `utils/xr-ai-launcher/` depends on `xr-ai-gpu` alone. It runs development TLS
+  preparation, frontend preflight and the frontend itself in subprocesses from
+  the web frontend project. The hub web-settings check uses the DeviceIOHub
+  environment.
+- `utils/xr-ai-dev-tls/` depends only on `cryptography`, `loguru`, and `pyyaml`.
+- `utils/xr-ai-livekit-http/` depends only on `fastapi`, `httpx`, `livekit-api`,
+  `loguru`, and `xr-ai-web-proxy`. It imports no service packages.
+- `utils/xr-ai-web-proxy/` depends only on `fastapi`, `loguru`, and
+  `websockets`.
+- `services/web-frontend/` uses `xr-ai-web-proxy` for WebSocket routing and
+  imports no DeviceIOHub, LiveKit, or CloudXR package.
 - `utils/xr-ai-logging/` depends only on `loguru`.
 - `utils/xr-ai-vllm/` depends only on `xr-ai-launcher`. Adding other dependencies would
   defeat docker mode by pulling vLLM-side packages into the wrapper environment.

@@ -22,6 +22,10 @@ dependencies = [
     "xr-ai-voice",
     "xr-ai-web-events",
     "device-io-hub",
+    "xr-ai-livekit-server",
+    "xr-ai-web-frontend",
+    "xr-ai-dev-tls",
+    "xr-ai-livekit-http",
     "xr-ai-launcher",
     "xr-ai-gpu",
     "xr-ai-model-server-stack",
@@ -29,6 +33,7 @@ dependencies = [
     "xr-ai-vad",
     "xr-ai-voicegate",
     "xr-ai-vllm",
+    "xr-ai-web-proxy",
     "xr-render-demo-eval",
     "xr-render-demo-worker",
     "xr-render-scene",
@@ -64,11 +69,16 @@ xr-ai-tools           = { path = "../agent-sdk/xr-ai-tools",            editable
 xr-ai-voice           = { path = "../agent-sdk/xr-ai-voice",            editable = true }
 xr-ai-web-events      = { path = "../agent-sdk/xr-ai-web-events",       editable = true }
 device-io-hub          = { path = "../services/device-io-hub",             editable = true }
+xr-ai-livekit-http     = { path = "../utils/xr-ai-livekit-http",        editable = true }
+xr-ai-dev-tls          = { path = "../utils/xr-ai-dev-tls",             editable = true }
+xr-ai-livekit-server  = { path = "../services/livekit-server",           editable = true }
 xr-ai-launcher        = { path = "../utils/xr-ai-launcher",             editable = true }
 xr-ai-logging         = { path = "../utils/xr-ai-logging",              editable = true }
 xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable = true }
 xr-ai-voicegate       = { path = "../utils/xr-ai-voicegate",            editable = true }
 xr-ai-vllm            = { path = "../utils/xr-ai-vllm",                 editable = true }
+xr-ai-web-frontend    = { path = "../services/web-frontend",            editable = true }
+xr-ai-web-proxy       = { path = "../utils/xr-ai-web-proxy",            editable = true }
 xr-render-demo-eval   = { path = "../agent-samples/xr-render-demo/eval",   editable = true }
 xr-render-demo-worker = { path = "../agent-samples/xr-render-demo/worker", editable = true }
 xr-render-scene       = { path = "../agent-samples/xr-render-demo/scene",  editable = true }
@@ -99,14 +109,18 @@ markers = [
 branch = true
 source_pkgs = [
     "device_io_hub",
+    "livekit_server",
     "openxr_service",
     "rag_service",
     "speaker_stt",
     "stt_server",
     "video_memory_service",
+    "web_frontend",
     "xr_ai_conversation",
+    "xr_ai_dev_tls",
     "xr_ai_hub",
     "xr_ai_launcher",
+    "xr_ai_livekit_http",
     "xr_ai_gpu",
     "xr_ai_logging",
     "xr_ai_model_server_stack",
@@ -119,6 +133,7 @@ source_pkgs = [
     "xr_ai_voice",
     "xr_ai_voicegate",
     "xr_ai_web_events",
+    "xr_ai_web_proxy",
 ]
 
 [tool.coverage.report]

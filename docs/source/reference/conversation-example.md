@@ -52,18 +52,20 @@ paths resolve from the launch directory; omitting the option uses the sample's
 health on loopback for a supervisor. Refer to the generated
 {doc}`command reference <command-line>` for the sample's options.
 
-The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
-starts passive session capture; capture is disabled by default. The
-`yaml/models.json` profile configures client adapters and endpoints for
-Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), Pocket TTS, and
-the sample's pinned Clef decision endpoint. `yaml/voice_gate.yaml` requires the
-speaker-conditioned multi-talker STT service at `127.0.0.1:8102`; the local
-model-server stack configures that service's models and GPU placement. The LLM adapter
-enables Omni reasoning with a 4096-token soft reasoning hint and a 4608-token
-total output limit. Start those endpoints together with
-the sample's local model-server stack. The worker checks LLM, Clef, and VLM
-health and waits for the required speaker STT service before opening the voice
-session; readiness does not send an inference request through the VLM.
+The orchestrator starts LiveKit, DeviceIOHub, the worker, and the web frontend
+as separate processes. Use {ref}`sample-service-configuration` when the
+deployment runs those services. Passing `--session-recording` also starts
+passive session capture. The `yaml/models.json` profile configures client
+adapters and endpoints for Nemotron-3 Nano Omni (answering), Cosmos3 Nano
+Reasoner (VLM), Pocket TTS, and the sample's pinned Clef decision endpoint.
+`yaml/voice_gate.yaml` requires the speaker-conditioned multi-talker STT service
+at `127.0.0.1:8102`; the local model-server stack configures that service's
+models and GPU placement. The LLM adapter enables Omni reasoning with a
+4096-token soft reasoning hint and a 4608-token total output limit. Start those
+endpoints together with the sample's local model-server stack. The worker checks
+LLM, Clef, and VLM health and waits for the required speaker STT service before
+opening the voice session; readiness does not send an inference request through
+the VLM.
 
 `VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
 and cleanup. It publishes accepted speech and typed text as a participant-scoped
@@ -348,7 +350,7 @@ layout works without command-line configuration arguments.
 | `yaml/conversation_example_worker.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | LLM/VLM/STT/TTS/Clef adapters, endpoints, and conversation generation defaults |
-| `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and URLs, web client settings |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
 | `worker/conversation_example_worker/prompts/system.txt` | Default VLM instruction |
 

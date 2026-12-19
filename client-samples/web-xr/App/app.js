@@ -16,7 +16,7 @@
 import { CloudXRStream } from '/App/cloudxr.js';
 import {
   $,
-  createBaseModel, renderBase,
+  createBaseModel, loadConnectionDefaults, cloudXRConnectionOptions, renderBase,
   enumerateCameras  as _enumerateCameras,
   connect           as _connect,
   disconnect        as _disconnect,
@@ -26,20 +26,20 @@ import {
   stopCamera        as _stopCamera,
   setCameraMode     as _setCameraMode,
   sendCustom        as _sendCustom,
-  wireBaseEvents,
+  wireBaseEvents, wireCertificateLink,
 } from '/App/core.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Model state — base fields + XR extensions
 // ─────────────────────────────────────────────────────────────────────────────
 
-// createBaseModel() picks the right host/port/secure from window.location.
-// We only add the XR-specific fields here.
 const model = {
   ...createBaseModel(),
   // CloudXR state
   xrHost:  window.location.hostname || 'localhost',
-  xrPort:  48322,
+  xrPort:  '',
+  xrConfiguredPort: null,
+  xrSameOriginOnly: false,
   /** @type {'idle'|'connecting'|'streaming'|'stopping'|'error'} */
   xrState: 'idle',
   /** @type {string|null} */
@@ -49,6 +49,7 @@ const model = {
 // Singleton CloudXR wrapper — created in wireEvents().
 /** @type {CloudXRStream|null} */
 let xrStream = null;
+let xrCertificateLink = null;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Error toast
@@ -172,16 +173,13 @@ function render() {
   xrHostInput.closest('.field-row')?.classList.toggle('dimmed', xrInputsDisabled);
   xrPortInput.closest('.field-row')?.classList.toggle('dimmed', xrInputsDisabled);
 
-  const xrCertLink = $('xr-cert-link');
-  if (xrCertLink) {
-    const certHost = (model.xrHost || '').trim() || window.location.hostname || 'localhost';
-    const certPort = Number(model.xrPort) || 48322;
-    const url = `https://${certHost}:${certPort}/`;
-    if (xrCertLink.href !== url) {
-      xrCertLink.href = url;
-      _setCertAccepted(false);
-      verifyCert(url);
-    }
+  if (xrCertificateLink) {
+    const { host, port, certificate } = cloudXRConnectionOptions(
+      window.location, model.xrConfiguredPort, model.xrHost, model.xrPort, model.xrSameOriginOnly,
+    );
+    const url = certificate === 'separate' ? `https://${host}:${port}/` : '';
+    $('xr-host-hint').hidden = certificate !== 'page-host';
+    if (xrCertificateLink.setURL(url)) xrCertificateLink.check();
   }
 
   if (xrActive) {
@@ -204,48 +202,19 @@ function render() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CloudXR cert verification
-// ─────────────────────────────────────────────────────────────────────────────
-
-let _certAcceptedUrl = null;
-let _certVerifyAbort = null;
-
-function _setCertAccepted(accepted) {
-  const hint = $('xr-cert-hint');
-  const link = $('xr-cert-link');
-  if (!hint || !link) return;
-  if (accepted) {
-    hint.classList.add('cert-accepted');
-    link.textContent = '✓ CloudXR cert accepted';
-  } else {
-    hint.classList.remove('cert-accepted');
-    link.textContent = 'accept the CloudXR cert';
-  }
-}
-
-async function verifyCert(url) {
-  if (_certVerifyAbort) _certVerifyAbort.abort();
-  _certVerifyAbort = new AbortController();
-  try {
-    await fetch(url, { mode: 'no-cors', signal: _certVerifyAbort.signal });
-    _certAcceptedUrl = url;
-    _setCertAccepted(true);
-  } catch (err) {
-    if (err?.name === 'AbortError') return;
-    if (_certAcceptedUrl === url) _certAcceptedUrl = null;
-    _setCertAccepted(false);
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // XR actions
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function startXR() {
   if (!xrStream) return;
   model.xrError = null;
-  const host = model.xrHost.trim() || window.location.hostname || 'localhost';
-  const port = Number(model.xrPort) || 48322;
+  const { host, port, certificate } = cloudXRConnectionOptions(
+    window.location, model.xrConfiguredPort, model.xrHost, model.xrPort, model.xrSameOriginOnly,
+  );
+  if (certificate === 'page-host') {
+    showError($('xr-host-hint').textContent.trim());
+    return;
+  }
   try {
     await xrStream.startXR(host, port);
   } catch (err) {
@@ -267,11 +236,7 @@ async function stopXR() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function wireEvents() {
-  // Re-verify CloudXR cert when the user returns from accepting it in a new tab.
-  window.addEventListener('focus', () => {
-    const link = $('xr-cert-link');
-    if (link?.href) verifyCert(link.href);
-  });
+  xrCertificateLink = wireCertificateLink('xr', 'CloudXR');
 
   wireBaseEvents(model, {
     connect, disconnect, startAudio, stopAudio,
@@ -283,9 +248,10 @@ function wireEvents() {
   const xrPortInput = $('xr-port-input');
   xrHostInput.value = model.xrHost;
   xrPortInput.value = model.xrPort;
+  xrPortInput.placeholder = String(model.xrPort);
 
   xrHostInput.addEventListener('input', (e) => { model.xrHost = e.target.value; render(); });
-  xrPortInput.addEventListener('input', (e) => { model.xrPort = Number(e.target.value) || 48322; render(); });
+  xrPortInput.addEventListener('input', (e) => { model.xrPort = e.target.value; render(); });
 
   xrStream = new CloudXRStream({
     canvasId: 'xr-canvas',
@@ -314,6 +280,15 @@ function wireEvents() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap
 // ─────────────────────────────────────────────────────────────────────────────
+
+try {
+  const config = await loadConnectionDefaults(model);
+  model.xrConfiguredPort = config?.cloudXRPort ?? null;
+  model.xrSameOriginOnly = config?.cloudXRSameOrigin === true;
+} catch (error) {
+  showError(error instanceof Error ? error.message : String(error));
+}
+model.xrPort = cloudXRConnectionOptions(window.location, model.xrConfiguredPort, model.xrHost, '').port;
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => { wireEvents(); render(); });

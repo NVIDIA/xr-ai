@@ -16,7 +16,7 @@
 
 import {
   $,
-  createBaseModel, renderBase,
+  createBaseModel, loadConnectionDefaults, renderBase,
   enumerateCameras  as _enumerateCameras,
   connect           as _connect,
   disconnect        as _disconnect,
@@ -188,6 +188,12 @@ function connect()          {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap
 // ─────────────────────────────────────────────────────────────────────────────
+
+try {
+  await loadConnectionDefaults(model);
+} catch (error) {
+  showError(error instanceof Error ? error.message : String(error));
+}
 
 wireBaseEvents(model, {
   connect, disconnect, startAudio, stopAudio,

@@ -25,7 +25,7 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from xr_ai_launcher import Process, run_stack
+from xr_ai_launcher import Process, configure_sample_services, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
@@ -48,6 +48,8 @@ def _build_processes(
     ]
     if capture:
         processes.insert(1, _CAPTURE_PROCESS)
+    processes.insert(0, Process("livekit", "../../services/livekit-server", "livekit_server"))
+    processes.append(Process("web-frontend", "../../services/web-frontend", "web_frontend"))
     return processes
 
 
@@ -77,7 +79,7 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help="use hub YAML instead of the sample default (relative to launch directory)")
+                        help="use hub YAML (relative to launch directory)")
     parser.add_argument("--health-port", type=int, metavar="PORT",
                         help="serve stack process health on loopback PORT (1–65535; disabled by default)")
     return parser
@@ -99,8 +101,10 @@ def run(argv: Sequence[str] | None = None) -> None:
         guide_path = str((_BASE / Path(args.guide_path).expanduser()).resolve())
     setup_logging("orchestrator", namespace="procedure-capture-guide")
     if args.mode == "capture" and args.output_root is None:
-        run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+        processes = _build_processes(
+            capture=args.session_recording, hub_config=hub_config,
+        )
+        run_stack(configure_sample_services(processes, _BASE), _BASE, health_port=args.health_port)
         return
     # Pass the override without rewriting the user's YAML or relocating its
     # relative model and voice configuration paths. Keep it until workers exit.
@@ -112,8 +116,10 @@ def run(argv: Sequence[str] | None = None) -> None:
             "guide_path": guide_path,
             "output_root": str(args.output_root.expanduser().resolve()) if args.output_root is not None else None,
         }), encoding="utf-8")
-        run_stack(_build_processes(worker_config=request, capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+        processes = _build_processes(
+            worker_config=request, capture=args.session_recording, hub_config=hub_config,
+        )
+        run_stack(configure_sample_services(processes, _BASE), _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":

@@ -188,11 +188,13 @@ The copied `model-servers/` directory is an application-owned preset if you
 choose to maintain it; the commands below reuse the repository's Conversation
 stack without changing its configuration.
 
-The copied DeviceIOHub YAML leaves credentials blank, so the hub generates a
-fresh pair at startup. To use a fixed pair, set `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` in the launch environment. Never put actual keys or tokens
-in source files. Refer to {doc}`/getting_started/credentials` for the supported
-credential sources.
+The copied launcher {ref}`starts LiveKit <start-livekit-server>` as a separate
+process. For an existing deployment, configure `lk_internal_url` and
+`lk_token_url` in the hub YAML and pass it with `--hub-config`. Set
+`livekit.launch_mode = "reuse"` in
+{ref}`services.toml <sample-service-configuration>`, and set
+`web-frontend.config` to a frontend YAML with the deployment's browser URLs and
+forwarding routes. See {ref}`existing-livekit-server` for the issuer contract.
 
 Frame selection and vision inference use separate public paths: import
 live-frame selection from `xr_ai_tools.current_frame` and image inference from
@@ -238,12 +240,11 @@ After the selected model environment is ready, start the application from
 uv --config-file ../../uv.toml run my_app
 ```
 
-Open the full web-client URL printed by DeviceIOHub, including its scheme and
-port. For a client on another device, replace `localhost` with the XR AI host's
-IP address or hostname reachable by that device. HTTPS is enabled by default.
-Refer to {ref}`tls-for-the-web-client` for certificate trust on the client
-device and {ref}`web-client-empty-response` if the browser reports an empty
-response.
+Open the web client URL printed by the launcher. For a client on another device,
+replace `localhost` with the XR AI host's IP address or hostname reachable by
+that device. HTTPS is enabled by default. Refer to {ref}`tls-for-the-web-client`
+for certificate trust on the client device and {ref}`web-client-empty-response`
+if the browser reports an empty response.
 
 For the copied voice-and-vision application, select **Connect**, grant camera
 and microphone access, choose **On-demand images** or **Live video** under

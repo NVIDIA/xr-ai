@@ -67,6 +67,7 @@ export async function load(url, context, nextLoad) {
       source: `
         export const $ = id => globalThis.__elements.get(id);
         export const createBaseModel = () => globalThis.__appBaseModel;
+        export const loadConnectionDefaults = async () => {};
         export const renderBase = () => {};
         export const enumerateCameras = async () => {};
         export const connect = async () => {};

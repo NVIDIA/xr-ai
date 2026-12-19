@@ -1538,7 +1538,7 @@ def test_cli_selects_guide_with_independent_session_recording(
     spec.loader.exec_module(main)
     requests = []
     extra = ["--session-recording"] if session_recording else []
-    expected = ["hub", "capture", "worker"] if session_recording else ["hub", "worker"]
+    expected = ["livekit", "hub", *(["capture"] if session_recording else []), "worker", "web-frontend"]
     selected = (str(write_guide(tmp_path, document, "external guide.yaml")) if external
                 else "example-guides/tea-making/guide.yaml")
     expected_path = Path(selected) if external else _SAMPLE / selected
@@ -1549,16 +1549,20 @@ def test_cli_selects_guide_with_independent_session_recording(
 
     def launch(processes, base, *, health_port):
         assert health_port is None
+        assert processes[0].command == "livekit_server"
+        assert processes[-1].command == "web_frontend"
+        assert processes[-1].config is None
         assert [p.name for p in processes] == expected
-        assert processes[-1].command == "procedure_capture_guide_worker"
-        requests.append(json.loads(processes[-1].config.read_text()))
-        config = load_config(processes[-1].config)
+        worker = next(p for p in processes if p.name == "worker")
+        assert worker.command == "procedure_capture_guide_worker"
+        requests.append(json.loads(worker.config.read_text()))
+        config = load_config(worker.config)
         assert config.mode == "guide" and config.capture is None
         assert config.guide.guide_path == configured_path
         assert load_guide(config.guide.guide_path).path == expected_path
         assert config.voice_gate_yaml == _SAMPLE / "yaml/voice_gate.yaml"
         if session_recording:
-            recorder = processes[1]
+            recorder = next(p for p in processes if p.name == "capture")
             assert recorder.command == "device_io_capture"
             settings = yaml.safe_load((_SAMPLE / recorder.config).read_text())
             assert settings["session_mode"] == "participant"
@@ -1587,7 +1591,7 @@ def test_launcher_expands_home_guide_paths(monkeypatch, tmp_path, selection):
     requests = []
 
     def launch(processes, _base, **_kwargs):
-        requests.append(json.loads(processes[-1].config.read_text()))
+        requests.append(json.loads(next(p for p in processes if p.name == "worker").config.read_text()))
 
     monkeypatch.setattr(main, "run_stack", launch)
     main.run(["--mode", "guide", selection])

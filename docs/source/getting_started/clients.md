@@ -234,39 +234,65 @@ telemetry service is involved.
 (the-connect-flow)=
 ## Shared connection flow
 
-The hub prints a URL, room, development token, and web-client URL at startup.
-Browser, Android, and Apple clients connect to the hub's web-server port `8080`,
-which proxies LiveKit on the same origin. The native C++ client also supports
-this TLS path with `--secure --port 8080`. Its port 7880 default is a plaintext
-direct-debugging exception; restrict it to the XR AI host or a trusted source
-subnet as described in {doc}`networking`.
+A sample with automatic LiveKit startup can serve clients on the network. With
+an existing server, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` setup.
 
-A client may paste the printed 24-hour development JWT or fetch a shorter-lived
-token from:
+For a stock sample, open the page at `https://<host>:8080`. The browser fetches
+a token from `https://<host>:8080/token` and connects to `wss://<host>:8080`.
+Android and Apple clients take these values in their connection settings. The
+native C++ client takes a pre-issued JWT and can use `--secure --port 8080`.
 
-```text
-GET https://<host>:8080/token?identity=<identity>
-```
-
-The response is a JSON object containing `token`, `room`, and `url`. StreamKit
-token fetchers also accept a plain JWT response. The room is encoded in the
-token; clients do not send a separate room query parameter.
+StreamKit accepts a JSON object containing `token` or a plain JWT. Each token
+encodes the room and participant identity. A pasted JWT skips the fetch.
 
 (self-signed-certificate-trust)=
 The default HTTPS server leaf is signed by a development root CA stored under
-`~/.local/share/xr-ai/`. Browsers allow a development click-through; Android
-and Apple devices install the public root from `/cert` using the platform trust
-procedures below. Use a public or managed certificate for production.
+`~/.local/share/xr-ai/`. Install the public root from the frontend's `/cert`
+endpoint in the client trust store. Use a public or managed certificate for
+production.
 
 (web-basic-sample)=
 ## Web
 
 The basic page in `client-samples/web/` uses plain ES modules and loads LiveKit
-from jsDelivr. It has no build step. Open `https://<host>:8080`, accept the
-development certificate warning, leave Token URL blank to use `/token`, and
-connect. The camera preview follows the published track's aspect ratio.
+from jsDelivr. Open `https://<host>:8080` and use the prefilled **LiveKit URL**
+and **Token URL**. The published track's dimensions determine the camera
+preview's aspect ratio.
+
+The web frontend reads browser endpoints from `client_defaults` in its own YAML.
+When DeviceIOHub serves the page, set `web_client_livekit_url` and
+`web_client_token_url` in its YAML. A separately hosted page reads
+`connection-config.json` beside `index.html`.
+
+```json
+{
+  "liveKitURL": "wss://livekit.example.com/tenant-a",
+  "tokenURL": "https://issuer.example.com/rooms/demo/token",
+  "cloudXRPort": 48322
+}
+```
+
+Use the LiveKit base URL. The SDK adds its signaling route to that base.
+The stock 8080 token endpoint is for the page served from that origin. A
+separately hosted page needs an issuer that allows its origin, such as a
+configured standalone LiveKit HTTPS endpoint on 7883. The page leaves omitted
+settings blank for manual entry and accepts a pre-issued JWT in the token field.
+Android and Apple clients require WSS for signaling and HTTPS for token
+requests, including loopback.
+
+Web and WebXR show **accept the LiveKit cert** when the page uses development
+certificates and LiveKit has a different HTTPS origin. The link opens LiveKit in
+a new tab to accept its certificate. The sample checks HTTPS when it loads,
+after you finish editing the **LiveKit URL**, and when you return to the tab.
+The link shows **LiveKit cert accepted** after a successful check.
 
 ## Web-XR (xr-render-demo)
+
+In stock XR Render, keep the **XR Host** and port on the page's host and port
+for CloudXR signaling. The optional `cloudXRPort` field sets the initial port.
+The stock XR Render frontend YAML sets `cloudXRSameOrigin`. Omit that field when
+WebXR signaling uses a separate origin in your deployment.
 
 The Web-XR page uses same-origin bundles under
 `client-samples/web-xr/vendor/`. The xr-render orchestrator builds missing
@@ -314,9 +340,11 @@ cd client-samples/android
 (clients-connect)=
 ### Connect and permissions
 
-Enter the server host, port `8080`, a unique identity, and either the printed
-token or the default token URL. Tap **Install hub certificate** before the
-first connection; Android opens the system certificate-install flow.
+Enter the full **LiveKit URL**, a unique identity, and either the full **Token
+URL** or a pasted JWT. For a stock sample, use `wss://<host>:8080` and
+`https://<host>:8080/token`. To install the stock development CA, enter
+`https://<host>:8080` in **Hub URL** and tap **Install hub certificate**.
+Android opens the system certificate-install flow.
 
 The app requests microphone permission when starting the microphone and camera
 permission when opening a physical camera. `INTERNET` and
@@ -391,17 +419,17 @@ camera license.
 
 ### Connect and trust the certificate
 
-Enter the host and port `8080`, then use a pasted token or the default `/token`
-endpoint. `SessionConfig` contains only the participant identity; the token
-encodes the room. Incoming data callbacks receive `(topic, data)`, and
-`_agent.status` is delivered separately through the status callback.
+Enter the full **LiveKit URL**, a unique identity, and either a full **Token
+URL** or a pasted JWT. For a stock sample, use `wss://<host>:8080` and
+`https://<host>:8080/token`. `SessionConfig` holds the participant identity.
+Incoming data callbacks receive `(topic, data)`, with `_agent.status` delivered
+through the status callback.
 
-The LiveKit WebSocket requires system trust for the hub certificate. In the
-app, tap **Install hub certificate**, allow Safari to download the profile,
-install it under **Settings → General → VPN & Device Management**, then enable
-full trust under **Settings → General → About → Certificate Trust Settings**.
-Refer to {doc}`/guides/troubleshooting` for certificate regeneration, SAN mismatch,
-401, and media-interruption diagnostics.
+To trust the stock development CA, enter `https://<host>:8080` in **Hub URL**.
+Tap **Install hub certificate**, allow Safari to download the profile, install
+it under **Settings → General → VPN & Device Management**, and enable full trust
+under **Settings → General → About → Certificate Trust Settings**. Refer to
+{doc}`/guides/troubleshooting` for certificate and media diagnostics.
 
 When microphone or camera state appears stuck, filter Console.app by
 `category:MediaSession` to inspect interruption and recovery events. CoreAudio
@@ -425,15 +453,14 @@ NV_DEVICE_PROFILE=auto-native \
 ```
 
 The environment variable overrides the `auto-webrtc` YAML default without a
-checkout edit. LiveKit remains on port 8080 while CloudXRKit uses its native
-transport. Connecting or stopping XR does not disconnect the LiveKit agent
-session. Closing the immersive space or disconnecting from the hub stops the XR
-session so no render component is orphaned.
+checkout edit. Set **Hub URL** to the XR Render host for the separate CloudXR
+connection. LiveKit uses its own endpoint. Connecting or stopping XR does not
+disconnect the LiveKit agent session. Closing the immersive space or leaving the
+hub stops the XR session and releases its render components.
 
-In `auto-native` mode, CloudXR does not use the web client's port 48322 WSS
-proxy and needs no additional certificate installation. CloudXRKit's native
-transport provides its own encryption without a user-facing trust prompt. The
-hub certificate on port 8080 remains required for the LiveKit channel.
+In `auto-native` mode, CloudXR connects through its native signaling and media
+ports. The stock app uses the shared development CA for LiveKit on port 8080.
+The native CloudXR connection uses the SDK's local mode.
 
 ## Native C++
 
@@ -450,9 +477,9 @@ cmake --build build
 
 Install the hub certificate in the native host's trust store before connecting.
 Refer to {ref}`linux-native-certificate-trust` for the Ubuntu and Debian
-procedure. The command uses the supported TLS proxy on port 8080. Insecure port
-7880 is a direct LiveKit debugging path; do not expose it outside the XR AI host
-or a trusted development network.
+procedure. The command uses the stock sample's WSS endpoint on port 8080.
+Plaintext port 7880 is a direct LiveKit debugging path; do not expose it
+outside the XR AI host or a trusted development network.
 
 Without `LIVEKIT_SDK_ROOT`, it builds in stub mode and reports a connected state
 without opening a network session. Build the standalone assertion-based tests
@@ -498,8 +525,8 @@ controls.
 (adding-a-client-for-a-new-platform)=
 ## Adding another platform
 
-DeviceIOHub uses standard LiveKit. A new client fetches a token, joins through
-the hub's port 8080, publishes microphone and optional camera tracks, plays the
+DeviceIOHub uses standard LiveKit. A new client fetches a token, joins the
+configured LiveKit server, publishes microphone and camera tracks, plays the
 remote audio track, and reads data topics such as `agent.response`. Keep the
 transport-specific SDK behind a StreamKit backend and reuse the same status,
 interruption, and participant-routing contracts.

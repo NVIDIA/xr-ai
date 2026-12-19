@@ -145,7 +145,7 @@ def test_launcher_declares_only_sample_owned_processes(tmp_path: Path) -> None:
     processes = sample_main._build_processes(worker_config)
     names = [process.name for process in processes]
 
-    assert names == ["hub", "rag", "worker"]
+    assert names == ["livekit", "hub", "rag", "worker", "web-frontend"]
 
 
 def test_launcher_only_exposes_web_events_override() -> None:
