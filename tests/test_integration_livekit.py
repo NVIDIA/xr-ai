@@ -34,7 +34,7 @@ from device_io_hub.ipc                       import ConnectorEndpoint
 from livekit_server import _docker as _docker_mod
 from xr_ai_dev_tls import _certificates as _tls_mod
 from livekit_server._docker import LiveKitDocker, StartupError
-from livekit_server._https import LiveKitHTTPS, LocalTokenIssuer
+from livekit_server._https import LiveKitEndpoint
 from livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit.config       import LiveKitConnectorConfig
@@ -100,14 +100,13 @@ def _build_cfg() -> tuple[LiveKitServerConfig, LiveKitConnectorConfig]:
         lk_port_ws=lk_ws,
         lk_port_tcp=lk_tcp,
         lk_port_udp=lk_udp,
-        token_issuer_port=pick_free_port(),
+        https_port=pick_free_port(),
         room_name=f"xr-test-{uuid.uuid4().hex[:8]}",
     )
     connector = LiveKitConnectorConfig(
-        lk_token_url=f"http://127.0.0.1:{server.token_issuer_port}/token",
+        lk_token_url=f"http://127.0.0.1:{server.https_port}/token",
         lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
         room_name=server.room_name,
-        identity=server.hub_identity,
     )
     return server, connector
 
@@ -206,7 +205,7 @@ async def live_docker(monkeypatch) -> AsyncIterator[tuple[LiveKitServerConfig, L
     server, cfg = _build_cfg()
     monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
     docker = LiveKitDocker(server)
-    issuer = LocalTokenIssuer(server)
+    issuer = LiveKitEndpoint(server)
     try:
         await docker.start()
         await issuer.start()
@@ -251,7 +250,7 @@ async def test_livekit_rust_tls_accepts_generated_leaf(
     server, _ = live_docker
     port = pick_free_port(7883)
     cert, key, _ = _tls_mod.ensure_development_certificates()
-    web_server = LiveKitHTTPS(replace(
+    web_server = LiveKitEndpoint(replace(
         server,
         https_host="127.0.0.1",
         https_port=port,

@@ -13,7 +13,7 @@ Manages the full lifecycle of the LiveKit transport:
 Usage
 -----
     cfg = LiveKitConnectorConfig(
-        lk_token_url="http://127.0.0.1:7884/token",
+        lk_token_url="http://127.0.0.1:7883/token",
         room_name="my-room",
     )
     conn = LiveKitConnector(cfg)

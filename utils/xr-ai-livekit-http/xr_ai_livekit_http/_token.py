@@ -5,7 +5,6 @@
 
 from datetime import timedelta
 
-from fastapi import HTTPException
 from livekit.api import AccessToken, VideoGrants
 
 
@@ -27,10 +26,3 @@ def make_room_token(
     if ttl is not None:
         builder = builder.with_ttl(timedelta(seconds=ttl))
     return builder.to_jwt()
-
-
-def issue_room_token(api_key: str, api_secret: str, room_name: str, identity: str, *, reserved_identity: str) -> str:
-    """Issue a client token while reserving the hub's participant identity."""
-    if identity == reserved_identity:
-        raise HTTPException(status_code=400, detail="This identity is reserved for the hub")
-    return make_room_token(api_key, api_secret, room_name, identity)

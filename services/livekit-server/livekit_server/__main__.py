@@ -13,7 +13,7 @@ from loguru import logger
 from xr_ai_logging import setup_logging
 
 from ._docker import LiveKitDocker, StartupError
-from ._https import LiveKitHTTPS, LocalTokenIssuer
+from ._https import LiveKitEndpoint
 from .config import load_server_config, with_prepared_tls
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -27,15 +27,12 @@ async def _watch_container(docker: LiveKitDocker) -> None:
 async def main(config: Path | None, *, dev: bool = False, ready_file: Path | None = None) -> None:
     cfg = None if dev else with_prepared_tls(load_server_config(config))
     docker = LiveKitDocker(cfg)
-    endpoints = [LocalTokenIssuer(cfg)] if cfg is not None else []
-    if cfg is not None:
-        if cfg.cert_file:
-            endpoints.append(LiveKitHTTPS(cfg))
-        else:
-            logger.warning(
-                "LiveKit has no public HTTPS listener. Configure cert_file and key_file to serve "
-                "client tokens and WSS, or supply a pre-issued JWT or external token issuer."
-            )
+    endpoint = LiveKitEndpoint(cfg) if cfg is not None else None
+    if cfg is not None and not cfg.cert_file:
+        logger.warning(
+            "LiveKit is serving tokens over loopback HTTP. Configure cert_file and key_file "
+            "to serve tokens and WSS over HTTPS."
+        )
     loop = asyncio.get_running_loop()
     stopping = asyncio.Event()
     for sig in _STOP_SIGNALS:
@@ -43,7 +40,7 @@ async def main(config: Path | None, *, dev: bool = False, ready_file: Path | Non
     stop_task = asyncio.create_task(stopping.wait())
     tasks = {stop_task}
     try:
-        for endpoint in endpoints:
+        if endpoint is not None:
             endpoint.prepare()
         start_task = asyncio.create_task(docker.start())
         tasks.add(start_task)
@@ -55,7 +52,7 @@ async def main(config: Path | None, *, dev: bool = False, ready_file: Path | Non
         container_exit = asyncio.create_task(_watch_container(docker))
         watching = {stop_task, container_exit}
         tasks.add(container_exit)
-        for endpoint in endpoints:
+        if endpoint is not None:
             endpoint_start = asyncio.create_task(endpoint.start())
             tasks.add(endpoint_start)
             done, _ = await asyncio.wait(watching | {endpoint_start}, return_when=asyncio.FIRST_COMPLETED)
@@ -78,9 +75,10 @@ async def main(config: Path | None, *, dev: bool = False, ready_file: Path | Non
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         try:
-            results = await asyncio.gather(
-                docker.stop(), *(endpoint.stop() for endpoint in endpoints), return_exceptions=True,
-            )
+            shutdown = [docker.stop()]
+            if endpoint is not None:
+                shutdown.append(endpoint.stop())
+            results = await asyncio.gather(*shutdown, return_exceptions=True)
             for result in results:
                 if isinstance(result, BaseException):
                     raise result
@@ -90,7 +88,7 @@ async def main(config: Path | None, *, dev: bool = False, ready_file: Path | Non
 
 
 def run() -> None:
-    parser = argparse.ArgumentParser(description="Start the local LiveKit server and its configured HTTPS endpoint.")
+    parser = argparse.ArgumentParser(description="Start LiveKit and its configured signaling and token endpoint.")
     options = parser.add_mutually_exclusive_group()
     options.add_argument(
         "--config", type=Path, help="YAML file with server ports, TLS settings and an optional credentials_file",

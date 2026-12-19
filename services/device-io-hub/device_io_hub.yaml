@@ -13,7 +13,7 @@
 #   uv run device_io_hub --config device_io_hub.yaml
 # Start LiveKit and its token issuer before running DeviceIOHub.
 lk_internal_url: ws://127.0.0.1:7880        # LiveKit signaling
-lk_token_url: http://127.0.0.1:7884/token   # Loopback token issuer
+lk_token_url: http://127.0.0.1:7883/token   # Loopback token issuer
 room_name:  xr-room
 
 # ── Return audio pacing ───────────────────────────────────────────────────────

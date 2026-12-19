@@ -25,21 +25,19 @@ class LiveKitServerConfig:
     lk_skip_external_ip_validation: bool = False
     https_host: str = "0.0.0.0"
     https_port: int = 7883
-    token_issuer_port: int = 7884
     cert_file: str = ""
     key_file: str = ""
     room_name: str = "xr-room"
-    hub_identity: str = "xr-hub-connector"
 
     def __post_init__(self) -> None:
-        for name in ("lk_port_ws", "lk_port_tcp", "lk_port_udp", "https_port", "token_issuer_port"):
+        for name in ("lk_port_ws", "lk_port_tcp", "lk_port_udp", "https_port"):
             port = getattr(self, name)
             if type(port) is not int or not 1 <= port <= 65535:
                 raise ValueError(f"{name} must be a port from 1 to 65535")
         for name in ("lk_use_external_ip", "lk_skip_external_ip_validation"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
-        for name in ("https_host", "room_name", "hub_identity"):
+        for name in ("https_host", "room_name"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
@@ -48,13 +46,8 @@ class LiveKitServerConfig:
                 raise ValueError(f"{name} must be a path")
         if bool(self.cert_file) != bool(self.key_file):
             raise ValueError("Set both cert_file and key_file to enable LiveKit HTTPS")
-        if self.cert_file and self.https_port in (self.lk_port_ws, self.lk_port_tcp):
+        if self.https_port in (self.lk_port_ws, self.lk_port_tcp):
             raise ValueError("https_port must differ from lk_port_ws and lk_port_tcp")
-        reserved_ports = {self.lk_port_ws, self.lk_port_tcp}
-        if self.cert_file:
-            reserved_ports.add(self.https_port)
-        if self.token_issuer_port in reserved_ports:
-            raise ValueError("token_issuer_port must differ from the LiveKit TCP ports")
 
 
 def load_server_config(path: Path | None) -> LiveKitServerConfig:

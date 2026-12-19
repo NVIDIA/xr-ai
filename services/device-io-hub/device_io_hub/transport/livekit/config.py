@@ -115,7 +115,7 @@ class LiveKitConnectorConfig:
     room_name: str = "xr-room"
 
     lk_internal_url: str = "ws://127.0.0.1:7880"
-    lk_token_url: str = "http://127.0.0.1:7884/token"
+    lk_token_url: str = "http://127.0.0.1:7883/token"
 
     # ── Identity used when the connector joins the room ────────────────────────
     identity: str = "xr-hub-connector"

@@ -63,7 +63,7 @@ _PROCESS_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
 _READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
 _LOCAL_LIVEKIT_LOCK = Path("/tmp/xr-ai-sample-livekit.lock")
 _SAMPLE_LIVEKIT_CONFIG = Path("../../services/livekit-server/sample_livekit_server.yaml")
-_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS, _STOCK_LIVEKIT_ISSUER = 7880, 7883, 7884
+_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS = 7880, 7883
 
 # Launcher logging uses the standard library, so this module uses
 # ``logging.getLogger`` rather than loguru. The orchestrator's
@@ -632,11 +632,11 @@ def _reuse_local_livekit() -> bool:
         return False
     connection.close()
     try:
-        issuer = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_ISSUER), timeout=0.25)
+        issuer = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_HTTPS), timeout=0.25)
     except OSError:
         raise SystemExit(
             f"Found LiveKit signaling on 127.0.0.1:{_STOCK_LIVEKIT_SIGNALING} but no "
-            f"stock token issuer on 127.0.0.1:{_STOCK_LIVEKIT_ISSUER}. "
+            f"stock token issuer on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS}. "
             "If a leftover sample container owns port 7880, stop it with "
             "'docker stop xr-ai-livekit-server' and retry. For your own deployment, "
             "skip the sample LiveKit process (--no-local-livekit in stock samples) and set "
@@ -645,7 +645,7 @@ def _reuse_local_livekit() -> bool:
     issuer.close()
     log.info(
         "Reusing local LiveKit signaling on 127.0.0.1:%s and issuer on 127.0.0.1:%s",
-        _STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_ISSUER,
+        _STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS,
     )
     return True
 
@@ -662,9 +662,10 @@ def _require_reused_livekit_https(tls_paths: str) -> None:
                 pass
     except OSError as exc:
         raise SystemExit(
-            f"Reusing local LiveKit requires client HTTPS on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS} with the sample "
-            f"development CA ({exc}). Configure local HTTPS or skip the sample LiveKit process "
-            "(--no-local-livekit in stock samples)."
+            f"Reusing local LiveKit requires HTTPS on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS} with the sample "
+            f"development CA ({exc}). "
+            "If another sample started this LiveKit before the development CA changed, stop that sample and retry. "
+            "Otherwise configure local HTTPS or skip the sample LiveKit process (--no-local-livekit in stock samples)."
         ) from None
     log.info("Verified reused LiveKit HTTPS on 127.0.0.1:%s", _STOCK_LIVEKIT_HTTPS)
 
@@ -677,6 +678,16 @@ def _prepare_development_tls(base: Path, frontend: Process, cancellation: _Cance
         failure="Could not prepare development TLS via services/web-frontend",
     )
     return {"_XR_AI_PREPARED_DEV_TLS": paths} if paths else {}
+
+
+def _prepare_livekit_tls(base: Path, livekit: Process, cancellation: _Cancellation) -> dict[str, str]:
+    project = (base / livekit.project).resolve()
+    command = _project_command(project, "check_hub_web_settings", module="xr_ai_dev_tls")
+    paths = _run_preflight(
+        [*command, "--prepare-tls"], livekit, cancellation, label="development TLS certificate",
+        failure=f"Could not prepare development TLS via {project}",
+    )
+    return {"_XR_AI_PREPARED_DEV_TLS": paths}
 
 
 def _sample_hub_web_port(
@@ -699,11 +710,13 @@ def _sample_hub_web_port(
 
 
 def _sample_livekit_ports(
-    base: Path, hub: Process | None, livekit: Process, cancellation: _Cancellation,
+    base: Path, hub: Process | None, livekit: Process, cancellation: _Cancellation, *, development_tls: bool,
 ) -> dict[str, int]:
     project = (base / livekit.project).resolve()
     command = _project_command(project, "check_hub_web_settings", module="xr_ai_dev_tls")
     command.append("--check-livekit")
+    if development_tls:
+        command.append("--development-tls")
     if livekit.config is not None:
         command += ["--livekit-config", str((base / livekit.config).resolve())]
     if hub is not None and hub.config is not None:
@@ -748,14 +761,11 @@ def _run_preflight(
 
 def _check_frontend(
     base: Path, frontend: Process, cancellation: _Cancellation, reserved_ports: dict[int, str],
-    issuer_port: int | None,
 ) -> None:
     command = _project_command((base / frontend.project).resolve(), frontend.command)
     command += ["--config", str((base / frontend.config).resolve()), "--check-config"]
     for port, owner in reserved_ports.items():
         command.extend(["--reserved-port", f"{port}={owner}"])
-    if issuer_port is not None:
-        command.extend(["--reserved-upstream", f"127.0.0.1:{issuer_port}"])
     _run_preflight(
         command, frontend, cancellation, label="web frontend",
         failure="The web frontend check failed",
@@ -876,16 +886,29 @@ def run_stack(
         prepared: dict[str, Process] = {}
         tls: dict[str, str] = {}
         hub = next((p for p in declared if p.command == "device_io_hub"), None)
-        ports = _sample_livekit_ports(base, hub, livekit, cancellation) if livekit is not None else {}
+        if frontend is not None:
+            tls = _prepare_development_tls(base, frontend, cancellation)
+        elif livekit is not None:
+            tls = _prepare_livekit_tls(base, livekit, cancellation)
+        ports = {}
+        if livekit is not None:
+            ports = _sample_livekit_ports(base, hub, livekit, cancellation, development_tls=bool(tls))
+            if hub is not None and hub.launch_mode != "reuse" and hub.config is None and tls:
+                raise SystemExit(
+                    "DeviceIOHub has no YAML, so it would request its default http://127.0.0.1:7883/token, "
+                    f"but the declared LiveKit serves HTTPS on port {ports['https_port']}. "
+                    "Give the hub process a config YAML that sets "
+                    f"lk_token_url: https://127.0.0.1:{ports['https_port']}/token."
+                )
         probe_stock = stock_livekit and (
-            ports["lk_port_ws"], ports["https_port"], ports["token_issuer_port"],
-        ) == (_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS, _STOCK_LIVEKIT_ISSUER)
+            ports["lk_port_ws"], ports["https_port"],
+        ) == (_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS)
         reused_livekit = probe_stock and _reuse_local_livekit()
         if frontend is not None:
             reserved_ports = {
                 ports[key]: owner for key, owner in (
                     ("lk_port_ws", "LiveKit signaling"), ("lk_port_tcp", "LiveKit WebRTC TCP fallback"),
-                    ("https_port", "LiveKit HTTPS"), ("token_issuer_port", "the hub token issuer"),
+                    ("https_port", "the LiveKit token and signaling endpoint"),
                 ) if key in ports
             }
             if hub is not None and hub.config is not None and hub.launch_mode != "reuse":
@@ -898,13 +921,14 @@ def run_stack(
                     )
             if any(p.command == "cloudxr_runtime" and p.launch_mode != "reuse" for p in declared):
                 reserved_ports[49100] = "CloudXR Runtime signaling"
-            tls = _prepare_development_tls(base, frontend, cancellation)
             frontend = replace(frontend, environment={**frontend.environment, **tls})
             prepared[frontend.name] = frontend
-            _check_frontend(base, frontend, cancellation, reserved_ports, ports.get("token_issuer_port"))
-            if reused_livekit and tls:
-                _require_reused_livekit_https(tls["_XR_AI_PREPARED_DEV_TLS"])
+            _check_frontend(base, frontend, cancellation, reserved_ports)
+        if reused_livekit and tls:
+            _require_reused_livekit_https(tls["_XR_AI_PREPARED_DEV_TLS"])
         if livekit is not None:
+            if hub is not None and tls:
+                prepared[hub.name] = replace(hub, environment={**hub.environment, **tls})
             prepared[livekit.name] = replace(
                 livekit, environment={**livekit.environment, **tls},
                 launch_mode="reuse" if reused_livekit else livekit.launch_mode,

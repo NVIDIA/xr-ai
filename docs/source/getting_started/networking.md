@@ -25,8 +25,7 @@ ports. Open only the externally reachable ports required by the deployment.
 | 7880 | TCP | Plaintext signaling behind the HTTPS endpoints (also available for trusted native-client debugging) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
-| 7883 | TCP | Standalone LiveKit HTTPS and WSS (loopback in stock samples) |
-| 7884 | TCP | Loopback-only token issuer used by DeviceIOHub |
+| 7883 | TCP | Standalone LiveKit tokens and signaling (HTTPS and WSS with a certificate, loopback HTTP without) |
 | 8080 | TCP | Stock sample page, development CA, LiveKit tokens and WSS, and WebXR signaling |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 47998 | UDP | CloudXR WebXR media (XR Render) |
@@ -84,11 +83,10 @@ In XR Render's WebXR mode, allow UDP 47998 for
 Native Apple CloudXR uses
 [native signaling and media ports](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#apple-native-client-ports).
 
-Restrict sample HTTPS access to trusted development clients because the
-bundled service issues client tokens without client authentication.
-
-The bundled issuer on loopback TCP 7884 trusts any local process to request a
-hub token. On shared hosts, use a separate issuer that authenticates the hub.
+Keep the bundled development issuer and any web frontend route to it on a
+trusted network. It signs a token for any identity a request names, including
+the hub's, for any caller that can reach it. Production token issuance and
+authorization belong to the application's own issuer.
 
 The native C++ executable defaults to port 7880 for direct, insecure debugging.
 Keep that traffic on the XR AI host whenever possible. If a native client must
@@ -154,8 +152,7 @@ Omit the option to use the sample default. Use `--livekit-config PATH` or
 `--no-web-frontend` for services the sample should leave to the deployment. The
 example uses an existing LiveKit instance and runs a local frontend with custom
 routes. The stock frontend points to loopback on TCP 7880 and 7883. When the
-sample owns LiveKit, match the hub endpoints, room, and identity with the
-LiveKit YAML.
+sample owns LiveKit, match the hub endpoints and room with the LiveKit YAML.
 
 CLI paths resolve against the launch directory. Relative asset and certificate
 paths inside each YAML resolve against that file's directory. XR Render uses its
@@ -165,7 +162,7 @@ for the XR Render WebRTC profile needs the CloudXR routes in
 page separately.
 
 The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`. Its
-token issuer and the public client issuer can have separate URLs.
+`lk_token_url` can differ from the token URL that clients use.
 
 (existing-livekit-server)=
 ### Connect to LiveKit
@@ -181,21 +178,22 @@ room_name: team-a-render-hub
 
 Assign each hub a distinct `room_name` on a shared LiveKit server. All clients
 in a room can send media to the hub in that room. The issuer signs tokens for
-that server. Keep access to the hub's token issuer restricted to trusted
-services. The bundled issuer listens on `127.0.0.1:7884` and requires
-`X-XR-AI-Hub-Request: 1` from the local caller. Use HTTPS for remote issuers.
+that server. Stock samples point both the hub and the frontend at the same
+bundled issuer on `127.0.0.1:7883`. The hub calls it directly and the frontend
+forwards client requests. When LiveKit runs on another host, configure a
+reachable HTTPS issuer URL for the hub and clients. To use the bundled
+development issuer across hosts, set `https_host`, `cert_file`, and `key_file`
+in the LiveKit YAML, and limit access to the trusted development network.
 
-DeviceIOHub sends a POST to `lk_token_url` with that header and the JSON fields
-`participant_identity` and `room_name`. It reads `participant_token` from the
-response. If the response includes `room_name`, it must match the requested
-room. DeviceIOHub verifies remote HTTPS issuers with the system trust store.
-Install your deployment CA there if the OS does not already trust it.
-
-Web and mobile clients fetch a room-scoped token from their configured public
-issuer. It accepts GET with an `identity` query parameter and returns a JSON
-object containing `token` or a plain JWT. A client can also use a pre-issued
-JWT. Configure LiveKit's advertised WebRTC ports and ICE so the hub and its
-clients can reach the LiveKit host.
+DeviceIOHub, web clients and mobile clients request tokens the same way. Each
+sends a GET with an `identity` query parameter to its configured issuer, which
+returns a JSON object containing `token` or a plain JWT. DeviceIOHub refuses a
+token issued for a room other than its configured `room_name`. A client can also
+use a pre-issued JWT. DeviceIOHub verifies remote HTTPS issuers with the system
+trust store. Install your deployment CA there if the OS does not already trust
+it. For an HTTPS issuer on loopback, DeviceIOHub also trusts the development CA
+that the sample launcher prepares. Configure LiveKit's advertised WebRTC ports
+and ICE so the hub and its clients can reach the LiveKit host.
 
 ## RHEL, Fedora, or CentOS (`firewall-cmd`)
 
@@ -327,8 +325,9 @@ differ.
 For an HTTP page on `localhost`, set `development_tls: false` in the frontend
 YAML and point its routes and client defaults to your reachable signaling and
 token endpoints. The launcher supplies no certificate to LiveKit in this setup.
-The loopback issuer on 7884 issues hub tokens only, so choose one of these
-client setups.
+If the LiveKit YAML also has no certificate, set
+`lk_token_url: http://127.0.0.1:7883/token` in the hub YAML passed with
+`--hub-config`. For remote clients, choose one of these setups.
 
 - Paste a pre-issued JWT and enter the reachable LiveKit signaling URL.
 - Set `cert_file` and `key_file` in `livekit_server.yaml` and start LiveKit

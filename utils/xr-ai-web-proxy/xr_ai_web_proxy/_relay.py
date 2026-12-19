@@ -15,10 +15,10 @@ from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 from starlette.websockets import WebSocketState
 
-# Keep cookies and the private hub issuer header local. The proxy negotiates WebSocket framing.
+# Keep cookies local. The proxy negotiates WebSocket framing.
 # wsgiref.util.is_hop_by_hop covers RFC 7230 Connection/Upgrade/Keep-Alive/etc.
 _UPSTREAM_EXCLUDED_HEADERS = frozenset({
-    "host", "cookie", "x-xr-ai-hub-request",
+    "host", "cookie",
     "sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions",
     "sec-websocket-protocol", "sec-websocket-accept",
 })

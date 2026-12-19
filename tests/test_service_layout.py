@@ -624,7 +624,6 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
     livekit = yaml.safe_load((sample._BASE / defaults[0].config).read_text())
     hub = yaml.safe_load(original)
     assert hub.get("room_name", "xr-room") == livekit["room_name"]
-    assert hub.get("identity", "xr-hub-connector") == livekit["hub_identity"]
     assert defaults[-1].command == "web_frontend"
     assert defaults[-1].config == Path(expected_frontend)
     services = {"livekit", "web-frontend", "cloudxr"}

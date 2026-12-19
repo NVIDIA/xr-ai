@@ -21,8 +21,8 @@ If upgrading from an older release, first apply
 
 Before updating, stop the old sample or hub so it releases its LiveKit container
 and signaling port. Stock sample commands start LiveKit automatically. The
-standalone service generates its own signing credentials and issues hub tokens
-on loopback TCP 7884. Stock samples use HTTPS port 8080 for the page, client
+standalone service generates its own signing credentials and issues participant
+tokens on TCP 7883. Stock samples use HTTPS port 8080 for the page, client
 tokens and signaling. For independent endpoints, follow the
 {ref}`configured LiveKit server <configured-livekit-server>` setup. Start the
 external services first, then pass `--hub-config` and `--no-local-livekit`. Pass
@@ -30,10 +30,10 @@ external services first, then pass `--hub-config` and `--no-local-livekit`. Pass
 the hub YAML also configured the sample's LiveKit. The sample now starts LiveKit
 and the web frontend from their own YAML, including with `--hub-config`. To
 customize sample-owned LiveKit, copy `sample_livekit_server.yaml` and use
-`--livekit-config`. The sample starts only when the copy's `room_name` and
-`hub_identity` match the hub YAML's `room_name` and `identity`, and the hub's
-`lk_internal_url` and `lk_token_url` point to that LiveKit on loopback. Copied
-orchestrators declare LiveKit before the hub and the web frontend last.
+`--livekit-config`. The sample starts only when the copy's `room_name` matches
+the hub YAML's `room_name` and the hub's `lk_internal_url` and `lk_token_url`
+point to that LiveKit on loopback. Copied orchestrators declare LiveKit before
+the hub and the web frontend last.
 
 Move `lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip` and
 `lk_skip_external_ip_validation` to the LiveKit server configuration. Remove
@@ -42,9 +42,9 @@ configuration and environment. Put the pair in the issuer or the bundled
 service's private `credentials_file`. Replace SDK calls to `make_client_token`
 with issuer requests and omit those credential arguments from
 `LiveKitConnectorConfig`. Without `lk_token_url`, the hub requests its own token
-from `http://127.0.0.1:7884/token`. The bundled issuer requires
-`X-XR-AI-Hub-Request: 1`, which DeviceIOHub sends. Upgrade a separately running
-hub along with the bundled issuer. Keep TCP 7884 free for stock startup. See
+from `http://127.0.0.1:7883/token` using the same GET request format as the
+clients. Stock samples use HTTPS on that port with the prepared development
+certificate. Upgrade a separately running hub along with the bundled issuer. See
 {ref}`existing-livekit-server` for the issuer contract.
 
 DeviceIOHub can still serve a page, public connection settings and the

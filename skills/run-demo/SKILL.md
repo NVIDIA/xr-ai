@@ -43,11 +43,10 @@ scope. Reuse a compatible running demo; obtain permission before replacing
 existing services.
 
 Follow the Quickstart's LiveKit section. The stock sample starts LiveKit when
-TCP 7880 is free. If 7880 is in use, a reused server needs its local hub
-token issuer on TCP 7884 and, for stock development HTTPS, client HTTPS on
-TCP 7883 with the shared development CA. Verify those endpoints and record
-any LiveKit process started separately for this run. Keep keys out of chat
-and logs.
+TCP 7880 is free. If 7880 is in use, a reused server needs HTTPS for tokens and
+signaling on TCP 7883 with the shared development CA. Verify that endpoint and
+record any LiveKit process started separately for this run. Keep keys out of
+chat and logs.
 
 Execute the Simple VLM procedure in
 `docs/source/getting_started/quickstart.md`. For hosted inference, use the

@@ -10,12 +10,10 @@
 lk_port_ws: 7880    # WebSocket signaling
 lk_port_tcp: 7881   # WebRTC TCP fallback
 lk_port_udp: 7882   # WebRTC UDP media
-token_issuer_port: 7884  # Loopback HTTP token issuer for DeviceIOHub.
-# The private issuer uses this room and hub identity. The public issuer uses
-# the same room and declines tokens for the reserved hub identity.
+# Room for tokens issued by this service.
 # room_name: xr-room
-# hub_identity: xr-hub-connector
 
+# The listener serves HTTP on loopback without certificate settings.
 # Configure both files to serve HTTPS /token and WSS signaling on this listener.
 # The stock web frontend serves public HTTPS on port 8080.
 # The sample launchers use sample_livekit_server.yaml for loopback HTTPS.

@@ -185,8 +185,8 @@ Stock samples declare LiveKit before DeviceIOHub and the web frontend after the
 application processes. Each service reads its own YAML. With the stock LiveKit
 YAML, the launcher checks for a compatible listener on TCP 7880. If the port is
 free, it starts the declared LiveKit process at its position in the stack.
-LiveKit generates signing credentials and issues hub room tokens on loopback
-TCP 7884. With development TLS, it also uses loopback TCP 7883 for client HTTPS.
+LiveKit generates signing credentials and serves tokens and signaling on TCP
+7883. The stock sample uses development TLS on that listener.
 
 The launcher prepares shared development TLS and checks the declared frontend
 listener before starting the stack. The frontend serves browser files, the
@@ -197,10 +197,10 @@ replace or skip LiveKit and the frontend independently. See
 {ref}`configured-livekit-server`.
 
 At shutdown, the launcher stops the LiveKit process it started after the other
-owned processes. A reused server stays running. It must provide the stock
-loopback issuer on TCP 7884. With development HTTPS, the launcher verifies the
-server on `127.0.0.1:7883` with a TLS handshake using the shared development CA
-before starting services. See {ref}`start-livekit-server` for setup.
+owned processes. A reused server stays running. It must provide signaling on TCP
+7880 and the token endpoint on TCP 7883. With development HTTPS, the launcher
+verifies the server on `127.0.0.1:7883` using the shared development CA before
+starting services. See {ref}`start-livekit-server` for setup.
 
 Only one sample can start its own LiveKit process at a time, with stock or
 custom YAML. A second launcher exits while the first owns the lock. Use

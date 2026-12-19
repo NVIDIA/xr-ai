@@ -3,8 +3,6 @@
 
 # Used by the sample launchers. The web frontend shares development TLS with
 # this service and exposes the browser endpoints.
-# Match room_name and hub_identity in this file to room_name and identity
-# in the hub YAML.
+# Match room_name in this file to room_name in the hub YAML.
 https_host: 127.0.0.1
 room_name: xr-room
-hub_identity: xr-hub-connector

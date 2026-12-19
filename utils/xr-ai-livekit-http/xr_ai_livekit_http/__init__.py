@@ -4,6 +4,6 @@
 """LiveKit signaling routes and room token signing."""
 
 from ._proxy import mount_rtc_proxy
-from ._token import issue_room_token, make_room_token
+from ._token import make_room_token
 
-__all__ = ["issue_room_token", "make_room_token", "mount_rtc_proxy"]
+__all__ = ["make_room_token", "mount_rtc_proxy"]

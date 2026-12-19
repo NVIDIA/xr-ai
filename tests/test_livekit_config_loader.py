@@ -150,7 +150,7 @@ async def test_hub_serves_configured_web_endpoints_without_deriving_other_urls(o
     (tmp_path / "connection-config.json").write_text('{"stale": true}')
     cfg = LiveKitConnectorConfig(
         lk_internal_url="ws://127.0.0.1:7880",
-        lk_token_url="http://127.0.0.1:7884/token",
+        lk_token_url="http://127.0.0.1:7883/token",
         web_client_dir=str(tmp_path),
         **overrides,
     )
@@ -252,7 +252,8 @@ def test_shipped_hub_config_uses_local_issuer_without_credentials(monkeypatch, c
 
     config = load_config()
 
-    assert config.lk_token_url == "http://127.0.0.1:7884/token"
+    scheme = "https" if "agent-samples" in config_path.parts else "http"
+    assert config.lk_token_url == f"{scheme}://127.0.0.1:7883/token"
     assert config.web_server_host == data.get("web_server_host", "0.0.0.0")
 
 

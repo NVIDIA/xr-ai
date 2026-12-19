@@ -30,7 +30,7 @@ includes both application processes and their shared model services.
 |---|---|---|---|---|
 | web frontend | sample | `services/web-frontend/` | `web_frontend` | 8080 (CA, tokens, LiveKit signaling, and page and WebXR signaling for browser profiles) |
 | hub | sample | `services/device-io-hub/` | `device_io_hub` | local IPC |
-| LiveKit | sample or reused | `services/livekit-server/` | `livekit_server` or existing deployment | 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (loopback client HTTPS), 7884 (loopback hub issuer) |
+| LiveKit | sample or reused | `services/livekit-server/` | `livekit_server` or existing deployment | 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (tokens and secure signaling) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
 | cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 49100 (CloudXR Runtime signaling), 47998/UDP ([WebXR media](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#web-client-ports)); native profiles use the CloudXR native ports |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |

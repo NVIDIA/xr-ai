@@ -47,8 +47,7 @@ Use `--check-config` to validate bindings, routes, and TLS before startup. When
 development TLS is enabled, this check can generate or renew the development
 certificate. The sample launcher uses `--prepare-tls` to share development TLS
 with LiveKit and `--ready-file` to observe when the listener is ready. Use
-`--reserved-port PORT=OWNER` and `--reserved-upstream HOST:PORT` to reserve
-listeners and restrict routes to private services.
+`--reserved-port PORT=OWNER` to check for a listener conflict.
 
 To forward another WebSocket protocol, add an entry such as:
 

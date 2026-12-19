@@ -38,8 +38,8 @@ certificate, and the web frontend serves the page, tokens, and signaling on
 HTTPS port 8080. The launcher stops the LiveKit process it owns after the hub.
 
 To reuse a compatible local service with the default LiveKit YAML, it must
-provide signaling on TCP 7880, client HTTPS on TCP 7883 with the shared
-development CA, and the hub token issuer on loopback TCP 7884.
+provide signaling on TCP 7880 and serve the token endpoint over HTTPS on TCP
+7883 with the shared development CA.
 
 (configured-livekit-server)=
 ### Configured LiveKit server
@@ -49,8 +49,8 @@ DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the hub YAML. Pass
 `--hub-config PATH --no-local-livekit` to the sample. To start the sample's own
 LiveKit with different settings, copy
 `services/livekit-server/sample_livekit_server.yaml` and pass
-`--livekit-config PATH`. Match the hub's room, identity, signaling port, and
-issuer port to the service YAML.
+`--livekit-config PATH`. Match the hub's room, signaling port, and token port to
+the service YAML.
 
 The stock web frontend forwards signaling to `127.0.0.1:7880` and token requests
 to `127.0.0.1:7883`. For remote LiveKit or changed local ports, copy the
@@ -64,11 +64,18 @@ DeviceIOHub, use `--no-web-frontend` and set `enable_web_server: true`,
 `web_client_dir`, `web_client_livekit_url`, and `web_client_token_url` in the
 hub YAML. Set `web_client_cloudxr_port` for WebXR.
 
-Without a frontend, stock LiveKit has no client HTTPS listener. For a hub-served
-page, provide an external client token issuer or use `--livekit-config` with
-`cert_file`, `key_file`, and a reachable `https_host`. Set
-`web_client_token_url` to the public issuer URL, such as
-`https://livekit.example.com:7883/token`. See {ref}`existing-livekit-server`.
+A sample that starts LiveKit serves the bundled issuer over HTTPS, with or
+without the web frontend. With `development_tls: false` in the frontend YAML and
+no configured certificate, that issuer uses loopback HTTP. Then set
+`lk_token_url: http://127.0.0.1:7883/token` in a hub YAML passed with
+`--hub-config`. For a hub-served page, provide an external client token issuer
+or use `--livekit-config` with `cert_file`, `key_file`, and an `https_host` of
+`0.0.0.0`. That certificate must list `127.0.0.1` or `localhost` to match the
+URL, and the hub host must trust its CA. For a certificate that lists only a
+public name, start LiveKit independently, pass `--no-local-livekit`, and set
+`lk_token_url` to that name, such as `https://livekit.example.com:7883/token`.
+Set `web_client_token_url` to an issuer URL the browser can reach. See
+{ref}`existing-livekit-server`.
 
 To start the bundled service independently, run from the repository root:
 
@@ -78,10 +85,10 @@ uv run --project services/livekit-server livekit_server
 
 Use `--config PATH` with a private copy of
 `services/livekit-server/livekit_server.yaml` to customize the service. Set the
-service's `room_name` and `hub_identity` to match the hub's `room_name` and
-`identity`. The default issuer URL is `http://127.0.0.1:7884/token`. Wait for
-`LiveKit local token issuer ready` before starting the sample. For a stable
-signing pair, set `credentials_file` as described in {doc}`credentials`.
+service's `room_name` to match the hub's `room_name`. Without TLS, the default
+issuer URL is `http://127.0.0.1:7883/token`. Wait for
+`LiveKit signaling and token issuer ready` before starting the sample. For a
+stable signing pair, set `credentials_file` as described in {doc}`credentials`.
 
 To expose client tokens and WSS signaling over HTTPS, set `cert_file` and
 `key_file` in the service YAML. The service exposes client `GET /token` on
@@ -499,9 +506,8 @@ not select or own model deployment profiles.
 ## Hub only (standalone)
 
 Start the {ref}`configured LiveKit service <configured-livekit-server>` before
-starting the hub. Match the service's `room_name` and `hub_identity` to the
-hub's `room_name` and `identity`. The reference hub YAML uses the service's
-local signaling and token endpoints.
+starting the hub. Match the service's `room_name` to the hub's `room_name`. The
+reference hub YAML uses the service's local signaling and token endpoints.
 
 ```bash
 cd services/device-io-hub

@@ -51,7 +51,7 @@ Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
 for automatic LiveKit startup. The sample declares a separate LiveKit service
 that generates signing credentials and issues room tokens. Connect through HTTPS
-port 8080. Keep TCP ports 7880, 7883, 7884, and 8080 free for the stock launch.
+port 8080. Keep TCP ports 7880, 7883, and 8080 free for the stock launch.
 
 For an existing LiveKit server, pass `--no-local-livekit` and follow the
 [configured LiveKit setup].

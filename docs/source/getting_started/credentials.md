@@ -28,7 +28,7 @@ signaling diagnostics and uses its built-in `devkey` and `secret`. This mode
 does not start the bundled token issuer. A hub using it needs a separate issuer
 configured via `lk_token_url`.
 
-Clients can fetch room tokens from the public issuer or use a pre-issued JWT.
+Clients can fetch room tokens from the bundled issuer or use a pre-issued JWT.
 See {ref}`configured-livekit-server` for issuer settings.
 
 ## Model credentials

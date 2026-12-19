@@ -21,11 +21,9 @@ from loguru import logger
 from starlette.websockets import WebSocketDisconnect
 from web_frontend.__main__ import (
     _check_bind,
-    _check_reserved_upstreams,
     _FrontendServer,
     _load_tls,
     _serve,
-    _upstream_addresses,
 )
 from web_frontend._app import build_app
 from web_frontend.config import FrontendConfig, Route, load_config
@@ -75,7 +73,7 @@ async def test_frontend_serves_browser_files_and_only_uses_configured_http_upstr
         assert (await client.get("/issue")).status_code == 404
         headers = {
             "Authorization": "Bearer example", "Cookie": "client=private", "Range": "bytes=0-20",
-            "Origin": "https://frontend.example", "X-Forwarded-For": "192.0.2.9", "X-XR-AI-Hub-Request": "1",
+            "Origin": "https://frontend.example", "X-Forwarded-For": "192.0.2.9",
         }
         for _ in range(2):
             response = await client.post("/issue?room=example%20room", json={"participant": "guest"}, headers=headers)
@@ -103,8 +101,31 @@ async def test_frontend_serves_browser_files_and_only_uses_configured_http_upstr
         assert str(request.url) == "https://token.example/api/token?room=example%20room"
         assert request.headers["authorization"] == "Bearer example"
         assert request.headers["range"] == "bytes=0-20"
-        assert not {"cookie", "origin", "x-forwarded-for", "x-xr-ai-hub-request"} & request.headers.keys()
+        assert not {"cookie", "origin", "x-forwarded-for"} & request.headers.keys()
         assert request.headers["host"] == "token.example"
+
+
+async def test_frontend_uses_shared_participant_token_endpoint(tmp_path):
+    from livekit_server._https import _build_app as build_issuer_app
+    from livekit_server.config import LiveKitServerConfig
+
+    server = LiveKitServerConfig("test-key", "test-secret-at-least-32-bytes-long")
+    issuer_url = "https://127.0.0.1:7883/token"
+    config = FrontendConfig(web_client_dir=tmp_path, routes=(Route("/token", issuer_url),))
+    app = build_app(config, tls=ssl.create_default_context(), public_ca=None)
+    async with httpx.AsyncClient() as signaling:
+        issuer = build_issuer_app(server, signaling)
+        transport = httpx.ASGITransport(app=issuer)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=transport) as upstream,
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://frontend.example") as client,
+        ):
+            app.state.upstream = upstream
+            forwarded = await client.get("/token", params={"identity": "guest"})
+
+    assert forwarded.status_code == 200
+    assert forwarded.json().keys() == {"token", "room"}
 
 
 @pytest.mark.parametrize(("upstream_close", "forwarded_close"), [
@@ -157,7 +178,7 @@ def test_frontend_relays_an_independent_websocket_with_route_options(
             "wss://frontend.example/transport?room=demo", subprotocols=["custom"],
             headers={
                 "Origin": "https://frontend.example", "Authorization": "Bearer example",
-                "Cookie": "local=x", "X-XR-AI-Hub-Request": "1",
+                "Cookie": "local=x",
             },
         ) as connection:
             assert connection.accepted_subprotocol == "custom"
@@ -179,7 +200,6 @@ def test_frontend_relays_an_independent_websocket_with_route_options(
     assert options["proxy"] is None
     assert options["additional_headers"]["authorization"] == "Bearer example"
     assert "cookie" not in options["additional_headers"]
-    assert "x-xr-ai-hub-request" not in options["additional_headers"]
 
 
 def test_frontend_loads_stock_and_sample_owned_configuration():
@@ -198,11 +218,9 @@ def test_frontend_loads_stock_and_sample_owned_configuration():
     assert native.web_client_dir is None
     assert native.routes == stock.routes
     for config in (stock, render, native):
-        _check_reserved_upstreams(config, ["127.0.0.1:7884"])
         assert config.host == "0.0.0.0"
         assert all(urlsplit(config.client_defaults[key]).port == config.port for key in ("liveKitURL", "tokenURL"))
         assert all(urlsplit(route.upstream).hostname == "127.0.0.1" for route in config.routes)
-        assert all(urlsplit(route.upstream).port != 7884 for route in config.routes)
 
 
 @pytest.mark.parametrize("entry", [
@@ -328,38 +346,6 @@ def test_frontend_rejects_duplicate_routes():
     route = Route("/route", "http://upstream.example")
     with pytest.raises(ValueError, match="duplicate frontend route GET /route"):
         FrontendConfig(routes=(route, route))
-
-
-@pytest.mark.parametrize("host", [
-    "127.0.0.1", "127.1", "2130706433", "127.0.0.2", "localhost", "0.0.0.0", "[::1]", "[::ffff:127.0.0.1]",
-])
-def test_preflight_rejects_routes_to_reserved_local_endpoints(host):
-    config = FrontendConfig(routes=(Route("/upstream", f"http://{host}:7884/token", methods=("POST",)),))
-    with pytest.raises(ValueError, match="targets reserved upstream"):
-        _check_reserved_upstreams(config, ["127.0.0.1:7884"])
-
-
-def test_reserved_upstream_is_scoped_to_the_resolved_address():
-    config = FrontendConfig(routes=(Route("/token", "https://192.0.2.1:7884/token"),))
-    _check_reserved_upstreams(config, ["127.0.0.1:7884"])
-
-
-def test_upstream_addresses_normalize_ipv4_mapped_endpoints():
-    assert _upstream_addresses("::ffff:192.0.2.1", 7884) == {"192.0.2.1"}
-
-
-def test_preflight_reports_an_unresolvable_upstream(monkeypatch):
-    resolve = socket.getaddrinfo
-
-    def names(host, port, **kwargs):
-        if host == "unknown.example":
-            raise socket.gaierror("unknown host")
-        return resolve(host, port, **kwargs)
-
-    monkeypatch.setattr(socket, "getaddrinfo", names)
-    config = FrontendConfig(routes=(Route("/token", "http://unknown.example:7884/token"),))
-    with pytest.raises(ValueError, match="could not resolve upstream host 'unknown.example'"):
-        _check_reserved_upstreams(config, ["127.0.0.1:7884"])
 
 
 def test_plaintext_defaults_use_port_80_when_the_url_omits_it():
@@ -639,28 +625,18 @@ def test_frontend_preflight_exits_with_a_clear_error_for_reserved_port(tmp_path,
     assert "port 7883 is reserved for LiveKit HTTPS" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(("yaml_text", "arguments", "message"), [
-    (
-        "routes: [{path: /issuer, upstream: 'http://127.0.0.1:7884/token'}]",
-        ["--reserved-upstream", "127.0.0.1:7884"],
-        "targets reserved upstream",
-    ),
-    ("upstream_ca_file: missing.pem", [], "No such file"),
-])
-def test_frontend_preflight_rejects_invalid_upstreams_and_tls(
-    monkeypatch, tmp_path, capsys, yaml_text, arguments, message,
-):
+def test_frontend_preflight_rejects_invalid_tls(monkeypatch, tmp_path, capsys):
     import sys
 
     from web_frontend.__main__ import run
 
     config = tmp_path / "web.yaml"
-    config.write_text(yaml_text)
-    monkeypatch.setattr(sys, "argv", ["web_frontend", "--config", str(config), "--check-config", *arguments])
+    config.write_text("upstream_ca_file: missing.pem")
+    monkeypatch.setattr(sys, "argv", ["web_frontend", "--config", str(config), "--check-config"])
     with pytest.raises(SystemExit) as exited:
         run()
     assert exited.value.code == 1
-    assert message in capsys.readouterr().err
+    assert "No such file" in capsys.readouterr().err
 
 
 def test_frontend_loads_both_development_and_custom_upstream_ca_files(monkeypatch, tmp_path):

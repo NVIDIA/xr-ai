@@ -12,11 +12,11 @@ from pathlib import Path
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from loguru import logger
-from xr_ai_livekit_http import issue_room_token, make_room_token, mount_rtc_proxy
+from xr_ai_livekit_http import make_room_token, mount_rtc_proxy
 
 from ._docker import StartupError
 from .config import LiveKitServerConfig
@@ -55,31 +55,6 @@ _CERTIFICATE_ACCEPTED_PAGE = """<!doctype html>
 """
 
 
-def _build_local_issuer(cfg: LiveKitServerConfig) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-
-    @app.post("/token", status_code=201)
-    async def get_hub_token(request: Request, response: Response, join: dict[str, str]) -> dict:
-        rejection = None
-        if request.client is None or request.client.host != "127.0.0.1" or "origin" in request.headers:
-            rejection = "The hub token issuer accepts local services only"
-        elif request.headers.get("x-xr-ai-hub-request") != "1":
-            rejection = "The hub token issuer requires X-XR-AI-Hub-Request: 1"
-        elif join.get("participant_identity") != cfg.hub_identity or join.get("room_name") != cfg.room_name:
-            rejection = "The requested hub identity or room does not match this issuer"
-        if rejection is not None:
-            logger.warning("Rejected a hub token request: {}", rejection)
-            raise HTTPException(status_code=403, detail=rejection)
-        response.headers["Cache-Control"] = "no-store"
-        token = make_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, cfg.hub_identity)
-        return {
-            "participant_token": token, "room_name": cfg.room_name,
-            "server_url": f"ws://127.0.0.1:{cfg.lk_port_ws}",
-        }
-
-    return app
-
-
 def _build_app(cfg: LiveKitServerConfig, upstream: httpx.AsyncClient) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -89,9 +64,7 @@ def _build_app(cfg: LiveKitServerConfig, upstream: httpx.AsyncClient) -> FastAPI
 
     @app.get("/token")
     async def get_token(response: Response, identity: str = Query(default="browser-user", min_length=1)) -> dict:
-        token = issue_room_token(
-            cfg.api_key, cfg.api_secret, cfg.room_name, identity, reserved_identity=cfg.hub_identity,
-        )
+        token = make_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, identity)
         response.headers["Cache-Control"] = "no-store"
         return {"token": token, "room": cfg.room_name}
 
@@ -109,16 +82,23 @@ class _ManagedServer(uvicorn.Server):
         return nullcontext()
 
 
-class _Endpoint:
-    def __init__(
-        self,
-        name: str,
-        ready_message: str,
-        config: uvicorn.Config,
-        upstream: httpx.AsyncClient | None = None,
-    ) -> None:
-        self._name = name
-        self._ready_message = ready_message
+class LiveKitEndpoint:
+    """Expose LiveKit signaling and participant tokens on one listener."""
+
+    def __init__(self, cfg: LiveKitServerConfig) -> None:
+        upstream = httpx.AsyncClient(timeout=5.0, trust_env=False)
+        config = uvicorn.Config(
+            _build_app(cfg, upstream),
+            host=cfg.https_host if cfg.cert_file else "127.0.0.1",
+            port=cfg.https_port,
+            ssl_certfile=cfg.cert_file or None,
+            ssl_keyfile=cfg.key_file or None,
+            access_log=False,
+            log_level="warning",
+            lifespan="off",
+            timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
+        )
+        self._name = "LiveKit HTTPS" if cfg.cert_file else "LiveKit HTTP"
         host = f"[{config.host}]" if ":" in config.host else config.host
         self._address = f"{host}:{config.port}"
         self._upstream = upstream
@@ -180,7 +160,7 @@ class _Endpoint:
                     await asyncio.sleep(0.05)
         except TimeoutError as exc:
             raise StartupError(f"Timed out starting {self._name} at {self._address}") from exc
-        logger.info("{} {}", self._ready_message, self._address)
+        logger.info("LiveKit signaling and token issuer ready on {}", self._address)
 
     async def wait(self) -> None:
         assert self._task is not None
@@ -200,41 +180,4 @@ class _Endpoint:
             if self._socket is not None:
                 self._socket.close()
                 self._socket = None
-            if self._upstream is not None:
-                await self._upstream.aclose()
-
-
-class LiveKitHTTPS(_Endpoint):
-    """Expose signaling and client tokens over HTTPS."""
-
-    def __init__(self, cfg: LiveKitServerConfig) -> None:
-        upstream = httpx.AsyncClient(timeout=5.0, trust_env=False)
-        config = uvicorn.Config(
-            _build_app(cfg, upstream),
-            host=cfg.https_host,
-            port=cfg.https_port,
-            ssl_certfile=cfg.cert_file,
-            ssl_keyfile=cfg.key_file,
-            access_log=False,
-            log_level="warning",
-            lifespan="off",
-            timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
-        )
-        super().__init__("LiveKit HTTPS", "LiveKit signaling and token issuer ready on", config, upstream)
-
-
-class LocalTokenIssuer(_Endpoint):
-    """Issue the hub token over a loopback-only POST endpoint."""
-
-    def __init__(self, cfg: LiveKitServerConfig) -> None:
-        config = uvicorn.Config(
-            _build_local_issuer(cfg),
-            host="127.0.0.1",
-            port=cfg.token_issuer_port,
-            proxy_headers=False,
-            access_log=False,
-            log_level="warning",
-            lifespan="off",
-            timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
-        )
-        super().__init__("LiveKit local token issuer", "LiveKit local token issuer ready on", config)
+            await self._upstream.aclose()

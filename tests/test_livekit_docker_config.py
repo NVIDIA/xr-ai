@@ -162,10 +162,10 @@ def _mock_service(monkeypatch):
     async def wait_for_shutdown():
         await asyncio.Future()
 
-    issuer = SimpleNamespace(
+    endpoint = SimpleNamespace(
         prepare=Mock(), start=AsyncMock(), stop=AsyncMock(), wait=AsyncMock(side_effect=wait_for_shutdown),
     )
-    monkeypatch.setattr(server_main, "LocalTokenIssuer", Mock(return_value=issuer))
+    monkeypatch.setattr(server_main, "LiveKitEndpoint", Mock(return_value=endpoint))
     loop = asyncio.get_running_loop()
     monkeypatch.setattr(
         server_main, "load_server_config", Mock(return_value=LiveKitServerConfig("test-key", "test-secret"))
@@ -186,7 +186,7 @@ async def test_service_main_dev_skips_credential_configuration(monkeypatch):
     await asyncio.wait_for(server_main.main(None, dev=True), timeout=1)
 
     server_main.load_server_config.assert_not_called()
-    server_main.LocalTokenIssuer.assert_not_called()
+    server_main.LiveKitEndpoint.assert_not_called()
     server_main.LiveKitDocker.assert_called_once_with(None)
     docker.stop.assert_awaited_once()
 
@@ -268,7 +268,7 @@ async def test_service_waits_for_https_and_cleans_up_both_resources(monkeypatch,
     cfg = replace(server_main.load_server_config.return_value, cert_file="cert", key_file="key")
     server_main.load_server_config.return_value = cfg
     endpoint = SimpleNamespace(prepare=Mock(), start=AsyncMock(), wait=AsyncMock(), stop=AsyncMock())
-    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=endpoint))
+    monkeypatch.setattr(server_main, "LiveKitEndpoint", Mock(return_value=endpoint))
     ready_file = tmp_path / "livekit.ready"
     starting_https = asyncio.Event()
     serving_https = asyncio.Event()
@@ -410,7 +410,7 @@ async def test_stop_distinguishes_an_already_removed_container_from_docker_failu
 @pytest.mark.parametrize("setting", ["lk_port_ws: 0", "lk_port_tcp: true", "lk_port_udp: 65536",
                                      "lk_use_external_ip: 'true'", "lk_skip_external_ip_validation: 1",
                                      "room_name: ''", "https_port: 0", "cert_file: leaf.crt",
-                                     "token_issuer_port: 7880", "token_issuer_port: 0"])
+                                     "https_port: 7880"])
 def test_server_config_rejects_invalid_settings(tmp_path, monkeypatch, setting):
     path = tmp_path / "livekit_server.yaml"
     path.write_text(setting)
@@ -434,7 +434,7 @@ def test_sample_livekit_uses_its_own_config_and_the_prepared_certificate(monkeyp
 
     cfg = with_prepared_tls(load_server_config(path))
     assert (cfg.cert_file, cfg.key_file) == (leaf, key)
-    assert (cfg.room_name, cfg.hub_identity) == ("xr-room", "xr-hub-connector")
+    assert cfg.room_name == "xr-room"
     assert cfg.https_host == "127.0.0.1"
 
 
@@ -456,7 +456,7 @@ async def test_service_builds_https_with_the_prepared_certificate(monkeypatch, t
     leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
     endpoint = SimpleNamespace(prepare=Mock(), start=AsyncMock(), wait=AsyncMock(), stop=AsyncMock())
-    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=endpoint))
+    monkeypatch.setattr(server_main, "LiveKitEndpoint", Mock(return_value=endpoint))
 
     async def wait_for_stop():
         handlers[signal.SIGTERM]()
@@ -468,7 +468,7 @@ async def test_service_builds_https_with_the_prepared_certificate(monkeypatch, t
     endpoint.wait.side_effect = wait_for_stop
     docker.wait.side_effect = await_container
     await asyncio.wait_for(server_main.main(None), timeout=2)
-    server_main.LiveKitHTTPS.assert_called_once_with(replace(
+    server_main.LiveKitEndpoint.assert_called_once_with(replace(
         server_main.load_server_config.return_value,
         cert_file=leaf,
         key_file=key,
@@ -560,24 +560,24 @@ def test_server_config_rejects_invalid_credential_setting(tmp_path, contents, me
     assert str(path) in str(caught.value)
 
 
-async def test_service_waits_for_issuer_and_reports_its_exit(monkeypatch, tmp_path):
+async def test_service_waits_for_endpoint_and_reports_its_exit(monkeypatch, tmp_path):
     docker, _ = _mock_service(monkeypatch)
-    issuer = server_main.LocalTokenIssuer.return_value
+    endpoint = server_main.LiveKitEndpoint.return_value
     ready_file = tmp_path / "livekit.ready"
     warning = Mock()
     monkeypatch.setattr(server_main.logger, "warning", warning)
-    starting_issuer, issuer_ready, issuer_exit = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    starting_endpoint, endpoint_ready, endpoint_exit = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def start_docker():
-        issuer.prepare.assert_called_once()
+        endpoint.prepare.assert_called_once()
 
-    async def start_issuer():
-        starting_issuer.set()
-        await issuer_ready.wait()
+    async def start_endpoint():
+        starting_endpoint.set()
+        await endpoint_ready.wait()
 
-    async def wait_issuer():
-        await issuer_exit.wait()
-        raise StartupError("LiveKit local token issuer exited unexpectedly")
+    async def wait_endpoint():
+        await endpoint_exit.wait()
+        raise StartupError("LiveKit HTTP endpoint at 127.0.0.1:7883 exited unexpectedly")
 
     docker.start.side_effect = start_docker
 
@@ -585,68 +585,39 @@ async def test_service_waits_for_issuer_and_reports_its_exit(monkeypatch, tmp_pa
         await asyncio.Future()
 
     docker.wait.side_effect = wait_container
-    issuer.start.side_effect = start_issuer
-    issuer.wait.side_effect = wait_issuer
+    endpoint.start.side_effect = start_endpoint
+    endpoint.wait.side_effect = wait_endpoint
     async with asyncio.timeout(2):
         service = asyncio.create_task(server_main.main(None, ready_file=ready_file))
         try:
-            await starting_issuer.wait()
+            await starting_endpoint.wait()
             assert not ready_file.exists()
             warning.assert_called_once()
-            assert "no public HTTPS listener" in warning.call_args.args[0]
-            issuer_ready.set()
+            assert "serving tokens over loopback HTTP" in warning.call_args.args[0]
+            endpoint_ready.set()
             while not ready_file.exists():
                 await asyncio.sleep(0)
-            issuer_exit.set()
-            with pytest.raises(StartupError, match="token issuer exited"):
+            endpoint_exit.set()
+            with pytest.raises(StartupError, match="endpoint at .* exited unexpectedly"):
                 await service
         finally:
             if not service.done():
                 service.cancel()
                 await asyncio.gather(service, return_exceptions=True)
-    issuer.stop.assert_awaited_once()
+    endpoint.stop.assert_awaited_once()
     docker.stop.assert_awaited_once()
 
 
-async def test_service_refuses_occupied_issuer_before_starting_docker(monkeypatch):
-    issuer_type = server_main.LocalTokenIssuer
+async def test_service_refuses_occupied_endpoint_before_starting_docker(monkeypatch):
+    endpoint_type = server_main.LiveKitEndpoint
     docker, _ = _mock_service(monkeypatch)
-    monkeypatch.setattr(server_main, "LocalTokenIssuer", issuer_type)
+    monkeypatch.setattr(server_main, "LiveKitEndpoint", endpoint_type)
     with socket.socket() as occupied:
         occupied.bind(("127.0.0.1", 0))
         occupied.listen()
         port = occupied.getsockname()[1]
         cfg = server_main.load_server_config.return_value
-        server_main.load_server_config.return_value = replace(cfg, token_issuer_port=port)
-        with pytest.raises(StartupError, match=rf"issuer endpoint at 127\.0\.0\.1:{port}"):
+        server_main.load_server_config.return_value = replace(cfg, https_port=port)
+        with pytest.raises(StartupError, match=rf"HTTP endpoint at 127\.0\.0\.1:{port}"):
             await server_main.main(None)
-    docker.start.assert_not_awaited()
-
-
-async def test_service_closes_prepared_issuer_if_https_prepare_fails(monkeypatch):
-    issuer_type = server_main.LocalTokenIssuer
-    docker, _ = _mock_service(monkeypatch)
-    cfg = replace(
-        server_main.load_server_config.return_value,
-        cert_file="cert", key_file="key",
-    )
-    server_main.load_server_config.return_value = cfg
-    issuer = issuer_type(cfg)
-    # Let the OS assign an unused port without releasing the bound socket.
-    issuer._server.config.port = 0
-    monkeypatch.setattr(server_main, "LocalTokenIssuer", Mock(return_value=issuer))
-    https = SimpleNamespace(stop=AsyncMock())
-    monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=https))
-    socket_before_failure = None
-
-    def fail_prepare():
-        nonlocal socket_before_failure
-        socket_before_failure = issuer._socket
-        assert socket_before_failure is not None
-        raise StartupError("HTTPS failed")
-
-    https.prepare = fail_prepare
-    with pytest.raises(StartupError, match="HTTPS failed"):
-        await server_main.main(None)
-    assert socket_before_failure is not None and socket_before_failure.fileno() == -1
     docker.start.assert_not_awaited()

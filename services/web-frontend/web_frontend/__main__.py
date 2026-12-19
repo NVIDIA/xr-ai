@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import argparse
 import errno
-import ipaddress
 import json
 import signal
 import socket
 import ssl
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import uvicorn
 import yaml
@@ -47,35 +45,6 @@ def _check_bind(config: FrontendConfig, reserved_ports: dict[int, str]) -> None:
         if exc.errno == errno.EADDRINUSE:
             message += f". Check for a listener with 'sudo fuser -v {config.port}/tcp'."
         raise ValueError(message) from None
-
-
-def _upstream_addresses(host: str, port: int) -> set[str]:
-    try:
-        answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"could not resolve upstream host {host!r}: {exc}") from None
-
-    addresses = set()
-    for *_, sockaddr in answers:
-        address = ipaddress.ip_address(sockaddr[0])
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-            address = address.ipv4_mapped
-        addresses.add("loopback" if address.is_loopback or address.is_unspecified else str(address))
-    return addresses
-
-
-def _check_reserved_upstreams(config: FrontendConfig, reserved: list[str]) -> None:
-    endpoints: dict[int, set[str]] = {}
-    for value in reserved:
-        endpoint = urlsplit("//" + value)
-        if endpoint.hostname is None or endpoint.port is None:
-            raise ValueError(f"reserved upstream must be a host:port, got {value!r}")
-        endpoints.setdefault(endpoint.port, set()).update(_upstream_addresses(endpoint.hostname, endpoint.port))
-    for route in config.routes:
-        url = urlsplit(route.upstream)
-        port = url.port or (443 if url.scheme in {"https", "wss"} else 80)
-        if port in endpoints and endpoints[port] & _upstream_addresses(url.hostname, port):
-            raise ValueError(f"frontend route {route.path!r} targets reserved upstream {url.netloc}")
 
 
 def _port_owners(values: list[str]) -> dict[int, str]:
@@ -152,8 +121,6 @@ def run() -> None:
     options.add_argument("--prepare-tls", action="store_true", help="Print prepared development TLS file paths as JSON")
     parser.add_argument("--reserved-port", action="append", default=[], metavar="PORT=OWNER",
                         help="Port reserved for another service during the bind check")
-    parser.add_argument("--reserved-upstream", action="append", default=[], metavar="HOST:PORT",
-                        help="Reject configured routes to this private endpoint during preflight")
     args = parser.parse_args()
     try:
         config = load_config(args.config)
@@ -161,7 +128,6 @@ def run() -> None:
             if config.development_tls:
                 print(json.dumps(ensure_development_certificates(config.extra_sans)))
         elif args.check_config:
-            _check_reserved_upstreams(config, args.reserved_upstream)
             _load_tls(config)
             _check_bind(config, _port_owners(args.reserved_port))
         else:

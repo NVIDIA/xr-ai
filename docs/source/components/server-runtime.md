@@ -399,14 +399,11 @@ The bundled `livekit_server` listens on port 7880 for LiveKit signaling. With
 Restrict plaintext signaling to trusted networks. See the
 {doc}`network configuration </getting_started/networking>` for port details.
 
-With a TLS certificate, the standalone service exposes client token issuance,
-WSS and a certificate confirmation page at `/` on port 7883 by default. Outside
-`--dev`, it also starts the loopback issuer on TCP 7884. DeviceIOHub connects to
-`lk_internal_url` and sends a POST to `lk_token_url` for its room token. The
-bundled POST issuer accepts loopback requests with the `X-XR-AI-Hub-Request: 1`
-header that DeviceIOHub sends. It issues tokens for the configured hub identity
-and room. The public GET endpoint issues client tokens and reserves the hub
-identity.
+The standalone service serves tokens and signaling on one listener outside
+`--dev`. That listener uses TCP 7883 by default. With a certificate this
+listener serves HTTPS and WSS. Without a certificate it listens on loopback
+HTTP. DeviceIOHub uses `lk_internal_url` for signaling and sends the same token
+GET request as clients to `lk_token_url`.
 
 The web frontend (`web_frontend`) serves the web page, public CA at `/cert` and
 browser settings at `/connection-config.json`. Its YAML owns the public listener
