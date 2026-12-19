@@ -10,8 +10,9 @@ boots the real model lives in test_gpu_stt_server.py.
 from __future__ import annotations
 
 import signal
+import sys
 from pathlib import Path
-from unittest.mock import Mock, call
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 import yaml
@@ -72,8 +73,47 @@ def test_default_startup_timeout_allows_cold_download():
 
 
 def test_shipped_stt_config_exposes_startup_timeout():
-    config = yaml.safe_load((_REPO_ROOT / "services/stt-server/stt_server.yaml").read_text())
+    config = yaml.safe_load((_REPO_ROOT / "services/stt-server/stt_server/default.yaml").read_text())
     assert config["startup_timeout_s"] == stt_main._DEFAULT_STARTUP_TIMEOUT_S
+
+
+@pytest.mark.parametrize("config_kind", ["source", "wheel", "explicit", "missing"])
+def test_cli_selects_config_and_resolves_model_cache(tmp_path, monkeypatch, capsys, config_kind):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(stt_main, "setup_logging", Mock())
+    serve = AsyncMock()
+    monkeypatch.setattr(stt_main, "_run", serve)
+    arguments = ["stt_server", "--_serve"]
+    if config_kind == "wheel":
+        monkeypatch.setattr(stt_main, "__file__", str(tmp_path / "stt_server" / "__main__.py"))
+    elif config_kind in {"explicit", "missing"}:
+        config = tmp_path / "config" / "stt.yaml"
+        arguments += ["--config", str(config)]
+        config.parent.mkdir()
+        if config_kind == "explicit":
+            config.write_text("model: custom-model\nmodel_cache: weights\n")
+    monkeypatch.setattr(sys, "argv", arguments)
+
+    if config_kind == "missing":
+        with pytest.raises(SystemExit):
+            stt_main.run()
+        assert str(config) in capsys.readouterr().err
+        serve.assert_not_called()
+        return
+
+    stt_main.run()
+
+    cfg, yaml_dir = serve.await_args.args
+    expected_cache = {
+        "source": (_REPO_ROOT / "models").resolve(),
+        "wheel": tmp_path / "models",
+        "explicit": tmp_path / "config" / "weights",
+    }[config_kind]
+    assert (yaml_dir / cfg["model_cache"]).resolve() == expected_cache
+    if config_kind == "explicit":
+        assert cfg == {"model": "custom-model", "model_cache": "weights"}
+    else:
+        assert cfg["model"] == "nvidia/parakeet-tdt-0.6b-v3"
 
 
 @pytest.mark.parametrize(

@@ -272,7 +272,7 @@ preserves the previous overload behavior. Restart worker and service after
 updating to enable enrollment-preserving overload recovery on both sides.
 
 Configure model IDs, device, precision, host, port and session capacity
-in `services/speaker-stt/speaker_stt.yaml`. The default HTTP base URL is
+in `services/speaker-stt/speaker_stt/default.yaml`. The default HTTP base URL is
 `http://127.0.0.1:8102`. Keep the unauthenticated private streaming endpoint on
 a loopback or trusted interface. Hardware profiles or `CUDA_VISIBLE_DEVICES`
 select a GPU; the generic configuration uses the first visible GPU. From the
@@ -354,9 +354,10 @@ Pocket TTS defaults `HF_HOME` to `<model_cache>/pocket/huggingface/` and
 `HF_XET_CACHE` to `<model_cache>/pocket/xet/`.
 
 `model_cache` itself is set per YAML and resolved relative to the YAML file.
-Both the model-servers profiles and the standalone service YAMLs resolve it to
-`models/` at the repository root. For a manual `hf download`, set `HF_HOME` to
-match the consumer:
+The sample profiles and editable service defaults share `models/` at the
+repository root. A standalone installed wheel uses `models/` in the working
+directory when you omit `--config`. For a manual `hf download`, set `HF_HOME`
+to match the consumer.
 
 ```bash
 # vLLM-served model, launched via a model-servers profile
@@ -881,7 +882,7 @@ cleanup.
   When `recordings_dir` is empty, participant discovery returns an empty list
   and recorded-media operations return `recording_disabled`.
 - Ports are configurable — avoid conflicts with LiveKit (7880–7882) and hub (8080, 8090).
-- Standalone service YAMLs live beside services for direct single-service
-  launches; they are not sample configuration. Sample convenience stacks start from those service YAMLs and apply overrides under
+- Each model service ships a `default.yaml` for standalone launches.
+  Sample convenience stacks start from those defaults and apply overrides under
   `agent-samples/<sample>/model-servers/yaml/<gpu-profile>.yaml`. Workers
   consume the resulting endpoints through their models JSON.

@@ -117,6 +117,15 @@ def test_config_resolves_model_cache_relative_to_yaml(tmp_path: Path) -> None:
     assert config.port == 8120
 
 
+def test_uses_packaged_config_from_another_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    default_config = load_config(None)
+
+    assert default_config.model_revision == REVISION
+    assert default_config.model_cache == (_REPO_ROOT / "models").resolve()
+
+
 def test_health_models_and_success_include_revision(tmp_path: Path) -> None:
     config = _config(tmp_path)
     backend = _Backend(config)

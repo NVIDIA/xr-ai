@@ -12,7 +12,7 @@ OpenAI-compatible speech API:
 
 Response formats: wav (default), pcm (raw signed-16-bit LE at sample_rate Hz)
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses the packaged default configuration unless --config <path>.yaml is supplied.
 
 Config keys
 -----------
@@ -32,6 +32,7 @@ import io
 import os
 import sys
 import threading
+from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -257,20 +258,39 @@ def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    setup_logging("tts-magpie")
-
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config",     type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
+    ns = p.parse_args()
 
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
+    config_file = ns.config if ns.config is not None else files(__package__).joinpath("default.yaml")
+    try:
+        cfg = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        p.error(f"could not read config {config_file}: {exc}")
+    if cfg is None:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        p.error(f"config {config_file} must contain a YAML mapping")
+
+    if ns.config is None:
+        yaml_dir = Path(__file__).resolve().parent
+        if not (yaml_dir.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+    else:
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
+    # A managed stack can outlive its launcher. Linux exposes the exec-time
+    # environment in /proc, so record the selected port before serving.
+    if os.environ.get("_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER") == "magpie_tts_server":
+        markers = {"XR_AI_VLLM_MANAGED": "1", "XR_AI_VLLM_PORT": str(int(cfg.get("port", _DEFAULT_PORT)))}
+        if any(os.environ.get(key) != value for key, value in markers.items()):
+            os.execvpe(
+                sys.executable,
+                [sys.executable, "-m", "magpie_tts_server", *sys.argv[1:]],
+                os.environ | markers,
+            )
+    setup_logging("tts-magpie")
     asyncio.run(_run(cfg, yaml_dir, ready_file=ns.ready_file))
 
 

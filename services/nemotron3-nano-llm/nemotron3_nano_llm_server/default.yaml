@@ -3,8 +3,6 @@
 
 # Nemotron-3-Nano LLM server configuration. The wrapper selects NVFP4 on
 # Blackwell and FP8 on earlier supported GPU architectures.
-# Auto-discovered by xr-ai-launcher (filename matches the
-# 'nemotron3_nano_llm_server' process command) and passed as --config.
 # Exposes an OpenAI-compatible API at http://localhost:8107/v1 via vLLM.
 #
 # Reasoning mode: the model's chat template defaults to
@@ -23,9 +21,9 @@ port: 8107
 hf_token: ""
 
 # Shared weight + reasoning-parser cache.  Resolves relative to this YAML;
-# ../../models lands in the repo-root models/ directory shared by the other
+# ../../../models lands in the repo-root models/ directory shared by the other
 # model services.
-model_cache: ../../models
+model_cache: ../../../models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
 # Also controls which GPU the compute-capability query targets for model selection.

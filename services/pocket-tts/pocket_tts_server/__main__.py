@@ -15,7 +15,7 @@ Model weights and the precomputed voice embedding come from Kyutai model
 repositories on Hugging Face. The selected model and voice are loaded before
 the service reports ready.
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses the packaged default configuration unless --config <path>.yaml is supplied.
 
 Config keys
 -----------
@@ -43,6 +43,7 @@ import threading
 import time
 import urllib.request
 import wave
+from importlib.resources import files
 from pathlib import Path
 
 import anyio
@@ -677,19 +678,29 @@ def run() -> None:
 
     setup_logging("tts-pocket")
 
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config",     type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
     p.add_argument("--_serve",     action="store_true",
                    help=argparse.SUPPRESS)
-    ns, _ = p.parse_known_args()
+    ns = p.parse_args()
 
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
+    config_file = ns.config if ns.config is not None else files(__package__).joinpath("default.yaml")
+    try:
+        cfg = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        p.error(f"could not read config {config_file}: {exc}")
+    if cfg is None:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        p.error(f"config {config_file} must contain a YAML mapping")
+
+    if ns.config is None:
+        yaml_dir = Path(__file__).resolve().parent
+        if not (yaml_dir.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+    else:
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
     if ns._serve:
         try:

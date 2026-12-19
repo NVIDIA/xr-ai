@@ -11,7 +11,7 @@ docker container — picked per-YAML via ``vllm_backend: pip|docker``.
 Serves vLLM's OpenAI-compatible /v1/chat/completions endpoint; images are
 passed as base64 data URLs in the ``image_url`` content block.
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
+Uses the packaged default.yaml unless ``--config`` selects another file.
 
 Config keys
 -----------
@@ -50,6 +50,8 @@ Config keys
 import json
 import os
 import sys
+from importlib.resources import as_file, files
+from pathlib import Path
 
 from loguru import logger
 from xr_ai_logging import setup_logging
@@ -80,10 +82,20 @@ _COSMOS3_REASONER_ARCHITECTURE = "Cosmos3ForConditionalGeneration"
 _CONTAINER_NAME = "xr-ai-vllm-vlm-server"
 
 
+def _load_config() -> tuple[dict, Path, Path | None]:
+    if any(arg == "--config" or arg.startswith("--config=") for arg in sys.argv[1:]):
+        return load_config()
+    with as_file(files(__package__).joinpath("default.yaml")) as default:
+        cfg, directory, ready = load_config(["--config", str(default), *sys.argv[1:]])
+        if not (directory.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+        return cfg, directory, ready
+
+
 def run() -> None:
     setup_logging("vlm")
 
-    cfg, yaml_dir, ready_file = load_config()
+    cfg, yaml_dir, ready_file = _load_config()
 
     if not cfg.get("model"):
         logger.error("'model' is required in config")

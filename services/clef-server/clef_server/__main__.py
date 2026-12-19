@@ -27,8 +27,8 @@ _MARKER = "XR_AI_VLLM"
 
 
 def run() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, required=True)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--ready-file", type=Path)
     args = parser.parse_args()
     try:

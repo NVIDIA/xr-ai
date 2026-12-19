@@ -9,7 +9,7 @@ downloads the nano_v3 reasoning-parser plugin once, and dispatches through
 ``xr_ai_vllm.serve`` to either the pip-installed ``vllm`` CLI or the NGC
 ``nvcr.io/nvidia/vllm`` docker container (per ``vllm_backend`` in YAML).
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
+Uses the packaged default.yaml unless ``--config`` selects another file.
 
 Config keys
 -----------
@@ -33,7 +33,9 @@ Config keys
                                     (docker backend only; default: auto-detect).
 """
 import os
+import sys
 import urllib.request
+from importlib.resources import as_file, files
 from pathlib import Path
 
 from loguru import logger
@@ -78,10 +80,20 @@ def _ensure_reasoning_parser(model_cache: Path, url: str) -> Path:
     return path
 
 
+def _load_config() -> tuple[dict, Path, Path | None]:
+    if any(arg == "--config" or arg.startswith("--config=") for arg in sys.argv[1:]):
+        return load_config()
+    with as_file(files(__package__).joinpath("default.yaml")) as default:
+        cfg, directory, ready = load_config(["--config", str(default), *sys.argv[1:]])
+        if not (directory.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+        return cfg, directory, ready
+
+
 def run() -> None:
     setup_logging("llm-nemotron3-nano")
 
-    cfg, yaml_dir, ready_file = load_config()
+    cfg, yaml_dir, ready_file = _load_config()
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
     # setup_hf_env sets CUDA_VISIBLE_DEVICES before gpu_compute_major() so

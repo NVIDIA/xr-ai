@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -57,16 +58,21 @@ def identity(config: ServerConfig) -> dict[str, str]:
     }
 
 
-def load_config(path: Path) -> ServerConfig:
-    """Read a YAML config and resolve its filesystem paths against that file."""
+def load_config(path: Path | None) -> ServerConfig:
+    """Read the selected YAML config, using the package default if omitted."""
+    config_file = path if path is not None else files(__package__).joinpath("default.yaml")
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
-        raise ValueError(f"could not read config {path}: {exc}") from exc
+        raise ValueError(f"could not read config {config_file}: {exc}") from exc
+    if raw is None:
+        raw = {}
     if not isinstance(raw, dict):
-        raise ValueError("config must contain a YAML mapping")
+        raise ValueError(f"config {config_file} must contain a YAML mapping")
 
-    base = path.resolve().parent
+    base = path.resolve().parent if path is not None else Path(__file__).resolve().parent
+    if path is None and not (base.parent / "pyproject.toml").is_file():
+        raw["model_cache"] = str(Path.cwd() / "models")
 
     def resolve_path(value: str) -> Path:
         result = Path(value).expanduser()

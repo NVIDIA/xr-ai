@@ -13,7 +13,7 @@ for startup, shutdown, and configuration composition.
 ## Configure
 
 `yaml/<gpu-profile>.yaml` overrides shared server defaults. For example, edit
-`stt.cuda_visible_devices` in `yaml/dual_48G_ada.yaml` to change speech-model
+`stt_server.cuda_visible_devices` in `yaml/dual_48G_ada.yaml` to change speech-model
 placement. Refer to the
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html)
 for the checked-in settings.

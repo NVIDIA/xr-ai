@@ -62,7 +62,7 @@ def load_config_catalog(repository_root: Path) -> tuple[SampleConfig, ...]:
                     content=content,
                 )
             )
-    for path in sorted((repository_root / "services").glob("*/*.yaml")):
+    for path in sorted((repository_root / "services").glob("*/*/default.yaml")):
         content = path.read_text(encoding="utf-8")
         if "model_cache:" not in content:
             continue

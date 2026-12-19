@@ -17,6 +17,25 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Model-server defaults
+
+Model-server defaults moved from `services/<service>/<entry>.yaml` into
+`services/<service>/<package>/default.yaml`. Remove explicit references to
+the old files to use the packaged defaults. Standalone vLLM launches now
+select the backend in the packaged YAML, which defaults to Docker. Pass a
+complete `--config` file to select a different backend or cache. Missing
+explicit configuration files now fail startup.
+
+For custom sample launchers, replace the short service names passed to
+`run_model_stack` with ordered pairs of project paths and console commands.
+For example, replace `"vlm"` with `(projects / "vlm-server", "vlm_server")`
+where `projects` points to the services directory. Rename the corresponding
+GPU profile key to `vlm_server`. Keep the worker's model roles unchanged.
+Pass full command names to `stop_persistent_servers` so it recognizes
+`stt_server` and `pocket_tts_server` for service-specific cleanup. The
+bundled sample commands are unchanged. Refer to
+{doc}`/guides/customizing-model-servers`.
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

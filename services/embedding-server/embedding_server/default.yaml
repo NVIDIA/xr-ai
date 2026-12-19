@@ -13,7 +13,7 @@ port: 8109
 hf_token: ""
 
 # Shared weight cache — resolves relative to this YAML.
-model_cache: ../../models
+model_cache: ../../../models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
 # Unset to use all GPUs visible to the process.

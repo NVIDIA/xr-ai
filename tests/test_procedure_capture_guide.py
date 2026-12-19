@@ -170,18 +170,17 @@ def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
     config = load_config(_SAMPLE / "yaml/worker.yaml")
     models = load_models_config(config.models_config)
     services = {process.name: process for process in launched}
-    assert tuple(services) == ("stt", "tts", "omni", "vlm")
+    assert tuple(services) == ("stt_server", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server")
     assert set(models.entries) == {"stt", "tts", "llm", "vlm"}
-    for name, model in models.entries.items():
-        service = services["omni" if name == "llm" else name]
-        assert urlsplit(model.endpoint.base_url).port == service.port
-        assert service.launch_mode == "persist"
-    assert services["omni"].command == "nemotron_omni_llm_server"
+    for role, process in zip(("stt", "tts", "llm", "vlm"), launched, strict=True):
+        assert urlsplit(models.entries[role].endpoint.base_url).port == process.port
+        assert process.launch_mode == "persist"
+    assert services["nemotron_omni_llm_server"].command == "nemotron_omni_llm_server"
     # Match the batch protocol as well as the port; speaker-STT is not a
     # drop-in replacement and would require an enrollment conversation.
     assert models.stt("stt").kind == "openai_compat"
-    assert services["stt"].command == "stt_server"
-    assert Path(services["stt"].project) == _SAMPLE.parents[1] / "services/stt-server"
+    assert services["stt_server"].command == "stt_server"
+    assert Path(services["stt_server"].project) == _SAMPLE.parents[1] / "services/stt-server"
     gate = load_voice_gate_config(config.voice_gate_yaml)
     assert gate._speaker is None
     assert gate._conversation is None

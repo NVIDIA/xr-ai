@@ -16,6 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 from contextlib import asynccontextmanager
+from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
@@ -375,16 +376,24 @@ async def _serve(cfg: dict, ready_file: Path | None) -> None:
 
 
 def _run() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).parent.parent / "speaker_stt.yaml")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--ready-file", type=Path)
     parser.add_argument("--_serve", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    cfg = yaml.safe_load(args.config.read_text())
+    config_file = args.config if args.config is not None else files(__package__).joinpath("default.yaml")
+    try:
+        cfg = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        parser.error(f"could not read config {config_file}: {exc}")
     if not isinstance(cfg, dict):
-        raise ValueError("speaker STT config must be a mapping")
+        parser.error(f"config {config_file} must contain a YAML mapping")
+
+    config_dir = args.config.parent if args.config is not None else Path(__file__).resolve().parent
     cache = Path(cfg.get("model_cache", "../../models"))
-    cfg["model_cache"] = str((args.config.parent / cache).resolve())
+    if args.config is None and not (config_dir.parent / "pyproject.toml").is_file():
+        cache = Path.cwd() / "models"
+    cfg["model_cache"] = str((config_dir / cache).resolve())
     if "cuda_visible_devices" in cfg:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(cfg["cuda_visible_devices"])
     setup_logging("speaker-stt")
@@ -395,7 +404,9 @@ def _run() -> None:
         except RuntimeError as exc:
             raise SystemExit(f"[speaker_stt] {exc}") from exc
         port = _validate_port(cfg.get("port", _DEFAULT_PORT))
-        cmd = [sys.executable, "-m", "speaker_stt", "--_serve", "--config", str(args.config)]
+        cmd = [sys.executable, "-m", "speaker_stt", "--_serve"]
+        if args.config is not None:
+            cmd += ["--config", str(args.config)]
         if args.ready_file is not None:
             cmd += ["--ready-file", str(args.ready_file)]
         child_env = os.environ | {

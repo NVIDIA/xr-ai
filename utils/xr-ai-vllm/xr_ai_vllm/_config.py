@@ -60,19 +60,25 @@ def load_config(argv: list[str] | None = None) -> tuple[dict, Path, Path | None]
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config", type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args(argv)
+    ns = p.parse_args(argv)
 
     cfg: dict = {}
     yaml_dir = Path.cwd()
-    if ns.config and ns.config.exists():
+    if ns.config is not None:
         import yaml
 
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
+        try:
+            data = yaml.safe_load(ns.config.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as exc:
+            p.error(f"could not read config {ns.config}: {exc}")
+        if data is not None and not isinstance(data, dict):
+            p.error(f"config {ns.config} must contain a YAML mapping")
+        if data is not None:
+            cfg = data
 
     return cfg, yaml_dir, ns.ready_file
 

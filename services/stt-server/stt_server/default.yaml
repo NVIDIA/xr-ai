@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # STT server configuration — nvidia/parakeet-tdt-0.6b-v3.
-# Auto-discovered by xr-ai-launcher and passed as --config to stt_server.
 # OpenAI-compatible API at http://localhost:8103/v1
 
 # NeMo model name.
@@ -22,4 +21,4 @@ host: "0.0.0.0"
 startup_timeout_s: 600
 
 # NeMo + HuggingFace weight cache — resolved relative to this YAML file.
-model_cache: ../../models
+model_cache: ../../../models

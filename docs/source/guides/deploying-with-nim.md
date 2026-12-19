@@ -281,8 +281,7 @@ service. After stopping the stack, restart Clef separately from the repository
 root before starting the worker:
 
 ```bash
-uv --config-file uv.toml run --project services/clef-server clef_server \
-  --config services/clef-server/clef_server.yaml
+uv --config-file uv.toml run --project services/clef-server clef_server
 ```
 
 Alternatively, configure the decision entry for an independently operated

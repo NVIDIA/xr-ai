@@ -174,7 +174,7 @@ def test_reusable_services_are_direct_children() -> None:
         if project.is_dir()
         and any(
             "model_cache" in (yaml.safe_load(config.read_text()) or {})
-            for config in project.glob("*.yaml")
+            for config in project.glob("*/default.yaml")
         )
     }
     assert _MODEL_SERVICES.keys() == discovered
@@ -396,12 +396,13 @@ def test_model_service_projects_preserve_their_public_contracts() -> None:
     for directory, (package, command, port) in _MODEL_SERVICES.items():
         project = _ROOT / "services" / directory
         metadata = tomllib.loads((project / "pyproject.toml").read_text())
-        config = yaml.safe_load((project / f"{command}.yaml").read_text())
+        resource = project / command / "default.yaml"
+        config = yaml.safe_load(resource.read_text())
 
         assert metadata["project"]["name"] == package
         assert command in metadata["project"]["scripts"]
         assert config["port"] == port
-        assert Path(os.path.normpath(project / config["model_cache"])) == _ROOT / "models", (
+        assert Path(os.path.normpath(resource.parent / config["model_cache"])) == _ROOT / "models", (
             f"{directory}: model_cache must target the repo models directory"
         )
         default = _model_cache_default(project / command)
