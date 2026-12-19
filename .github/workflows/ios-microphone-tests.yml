@@ -28,11 +28,41 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Prepare the iOS simulator for the selected Xcode
+        id: simulator
+        shell: bash
+        run: |
+          ios_version=$(xcodebuild -version -sdk iphonesimulator SDKVersion)
+          if [[ -z "$ios_version" ]]; then
+            echo "::error::No iOS simulator SDK version from $DEVELOPER_DIR"
+            exit 1
+          fi
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${ios_version//./-}"
+          device_type=com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro
+          has_runtime() {
+            local runtimes available
+            runtimes=$(xcrun simctl list runtimes --json) || exit 1
+            available=$(jq -r --arg runtime "$runtime" \
+              'any(.runtimes[]; .identifier == $runtime and .isAvailable)' <<<"$runtimes") || exit 1
+            [[ "$available" == true ]]
+          }
+          if ! has_runtime; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$ios_version"
+            if ! has_runtime; then
+              echo "::error::Expected simulator runtime $runtime after the download. Installed runtimes follow."
+              xcrun simctl list runtimes >&2
+              exit 1
+            fi
+          fi
+          simulator_id=$(xcrun simctl create StreamKitCI "$device_type" "$runtime")
+          echo "id=$simulator_id" >> "$GITHUB_OUTPUT"
       - name: Test the real StreamKit package on iOS Simulator
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
         working-directory: client-samples/ios-visionos/StreamKit
         run: >-
           xcodebuild -scheme StreamKit
-          -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+          -destination "platform=iOS Simulator,id=$SIMULATOR_ID"
           -derivedDataPath "$RUNNER_TEMP/streamkit-tests"
           -resultBundlePath "$RUNNER_TEMP/streamkit-tests.xcresult"
           CODE_SIGNING_ALLOWED=NO test
