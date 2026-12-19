@@ -89,7 +89,7 @@ and the GPU profile used to start it. For example, from
 `agent-samples/conversation-example/`:
 
 ```bash
-uv run --project model-servers conversation_example_model_servers --stop
+uv run --locked --project model-servers conversation_example_model_servers --stop
 ```
 
 For a standalone deployment, stop Pocket TTS through the supervisor that

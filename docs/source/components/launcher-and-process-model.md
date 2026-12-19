@@ -155,7 +155,7 @@ the launcher:
 1. Resolves the project directory and YAML configuration from the sample root (`base`
    — all relative paths in `Process.project` and `Process.config` are resolved
    against it).
-2. Spawns `uv run --locked --project <dir> <command> --config <yaml> --ready-file <f>`
+2. Spawns `uv run --locked --exact --project <dir> <command> --config <yaml> --ready-file <f>`
    in a new process group, so the whole group (`uv` plus its children) can be
    torn down together rather than leaving orphans.
 3. Waits for the process to create *<f>* (the ready file), recording a DEBUG
@@ -201,7 +201,7 @@ from the worker's optional event viewer. For example, from
 `agent-samples/simple-vlm-example/`:
 
 ```bash
-uv run simple_vlm_example --health-port 8093
+uv run --locked simple_vlm_example --health-port 8093
 ```
 
 Query `http://127.0.0.1:8093/healthz` locally. It returns 503 while startup or

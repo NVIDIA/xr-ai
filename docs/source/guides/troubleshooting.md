@@ -59,15 +59,15 @@ that output or the direct command to confirm socket access is the problem.
 described in {ref}`docker-host-setup`. Verify that `docker ps` succeeds without
 `sudo`, then retry the model-server command.
 
-### DGX Spark — `uv sync` fails to build a wheel
+### DGX Spark — `uv sync --locked` fails to build a wheel
 
-**Symptom:** `uv sync` fails on a DGX Spark system while building NeMo or
+**Symptom:** `uv sync --locked` fails on a DGX Spark system while building NeMo or
 vLLM wheels with errors mentioning missing `Python.h` or development
 headers.
 
 **Cause:** the system is missing CPython development headers.
 
-**Fix:** install before running `uv sync`:
+**Fix:** install before running `uv sync --locked`:
 
 ```bash
 sudo apt install python3-dev
@@ -186,7 +186,7 @@ bounded retry are separate safeguards for that stage.
 
 ### DGX Spark — LOVR auto-download is not supported
 
-**Symptom:** `uv run --project agent-samples/xr-render-demo xr_render_demo`
+**Symptom:** `uv run --locked --project agent-samples/xr-render-demo xr_render_demo`
 exits at startup with:
 
 ```
@@ -259,7 +259,7 @@ venv-bundled cuDNN is used. If you hit this running a service **directly**
 # Inspect what's on the path
 echo "$LD_LIBRARY_PATH"
 # Run the service without the host cuDNN shadowing the venv copy
-env -u LD_LIBRARY_PATH uv run <command>
+env -u LD_LIBRARY_PATH uv run --locked <command>
 ```
 
 ### `vllm_backend: docker` — image pull fails with "unauthorized" or "denied"
@@ -591,7 +591,7 @@ VRAM:
 
 ```bash
 cd agent-samples/xr-render-demo
-uv run --project model-servers xr_render_demo_model_servers --stop
+uv run --locked --project model-servers xr_render_demo_model_servers --stop
 ```
 
 Use the current sample's own model command with `--stop` and the same explicit
@@ -611,7 +611,7 @@ success if server ownership cannot be verified or any target remains running.
 
 ### First run downloads models silently
 
-**Symptom:** `uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers`
+**Symptom:** `uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers`
 appears to hang at startup the first time.
 
 **Cause:** model weights are downloading from HuggingFace into `models/` at

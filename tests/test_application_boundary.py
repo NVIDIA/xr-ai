@@ -48,6 +48,6 @@ def test_repository_file_checks_exclude_applications() -> None:
     assert pre_commit["exclude"] == "^apps/"
     assert "apps/**" in ruff["extend-exclude"]
     assert "apps" not in ruff["extend-exclude"]
-    assert "python3 .github/scripts/check_project_locks.py" in lock_workflow
+    assert "uv run --script .github/scripts/check_project_locks.py" in lock_workflow
     assert "apps/*" in gitignore
     assert "!apps/README.md" in gitignore

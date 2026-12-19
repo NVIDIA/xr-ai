@@ -663,3 +663,18 @@ def test_reworded_headings_keep_compatibility_anchors() -> None:
             assert f"({legacy})=" not in page
     assert '<a id="remote--hosted-nim-endpoints"></a>' in models
     assert "(worker-configuration)=" in xr_render
+
+
+def test_current_startup_guidance_uses_committed_locks() -> None:
+    paths = [*(_ROOT / "docs/source").rglob("*.md"), *(_ROOT / "agent-samples").rglob("README.md")]
+    paths += [_ROOT / "CONTRIBUTING.md", _ROOT / "THIRD_PARTY_NOTICES.md"]
+    violations = []
+    for path in paths:
+        if "migration-history" in path.parts or ".venv" in path.parts:
+            continue
+        for line_number, line in enumerate(path.read_text().splitlines(), 1):
+            if re.search(r"uv --config-file (?:\.\./)*uv\.toml (?:run|sync)", line):
+                violations.append(f"{path}:{line_number}: implicit qualification override")
+            if re.search(r"\buv (?:run|sync)(?! --(?:locked|script|no-project))\b", line):
+                violations.append(f"{path}:{line_number}: unlocked startup command")
+    assert not violations, "\n".join(violations)

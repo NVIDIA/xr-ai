@@ -12,6 +12,6 @@ for the evaluation contract and coverage. Start `model-servers`, then run from
 the sample root:
 
 ```bash
-uv run --project worker python eval/eval.py
-uv run --project worker python eval/visual_eval.py
+uv run --locked --project worker python eval/eval.py
+uv run --locked --project worker python eval/visual_eval.py
 ```

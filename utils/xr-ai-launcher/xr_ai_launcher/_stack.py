@@ -21,7 +21,7 @@ The stack is declared as a sequence of ``Process`` or ``Parallel`` items:
 For each process the launcher:
 
   1. Resolves the project directory and YAML config from the sample root.
-  2. Spawns ``uv run --locked --project <dir> <command> --config <yaml> --ready-file <f>``.
+  2. Spawns ``uv run --locked --exact --project <dir> <command> --config <yaml> --ready-file <f>``.
   3. Waits for the process to create *<f>* (the ready file), printing a
      progress line every five seconds so slow starts remain visible.
   4. Once all processes are ready, monitors them: any exit triggers a
@@ -224,7 +224,7 @@ def _spawn(
     if shutil.which("uv"):
         # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
         # Refuse missing or stale locks instead of selecting dependencies during startup.
-        cmd: list[str] = ["uv", "run", "--locked", "--quiet", "--project", str(project), proc.command]
+        cmd: list[str] = ["uv", "run", "--locked", "--exact", "--quiet", "--project", str(project), proc.command]
     else:
         cmd = [sys.executable, "-m", proc.command]
 

@@ -40,8 +40,8 @@ qualified lock; the reciprocal-license table records exact resolved versions.
 | `pocket-tts`   | 4.0.1    | MIT           | https://github.com/kyutai-labs/pocket-tts |
 | `num2words`    | 0.5.14   | LGPL-2.1-or-later | https://github.com/savoirfairelinux/num2words |
 | `pycountry`    | 26.2.16  | LGPL-2.1-only | https://github.com/pycountry/pycountry |
-| `soxr`         | 1.0.0    | LGPL-2.1-or-later | https://github.com/dofuuz/python-soxr |
-| `soundfile`    | 0.13.1   | BSD-3-Clause  | https://github.com/bastibe/python-soundfile |
+| `soxr`         | 1.0.0 / 1.1.0 | LGPL-2.1-or-later | https://github.com/dofuuz/python-soxr |
+| `soundfile`    | 0.13.1 / 0.14.0 | BSD-3-Clause  | https://github.com/bastibe/python-soundfile |
 | `text-unidecode` | 1.3    | Artistic-1.0-Perl (elected) | https://github.com/kmike/text-unidecode |
 | `tqdm`         | 4.70.1   | MPL-2.0 AND MIT | https://github.com/tqdm/tqdm |
 | `opencv-python-headless` | 5.0.0.93 | Apache-2.0 and MIT packaging terms (wheel includes other licenses) | https://github.com/opencv/opencv-python |
@@ -220,8 +220,8 @@ this repository.
 | `num2words` 0.5.14 | Python dependency of `pipecat-ai` | LGPL-2.1-or-later; [`COPYING`](third_party_licenses/num2words-0.5.14/COPYING) | [0.5.14 source distribution](https://pypi.org/project/num2words/0.5.14/#files) |
 | `pycountry` 26.2.16 | Transitive dependency through `vllm` → `mistral-common` → `pydantic-extra-types[pycountry]` | LGPL-2.1-only; [`LICENSE.txt` and data attributions](third_party_licenses/pycountry-26.2.16/) | [26.2.16 source distribution](https://pypi.org/project/pycountry/26.2.16/#files) |
 | `tqdm` 4.70.1 | Progress reporting used by AI dependencies | MPL-2.0 AND MIT; [`LICENCE`](third_party_licenses/tqdm-4.70.1/LICENCE) | [4.70.1 source distribution](https://pypi.org/project/tqdm/4.70.1/#files) |
-| `soxr` 1.0.0 / libsoxr 0.1.3 / PFFFT | Python extension used through `pipecat-ai` and `librosa`; its wheel includes PFFFT and Python-SoXR's modified libsoxr fork | LGPL-2.1-or-later for libsoxr and permissive PFFFT terms; [`license files`](third_party_licenses/soxr-1.0.0/) | [`soxr` 1.0.0 source distribution](https://pypi.org/project/soxr/1.0.0/#files); its `libsoxr/` directory is the applicable fork source |
-| `soundfile` 0.13.1 / libsndfile 1.2.2 | Platform wheels include libsndfile, which statically includes libmp3lame 3.100 and libmpg123 | LGPL-2.1-or-later for libsndfile, LGPL-2.0-or-later for libmp3lame, and LGPL-2.1 for libmpg123; [`COPYING`](third_party_licenses/libsndfile-1.2.2/COPYING), [wrapper license and native-library source notes](third_party_licenses/soundfile-0.13.1/) | [libsndfile 1.2.2 source](https://github.com/libsndfile/libsndfile/releases/tag/1.2.2) and [SoundFile 0.13.1 source distribution](https://pypi.org/project/soundfile/0.13.1/#files) |
+| `soxr` 1.0.0 / 1.1.0 / libsoxr 0.1.3 / PFFFT | Python extension used through `pipecat-ai` and `librosa`; its wheel includes PFFFT and Python-SoXR's modified libsoxr fork | LGPL-2.1-or-later for libsoxr and permissive PFFFT terms; [`1.0.0 license files`](third_party_licenses/soxr-1.0.0/), [`1.1.0 license files`](third_party_licenses/soxr-1.1.0/) | [`soxr` 1.0.0 source distribution](https://pypi.org/project/soxr/1.0.0/#files) and [1.1.0 source distribution](https://pypi.org/project/soxr/1.1.0/#files); its `libsoxr/` directory is the applicable fork source |
+| `soundfile` 0.13.1 / 0.14.0 / libsndfile 1.2.2 | Platform wheels include libsndfile, which statically includes libmp3lame 3.100 and libmpg123 | LGPL-2.1-or-later for libsndfile, LGPL-2.0-or-later for libmp3lame, and LGPL-2.1 for libmpg123; [`COPYING`](third_party_licenses/libsndfile-1.2.2/COPYING), [0.13.1 wrapper license and native-library source notes](third_party_licenses/soundfile-0.13.1/), [0.14.0 notices](third_party_licenses/soundfile-0.14.0/) | [libsndfile 1.2.2 source](https://github.com/libsndfile/libsndfile/releases/tag/1.2.2) and [SoundFile 0.13.1 source distribution](https://pypi.org/project/soundfile/0.13.1/#files) and [0.14.0 source distribution](https://pypi.org/project/soundfile/0.14.0/#files) |
 | `opencv-python-headless` 5.0.0.93 / FFmpeg | Platform wheels include FFmpeg shared libraries | LGPL-2.1-or-later; [`OpenCV wheel and bundled-library notices`](third_party_licenses/opencv-python-headless-5.0.0.93/) | [5.0.0.93 source distribution](https://pypi.org/project/opencv-python-headless/5.0.0.93/#files) and [FFmpeg source](https://ffmpeg.org/download.html) |
 | `orjson` 3.13.0 | vLLM HTTP serialization | MPL-2.0 AND MIT (elected); [license texts](third_party_licenses/orjson-3.13.0/) | [3.13.0 source distribution](https://pypi.org/project/orjson/3.13.0/#files) |
 | `certifi` 2026.10.19 | CA certificate bundle used by HTTP clients | MPL-2.0; [`LICENSE`](third_party_licenses/certifi-2026.10.19/LICENSE) | [2026.10.19 source distribution](https://pypi.org/project/certifi/2026.10.19/#files) |
@@ -454,6 +454,12 @@ refer to the component disclosures above for applicable license elections.
 | `soxr-1.0.0` | [`LICENSE`](third_party_licenses/soxr-1.0.0/LICENSE) |
 | `soxr-1.0.0` | [`LICENSE-PFFFT`](third_party_licenses/soxr-1.0.0/LICENSE-PFFFT) |
 | `soxr-1.0.0` | [`LICENSE-libsoxr`](third_party_licenses/soxr-1.0.0/LICENSE-libsoxr) |
+| `soundfile-0.14.0` | [`LICENSE`](third_party_licenses/soundfile-0.14.0/LICENSE) |
+| `soundfile-0.14.0` | [`COPYING.libsndfile`](third_party_licenses/soundfile-0.14.0/COPYING.libsndfile) |
+| `soxr-1.1.0` | [`COPYING.LGPL`](third_party_licenses/soxr-1.1.0/COPYING.LGPL) |
+| `soxr-1.1.0` | [`LICENSE-PFFFT`](third_party_licenses/soxr-1.1.0/LICENSE-PFFFT) |
+| `soxr-1.1.0` | [`LICENSE-libsoxr`](third_party_licenses/soxr-1.1.0/LICENSE-libsoxr) |
+| `soxr-1.1.0` | [`LICENSE`](third_party_licenses/soxr-1.1.0/LICENSE) |
 | `supervisor-4.3.0` | [`LICENSES.txt`](third_party_licenses/supervisor-4.3.0/LICENSES.txt) |
 | `text-unidecode-1.3` | [`LICENSE`](third_party_licenses/text-unidecode-1.3/LICENSE) |
 | `torchcodec-0.17.0` | [`COPYING.dav1d`](third_party_licenses/torchcodec-0.17.0/COPYING.dav1d) |
@@ -616,8 +622,8 @@ When adding, removing, or upgrading a third-party dependency:
    libraries and their native versions, for license and attribution terms.
 4. Update this file and copy the exact upstream license, attribution, and
    native-library source notices into [`third_party_licenses/`](third_party_licenses/).
-5. Run `uv --config-file uv.toml run --project tests pytest tests/test_third_party_notices.py`
+5. Run `uv run --locked --project tests pytest tests/test_third_party_notices.py`
    from the repository root to verify that the
-   notice versions and bundled texts match the qualified lock.
+   notice versions and bundled texts cover the committed project locks and historical snapshot.
 
 All updates belong in the same commit.

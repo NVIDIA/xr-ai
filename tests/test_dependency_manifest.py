@@ -256,7 +256,7 @@ def test_manifest_lock_pins_uv_and_python(
             "uvx",
             f"uv@{dependency_manifest.UV_VERSION}",
             "--config-file",
-            "uv.toml",
+            "dependency-manifest/qualification.toml",
             "lock",
             "--upgrade",
             "--python",
@@ -395,3 +395,26 @@ def test_manifest_excludes_only_explicit_incompatible_project(tmp_path: Path) ->
     assert "xr-ai-speaker-stt" not in manifest["tool"]["uv"]["sources"]
     assert "clef-server" in manifest["tool"]["uv"]["sources"].keys()
     assert manifest["project"]["requires-python"] == ">=3.11,<3.13"
+
+
+def test_archived_snapshot_validation_does_not_regenerate_current_projects(tmp_path, monkeypatch):
+    manifest = _write_repo(tmp_path, stale=True)
+    policy = manifest / "qualification.toml"
+    policy.write_text('exclude-newer = "2026-01-01T00:00:00Z"\n')
+    (manifest / "uv.lock").write_text('[options]\nexclude-newer = "2026-01-01T00:00:00Z"\n')
+    before = {p.name: p.read_bytes() for p in manifest.iterdir()}
+    calls = []
+    monkeypatch.setattr(dependency_manifest.subprocess, "run", lambda args, **kwargs: calls.append(args))
+    assert dependency_manifest.main(["--check-snapshot"], root=tmp_path) == 0
+    assert "--frozen" in calls[0] and "--upgrade" not in calls[0]
+    assert {p.name: p.read_bytes() for p in manifest.iterdir()} == before
+
+
+@pytest.mark.parametrize("cutoff", ["invalid", "2099-01-01T00:00:00Z", "2026-01-01T00:00:00"])
+def test_archived_snapshot_rejects_invalid_qualification(tmp_path, monkeypatch, cutoff):
+    manifest = _write_repo(tmp_path)
+    (manifest / "qualification.toml").write_text(f'exclude-newer = "{cutoff}"\n')
+    calls = []
+    monkeypatch.setattr(dependency_manifest.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert dependency_manifest.main(["--check-snapshot"], root=tmp_path) == 1
+    assert calls == []

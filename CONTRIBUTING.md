@@ -58,7 +58,7 @@ Language-specific toolchains are pinned in each client project:
   change.
 - After changing a `pyproject.toml` outside `apps/`, run
   `uv run --script .github/scripts/generate_dependency_map.py` and regenerate the
-  affected project's gitignored `uv.lock` locally. Do not hand-edit the
+  affected projects' committed `uv.lock` files. Do not hand-edit the
   generated dependency inventory; pre-commit updates it and CI rejects drift.
 - Add the repository SPDX header to new source files. Refer to
   [SPDX headers](docs/source/guides/spdx-headers.md).

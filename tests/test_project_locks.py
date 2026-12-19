@@ -73,9 +73,10 @@ def test_locked_launch_rejects_missing_and_stale_locks_without_rewriting(project
     clean = subprocess.run(command, capture_output=True, text=True, check=True)
     assert clean.stdout.strip() == "started"
     path = directory / "pyproject.toml"
-    path.write_text(path.read_text() + 'dependencies = ["unpublished-library-for-lock-test==0"]\n')
+    path.write_text(path.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     assert result.returncode != 0
+    assert "`--locked` was provided" in result.stderr
     assert "started" not in result.stdout
     assert (directory / "uv.lock").read_bytes() == original
 
@@ -116,5 +117,53 @@ def test_lockfiles_keep_each_projects_declared_python_range():
         if project.relative_directory.parts[:1] == ("dependency-manifest",):
             continue
         lock = tomllib.loads((project.directory / "uv.lock").read_text())
+        assert "exclude-newer" not in lock.get("options", {})
+        assert "exclude-newer-package" not in lock.get("options", {})
         # uv may normalize comma whitespace; the project constraint itself stays unchanged.
         assert lock["requires-python"].replace(" ", "") == project.requires_python.replace(" ", "")
+
+
+def test_metadata_hook_uses_uv_managed_python(tmp_path, monkeypatch):
+    import os
+
+    import yaml
+
+    root = _SCRIPTS.parents[1]
+    hooks = yaml.safe_load((root / ".pre-commit-config.yaml").read_text())["repos"]
+    hook = next(h for repo in hooks if repo["repo"] == "local"
+                for h in repo["hooks"] if h["id"] == "check-project-locks")
+    assert hook["entry"] == "uv run --script .github/scripts/check_project_locks.py"
+    system_bin = tmp_path / "bin"
+    system_bin.mkdir()
+    trap = system_bin / "python3"
+    trap.write_text("#!/bin/sh\nexit 99\n")
+    trap.chmod(0o755)
+    monkeypatch.setenv("PATH", str(system_bin) + os.pathsep + os.environ["PATH"])
+    result = subprocess.run(hook["entry"].split(), cwd=root, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr + result.stdout
+
+
+def test_consuming_process_lock_detects_shared_library_dependency_changes(project):
+    root, directory = project
+    library = root / "agent-sdk" / "library"
+    helper = root / "agent-sdk" / "helper"
+    for path, name in ((library, "local-library"), (helper, "local-helper")):
+        path.mkdir(parents=True)
+        (path / "pyproject.toml").write_text(
+            f'[project]\nname = "{name}"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
+        )
+    app = directory / "pyproject.toml"
+    app.write_text(app.read_text() + 'dependencies = ["local-library"]\n[tool.uv.sources]\n'
+                   'local-library = {path = "../../agent-sdk/library", editable = true}\n')
+    for path in (helper, library, directory):
+        _lock(path)
+    original = (directory / "uv.lock").read_bytes()
+    metadata = library / "pyproject.toml"
+    metadata.write_text(metadata.read_text() + 'dependencies = ["local-helper"]\n[tool.uv.sources]\n'
+                        'local-helper = {path = "../helper", editable = true}\n')
+    result = subprocess.run(
+        ["uv", "lock", "--check", "--project", str(directory)], capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "`--check` was provided" in result.stderr
+    assert (directory / "uv.lock").read_bytes() == original

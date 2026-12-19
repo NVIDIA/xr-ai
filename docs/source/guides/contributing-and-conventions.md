@@ -122,14 +122,23 @@ locks select development environments. Each process has an independent lock,
 so incompatible model stacks can select different dependencies.
 
 Run samples and tests with `uv run --locked` and install with `uv sync --locked`.
-The launcher also uses `--locked` for child processes. These commands consume
+The launcher also uses `--locked --exact` for child processes, removing
+unrecorded packages from their environments. These commands consume
 recorded versions without changing locks or admitting newly published packages.
 They reject missing or stale locks. Pre-commit and CI check freshness across
 all projects before publication:
 
 ```bash
-python3 .github/scripts/check_project_locks.py
+uv run --script .github/scripts/check_project_locks.py
 ```
+
+Repository projects pin Hatchling 1.32.4 as their build backend because runtime
+locks do not constrain isolated build dependencies. Change and qualify those
+build declarations explicitly when upgrading the backend.
+
+Use uv 0.12.3 to generate and check project locks; CI pins that version. For
+example, `uvx uv==0.12.3 lock --project <directory>` selects the recorded tool
+without changing your global installation.
 
 After changing dependencies, refresh each affected project lock and commit it
 with the declaration changes:
@@ -147,13 +156,11 @@ dependencies, refresh the locks of its consuming projects as reported by the
 freshness check. Do not narrow Python or platform declarations merely to produce
 a lock: uv locks cover the project's full supported range.
 
-The root `uv.toml` and `dependency-manifest/` retain the existing qualification
-snapshot used by inventory and security tooling. They do not supply the runtime
-environments. Do not set `UV_CONFIG_FILE` for normal sample or test runs. When
-intentionally resolving with the root qualification policy, use `uv --config-file
-uv.toml lock --project <directory>`, then `uv lock --project <directory>` without
-the override to record the project's own effective configuration. The second
-command preserves compatible selected versions.
+The historical inventory's cutoff and exceptions live in
+`dependency-manifest/qualification.toml`, outside uv's automatic configuration
+discovery. Normal lock generation and launches do not inherit a cutoff. The
+inventory generator passes that file explicitly when refreshing the historical
+qualification snapshot. It is independent of the committed project environments.
 
 Regenerate the aggregate manifest only for a repository qualification refresh or
 a targeted security refresh, as described in `DEPENDENCIES.md`. Ordinary project

@@ -178,7 +178,7 @@ Closing an SDK client stops neither the local service nor an externally deployed
 To test transcription against a running endpoint, run from the repository root:
 
 ```bash
-XR_AI_OCR_TEST_URL=http://localhost:8112 uv --config-file uv.toml run --project tests \
+XR_AI_OCR_TEST_URL=http://localhost:8112 uv run --locked --project tests \
   pytest tests/test_ocr_server.py::test_live_ocr_equipment_text
 ```
 
@@ -279,7 +279,7 @@ select a GPU; the generic configuration uses the first visible GPU. From the
 repository root, start it with:
 
 ```bash
-uv --config-file uv.toml run --project services/speaker-stt speaker_stt
+uv run --locked --project services/speaker-stt speaker_stt
 ```
 
 The service warms both streaming and final decoding before signaling ready.
@@ -405,7 +405,7 @@ and Docker images are already installed. To forbid downloads, set
 it into its containers:
 
 ```bash
-HF_HUB_OFFLINE=1 uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
+HF_HUB_OFFLINE=1 uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
 ```
 
 In this mode, a service whose model is not cached fails at startup with an
@@ -438,7 +438,7 @@ The `-l` option avoids duplicating large weight files and requires both paths
 to use the same filesystem. Omit `-l` when copying across filesystems and
 verify free space first. Keep the old directories until the relocated services
 start successfully without network access. Recreate project environments with
-`uv sync`; do not copy `.venv` directories across the move.
+`uv sync --locked`; do not copy `.venv` directories across the move.
 
 (adding-a-server-to-a-sample)=
 
@@ -590,7 +590,7 @@ with stale memory limits, entrypoint, setup commands, or model arguments.
 **Stopping the persisted servers**, from the repo root:
 
 ```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
+uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
 ```
 
 Cleanup locates labelled Docker containers before inspecting ports, then
@@ -675,7 +675,7 @@ When upgrading an existing checkout, stop the persistent model stack before
 starting it with the new image:
 
 ```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
+uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
 docker pull nvcr.io/nvidia/vllm:26.11-py3
 ```
 

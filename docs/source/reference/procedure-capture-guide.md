@@ -1012,7 +1012,7 @@ Refer to {doc}`configuration` and {doc}`command-line` for fields and CLI options
 From the repository root:
 
 ```bash
-uv --config-file uv.toml run --project tests pytest -q \
+uv run --locked --project tests pytest -q \
   tests/test_procedure_capture_guide.py tests/test_sop_guide.py -m "not gpu"
 ```
 

@@ -74,7 +74,7 @@ huggingface-cli login
 
 # 3. From the repository root, save it once for all samples (written to
 #    ~/.config/xr-ai/credentials.json and ~/.cache/huggingface/token)
-uv run --project utils/xr-ai-launcher python -c \
+uv run --locked --project utils/xr-ai-launcher python -c \
   "from xr_ai_launcher import ensure_credentials; ensure_credentials('HF_TOKEN')"
 ```
 
@@ -107,7 +107,7 @@ To save it in the launcher credential store instead, run the interactive helper
 explicitly:
 
 ```bash
-uv run --project utils/xr-ai-launcher python -c \
+uv run --locked --project utils/xr-ai-launcher python -c \
   "from xr_ai_launcher import ensure_credentials; ensure_credentials('NGC_API_KEY')"
 ```
 
