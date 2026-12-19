@@ -205,7 +205,7 @@ async def test_stt_server_transcribes_sine_wav(stt_yaml: tuple[Path, int]) -> No
             await _wait_for_health(port, _STARTUP_TIMEOUT_S)
         except TimeoutError:
             # Drain whatever the subprocess printed so the failure is debuggable.
-            stop_persistent_servers([("stt", port)])
+            stop_persistent_servers([("stt_server", port)])
             tail = _terminate(proc).decode(errors="replace")
             pytest.fail(
                 f"stt server failed to start on :{port}\n"
@@ -245,5 +245,5 @@ async def test_stt_server_transcribes_sine_wav(stt_yaml: tuple[Path, int]) -> No
         # launcher's SIGTERM and holds ~3 GB of GPU plus the inherited stdout
         # pipe. Stop it by port first — that frees the GPU for the next gpu
         # test and lets `_terminate`'s drain reach EOF instead of blocking.
-        stop_persistent_servers([("stt", port)])
+        stop_persistent_servers([("stt_server", port)])
         _terminate(proc)

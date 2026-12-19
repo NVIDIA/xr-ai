@@ -232,7 +232,7 @@ async def test_nemotron3_nano_persistent(tmp_path: Path) -> None:
     finally:
         # vLLM lives in its own session past wrapper SIGTERM. Stop it
         # explicitly so the next test on a shared 46 GB GPU does not OOM.
-        stop_persistent_servers([("nemotron3_nano", port)])
+        stop_persistent_servers([("nemotron3_nano_llm_server", port)])
 
 
 # ── test 2: nemotron_omni multimodal ────────────────────────────────────────
@@ -306,4 +306,4 @@ async def test_nemotron_omni_multimodal(tmp_path: Path) -> None:
         assert isinstance(body, str) and body.strip(), f"empty content+reasoning: {data!r}"
     finally:
         _terminate(proc)
-        stop_persistent_servers([("nemotron_omni", port)])
+        stop_persistent_servers([("nemotron_omni_llm_server", port)])

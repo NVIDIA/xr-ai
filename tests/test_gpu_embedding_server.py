@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from runpy import run_path
 
 import httpx
 import numpy as np
@@ -53,7 +54,8 @@ _TEA_INSTRUCTIONS = (
 
 def _embedding_config(profile):
     base = ROOT / "agent-samples/tea-making-sample/model-servers"
-    return _configs(base, ("speaker-stt", "tts", "omni", "embedding"), profile)["embedding"]
+    servers = run_path(str(base / "main.py"))["_SERVERS"]
+    return _configs(base, servers, profile)["embedding_server"]
 
 
 async def test_tea_embedding_startup_and_retrieval(tmp_path):
@@ -141,4 +143,4 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
             except TimeoutError:
                 process.kill()
                 await process.wait()
-        await asyncio.to_thread(stop_persistent_servers, [("embedding", port)])
+        await asyncio.to_thread(stop_persistent_servers, [("embedding_server", port)])

@@ -477,7 +477,7 @@ Start the inference process separately from the repository root:
 
 ```bash
 uv --config-file uv.toml run --project services/speaker-stt \
-  python -m speaker_stt --config services/speaker-stt/speaker_stt.yaml
+  python -m speaker_stt
 ```
 
 Each conversation sample's local model stack starts speaker ASR. The
@@ -492,7 +492,7 @@ uv --config-file uv.toml run --project agent-samples/conversation-example/model-
 ```
 
 The conversation-example launcher composes the
-`services/speaker-stt/speaker_stt.yaml` defaults with that sample's
+`services/speaker-stt/speaker_stt/default.yaml` defaults with that sample's
 `model-servers/yaml/<gpu-profile>.yaml` placement
 and capacity overrides, waits for decoder warmup, and reuses matching warm
 instances. The sample's model command with `--stop` includes the speaker

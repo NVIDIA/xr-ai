@@ -39,15 +39,14 @@ same provenance fields.
 
 ## Launching
 
-Select `clef` in a sample's model-server stack, or start the service from the
+Declare `clef_server` in a sample's model-server stack, or start the service from the
 repository root:
 
 ```bash
-uv --config-file uv.toml run --project services/clef-server clef_server \
-  --config services/clef-server/clef_server.yaml
+uv --config-file uv.toml run --project services/clef-server clef_server
 ```
 
-The service listens on `127.0.0.1:8120`. Its `services/clef-server/clef_server.yaml` pins model revision
+The service listens on `127.0.0.1:8120`. Its `services/clef-server/clef_server/default.yaml` pins model revision
 `17f0b0ad64efb65d273590632833508766b2aae6` from the
 `Cloudflare/clef-flash` model repository. The service resolves the configured
 pinned snapshot from the repository's ignored `models/` cache first and passes
@@ -62,7 +61,7 @@ Hugging Face kernels download to `model_cache/kernels` unless you set the
 cached only in the previous Hugging Face Hub cache location, the first start
 with the new cache location can download them again.
 
-A sample stack that selects `clef` stops it with its `--stop` command, which
+A sample stack that declares `clef_server` stops it with its `--stop` command, which
 signals only a listener carrying the stack's managed-port markers. A server
 already listening on the configured port is reused only when it has those
 ownership markers and its health response matches the

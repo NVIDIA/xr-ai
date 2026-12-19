@@ -4,11 +4,11 @@
 # Sample workload overrides. Ports, models, and images come from each service's own YAML.
 # These retain the existing conservative budgets; tune together on the target GPU.
 # With explicit KV bytes, utilization is startup admission, not a total-memory cap.
-speaker-stt:
+speaker_stt:
   cuda_visible_devices: '0'
-tts:
+pocket_tts_server:
   cuda_visible_devices: '0'
-vlm:
+vlm_server:
   gpu_memory_utilization: 0.23
   kv_cache_memory_bytes: 1610612736
   max_num_seqs: 4

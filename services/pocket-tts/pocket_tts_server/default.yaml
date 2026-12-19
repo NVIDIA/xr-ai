@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Pocket TTS server reference configuration.
-# Copy to your agent sample root as pocket_tts_server.yaml and edit as needed.
 #
 # This release accepts only bill_boerst. Its source Voice-Zero recording is CC0.
 
@@ -12,4 +11,4 @@ language:    english
 device:      cuda
 port:        8105
 startup_timeout_s: 600
-model_cache: ../../models
+model_cache: ../../../models

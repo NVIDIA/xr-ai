@@ -480,7 +480,7 @@ def evict_local_listener(port: int, log_prefix: str) -> None:
         return
     if not (
         is_xr_ai_server_process(pid, "vllm", port)
-        or is_xr_ai_server_process(pid, "stt", port)
+        or is_xr_ai_server_process(pid, "stt_server", port)
     ):
         print(
             f"[{log_prefix}] port {port} is held by pid {pid}, which is not "
@@ -1259,11 +1259,8 @@ def is_xr_ai_server_process(pid: int, label: str, port: int) -> bool:
         command = Path(f"/proc/{pid}/cmdline").read_text(errors="replace")
     except OSError:
         return False
-    in_process_servers = {
-        "stt": "stt_server",
-    }
-    if expected_command := in_process_servers.get(label):
-        return expected_command in command
+    if label == "stt_server":
+        return "stt_server" in command
     return has_ownership_marker(pid, port, "XR_AI_VLLM")
 
 

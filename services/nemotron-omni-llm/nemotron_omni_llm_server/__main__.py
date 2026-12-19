@@ -9,7 +9,7 @@ on GPU compute capability and dispatches through ``xr_ai_vllm.serve`` to either
 the pip-installed ``vllm`` CLI or a configured vLLM Docker image (per
 ``vllm_backend`` in YAML).
 
-Config keys (nemotron_omni_llm_server.yaml)
+Config keys (default.yaml)
 -------------------------------------------
     model_blackwell:          str    HF model ID for Blackwell (SM100+) — NVFP4.
     model_ada:                str    HF model ID for Ada / Hopper / Ampere — FP8.
@@ -45,6 +45,8 @@ Config keys (nemotron_omni_llm_server.yaml)
 import json
 import os
 import sys
+from importlib.resources import as_file, files
+from pathlib import Path
 
 from loguru import logger
 from xr_ai_logging import setup_logging
@@ -78,10 +80,20 @@ _DEFAULT_FRAMES  = 256
 _CONTAINER_NAME = "xr-ai-vllm-nemotron-omni-llm-server"
 
 
+def _load_config() -> tuple[dict, Path, Path | None]:
+    if any(arg == "--config" or arg.startswith("--config=") for arg in sys.argv[1:]):
+        return load_config()
+    with as_file(files(__package__).joinpath("default.yaml")) as default:
+        cfg, directory, ready = load_config(["--config", str(default), *sys.argv[1:]])
+        if not (directory.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+        return cfg, directory, ready
+
+
 def run() -> None:
     setup_logging("llm-nemotron-omni")
 
-    cfg, yaml_dir, ready_file = load_config()
+    cfg, yaml_dir, ready_file = _load_config()
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
     # setup_hf_env sets CUDA_VISIBLE_DEVICES before gpu_compute_major() so

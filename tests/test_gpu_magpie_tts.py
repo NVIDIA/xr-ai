@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 _REPO_ROOT      = Path(__file__).resolve().parents[1]
 _MAGPIE_PROJECT = _REPO_ROOT / "services" / "magpie-tts"
 _MAGPIE_BIN     = _MAGPIE_PROJECT / ".venv" / "bin" / "magpie_tts_server"
-_MAGPIE_YAML    = _MAGPIE_PROJECT / "magpie_tts_server.yaml"
+_MAGPIE_YAML    = _MAGPIE_PROJECT / "magpie_tts_server" / "default.yaml"
 _DEFAULT_PORT   = 8104
 
 

@@ -13,7 +13,7 @@ import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SERVER_MAIN = _REPO_ROOT / "services" / "vlm-server" / "vlm_server" / "__main__.py"
-_SERVER_YAML = _REPO_ROOT / "services" / "vlm-server" / "vlm_server.yaml"
+_SERVER_YAML = _SERVER_MAIN.with_name("default.yaml")
 _SAMPLES = _REPO_ROOT / "agent-samples"
 
 
@@ -65,7 +65,7 @@ def test_attention_defaults_and_explicit_overrides(monkeypatch, tmp_path, major,
     cfg = yaml.safe_load(_SERVER_YAML.read_text()) | overrides
     captured = {}
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda: (cfg, _SERVER_YAML.parent, None))
+    monkeypatch.setattr(server, "_load_config", lambda: (cfg, _SERVER_YAML.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr(server, "setup_hf_env", lambda *_a: None)
     monkeypatch.setattr(server, "gpu_compute_major", lambda: major)
@@ -113,7 +113,7 @@ def test_attention_probe_and_launch_share_gpu_selection(
         return f"{major}.0\n"
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda: (cfg, _SERVER_YAML.parent, None))
+    monkeypatch.setattr(server, "_load_config", lambda: (cfg, _SERVER_YAML.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr(server, "gpu_compute_major", gpu_compute_major)
     monkeypatch.setattr("xr_ai_vllm._config.subprocess.check_output", query)
@@ -142,7 +142,7 @@ def test_invalid_attention_override_fails_before_launch(monkeypatch, tmp_path, k
     server = _load_server_module()
     cfg = yaml.safe_load(_SERVER_YAML.read_text()) | {key: value}
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda: (cfg, _SERVER_YAML.parent, None))
+    monkeypatch.setattr(server, "_load_config", lambda: (cfg, _SERVER_YAML.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr(server, "setup_hf_env", lambda *_a: None)
     monkeypatch.setattr(server, "serve", lambda **_kw: pytest.fail("invalid config launched vLLM"))
@@ -158,7 +158,7 @@ def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, tmp_path) 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
     monkeypatch.setattr(
         server,
-        "load_config",
+        "_load_config",
         lambda: (cfg, _SERVER_YAML.parent, None),
     )
     monkeypatch.setattr(
@@ -198,7 +198,7 @@ def test_vlm_forwards_explicit_memory_settings(monkeypatch, tmp_path, spark_uma)
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
     monkeypatch.setattr(
         server,
-        "load_config",
+        "_load_config",
         lambda: (cfg, _SERVER_YAML.parent, None),
     )
     monkeypatch.setattr(
@@ -230,7 +230,7 @@ def test_vlm_rejects_invalid_explicit_kv_cache(
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
     monkeypatch.setattr(
         server,
-        "load_config",
+        "_load_config",
         lambda: (cfg, _SERVER_YAML.parent, None),
     )
 
@@ -246,7 +246,7 @@ def test_cosmos3_rejects_missing_reasoner_override(monkeypatch, tmp_path) -> Non
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
     monkeypatch.setattr(
         server,
-        "load_config",
+        "_load_config",
         lambda: (cfg, _SERVER_YAML.parent, None),
     )
     monkeypatch.setattr(

@@ -4,18 +4,18 @@
 # Sample workload overrides. Other settings come from each service's YAML under services/.
 # These retain the existing conservative budgets; tune together on the target GPU.
 # With explicit KV bytes, utilization is startup admission, not a total-memory cap.
-speaker-stt:
+speaker_stt:
   cuda_visible_devices: '0'
-tts:
+pocket_tts_server:
   cuda_visible_devices: '0'
-omni:
+nemotron_omni_llm_server:
   max_num_seqs: 4
   gpu_memory_utilization: 0.25
   kv_cache_memory_bytes: 2147483648
   spark_uma: true
-vlm:
+vlm_server:
   gpu_memory_utilization: 0.2
   kv_cache_memory_bytes: 1610612736
   max_num_seqs: 4
   spark_uma: true
-clef: {}
+clef_server: {}

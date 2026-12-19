@@ -10,7 +10,7 @@ OpenAI-compatible transcription API:
     POST /v1/audio/transcriptions   (multipart/form-data)
     GET  /v1/models
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses the packaged default configuration unless --config <path>.yaml is supplied.
 
 Config keys
 -----------
@@ -35,6 +35,7 @@ import time
 import urllib.request
 import warnings
 from contextlib import suppress
+from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
 # Silence verbose third-party startup chatter that floods the launcher's
@@ -455,12 +456,22 @@ def run() -> None:
                    help=argparse.SUPPRESS)  # internal: actual server mode
     ns, _ = p.parse_known_args()
 
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
+    config_file = ns.config if ns.config is not None else files(__package__).joinpath("default.yaml")
+    try:
+        cfg = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        p.error(f"could not read config {config_file}: {exc}")
+    if cfg is None:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        p.error(f"config {config_file} must contain a YAML mapping")
+
+    if ns.config is None:
+        yaml_dir = Path(__file__).resolve().parent
+        if not (yaml_dir.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+    else:
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
     if ns._serve:
         # Persistent server subprocess — loads model and serves until killed.

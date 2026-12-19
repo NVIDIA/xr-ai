@@ -167,7 +167,9 @@ def stop_persistent_servers(
 ) -> bool:
     """Stop persisted servers and report whether every discovered server stopped.
 
-    *services* is a list of ``(label, port)`` tuples.  For each entry:
+    *services* is a list of ``(command, port)`` tuples. Use each server's
+    console command, including ``stt_server`` and ``pocket_tts_server`` for
+    their service-specific ownership checks. For each entry:
 
     1. Look for a docker container labelled ``xr-ai-vllm.port=<port>``
        (stamped at start time by the vLLM wrapper) and ``docker stop`` it.
@@ -237,7 +239,7 @@ def stop_persistent_servers(
 
         pgid = (
             _docker._pocket_owned_process_group(pid, port)
-            if label == "tts"
+            if label == "pocket_tts_server"
             else None
         )
         if pgid is not None:

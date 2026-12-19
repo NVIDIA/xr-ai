@@ -46,7 +46,7 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
 
     expected.update(
         path.relative_to(_ROOT)
-        for path in (_ROOT / "services").glob("*/*.yaml")
+        for path in (_ROOT / "services").glob("*/*/default.yaml")
         if "model_cache:" in path.read_text()
     )
     assert {config.path for config in configs} == expected

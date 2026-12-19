@@ -9,7 +9,7 @@ pip-installed ``vllm`` CLI or the NGC ``nvcr.io/nvidia/vllm`` docker container
 (per ``vllm_backend`` in YAML). The model config selects vLLM's pooling runner
 and exposes ``/v1/embeddings``; chat/completions is not available.
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
+Uses the packaged default.yaml unless ``--config`` selects another file.
 
 Config keys
 -----------
@@ -34,6 +34,8 @@ Config keys
 """
 import os
 import sys
+from importlib.resources import as_file, files
+from pathlib import Path
 
 from xr_ai_logging import setup_logging
 from xr_ai_vllm import (
@@ -58,13 +60,23 @@ _DEFAULT_EAGER       = False
 _CONTAINER_NAME = "xr-ai-vllm-embedding-server"
 
 
+def _load_config() -> tuple[dict, Path, Path | None]:
+    if any(arg == "--config" or arg.startswith("--config=") for arg in sys.argv[1:]):
+        return load_config()
+    with as_file(files(__package__).joinpath("default.yaml")) as default:
+        cfg, directory, ready = load_config(["--config", str(default), *sys.argv[1:]])
+        if not (directory.parent / "pyproject.toml").is_file():
+            cfg["model_cache"] = str(Path.cwd() / "models")
+        return cfg, directory, ready
+
+
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
     setup_logging("embedding-server")
 
-    cfg, yaml_dir, ready_file = load_config()
+    cfg, yaml_dir, ready_file = _load_config()
 
     model        = cfg.get("model",                _DEFAULT_MODEL)
     host         = cfg.get("host",                 _DEFAULT_HOST)

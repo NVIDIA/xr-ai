@@ -44,7 +44,7 @@ unchanged or obtain permission from their operator to replace them.
 | Conversation example | Speaker ASR, Pocket TTS, Nemotron Omni, Cosmos VLM, Clef router |
 | Simple VLM (legacy) | speaker ASR, Pocket TTS, Cosmos VLM |
 | Lab instrument monitoring | Speaker ASR, TTS, Nemotron Omni, Cosmos VLM |
-| Tea making | Speaker ASR, TTS, Nemotron Omni, Nemotron embedding |
+| Tea making | Speaker ASR, TTS, Nemotron Omni, Clef router, Nemotron embedding |
 | XR render demo | Speaker ASR, TTS, Nemotron Omni, Cosmos VLM |
 | Procedure capture and guide | Batch STT, Pocket TTS, Nemotron Omni, Cosmos VLM |
 
@@ -58,8 +58,9 @@ The conversation example, Simple VLM, lab monitoring, tea making, and XR render
 workers require speaker ASR on port 8102. They do not contain a batch-STT model
 role or automatically fall back to the batch server on 8103. Procedure capture
 and guide uses batch STT on port 8103 with speaker selection disabled.
-For explicit batch speech, replace `speaker-stt` with `stt` in the sample's
-launcher service list and every selected hardware YAML, add the existing
+For explicit batch speech, declare the `stt-server` project and `stt_server`
+command in place of the speaker server. Replace the `speaker_stt` key with
+`stt_server` in each hardware profile, add the existing
 batch adapter under `models.stt` in the worker profile, and disable
 `speaker.enabled` in the selected voice-gate YAML. To use automatic selection,
 retain both servers and a real batch client. Refer to
@@ -148,21 +149,33 @@ ownership checks still refuse to stop unknown listeners. Refer to
 
 Model-server samples call the public
 {py:func}`xr_ai_model_server_stack.run_model_stack` entry point. Their code
-owns argument parsing, the base directory, and the list of required local
-servers. Configuration composition and process management remain inside the
-utility; sample code imports only public XR AI APIs.
+owns argument parsing, the base directory, and an ordered tuple of
+`(project_path, command)` pairs. Each command names the Python package that
+provides its defaults. For example, a sample can launch just Cosmos with
+
+```python
+run_model_stack(base, ((projects / "vlm-server", "vlm_server"),))
+```
+
+Here `base` is the sample's model-server directory and `projects` is the
+directory containing the service projects. The launcher reads package data
+without importing inference code into the sample environment. It starts
+servers in declaration order and waits for readiness between launches.
+For stacks using both Omni and Cosmos, put Omni first so its compilation
+precedes Cosmos initialization.
 
 ## Configuration layers
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Service defaults | `services/<service>/<entry>.yaml` | Models, images, ports, cache paths, and common runtime settings |
+| Service defaults | `services/<service>/<package>/default.yaml` | Models, images, ports, cache paths, and common runtime settings |
 | Sample GPU profile | `agent-samples/<sample>/model-servers/yaml/<gpu-profile>.yaml` | Placement, memory budgets, concurrency, and workload overrides for that sample |
 | Model selection | `agent-samples/<sample>/model-servers/main.py` | Explicit list of required local servers |
 | Consumer profile | `agent-samples/<sample>/yaml/models*.json` | Client adapters and endpoints used by workers and capability services |
 
 The launcher combines each server's service defaults with its entry in the
-selected sample GPU profile. Sample values replace whole top-level fields;
+selected sample GPU profile. Use the full command as the profile key.
+Sample values replace whole top-level fields;
 there is no recursive inheritance. For example, a `hf_overrides` mapping
 replaces the shared mapping entirely. Every selected server must have a
 mapping in the profile, including `{}` if no overrides are needed.
@@ -180,7 +193,7 @@ Edit the sample's GPU profile rather than copying complete server YAML files.
 For example, this entry places Cosmos on GPU 0 with an explicit cache:
 
 ```yaml
-vlm:
+vlm_server:
   cuda_visible_devices: "0"
   gpu_memory_utilization: 0.47
   kv_cache_memory_bytes: 1610612736
@@ -222,16 +235,21 @@ launcher list and its GPU-profile entries to match. Refer to
 
 ## Launch a service individually
 
-Service projects already expose commands accepting complete YAML via `--config`.
-For example, from the repository root:
+Each model server ships its own `default.yaml`. To start Cosmos with its
+packaged settings, run this command from the repository root.
 
 ```bash
-uv run --project services/vlm-server vlm_server \
-  --config services/vlm-server/vlm_server.yaml
+uv run --project services/vlm-server vlm_server
 ```
 
-Standalone YAML under `services/` is intended for individual launch and can
-use more memory than a multi-model sample stack. A sample override file is
+The editable service projects share the repository's `models/` cache. A standalone
+wheel uses `models/` in the working directory so the service can run with a
+read-only package installation. To choose another cache or change server
+settings, pass a complete YAML file with `--config`. Relative paths resolve
+against that file. A missing explicit file stops startup.
+
+The packaged settings target individual launch and can use more memory than a
+multi-model sample stack. A sample override file is
 partial and cannot be passed directly to a service command. For a manually
 assembled stack, provide complete service YAML and tune the aggregate GPU use.
 Refer to {doc}`/components/ai-services` for the service entry points and lifecycle.

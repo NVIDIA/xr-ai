@@ -10,7 +10,13 @@ from pathlib import Path
 from xr_ai_model_server_stack import run_model_stack
 
 _BASE = Path(__file__).resolve().parent
-_SERVICES = ('speaker-stt', 'tts', 'omni', 'vlm')
+_PROJECTS = _BASE.parents[2] / "services"
+_SERVERS = (
+    (_PROJECTS / "speaker-stt", "speaker_stt"),
+    (_PROJECTS / "pocket-tts", "pocket_tts_server"),
+    (_PROJECTS / "nemotron-omni-llm", "nemotron_omni_llm_server"),
+    (_PROJECTS / "vlm-server", "vlm_server"),
+)
 
 
 def run() -> None:
@@ -25,7 +31,7 @@ def run() -> None:
     )
     args = parser.parse_args()
     try:
-        run_model_stack(_BASE, _SERVICES, stop=args.stop, gpu_profile=args.gpu_profile)
+        run_model_stack(_BASE, _SERVERS, stop=args.stop, gpu_profile=args.gpu_profile)
     except (ValueError, RuntimeError) as exc:
         parser.error(str(exc))
 
