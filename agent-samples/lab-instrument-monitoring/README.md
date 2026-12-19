@@ -49,27 +49,27 @@ Run all commands from `agent-samples/lab-instrument-monitoring/`. Start the
 local models first:
 
 ```bash
-uv run --project model-servers lab_instrument_monitoring_model_servers
+uv run --locked --project model-servers lab_instrument_monitoring_model_servers
 ```
 
 Wait for the launcher to report that all processes are ready and return. Then
 start the sample from the same terminal:
 
 ```bash
-uv sync
-uv run lab_instrument_monitoring
+uv sync --locked
+uv run --locked lab_instrument_monitoring
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 To record a demo session, use:
 
 ```bash
-uv run lab_instrument_monitoring --session-recording
+uv run --locked lab_instrument_monitoring --session-recording
 ```
 
 Refer to the [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/lab-instrument-monitoring.html#opt-in-session-capture)
@@ -79,7 +79,7 @@ To make the unauthenticated event viewer reachable from a trusted private
 network, use this alternative sample command:
 
 ```bash
-uv run lab_instrument_monitoring --expose-web-events
+uv run --locked lab_instrument_monitoring --expose-web-events
 ```
 
 Connect with the authenticated URL and token printed by DeviceIOHub. Durable
@@ -87,7 +87,7 @@ JSONL output is written below `artifacts/`, and the bounded live event viewer
 is available at `http://127.0.0.1:8092` by default.
 
 The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers lab_instrument_monitoring_model_servers --stop`.
+stop them with `uv run --locked --project model-servers lab_instrument_monitoring_model_servers --stop`.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="file-outputs"></a><a id="foreground-routing-eval"></a>

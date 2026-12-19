@@ -73,8 +73,8 @@ For new voice-and-vision applications, start with
 `agent-samples/simple-vlm-example/`:
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers
-uv run simple_vlm_example
+uv run --locked --project model-servers simple_vlm_example_model_servers
+uv run --locked simple_vlm_example
 ```
 
 The first command downloads any missing weights, waits for healthy servers,
@@ -87,7 +87,7 @@ Stopping or restarting the agent leaves models warm. Stop its model stack
 when finished:
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers --stop
+uv run --locked --project model-servers simple_vlm_example_model_servers --stop
 ```
 
 Stop does not detect GPUs or require download credentials. Without an explicit
@@ -226,7 +226,7 @@ Service projects already expose commands accepting complete YAML via `--config`.
 For example, from the repository root:
 
 ```bash
-uv run --project services/vlm-server vlm_server \
+uv run --locked --project services/vlm-server vlm_server \
   --config services/vlm-server/vlm_server.yaml
 ```
 

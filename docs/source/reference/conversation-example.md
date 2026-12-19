@@ -232,7 +232,7 @@ The sample's deterministic tests divide the contract by layer. Run them from the
 repository root with the `tests` project environment:
 
 ```bash
-uv --config-file uv.toml run --project tests pytest \
+uv run --locked --project tests pytest \
   tests/test_xr_ai_conversation.py \
   tests/test_xr_ai_routing.py \
   tests/test_conversation_example_worker.py \
@@ -264,7 +264,7 @@ nonzero when fewer than 80% of turns pass. Run it from the repository root when
 the configured Clef router is available:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv run --locked --project agent-samples/conversation-example/worker \
   python agent-samples/conversation-example/eval/run_decision_eval.py \
   --output /tmp/conversation-example-decision-eval.jsonl
 ```
@@ -279,7 +279,7 @@ endpoint without creating watches or acquiring camera frames. Run it from the
 repository root with the model endpoint available and other inference idle:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv run --locked --project agent-samples/conversation-example/worker \
   python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
   --output /tmp/alert-compile-eval.jsonl
 ```
@@ -288,7 +288,7 @@ To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv run --locked --project agent-samples/conversation-example/worker \
   python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
   --case banana_presence_after_raise_refusal --repeat 10 --seed 100 \
   --thinking-budgets 256 1024 --max-tokens 1280 \
@@ -310,7 +310,7 @@ To inspect acknowledgment wording against the configured conversation LLM, run
 from the repository root:
 
 ```bash
-uv --config-file uv.toml run --project tests python \
+uv run --locked --project tests python \
   tests/eval_routing_acknowledgments.py --output /tmp/acknowledgments.jsonl
 ```
 
@@ -402,7 +402,7 @@ described in {doc}`/guides/deploying-with-nim`. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run conversation_example --session-recording` to
+Capture is disabled by default. Run `uv run --locked conversation_example --session-recording` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under

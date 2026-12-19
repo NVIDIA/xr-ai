@@ -22,10 +22,10 @@ Prerequisites
 All model services must already be running before this demo starts. The sample
 never starts or stops them. The sample model stack includes Pocket TTS:
 
-    uv run --project agent-samples/xr-render-demo/model-servers xr_render_demo_model_servers
+    uv run --locked --project agent-samples/xr-render-demo/model-servers xr_render_demo_model_servers
 
 How to run (from the repo root or any directory):
-    uv run --project agent-samples/xr-render-demo xr_render_demo
+    uv run --locked --project agent-samples/xr-render-demo xr_render_demo
 
 On first run the orchestrator auto-downloads LOVR v0.18.0 to deps/lovr/ inside
 the repo and, for WebRTC device profiles, builds the web vendor bundle

@@ -42,7 +42,7 @@ root, for example:
 
 ```bash
 export ORT_DISABLE_TELEMETRY=1
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
+uv run --locked --project agent-samples/simple-vlm-example simple_vlm_example
 ```
 
 The sample launcher passes the exported setting to its child processes. For
@@ -128,7 +128,7 @@ Each shipped agent sample accepts `--hub-config PATH`. For example, from
 `agent-samples/simple-vlm-example/`, after starting its required model services:
 
 ```bash
-uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml
+uv run --locked simple_vlm_example --hub-config /srv/xr-ai/hub.yaml
 ```
 
 The sample passes this file through `Process(config=...)` to DeviceIOHub's

@@ -18,7 +18,7 @@ sample launches its hub and worker, plus optional session recording, and never
 starts or stops model servers.
 
 How to run (from agent-samples/simple-vlm-example/):
-    uv sync && uv run simple_vlm_example
+    uv sync --locked && uv run --locked simple_vlm_example
 """
 from __future__ import annotations
 

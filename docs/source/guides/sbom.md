@@ -6,7 +6,8 @@
 # Software bill of materials
 
 The `sbom` GitHub Actions workflow generates a software bill of materials (SBOM)
-from the committed `dependency-manifest/` snapshots. It runs on pushes to
+from committed Python project locks and the web/Android snapshots under
+`dependency-manifest/`. It runs on pushes to
 `main`, version tags, pull requests that change its inputs or tooling, and manual
 dispatch. Download `xr-ai-sbom-<commit>` from the workflow run's artifacts:
 
@@ -34,20 +35,22 @@ without installing their packages or resolving newer versions. It includes web
 development dependencies and both Android application and buildscript locks.
 The generator checks every in-scope locked package name and version against
 the native inventory and fails if a package is missing or unexpected.
-The snapshots and `uv.toml` must match `HEAD`; generation rejects uncommitted
-input changes. Provenance hashes include `uv.toml` and record both the global
-cutoff and package-specific cutoff overrides.
+Project locks, their adjacent Python metadata, and client snapshots must match
+`HEAD`; generation rejects uncommitted input changes. Provenance hashes every
+input, including `dependency-manifest/qualification.toml`. Its cutoff and
+exceptions describe the historical client qualification, not the Python runtime
+locks. The archived aggregate Python lock is not an installation or SBOM input.
 CI also validates the SPDX document with `spdx-tools`. npm's local SDK download
 reference is preserved as source information and represented as `NOASSERTION`
 in SPDX's absolute download-location field.
 
 ## Coverage
 
-This SBOM describes the **qualified dependency snapshot**, which changes during
-qualification refreshes and targeted security updates. Ordinary project changes
-can precede the next snapshot refresh. The Python lock includes mutually
-exclusive environments and platform alternatives; their union is an inventory,
-not a claim that all packages can be installed together. Refer to
+The Python inventory follows the committed per-project locks, including library
+development, test, service, and sample environments. It changes when those locks
+change. Client inventories follow the qualified web and Android snapshots.
+Alternative versions, extras, and platforms are represented by their union;
+this does not imply that all packages can be installed together. Refer to
 [`DEPENDENCIES.md`](https://github.com/NVIDIA/xr-ai/blob/main/DEPENDENCIES.md)
 for snapshot refresh rules and dependency boundaries.
 

@@ -33,17 +33,22 @@ repos:
         pass_filenames: false
         files: \.py$|^ruff(-baseline)?\.toml$
 
-      - id: generate-dependency-manifest
-        name: generate dependency manifest
-        description: >
-          Regenerates the committed dependency inventory from its projects and
-          resolves its uv.lock at the uv.toml cutoff. Pre-commit aborts when
-          either file changes so the operator can review and re-stage it.
-        entry: uv run --script .github/scripts/generate_dependency_manifest.py
+      - id: check-dependency-manifest
+        name: check qualification snapshot
+        description: Validate the archived manifest without refreshing project dependencies.
+        entry: uv run --script .github/scripts/generate_dependency_manifest.py --check-snapshot
         language: system
         pass_filenames: false
         files: >-
-          ^uv\.toml$|^dependency-manifest/|^\.github/scripts/generate_dependency_(map|manifest)\.py$
+          ^dependency-manifest/|^\.github/scripts/generate_dependency_manifest\.py$
+
+      - id: check-project-locks
+        name: check committed project locks
+        entry: uv run --script .github/scripts/check_project_locks.py
+        language: system
+        pass_filenames: false
+        files: >-
+          (^|/)(pyproject\.toml|uv\.lock)$|^dependency-manifest/qualification\.toml$|^\.github/scripts/check_project_locks\.py$
 
       - id: generate-dependency-map
         name: generate dependency map

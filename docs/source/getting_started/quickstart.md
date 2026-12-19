@@ -84,15 +84,15 @@ From the repository root, enter the sample directory and start its local models:
 
 ```bash
 cd agent-samples/conversation-example
-uv run --project model-servers conversation_example_model_servers
+uv run --locked --project model-servers conversation_example_model_servers
 ```
 
 Wait for the model launcher to report readiness and return, then start the
 sample from the same terminal:
 
 ```bash
-uv sync
-uv run conversation_example
+uv sync --locked
+uv run --locked conversation_example
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub and select
@@ -107,7 +107,7 @@ Press Ctrl+C to stop the sample. Its local model services remain running;
 stop them separately from the same sample directory:
 
 ```bash
-uv run --project model-servers conversation_example_model_servers --stop
+uv run --locked --project model-servers conversation_example_model_servers --stop
 ```
 
 ## Simple VLM example (vision Q&A over voice + text)
@@ -135,7 +135,7 @@ repository defaults first:
 
 ```bash
 cd agent-samples/simple-vlm-example
-uv run --project model-servers simple_vlm_example_model_servers
+uv run --locked --project model-servers simple_vlm_example_model_servers
 ```
 
 The command may download model weights on its first run. Refer to the
@@ -145,14 +145,14 @@ credentials. The model services remain running across sample restarts.
 ### Step 1 — Start the server
 
 ```bash
-uv sync
-uv run simple_vlm_example
+uv sync --locked
+uv run --locked simple_vlm_example
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Only DeviceIOHub and the worker start. For the worker's startup warmup, refer
@@ -234,21 +234,21 @@ Start the sample's `model-servers/` stack, which includes Pocket TTS:
 
 ```bash
 cd agent-samples/lab-instrument-monitoring
-uv run --project model-servers lab_instrument_monitoring_model_servers
+uv run --locked --project model-servers lab_instrument_monitoring_model_servers
 ```
 
 Wait for the model launcher to report readiness and return, then start the
 sample from the same terminal:
 
 ```bash
-uv sync
-uv run lab_instrument_monitoring
+uv sync --locked
+uv run --locked lab_instrument_monitoring
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Connect an existing glasses or platform client using the authenticated URL,
@@ -283,21 +283,21 @@ Start the sample model services, including Pocket TTS:
 
 ```bash
 cd agent-samples/tea-making-sample
-uv run --project model-servers tea_making_sample_model_servers
+uv run --locked --project model-servers tea_making_sample_model_servers
 ```
 
 Wait for the model launcher to report readiness and return, then launch the
 sample from the same terminal:
 
 ```bash
-uv sync
-uv run tea_making_sample
+uv sync --locked
+uv run --locked tea_making_sample
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Open the DeviceIOHub connection page at `https://localhost:8080`, accept the
@@ -352,7 +352,7 @@ own model services.
 
 ```bash
 cd agent-samples/xr-render-demo
-uv run --project model-servers xr_render_demo_model_servers
+uv run --locked --project model-servers xr_render_demo_model_servers
 ```
 
 This exits immediately once all configured services are ready. Weights stay
@@ -372,14 +372,14 @@ additional host prerequisites:
 Start XR Render:
 
 ```bash
-uv sync
-uv run xr_render_demo
+uv sync --locked
+uv run --locked xr_render_demo
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 On first run the orchestrator automatically downloads the pinned LOVR version to
@@ -397,7 +397,7 @@ To use a custom LOVR build:
 
 ```bash
 export LOVR_BIN=/path/to/your/lovr   # or set lovr_bin: in scene/scene_service.yaml
-uv run xr_render_demo
+uv run --locked xr_render_demo
 ```
 
 **GPU pinning** for the XR side is controlled by `gpu_index` in
@@ -431,7 +431,7 @@ The scene draws two shapes, boxes and spheres; ask for either by name. Refer to
 To stop the model servers when done:
 
 ```bash
-uv run --project model-servers xr_render_demo_model_servers --stop
+uv run --locked --project model-servers xr_render_demo_model_servers --stop
 ```
 
 XR Render uses the configured endpoints in `yaml/models.json`; it does
@@ -441,8 +441,8 @@ not select or own model deployment profiles.
 
 ```bash
 cd services/device-io-hub
-uv sync
-uv run device_io_hub --config device_io_hub.yaml
+uv sync --locked
+uv run --locked device_io_hub --config device_io_hub.yaml
 ```
 
 Useful for development or when running an agent in a separate terminal. The

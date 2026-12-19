@@ -51,27 +51,27 @@ Run all commands from `agent-samples/tea-making-sample/`. Start the sample’s l
 models first:
 
 ```bash
-uv run --project model-servers tea_making_sample_model_servers
+uv run --locked --project model-servers tea_making_sample_model_servers
 ```
 
 Wait for the launcher to report that all processes are ready and return. Then
 start the sample from the same terminal:
 
 ```bash
-uv sync
-uv run tea_making_sample
+uv sync --locked
+uv run --locked tea_making_sample
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 To record a demo session, use:
 
 ```bash
-uv run tea_making_sample --session-recording
+uv run --locked tea_making_sample --session-recording
 ```
 
 Refer to the [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/tea-making-sample.html#opt-in-session-capture)
@@ -81,7 +81,7 @@ To make the unauthenticated event viewer reachable from a trusted private
 network, use this alternative sample command:
 
 ```bash
-uv run tea_making_sample --expose-web-events
+uv run --locked tea_making_sample --expose-web-events
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -92,7 +92,7 @@ Say “Stop talking to me” to close the conversation. The optional event viewe
 `artifacts/`.
 
 The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers tea_making_sample_model_servers --stop`.
+stop them with `uv run --locked --project model-servers tea_making_sample_model_servers --stop`.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="run-it"></a><a id="foreground-behavior"></a>

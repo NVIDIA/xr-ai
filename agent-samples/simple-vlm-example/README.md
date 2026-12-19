@@ -60,28 +60,28 @@ Run all commands from `agent-samples/simple-vlm-example/`. Start the sample’s 
 models first:
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers
+uv run --locked --project model-servers simple_vlm_example_model_servers
 ```
 
 Wait for the launcher to report that all processes are ready and return. Then
 start the sample from the same terminal:
 
 ```bash
-uv sync
-uv run simple_vlm_example
+uv sync --locked
+uv run --locked simple_vlm_example
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run simple_vlm_example --session-recording
+uv run --locked simple_vlm_example --session-recording
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, allow microphone
@@ -96,7 +96,7 @@ finalizes active raw bundles without starting new renders. The normal command wr
 session recording.
 
 The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers simple_vlm_example_model_servers --stop`.
+stop them with `uv run --locked --project model-servers simple_vlm_example_model_servers --stop`.
 
 <!-- Compatibility anchor for a heading consolidated into the documentation. -->
 <a id="relay-visibility"></a>

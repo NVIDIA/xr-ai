@@ -727,7 +727,7 @@ async def run_corpus_case(case: dict[str, Any]) -> bool:
 
 # The utterances battery: the most common utterances, their observed live STT
 # corruptions, and history-bearing variants. Run after EVERY prompt or ops
-# change (`uv run xr_render_demo_eval utterances`); prompt edits keep breaking exactly these through
+# change (`uv run --locked xr_render_demo_eval utterances`); prompt edits keep breaking exactly these through
 # example contamination, and the full corpus hides one-case damage inside its
 # run-to-run variance. Utterances must stay disjoint from prompt examples.
 _BASICS_SCENE = (

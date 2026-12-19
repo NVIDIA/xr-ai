@@ -11,19 +11,19 @@ for tier definitions, case placement, prompt-tuning policy, isolation rules,
 and coverage boundaries. Run commands from the evaluation project:
 
 ```bash
-cd agent-samples/xr-render-demo/eval && uv sync   # once
+cd agent-samples/xr-render-demo/eval && uv sync --locked   # once
 
-uv run xr_render_demo_eval
-uv run xr_render_demo_eval utterances
-uv run xr_render_demo_eval_supervisor
-uv run xr_render_demo_eval_subagents placement
+uv run --locked xr_render_demo_eval
+uv run --locked xr_render_demo_eval utterances
+uv run --locked xr_render_demo_eval_supervisor
+uv run --locked xr_render_demo_eval_subagents placement
 
-uv run xr_render_demo_live_smoke
-uv run xr_render_demo_live_pose_matrix
-uv run xr_render_demo_live_manip
-uv run xr_render_demo_live_garble
-uv run xr_render_demo_live_explore
-uv run xr_render_demo_live_perception
+uv run --locked xr_render_demo_live_smoke
+uv run --locked xr_render_demo_live_pose_matrix
+uv run --locked xr_render_demo_live_manip
+uv run --locked xr_render_demo_live_garble
+uv run --locked xr_render_demo_live_explore
+uv run --locked xr_render_demo_live_perception
 ```
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->

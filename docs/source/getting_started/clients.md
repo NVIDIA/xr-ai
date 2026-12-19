@@ -421,7 +421,7 @@ from the repository root with:
 
 ```bash
 NV_DEVICE_PROFILE=auto-native \
-  uv run --project agent-samples/xr-render-demo xr_render_demo
+  uv run --locked --project agent-samples/xr-render-demo xr_render_demo
 ```
 
 The environment variable overrides the `auto-webrtc` YAML default without a

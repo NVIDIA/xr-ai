@@ -4,7 +4,6 @@
 name: nightly XR AI test
 
 env:
-  UV_CONFIG_FILE: ${{ github.workspace }}/uv.toml
   # Keep every launcher-spawned project on the GPU-qualified interpreter.
   UV_PYTHON: "3.12"
 
@@ -25,7 +24,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/nightly-xr-ai-test.yml
-      - uv.toml
+      - "**/uv.lock"
 
 # Queue overlapping runs instead of cancelling; the previous nightly
 # may still be running when the next cron fires on a busy GPU host.
@@ -106,9 +105,10 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39  # v3
         with:
+          version: "0.12.3"
           enable-cache: true
           cache-dependency-glob: |
-            uv.toml
+            **/uv.lock
             tests/pyproject.toml
             agent-sdk/xr-ai-hub/pyproject.toml
             services/device-io-hub/pyproject.toml
@@ -118,7 +118,7 @@ jobs:
 
       - name: Sync test workspace
         working-directory: tests
-        run: uv sync --python 3.12
+        run: uv sync --locked --python 3.12
 
       - name: Pre-warm magpie TTS venv
         # The magpie venv is not part of the main `tests/` workspace — it
@@ -129,7 +129,7 @@ jobs:
         # with code 1" from inside the test.
         run: |
           set -euo pipefail
-          uv sync --directory services/magpie-tts
+          uv sync --locked --directory services/magpie-tts
 
       - name: Pre-pull Cosmos3 vLLM image
         # The public NVIDIA vLLM image supports anonymous pulls. Pull it in a
@@ -171,11 +171,10 @@ jobs:
         working-directory: tests
         # Per-test wall-clock guard so one hung test fails with a traceback
         # instead of burning the 60-min job cap as a silent cancel. signal
-        # method interrupts blocked reads. pytest-timeout is layered CI-only via
-        # --with to keep it out of tests/pyproject.toml + uv.lock + DEPENDENCIES.md.
+        # method interrupts blocked reads. pytest-timeout is in the test lock.
         run: |
           set -euo pipefail
-          uv run --with pytest-timeout pytest -v --tb=short --color=yes -m gpu \
+          uv run --locked pytest -v --tb=short --color=yes -m gpu \
             --timeout=1500 --timeout-method=signal
 
       - name: Purge xr-ai containers (post)

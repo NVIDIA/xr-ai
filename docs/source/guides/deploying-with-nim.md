@@ -185,7 +185,7 @@ From the repository root, run the smoke check in the model SDK environment.
 The speech extra and Python audio compatibility package are its only additions:
 
 ```bash
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
+uv run --locked --project agent-sdk/xr-ai-models --extra riva \
   --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
   --models /tmp/models.nim.yaml
 ```
@@ -229,7 +229,7 @@ consumer profile while retaining its decision-service role as described below.
 Run the legacy example from the repository root after validation:
 
 ```bash
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models python - <<'PYTHON'
+uv run --locked --project agent-sdk/xr-ai-models python - <<'PYTHON'
 import json
 import shutil
 from pathlib import Path
@@ -253,10 +253,10 @@ shutil.copyfile(gate_path, backup_dir / gate_path.name)
 target.write_text(json.dumps(active, indent=2) + '\n')
 gate_path.write_text(yaml.safe_dump(gate, sort_keys=False))
 PYTHON
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
+uv run --locked --project agent-sdk/xr-ai-models --extra riva \
   --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
   --models agent-samples/simple-vlm-example/yaml/models.json
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
+uv run --locked --project agent-samples/simple-vlm-example simple_vlm_example
 ```
 
 | Sample | Active profile | Required roles |
@@ -281,7 +281,7 @@ service. After stopping the stack, restart Clef separately from the repository
 root before starting the worker:
 
 ```bash
-uv --config-file uv.toml run --project services/clef-server clef_server \
+uv run --locked --project services/clef-server clef_server \
   --config services/clef-server/clef_server.yaml
 ```
 
@@ -320,8 +320,8 @@ start the local stack, and restart the sample:
 ```bash
 cp /tmp/simple-vlm.local-backup/models.json agent-samples/simple-vlm-example/yaml/models.json
 cp /tmp/simple-vlm.local-backup/voice_gate.yaml agent-samples/simple-vlm-example/yaml/voice_gate.yaml
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
+uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
+uv run --locked --project agent-samples/simple-vlm-example simple_vlm_example
 ```
 
 Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a

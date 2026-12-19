@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Regenerate dependency-manifest/web-xr-build/package-lock.json at the uv.toml
+# Regenerate dependency-manifest/web-xr-build/package-lock.json at the dependency-manifest/qualification.toml
 # cutoff. Lock output varies across npm releases, so NPM_VERSION always writes it.
 
 set -Eeuo pipefail
@@ -13,8 +13,8 @@ cd "$(dirname "$0")/../.."
 SOURCE="client-samples/web-xr-build"
 TARGET="dependency-manifest/web-xr-build"
 
-cutoff="$(sed -nE 's/^exclude-newer = "([^"]+)"$/\1/p' uv.toml)"
-[[ -n "${cutoff}" ]] || { echo "uv.toml has no exclude-newer cutoff" >&2; exit 1; }
+cutoff="$(sed -nE 's/^exclude-newer = "([^"]+)"$/\1/p' dependency-manifest/qualification.toml)"
+[[ -n "${cutoff}" ]] || { echo "dependency-manifest/qualification.toml has no exclude-newer cutoff" >&2; exit 1; }
 
 cp "${SOURCE}/package.json" "${TARGET}/package.json"
 

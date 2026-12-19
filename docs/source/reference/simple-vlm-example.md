@@ -136,7 +136,7 @@ controls work with the sample's existing STT endpoint, including NIM. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run simple_vlm_example --session-recording` to
+Capture is disabled by default. Run `uv run --locked simple_vlm_example --session-recording` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under

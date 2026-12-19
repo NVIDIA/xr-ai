@@ -121,7 +121,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run lab_instrument_monitoring --session-recording`
+Capture is disabled by default. Run `uv run --locked lab_instrument_monitoring --session-recording`
 from `agent-samples/lab-instrument-monitoring/` to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -429,8 +429,8 @@ Start the sample's local model servers, then run these commands from
 `agent-samples/lab-instrument-monitoring/`:
 
 ```bash
-uv run --project worker python eval/eval.py
-uv run --project worker python eval/visual_eval.py
+uv run --locked --project worker python eval/eval.py
+uv run --locked --project worker python eval/visual_eval.py
 ```
 
 `eval/cases.yaml` checks the foreground model's complete first action, exact

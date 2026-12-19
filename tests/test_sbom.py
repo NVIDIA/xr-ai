@@ -52,9 +52,16 @@ def repo(tmp_path, monkeypatch):
     )
     (manifest / "android/gradle.lockfile").write_text("# lock\ngroup:app:1=runtime\nempty=\n")
     (manifest / "android/buildscript-gradle.lockfile").write_text("group:plugin:2=classpath\n")
-    (tmp_path / "uv.toml").write_text(
+    (manifest / "qualification.toml").write_text(
         'exclude-newer = "2026-08-27T17:15:48Z"\n[exclude-newer-package]\npillow = "2026-10-17T00:00:00Z"\n'
     )
+    project = tmp_path / "services" / "worker"
+    project.mkdir(parents=True)
+    (project / "pyproject.toml").write_text('[project]\nname = "local-worker"\nversion = "2"\n')
+    (project / "uv.lock").write_text((manifest / "uv.lock").read_text())
+    # The archived Python graph is deliberately different from deployed project locks.
+    (manifest / "uv.lock").write_text('[[package]]\nname = "historical-only"\nversion = "0"\n'
+                                       'source = {registry = "https://pypi.org/simple"}\n')
     for args in (
         ["init", "-q"],
         ["add", "."],
@@ -78,6 +85,8 @@ def _scanner(monkeypatch, *, omit=None, unexpected=False):
         if args[1] == "scan":
             staged = Path(args[2].removeprefix("dir:"))
             assert "include-dev-dependencies: true" in (staged / "syft.yaml").read_text()
+            assert (staged / "python/services/worker/uv.lock").is_file()
+            assert not (staged / "uv.lock").exists()
             assert (staged / "android/buildscript/gradle.lockfile").read_text() == "group:plugin:2=classpath\n"
             artifacts = [
                 {
@@ -194,7 +203,10 @@ def test_outputs_scope_locations_and_provenance(repo, monkeypatch):
         "exclude-newer-package": {"pillow": "2026-10-17T00:00:00Z"},
     }
     assert evidence["packages"] == {"python": 2, "npm": 2, "java-archive": 2}
-    assert "uv.toml" in evidence["inputs"]
+    assert "dependency-manifest/qualification.toml" in evidence["inputs"]
+    assert "services/worker/uv.lock" in evidence["inputs"]
+    assert "services/worker/pyproject.toml" in evidence["inputs"]
+    assert "dependency-manifest/uv.lock" not in evidence["inputs"]
     for name, digest in evidence["inputs"].items():
         assert hashlib.sha256((repo / name).read_bytes()).hexdigest() == digest
     assert set(evidence["outputs"]) == {"xr-ai.syft.json", "xr-ai.spdx.json", "xr-ai.cdx.json"}
@@ -202,10 +214,16 @@ def test_outputs_scope_locations_and_provenance(repo, monkeypatch):
         assert hashlib.sha256((output / name).read_bytes()).hexdigest() == digest
 
 
-@pytest.mark.parametrize("change", ["unstaged", "staged", "untracked", "deleted", "qualification"])
+@pytest.mark.parametrize("change", [
+    "unstaged", "staged", "untracked", "deleted", "qualification", "project-lock", "project-metadata",
+])
 def test_rejects_dirty_inputs(repo, monkeypatch, change):
-    if change == "qualification":
-        path = repo / "uv.toml"
+    if change == "project-lock":
+        path = repo / "services/worker/uv.lock"
+    elif change == "project-metadata":
+        path = repo / "services/worker/pyproject.toml"
+    elif change == "qualification":
+        path = repo / "dependency-manifest/qualification.toml"
     elif change == "untracked":
         path = repo / "dependency-manifest/android/new.lockfile"
     else:

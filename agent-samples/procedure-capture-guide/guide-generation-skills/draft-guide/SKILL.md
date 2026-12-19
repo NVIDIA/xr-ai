@@ -127,7 +127,7 @@ quoted prose. Keep review notes outside the strict guide schema.
 
 For the human-review handoff, after approval run from
 `agent-samples/procedure-capture-guide/` with
-`uv run main.py --mode guide "<slug>-guide/guide.yaml"`; this path is relative
+`uv run --locked main.py --mode guide "<slug>-guide/guide.yaml"`; this path is relative
 to the sample, not the repository root. Use an absolute path for a guide saved elsewhere.
 
 Give each step its own initially false completion boolean. Use the same field
@@ -138,7 +138,7 @@ Preserve the linked step chain and user-controlled advancement.
 Validate from the repository root and repair YAML yourself until it passes:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide/worker python -m procedure_capture_guide_worker._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+uv run --locked --project agent-samples/procedure-capture-guide/worker python -m procedure_capture_guide_worker._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
 ```
 
 Then compare each review-table row to the actual trigger and gate: no omitted

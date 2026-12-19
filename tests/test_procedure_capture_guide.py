@@ -201,10 +201,10 @@ def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
 ])
 def test_documented_model_commands_select_sample_deployment(document):
     commands = [line for line in document.read_text().splitlines()
-                if line.startswith("uv run --project ") and "procedure_capture_guide_model_servers" in line]
+                if line.startswith("uv run --locked --project ") and "procedure_capture_guide_model_servers" in line]
     assert commands == [
-        "uv run --project model-servers procedure_capture_guide_model_servers",
-        "uv run --project model-servers procedure_capture_guide_model_servers --stop",
+        "uv run --locked --project model-servers procedure_capture_guide_model_servers",
+        "uv run --locked --project model-servers procedure_capture_guide_model_servers --stop",
     ]
 
 
