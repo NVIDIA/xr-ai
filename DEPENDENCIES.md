@@ -1158,6 +1158,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `xr-rag-service` → [`xr-rag-service`](services/rag-service/) (local, editable)
     - `stt-server` → [`stt-server`](services/stt-server/) (local, editable)
     - `xr-video-memory-service` → [`xr-video-memory-service`](services/video-memory-service/) (local, editable)
+    - `xr-ai-web-frontend` → [`xr-ai-web-frontend`](services/web-frontend/) (local, editable)
     - `xr-ai-tests` → [`xr-ai-tests`](tests/) (local, editable)
     - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
     - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
@@ -1168,6 +1169,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
     - `xr-ai-vllm` → [`xr-ai-vllm`](utils/xr-ai-vllm/) (local, editable)
     - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
+    - `xr-ai-web-proxy` → [`xr-ai-web-proxy`](utils/xr-ai-web-proxy/) (local, editable)
   - `vllm`:
     - `embedding-server` → [`embedding-server`](services/embedding-server/) (local, editable)
     - `nemotron-omni-llm-server` → [`nemotron-omni-llm-server`](services/nemotron-omni-llm/) (local, editable)

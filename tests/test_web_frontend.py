@@ -439,7 +439,7 @@ def test_wildcard_ipv6_frontend_binds_a_dual_stack_socket(monkeypatch):
     with socket.socket(socket.AF_INET6) as probe:
         if probe.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY):
             pytest.skip("system IPv6 sockets default to IPv6-only")
-        probe.bind(("::", 0))
+        probe.bind(("::1", 0))
         port = probe.getsockname()[1]
 
     def verify_socket(_server, sockets):

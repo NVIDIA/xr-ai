@@ -6933,6 +6933,7 @@ name = "tea-making-worker"
 version = "0.1.0"
 source = { editable = "../agent-samples/tea-making-sample/worker" }
 dependencies = [
+    { name = "httpx" },
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pydantic" },
@@ -6950,6 +6951,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
     { name = "loguru", specifier = ">=0.7" },
     { name = "nemo-relay", specifier = ">=0.10.0,<0.11" },
     { name = "pydantic", specifier = ">=2.14.4" },
@@ -8124,6 +8126,8 @@ repository = [
     { name = "xr-ai-voice" },
     { name = "xr-ai-voicegate" },
     { name = "xr-ai-web-events" },
+    { name = "xr-ai-web-frontend" },
+    { name = "xr-ai-web-proxy" },
     { name = "xr-openxr-service" },
     { name = "xr-rag-service" },
     { name = "xr-render-demo" },
@@ -8187,6 +8191,8 @@ requires-dist = [
     { name = "xr-ai-voice", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", marker = "extra == 'repository'", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-web-events" },
+    { name = "xr-ai-web-frontend", marker = "extra == 'repository'", editable = "../services/web-frontend" },
+    { name = "xr-ai-web-proxy", marker = "extra == 'repository'", editable = "../utils/xr-ai-web-proxy" },
     { name = "xr-openxr-service", marker = "extra == 'repository'", editable = "../services/openxr-service" },
     { name = "xr-rag-service", marker = "extra == 'repository'", editable = "../services/rag-service" },
     { name = "xr-render-demo", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo" },
@@ -8266,7 +8272,7 @@ dependencies = [
     { name = "httpx" },
     { name = "livekit-api" },
     { name = "loguru" },
-    { name = "websockets", version = "15.0.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "xr-ai-web-proxy" },
 ]
 
 [package.metadata]
@@ -8275,7 +8281,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "livekit-api", specifier = ">=1.0" },
     { name = "loguru" },
-    { name = "websockets", specifier = ">=15.0" },
+    { name = "xr-ai-web-proxy", editable = "../utils/xr-ai-web-proxy" },
 ]
 
 [[package]]
@@ -8428,6 +8434,8 @@ dependencies = [
     { name = "xr-ai-voice" },
     { name = "xr-ai-voicegate" },
     { name = "xr-ai-web-events" },
+    { name = "xr-ai-web-frontend" },
+    { name = "xr-ai-web-proxy" },
     { name = "xr-rag-service" },
     { name = "xr-render-demo-eval" },
     { name = "xr-render-demo-worker" },
@@ -8467,6 +8475,8 @@ requires-dist = [
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
+    { name = "xr-ai-web-frontend", editable = "../services/web-frontend" },
+    { name = "xr-ai-web-proxy", editable = "../utils/xr-ai-web-proxy" },
     { name = "xr-rag-service", editable = "../services/rag-service" },
     { name = "xr-render-demo-eval", editable = "../agent-samples/xr-render-demo/eval" },
     { name = "xr-render-demo-worker", editable = "../agent-samples/xr-render-demo/worker" },
@@ -8639,6 +8649,50 @@ dependencies = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
+]
+
+[[package]]
+name = "xr-ai-web-frontend"
+version = "0.1.0"
+source = { editable = "../services/web-frontend" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "loguru" },
+    { name = "pyyaml" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
+    { name = "xr-ai-dev-tls" },
+    { name = "xr-ai-logging" },
+    { name = "xr-ai-web-proxy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.111" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "loguru" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
+    { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
+    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-web-proxy", editable = "../utils/xr-ai-web-proxy" },
+]
+
+[[package]]
+name = "xr-ai-web-proxy"
+version = "0.1.0"
+source = { editable = "../utils/xr-ai-web-proxy" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "loguru" },
+    { name = "websockets", version = "15.0.1", source = { registry = "https://pypi.org/simple" } },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.111" },
+    { name = "loguru" },
+    { name = "websockets", specifier = ">=15.0" },
 ]
 
 [[package]]
