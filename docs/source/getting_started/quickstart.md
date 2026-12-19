@@ -32,26 +32,43 @@ The remainder of this quickstart is the manual path.
 ### Automatic LiveKit for shipped samples
 
 Complete {ref}`docker-host-setup` and run the sample command below. With the
-shipped hub YAML and an unused local signaling port, the launcher starts LiveKit
-before DeviceIOHub. The sample launcher prepares one development certificate
-and serves the page, tokens, and signaling on HTTPS port 8080. The launcher
-stops the LiveKit process it owns after shutting down the hub.
+default LiveKit YAML and a free local signaling port, the launcher starts
+LiveKit before DeviceIOHub. The sample launcher prepares one development
+certificate, and the web frontend serves the page, tokens, and signaling on
+HTTPS port 8080. The launcher stops the LiveKit process it owns after the hub.
 
-To reuse a compatible local service with the stock hub YAML, it must provide
-signaling on TCP 7880, client HTTPS on TCP 7883 with the shared development
-CA, and the hub token issuer on loopback TCP 7884.
+To reuse a compatible local service with the default LiveKit YAML, it must
+provide signaling on TCP 7880, client HTTPS on TCP 7883 with the shared
+development CA, and the hub token issuer on loopback TCP 7884.
 
 (configured-livekit-server)=
 ### Configured LiveKit server
 
-For an independently running server or a custom hub YAML, start LiveKit and its
-token issuer before DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the
-hub YAML and pass it to the sample with `--hub-config`. Start the web frontend
-separately, or configure the hub to serve the page with
-`enable_web_server: true`, `web_client_dir`, `web_client_livekit_url` and
-`web_client_token_url`. Set `web_client_cloudxr_port` for WebXR when the hub
-serves its page. See {ref}`existing-livekit-server` for URL and issuer
-requirements.
+For an independently running server, start LiveKit and its token issuer before
+DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the hub YAML. Pass
+`--hub-config PATH --no-local-livekit` to the sample. To start the sample's own
+LiveKit with different settings, copy
+`services/livekit-server/sample_livekit_server.yaml` and pass
+`--livekit-config PATH`. Match the hub's room, identity, signaling port, and
+issuer port to the service YAML.
+
+The stock web frontend forwards signaling to `127.0.0.1:7880` and token requests
+to `127.0.0.1:7883`. For remote LiveKit or changed local ports, copy the
+sample's frontend YAML, update the route upstreams, and pass it with
+`--frontend-config PATH`. Keep the copy beside the original or make
+`web_client_dir` absolute, because relative paths resolve against the copied
+file's directory. For XR Render, copy `yaml/web_frontend.yaml` for a WebRTC
+profile or `yaml/native_frontend.yaml` for a native profile. Use
+`--no-web-frontend` if another service serves the page. To serve the page from
+DeviceIOHub, use `--no-web-frontend` and set `enable_web_server: true`,
+`web_client_dir`, `web_client_livekit_url`, and `web_client_token_url` in the
+hub YAML. Set `web_client_cloudxr_port` for WebXR.
+
+Without a frontend, stock LiveKit has no client HTTPS listener. For a hub-served
+page, provide an external client token issuer or use `--livekit-config` with
+`cert_file`, `key_file`, and a reachable `https_host`. Set
+`web_client_token_url` to the public issuer URL, such as
+`https://livekit.example.com:7883/token`. See {ref}`existing-livekit-server`.
 
 To start the bundled service independently, run from the repository root:
 

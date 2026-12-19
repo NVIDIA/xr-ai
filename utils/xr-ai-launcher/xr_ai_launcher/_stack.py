@@ -34,6 +34,7 @@ the IPC socket connects, after the HTTP server starts listening, etc.
 from __future__ import annotations
 
 import glob
+import json
 import logging
 import os
 import re
@@ -61,6 +62,8 @@ _OUTPUT_DRAIN_TIMEOUT = 1.0
 _PROCESS_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
 _READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
 _LOCAL_LIVEKIT_LOCK = Path("/tmp/xr-ai-sample-livekit.lock")
+_SAMPLE_LIVEKIT_CONFIG = Path("../../services/livekit-server/sample_livekit_server.yaml")
+_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS, _STOCK_LIVEKIT_ISSUER = 7880, 7883, 7884
 
 # Launcher logging uses the standard library, so this module uses
 # ``logging.getLogger`` rather than loguru. The orchestrator's
@@ -228,7 +231,6 @@ def _child_environment(proc: Process) -> dict[str, str]:
         "VIRTUAL_ENV",
         "XR_AI_CLOUDXR_EXTERNAL_WEB_SIGNALING",
         "_XR_AI_PREPARED_DEV_TLS",
-        "_XR_AI_LIVEKIT_SAMPLE_CONFIG",
     ):
         env.pop(name, None)
     env.update(proc.environment)
@@ -602,15 +604,14 @@ def _open_local_livekit_lock(path: Path) -> int:
 
 
 @contextmanager
-def _local_livekit(enabled: bool) -> Iterator[Process | None]:
-    if not enabled:
-        yield None
+def _local_livekit_lock(owned: bool) -> Iterator[None]:
+    if not owned:
+        yield
         return
 
     import fcntl
 
-    # Serialize stock sample launches across the port probe and owned service
-    # lifetime. The hub keeps its own lock for standalone and configured runs.
+    # Hold the lock through the port probe and the owned server's lifetime.
     with os.fdopen(_open_local_livekit_lock(_LOCAL_LIVEKIT_LOCK)) as lock:
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -621,32 +622,38 @@ def _local_livekit(enabled: bool) -> Iterator[Process | None]:
                 f"To find it, run: fuser -v {_LOCAL_LIVEKIT_LOCK}"
             ) from None
 
-        try:
-            connection = socket.create_connection(("127.0.0.1", 7880), timeout=0.25)
-        except OSError:
-            yield Process("livekit", "../../services/livekit-server", "livekit_server")
-        else:
-            connection.close()
-            try:
-                issuer = socket.create_connection(("127.0.0.1", 7884), timeout=0.25)
-            except OSError:
-                raise SystemExit(
-                    "Found LiveKit signaling on 127.0.0.1:7880 but no stock token issuer on 127.0.0.1:7884. "
-                    "If a leftover sample container owns port 7880, stop it with "
-                    "'docker stop xr-ai-livekit-server' and retry. For your own deployment, "
-                    "use --hub-config with its lk_internal_url and lk_token_url."
-                ) from None
-            issuer.close()
-            log.info("Reusing local LiveKit signaling on 127.0.0.1:7880 and issuer on 127.0.0.1:7884")
-            yield None
+        yield
 
+
+def _reuse_local_livekit() -> bool:
+    try:
+        connection = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_SIGNALING), timeout=0.25)
+    except OSError:
+        return False
+    connection.close()
+    try:
+        issuer = socket.create_connection(("127.0.0.1", _STOCK_LIVEKIT_ISSUER), timeout=0.25)
+    except OSError:
+        raise SystemExit(
+            f"Found LiveKit signaling on 127.0.0.1:{_STOCK_LIVEKIT_SIGNALING} but no "
+            f"stock token issuer on 127.0.0.1:{_STOCK_LIVEKIT_ISSUER}. "
+            "If a leftover sample container owns port 7880, stop it with "
+            "'docker stop xr-ai-livekit-server' and retry. For your own deployment, "
+            "skip the sample LiveKit process (--no-local-livekit in stock samples) and set "
+            "lk_internal_url and lk_token_url in the hub YAML."
+        ) from None
+    issuer.close()
+    log.info(
+        "Reusing local LiveKit signaling on 127.0.0.1:%s and issuer on 127.0.0.1:%s",
+        _STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_ISSUER,
+    )
+    return True
 
 def _require_reused_livekit_https(tls_paths: str) -> None:
-    import json
     import ssl
 
     _, _, root_ca = json.loads(tls_paths)
-    address = ("127.0.0.1", 7883)
+    address = ("127.0.0.1", _STOCK_LIVEKIT_HTTPS)
     try:
         context = ssl.create_default_context(cafile=root_ca)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -655,10 +662,11 @@ def _require_reused_livekit_https(tls_paths: str) -> None:
                 pass
     except OSError as exc:
         raise SystemExit(
-            "Reusing local LiveKit requires client HTTPS on 127.0.0.1:7883 with the sample "
-            f"development CA ({exc}). Configure the local HTTPS endpoint or use --hub-config."
+            f"Reusing local LiveKit requires client HTTPS on 127.0.0.1:{_STOCK_LIVEKIT_HTTPS} with the sample "
+            f"development CA ({exc}). Configure local HTTPS or skip the sample LiveKit process "
+            "(--no-local-livekit in stock samples)."
         ) from None
-    log.info("Verified reused LiveKit HTTPS on 127.0.0.1:7883")
+    log.info("Verified reused LiveKit HTTPS on 127.0.0.1:%s", _STOCK_LIVEKIT_HTTPS)
 
 
 def _prepare_development_tls(base: Path, frontend: Process, cancellation: _Cancellation) -> dict[str, str]:
@@ -688,6 +696,23 @@ def _sample_hub_web_port(
         failure=f"Could not check hub web settings via {project}",
     )
     return int(port) if port else None
+
+
+def _sample_livekit_ports(
+    base: Path, hub: Process | None, livekit: Process, cancellation: _Cancellation,
+) -> dict[str, int]:
+    project = (base / livekit.project).resolve()
+    command = _project_command(project, "check_hub_web_settings", module="xr_ai_dev_tls")
+    command.append("--check-livekit")
+    if livekit.config is not None:
+        command += ["--livekit-config", str((base / livekit.config).resolve())]
+    if hub is not None and hub.config is not None:
+        command += ["--config", str((base / hub.config).resolve())]
+    output = _run_preflight(
+        command, livekit, cancellation, label="LiveKit settings",
+        failure=f"Could not check sample LiveKit settings via {project}",
+    )
+    return json.loads(output)
 
 
 def _run_preflight(
@@ -722,14 +747,15 @@ def _run_preflight(
 
 
 def _check_frontend(
-    base: Path, frontend: Process, cancellation: _Cancellation, reserved_ports: dict[int, str], local_livekit: bool,
+    base: Path, frontend: Process, cancellation: _Cancellation, reserved_ports: dict[int, str],
+    issuer_port: int | None,
 ) -> None:
     command = _project_command((base / frontend.project).resolve(), frontend.command)
     command += ["--config", str((base / frontend.config).resolve()), "--check-config"]
     for port, owner in reserved_ports.items():
         command.extend(["--reserved-port", f"{port}={owner}"])
-    if local_livekit:
-        command.extend(["--reserved-upstream", "127.0.0.1:7884"])
+    if issuer_port is not None:
+        command.extend(["--reserved-upstream", f"127.0.0.1:{issuer_port}"])
     _run_preflight(
         command, frontend, cancellation, label="web frontend",
         failure="The web frontend check failed",
@@ -744,8 +770,6 @@ def run_stack(
     *,
     exit_after_ready: bool = False,
     health_port: int | None = None,
-    start_local_livekit: bool = False,
-    frontend_config: Path | str | None = None,
 ) -> None:
     """
     Start *processes* in declaration order, waiting for each item to signal
@@ -759,17 +783,12 @@ def run_stack(
     call ``Path(ready_file).touch()`` to signal the launcher. The launcher
     reports progress every five seconds while models or CloudXR start.
 
-    Shipped samples can pass ``start_local_livekit=True`` with their stock hub
-    config. Reusing local LiveKit requires signaling on TCP 7880 and a hub
-    token issuer on TCP 7884. Development HTTPS also requires client HTTPS on
-    TCP 7883 with the shared development CA when the frontend uses development
-    TLS. If signaling is free, the launcher starts LiveKit with the sample hub
-    YAML.
-
-    Pass ``frontend_config`` to start the web frontend after the other services
-    are ready. It reads its own listener, assets, and route settings. When
-    development TLS is configured, the launcher prepares the certificate before
-    starting the frontend or starting an owned LiveKit service.
+    Declare LiveKit and the web frontend as separate processes when the sample
+    owns them. Put LiveKit before the hub in its own stack step and the web
+    frontend after the application services. The launcher checks a declared
+    LiveKit against the hub YAML. With a declared frontend, it also checks the
+    hub web settings and prepares shared development TLS before startup. A
+    LiveKit process with the stock sample YAML can reuse a compatible server.
 
     To expose ``GET http://127.0.0.1:<port>/healthz`` for the foreground stack,
     pass ``health_port`` as an integer TCP port (1–65535). It returns 503 during
@@ -823,6 +842,13 @@ def run_stack(
     # "persist" and "reuse" processes are left running on shutdown.
     # "reuse" processes are not spawned at all — assumed already running.
     declared = [p for item in processes for p in (item.processes if isinstance(item, Parallel) else [item])]
+    livekit = next((p for p in declared if p.command == "livekit_server" and p.launch_mode == "own"), None)
+    frontend = next((p for p in declared if p.command == "web_frontend" and p.launch_mode != "reuse"), None)
+    stock_livekit = (
+        livekit is not None
+        and livekit.config is not None
+        and (base / livekit.config).resolve() == (base / _SAMPLE_LIVEKIT_CONFIG).resolve()
+    )
     _no_kill = {p.name for p in declared if p.launch_mode in ("persist", "reuse")}
     unchecked_reuse = tuple(p.name for p in declared if p.launch_mode == "reuse")
     allowed_exits = {p.name for p in declared if exit_after_ready and p.launch_mode == "persist"}
@@ -841,52 +867,54 @@ def run_stack(
         health_port = None
 
     with (
-        _local_livekit(start_local_livekit) as local_livekit,
+        _local_livekit_lock(livekit is not None),
         stack_health(launched, health_port, unchecked_reuse) as initialized,
         _Cancellation() as cancellation,
         tempfile.TemporaryDirectory(prefix="xr-ai-") as _tmpdir,
     ):
         tmpdir = Path(_tmpdir)
-        frontend = None
-        tls = {}
-        hub = next((p for p in declared if p.command == "device_io_hub" and p.launch_mode != "reuse"), None)
-        if frontend_config is not None:
-            frontend = Process(
-                "web-frontend", "../../services/web-frontend", "web_frontend",
-                config=frontend_config,
-            )
+        prepared: dict[str, Process] = {}
+        tls: dict[str, str] = {}
+        hub = next((p for p in declared if p.command == "device_io_hub"), None)
+        ports = _sample_livekit_ports(base, hub, livekit, cancellation) if livekit is not None else {}
+        probe_stock = stock_livekit and (
+            ports["lk_port_ws"], ports["https_port"], ports["token_issuer_port"],
+        ) == (_STOCK_LIVEKIT_SIGNALING, _STOCK_LIVEKIT_HTTPS, _STOCK_LIVEKIT_ISSUER)
+        reused_livekit = probe_stock and _reuse_local_livekit()
+        if frontend is not None:
             reserved_ports = {
-                7880: "LiveKit signaling", 7881: "LiveKit WebRTC TCP fallback",
-                7883: "LiveKit HTTPS", 7884: "the hub token issuer",
-            } if start_local_livekit else {}
-            if hub is not None and hub.config is not None:
+                ports[key]: owner for key, owner in (
+                    ("lk_port_ws", "LiveKit signaling"), ("lk_port_tcp", "LiveKit WebRTC TCP fallback"),
+                    ("https_port", "LiveKit HTTPS"), ("token_issuer_port", "the hub token issuer"),
+                ) if key in ports
+            }
+            if hub is not None and hub.config is not None and hub.launch_mode != "reuse":
                 hub_port = _sample_hub_web_port(base, hub, frontend, cancellation)
                 if hub_port is not None:
                     reserved_ports[hub_port] = (
-                        f"the DeviceIOHub web server in {(base / hub.config).resolve()} "
-                        "(set enable_web_server: false there)"
+                        f"the DeviceIOHub web server in {(base / hub.config).resolve()}. "
+                        "To keep the hub page, skip the web_frontend process (--no-web-frontend in stock samples). "
+                        "To use the frontend, set enable_web_server: false in the hub YAML."
                     )
             if any(p.command == "cloudxr_runtime" and p.launch_mode != "reuse" for p in declared):
                 reserved_ports[49100] = "CloudXR Runtime signaling"
             tls = _prepare_development_tls(base, frontend, cancellation)
-            frontend = replace(frontend, environment=tls)
-            _check_frontend(base, frontend, cancellation, reserved_ports, start_local_livekit)
-            if start_local_livekit and local_livekit is None and tls:
+            frontend = replace(frontend, environment={**frontend.environment, **tls})
+            prepared[frontend.name] = frontend
+            _check_frontend(base, frontend, cancellation, reserved_ports, ports.get("token_issuer_port"))
+            if reused_livekit and tls:
                 _require_reused_livekit_https(tls["_XR_AI_PREPARED_DEV_TLS"])
-        if local_livekit is not None:
-            environment = dict(tls)
-            if hub is not None and hub.config is not None:
-                environment["_XR_AI_LIVEKIT_SAMPLE_CONFIG"] = str((base / hub.config).resolve())
-            local_livekit = replace(local_livekit, environment=environment)
-        if local_livekit is not None:
-            processes = [local_livekit, *processes]
-        if frontend is not None:
-            processes = [*processes, frontend]
+        if livekit is not None:
+            prepared[livekit.name] = replace(
+                livekit, environment={**livekit.environment, **tls},
+                launch_mode="reuse" if reused_livekit else livekit.launch_mode,
+            )
         try:
             for item in processes:
                 cancellation.check()
                 if isinstance(item, Parallel):
-                    to_spawn = [p for p in item.processes if p.launch_mode != "reuse"]
+                    members = [prepared.get(p.name, p) for p in item.processes]
+                    to_spawn = [p for p in members if p.launch_mode != "reuse"]
                     if not to_spawn:
                         continue
                     group: list[_ReadyEntry] = []
@@ -912,6 +940,7 @@ def run_stack(
                         ready_processes_may_exit=allowed_exits, launched=launched,
                     )
                 else:
+                    item = prepared.get(item.name, item)
                     if item.launch_mode == "reuse":
                         continue
                     ready_file = tmpdir / f"{item.name}.ready"
@@ -995,12 +1024,12 @@ def run_stack(
                     name for name in _no_kill
                     if (tmpdir / f"{name}.ready").exists()
                 }
-            livekit = launched.pop(local_livekit.name, None) if local_livekit is not None else None
+            livekit_child = launched.pop(livekit.name, None) if livekit is not None else None
             try:
                 _shutdown(launched, no_kill=no_kill)
             finally:
-                if livekit is not None:
-                    _shutdown({"livekit": livekit})
+                if livekit_child is not None:
+                    _shutdown({livekit.name: livekit_child})
 
     if failure_status is not None:
         sys.exit(failure_status)

@@ -181,19 +181,20 @@ a bootstrap that reused an already-running service that it may exit after
 signaling readiness. Without `exit_after_ready=True`, the bootstrap remains
 alive so the launcher can continue monitoring it.
 
-With `start_local_livekit=True`, the launcher probes `127.0.0.1:7880` for the
-stock hub configuration. If the endpoint is free, it starts the standalone
-LiveKit service before the declared stack. The service generates its signing key
-and secret and issues room tokens to the hub on loopback TCP 7884. With
-development TLS, LiveKit also uses loopback TCP 7883 for client HTTPS.
+Stock samples declare LiveKit before DeviceIOHub and the web frontend after the
+application processes. Each service reads its own YAML. With the stock LiveKit
+YAML, the launcher checks for a compatible listener on TCP 7880. If the port is
+free, it starts the declared LiveKit process at its position in the stack.
+LiveKit generates signing credentials and issues hub room tokens on loopback
+TCP 7884. With development TLS, it also uses loopback TCP 7883 for client HTTPS.
 
-The sample passes `frontend_config` to start the standalone web frontend. The
-launcher prepares the shared development TLS files and checks the frontend
-listener before starting services. The frontend starts after the declared
-services are ready. It serves browser files, the public CA and
-`/connection-config.json`. Its own YAML lists HTTP and WebSocket routes to
-LiveKit and, for XR Render's WebRTC profile, CloudXR. DeviceIOHub runs without a
-web listener in the stock stack.
+The launcher prepares shared development TLS and checks the declared frontend
+listener before starting the stack. The frontend serves browser files, the
+public CA and `/connection-config.json`. Its YAML lists HTTP and WebSocket
+routes to LiveKit and, for XR Render's WebRTC profile, CloudXR. DeviceIOHub runs
+with its web listener disabled in the stock stack. The sample CLI lets you
+replace or skip LiveKit and the frontend independently. See
+{ref}`configured-livekit-server`.
 
 At shutdown, the launcher stops the LiveKit process it started after the other
 owned processes. A reused server stays running. It must provide the stock
@@ -201,9 +202,9 @@ loopback issuer on TCP 7884. With development HTTPS, the launcher verifies the
 server on `127.0.0.1:7883` with a TLS handshake using the shared development CA
 before starting services. See {ref}`start-livekit-server` for setup.
 
-The local LiveKit launch lock allows one stock sample at a time. A second stock
-sample exits. Use `sudo fuser -v /tmp/xr-ai-sample-livekit.lock` to identify the
-process holding it, including a process started by another user.
+Only one sample can start its own LiveKit process at a time, with stock or
+custom YAML. A second launcher exits while the first owns the lock. Use
+`sudo fuser -v /tmp/xr-ai-sample-livekit.lock` to identify the holder.
 
 ### The `--ready-file` protocol
 

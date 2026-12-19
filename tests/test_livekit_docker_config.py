@@ -28,7 +28,7 @@ from livekit_server._docker import (
     _render_livekit_config,
     _write_livekit_config,
 )
-from livekit_server.config import LiveKitServerConfig, load_server_config, with_sample_config
+from livekit_server.config import LiveKitServerConfig, load_server_config, with_prepared_tls
 
 import _helpers_subprocess
 
@@ -156,7 +156,6 @@ async def test_dev_mode_uses_native_livekit_defaults_on_loopback(monkeypatch):
 
 def _mock_service(monkeypatch):
     monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
-    monkeypatch.delenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", raising=False)
     docker = SimpleNamespace(start=AsyncMock(), wait=AsyncMock(return_value=7), stop=AsyncMock())
     handlers = {}
 
@@ -428,46 +427,34 @@ def test_server_config_resolves_supplied_https_files(monkeypatch, tmp_path):
     assert cfg.key_file == str(tmp_path / "tls/server.key")
 
 
-@pytest.mark.parametrize(("hub_yaml", "room", "identity"), [
-    ("room_name: other-room\nidentity: app-hub\n", "other-room", "app-hub"),
-    ("# Only defaults\n", "xr-room", "xr-hub-connector"),
-    ("enable_web_server: true\n", "xr-room", "xr-hub-connector"),
-])
-def test_stock_https_uses_the_prepared_certificate_and_hub_room(monkeypatch, tmp_path, hub_yaml, room, identity):
+def test_sample_livekit_uses_its_own_config_and_the_prepared_certificate(monkeypatch, tmp_path):
     leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
-    hub_config = tmp_path / "hub.yaml"
-    hub_config.write_text(hub_yaml)
-    monkeypatch.setenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", str(hub_config))
+    path = Path(__file__).resolve().parents[1] / "services/livekit-server/sample_livekit_server.yaml"
 
-    cfg = with_sample_config(LiveKitServerConfig("test-key", "test-secret"))
+    cfg = with_prepared_tls(load_server_config(path))
     assert (cfg.cert_file, cfg.key_file) == (leaf, key)
-    assert (cfg.room_name, cfg.hub_identity) == (room, identity)
+    assert (cfg.room_name, cfg.hub_identity) == ("xr-room", "xr-hub-connector")
     assert cfg.https_host == "127.0.0.1"
 
 
-def test_prepared_certificate_without_sample_config_preserves_https_host(monkeypatch, tmp_path):
+def test_prepared_certificate_preserves_configured_https_host(monkeypatch, tmp_path):
     leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
-    monkeypatch.delenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", raising=False)
-    cfg = with_sample_config(LiveKitServerConfig("test-key", "test-secret", https_host="192.0.2.1"))
+    cfg = with_prepared_tls(LiveKitServerConfig("test-key", "test-secret", https_host="192.0.2.1"))
     assert (cfg.cert_file, cfg.https_host) == (leaf, "192.0.2.1")
 
 
 def test_plain_mode_leaves_the_config_unchanged(monkeypatch):
     monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
     cfg = LiveKitServerConfig("test-key", "test-secret")
-    assert with_sample_config(cfg) is cfg
+    assert with_prepared_tls(cfg) is cfg
 
 
-async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatch, tmp_path):
+async def test_service_builds_https_with_the_prepared_certificate(monkeypatch, tmp_path):
     docker, handlers = _mock_service(monkeypatch)
     leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
-    hub_config = tmp_path / "hub.yaml"
-    hub_config.write_text("room_name: app-room\nidentity: app-hub\n")
-    monkeypatch.setenv("_XR_AI_LIVEKIT_SAMPLE_CONFIG", str(hub_config))
-
     endpoint = SimpleNamespace(prepare=Mock(), start=AsyncMock(), wait=AsyncMock(), stop=AsyncMock())
     monkeypatch.setattr(server_main, "LiveKitHTTPS", Mock(return_value=endpoint))
 
@@ -485,9 +472,6 @@ async def test_service_builds_https_with_the_prepared_sample_settings(monkeypatc
         server_main.load_server_config.return_value,
         cert_file=leaf,
         key_file=key,
-        https_host="127.0.0.1",
-        room_name="app-room",
-        hub_identity="app-hub",
     ))
 
 

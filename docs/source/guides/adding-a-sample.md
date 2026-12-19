@@ -184,12 +184,15 @@ How to run (from agent-samples/<name>/):
     uv --config-file ../../uv.toml sync
     uv --config-file ../../uv.toml run <snake_name>
 """
+import argparse
 from pathlib import Path
 
 from xr_ai_launcher import Process, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
+_LIVEKIT_CONFIG = Path("../../services/livekit-server/sample_livekit_server.yaml")
+_WEB_FRONTEND_CONFIG = Path("../../services/web-frontend/web_frontend.yaml")
 
 PROCESSES = [
     Process(
@@ -208,16 +211,49 @@ PROCESSES = [
 
 
 def run() -> None:
-    setup_logging("orchestrator", namespace="<kebab-name>")
-    run_stack(
-        PROCESSES, _BASE, start_local_livekit=True,
-        frontend_config="../../services/web-frontend/web_frontend.yaml",
+    parser = argparse.ArgumentParser()
+    livekit = parser.add_mutually_exclusive_group()
+    livekit.add_argument(
+        "--livekit-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
+        help="launch LiveKit with this YAML (relative to launch directory)",
     )
+    livekit.add_argument(
+        "--no-local-livekit", dest="livekit_config", action="store_const", const=None,
+        help="skip local LiveKit and use the hub YAML lk_internal_url and lk_token_url",
+    )
+    frontend = parser.add_mutually_exclusive_group()
+    frontend.add_argument(
+        "--frontend-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
+        help="launch the web frontend with this YAML (relative to launch directory)",
+    )
+    frontend.add_argument(
+        "--no-web-frontend", dest="frontend_config", action="store_const", const=None,
+        help="leave web frontend startup to the deployment",
+    )
+    parser.set_defaults(livekit_config=_LIVEKIT_CONFIG, frontend_config=_WEB_FRONTEND_CONFIG)
+    args = parser.parse_args()
+    setup_logging("orchestrator", namespace="<kebab-name>")
+    processes = list(PROCESSES)
+    if args.livekit_config is not None:
+        processes.insert(0, Process(
+            "livekit", "../../services/livekit-server", "livekit_server",
+            config=args.livekit_config,
+        ))
+    if args.frontend_config is not None:
+        processes.append(Process(
+            "web-frontend", "../../services/web-frontend", "web_frontend",
+            config=args.frontend_config,
+        ))
+    run_stack(processes, _BASE)
 
 
 if __name__ == "__main__":
     run()
 ```
+
+The orchestrator declares LiveKit before the hub and the web frontend last.
+`--livekit-config` and `--frontend-config` replace the service YAML, and
+`--no-local-livekit` and `--no-web-frontend` skip that process.
 
 Copy the hub YAML from a stock sample and keep `enable_web_server: false`. For a
 CloudXR browser sample, use frontend YAML that declares the CloudXR WebSocket

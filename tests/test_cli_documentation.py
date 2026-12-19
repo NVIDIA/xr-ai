@@ -33,11 +33,15 @@ def test_sample_command_catalog_matches_top_level_projects() -> None:
         "tea_making_sample",
         "xr_render_demo",
     }
+    options = [
+        ("--livekit-config",), ("--no-local-livekit",), ("--frontend-config",), ("--no-web-frontend",),
+    ]
     assert [argument.flags for argument in commands["lab_instrument_monitoring"].arguments] == [
         ("--expose-web-events",),
         ("--session-recording",),
         ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
     for sample in (
         "conversation-example", "simple-vlm-example", "lab-instrument-monitoring", "tea-making-sample", "xr-render-demo"
@@ -49,16 +53,19 @@ def test_sample_command_catalog_matches_top_level_projects() -> None:
         ("--session-recording",),
         ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
     assert commands["conversation_example"].project_dir == Path("agent-samples/conversation-example")
     assert [argument.flags for argument in commands["simple_vlm_example"].arguments] == [
         ("--session-recording",),
         ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
     assert [argument.flags for argument in commands["procedure_capture_guide"].arguments] == [
         ("--mode",), ("guide_path",), ("--output-root",), ("--session-recording",), ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
     assert [argument.flags for argument in commands["procedure_capture_guide_model_servers"].arguments] == [
         ("--stop",), ("--gpu-profile",),
@@ -71,11 +78,13 @@ def test_sample_command_catalog_matches_top_level_projects() -> None:
         ("--session-recording",),
         ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
     assert [argument.flags for argument in commands["xr_render_demo"].arguments] == [
         ("--session-recording",),
         ("--hub-config",),
         ("--health-port",),
+        *options,
     ]
 
 

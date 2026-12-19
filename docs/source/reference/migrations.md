@@ -23,12 +23,19 @@ Before updating, stop the old sample or hub so it releases its LiveKit container
 and signaling port. Stock sample commands start LiveKit automatically. The
 standalone service generates its own signing credentials and issues hub tokens
 on loopback TCP 7884. Stock samples use HTTPS port 8080 for the page, client
-tokens and signaling. To configure independent endpoints, follow the separately
-{ref}`configured LiveKit server <configured-livekit-server>` setup and pass your
-hub YAML with `--hub-config`.
+tokens and signaling. For independent endpoints, follow the
+{ref}`configured LiveKit server <configured-livekit-server>` setup. Start the
+external services first, then pass `--hub-config` and `--no-local-livekit`. Pass
+`--no-web-frontend` if the deployment already serves the web client. Previously,
+the hub YAML also configured the sample's LiveKit. The sample now starts LiveKit
+and the web frontend from their own YAML, including with `--hub-config`. To
+customize sample-owned LiveKit, copy `sample_livekit_server.yaml` and use
+`--livekit-config`. The sample starts only when the copy's `room_name` and
+`hub_identity` match the hub YAML's `room_name` and `identity`, and the hub's
+`lk_internal_url` and `lk_token_url` point to that LiveKit on loopback. Copied
+orchestrators declare LiveKit before the hub and the web frontend last.
 
-For a custom `--hub-config`, start LiveKit and its token issuer first. Move
-`lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip` and
+Move `lk_port_ws`, `lk_port_tcp`, `lk_port_udp`, `lk_use_external_ip` and
 `lk_skip_external_ip_validation` to the LiveKit server configuration. Remove
 `api_key`, `api_secret`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` from the hub
 configuration and environment. Put the pair in the issuer or the bundled
@@ -75,12 +82,14 @@ Stock sample web settings now live in the frontend YAML. Move
 `web_server_extra_sans` to `extra_sans`, and replace `web_server_tls: false` in
 the stock hub YAML with `development_tls: false` in the frontend YAML. For your
 own frontend certificate, set `cert_file` and `key_file` and turn off
-`development_tls`. Paths resolve relative to the frontend YAML. A stock launch
-stops if the disabled hub web server still has those web settings. Set the
-browser endpoints under `client_defaults` to match the deployment. For a custom
-hub that serves the page, set the hub's `web_client_livekit_url`,
-`web_client_token_url` and `web_client_cloudxr_port` as needed. See
-{ref}`tls-for-the-web-client` for token and certificate options.
+`development_tls`. Paths resolve relative to the frontend YAML. A launch that
+starts the web frontend, including one with `--hub-config`, stops if the
+disabled hub web server still has those web settings. Pass `--no-web-frontend`
+when the deployment serves the page. Set the browser endpoints under
+`client_defaults` to match the deployment. For a custom hub that serves the
+page, set the hub's `web_client_livekit_url`, `web_client_token_url` and
+`web_client_cloudxr_port` as needed. See {ref}`tls-for-the-web-client` for token
+and certificate options.
 
 StreamKit's host-only secure configuration uses port 8080 in JavaScript,
 Swift, and Kotlin. Set an explicit port or complete signaling URL when

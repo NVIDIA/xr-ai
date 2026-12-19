@@ -7,8 +7,9 @@
 
 The frontend serves the browser app, public CA download at `/cert`, and browser
 settings at `/connection-config.json`. It forwards HTTP and WebSocket requests
-according to its own YAML. Start it alongside the upstream services. The stock
-sample launcher starts it automatically on port 8080.
+according to its own YAML. Stock samples declare it on port 8080 alongside their
+upstream services. Select a different YAML with `--frontend-config` or skip it
+with `--no-web-frontend` when the deployment serves the web client.
 
 From the repository root, start a frontend independently with:
 

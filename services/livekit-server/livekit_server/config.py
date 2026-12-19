@@ -89,34 +89,13 @@ def load_server_config(path: Path | None) -> LiveKitServerConfig:
     return cfg
 
 
-def with_sample_config(cfg: LiveKitServerConfig) -> LiveKitServerConfig:
-    """Use the sample launcher's certificate and room settings."""
+def with_prepared_tls(cfg: LiveKitServerConfig) -> LiveKitServerConfig:
+    """Use the prepared development certificate when none is configured."""
     prepared = prepared_development_certificates() if not cfg.cert_file else None
-    hub_yaml = os.environ.get("_XR_AI_LIVEKIT_SAMPLE_CONFIG")
-    if prepared is None and not hub_yaml:
+    if prepared is None:
         return cfg
-    cert, key = prepared[:2] if prepared is not None else (cfg.cert_file, cfg.key_file)
-    room, hub_identity = cfg.room_name, cfg.hub_identity
-    if hub_yaml:
-        try:
-            data = yaml.safe_load(Path(hub_yaml).read_text(encoding="utf-8"))
-        except (UnicodeDecodeError, yaml.YAMLError) as exc:
-            raise ValueError(f"{hub_yaml}: invalid DeviceIOHub YAML") from exc
-        if data is None:
-            data = {}
-        if not isinstance(data, dict):
-            raise ValueError(f"{hub_yaml}: expected a DeviceIOHub YAML mapping")
-        room = data.get("room_name", room)
-        hub_identity = data.get("identity", hub_identity)
-    try:
-        return replace(
-            cfg, cert_file=cert, key_file=key, room_name=room, hub_identity=hub_identity,
-            https_host="127.0.0.1" if hub_yaml else cfg.https_host,
-        )
-    except ValueError as exc:
-        if hub_yaml:
-            raise ValueError(f"{hub_yaml}: {exc}") from exc
-        raise
+    cert, key, _ = prepared
+    return replace(cfg, cert_file=cert, key_file=key)
 
 
 def _read_credentials_file(file: object, config_path: Path | None) -> tuple[str, str]:

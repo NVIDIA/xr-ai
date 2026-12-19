@@ -67,13 +67,13 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
     with pytest.raises(SystemExit) as error:
         module._parser().parse_args(["--capture"])
     assert error.value.code == 2
-    assert [p.name for p in module.PROCESSES] == ["hub", "worker"]
+    assert [p.name for p in module.PROCESSES] == ["livekit", "hub", "worker", "web-frontend"]
     stack = Mock()
     monkeypatch.setattr(module, "run_stack", stack)
     args = ["--session-recording"] if session_recording else []
     if explicit_mode:
         args.extend(["--mode", "capture"])
-    expected = ["hub", "capture", "worker"] if session_recording else ["hub", "worker"]
+    expected = ["livekit", "hub", *(["capture"] if session_recording else []), "worker", "web-frontend"]
     module.run(args)
     assert [p.name for p in stack.call_args.args[0]] == expected
     worker_process = next(p for p in stack.call_args.args[0] if p.name == "worker")
@@ -84,10 +84,11 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
     monkeypatch.chdir(tmp_path)
     requests = []
 
-    def launch(processes, base, *, health_port, start_local_livekit, frontend_config):
+    def launch(processes, base, *, health_port):
         assert health_port is None
-        assert start_local_livekit is True
-        assert (base / frontend_config).is_file()
+        assert processes[0].command == "livekit_server"
+        assert processes[-1].command == "web_frontend"
+        assert (base / processes[-1].config).is_file()
         assert [p.name for p in processes] == expected
         assert [p for p in processes if p.name == "capture"] == recording_processes
         assert base == _SAMPLE

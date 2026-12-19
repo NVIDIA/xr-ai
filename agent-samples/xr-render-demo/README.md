@@ -62,12 +62,12 @@ every checked-in field and example value.
 
 Complete the
 [Docker host setup](https://nvidia.github.io/xr-ai/latest/getting_started/requirements.html#docker-host-setup)
-for automatic LiveKit startup. With the stock hub YAML, the sample starts a
-separate LiveKit service that generates signing credentials and issues room
-tokens. Connect through HTTPS port 8080. Keep TCP ports 7880, 7883, 7884, and
-8080 free for the stock launch.
+for automatic LiveKit startup. The sample declares a separate LiveKit service
+that generates signing credentials and issues room tokens. Connect through HTTPS
+port 8080. Keep TCP ports 7880, 7883, 7884, and 8080 free for the stock launch.
 
-For a running server or custom hub YAML, use the [configured LiveKit setup].
+For an existing LiveKit server, pass `--no-local-livekit` and follow the
+[configured LiveKit setup].
 
 Run all commands from `agent-samples/xr-render-demo/`. Start the local models
 first:

@@ -19,12 +19,12 @@ mechanics shared with other samples, refer to
 
 ## Process stack
 
-The orchestrator (`xr_render_demo`, via `xr-ai-launcher`) declares and starts
-only its application processes, serially; each process touches its ready file
-before the next starts. The worker connects to shared model endpoints configured
-in `yaml/models.json`. `run_stack` is fail-fast: any owned process exit terminates
-the application stack. The table includes both application processes and their
-shared model services.
+The orchestrator (`xr_render_demo`, via `xr-ai-launcher`) declares LiveKit,
+DeviceIOHub, the application processes, and the web frontend. Each started
+process touches its ready file before the next starts. The worker connects to
+shared model endpoints configured in `yaml/models.json`. `run_stack` is
+fail-fast: any owned process exit terminates the application stack. The table
+includes both application processes and their shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
@@ -45,9 +45,11 @@ shared model services.
 Before starting the stack, the orchestrator runs two setup steps:
 
 - **Web vendor bundle** — builds the CloudXR and LiveKit ESM bundle via
-  `client-samples/web-xr-build/build.sh` (skipped if already present;
-  requires `npm`). Built only for WebRTC device profiles; native profiles
-  never serve the web page, so the build (and its npm dependency) is skipped.
+  `client-samples/web-xr-build/build.sh` (skipped if already present; requires
+  `npm`). The sample builds it when it starts the web frontend on a WebRTC
+  device profile. With `--no-web-frontend`, run
+  `client-samples/web-xr-build/build.sh` first when DeviceIOHub or another
+  service serves the WebXR page.
 - **LOVR binary** — auto-downloads LOVR v0.18.0 AppImage to `deps/lovr/` if
   not present and sets `$LOVR_BIN`. Resolution order: `$LOVR_BIN` env var →
   `lovr_bin:` in `scene/scene_service.yaml` → cached AppImage → fresh download.

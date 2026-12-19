@@ -368,8 +368,8 @@ def test_launcher_connects_to_models_without_model_process_entries(tmp_path: Pat
     )
     assert models["models"]["vlm"]["endpoint"]["base_url"].endswith(":8100")
     assert all("deployment" not in model for model in models["models"].values())
-    assert [process.name for process in processes] == ["hub", "worker"]
-    assert processes[-1].config == worker_config
+    assert [process.name for process in processes] == ["livekit", "hub", "worker", "web-frontend"]
+    assert next(p for p in processes if p.name == "worker").config == worker_config
 
 
 def test_sample_markers_match_device_map() -> None:

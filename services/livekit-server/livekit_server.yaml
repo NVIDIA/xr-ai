@@ -18,7 +18,7 @@ token_issuer_port: 7884  # Loopback HTTP token issuer for DeviceIOHub.
 
 # Configure both files to serve HTTPS /token and WSS signaling on this listener.
 # The stock web frontend serves public HTTPS on port 8080.
-# The stock launch binds this LiveKit HTTPS endpoint to loopback.
+# The sample launchers use sample_livekit_server.yaml for loopback HTTPS.
 # https_host: 0.0.0.0
 # https_port: 7883
 # cert_file: tls/server.crt

@@ -14,7 +14,7 @@ from xr_ai_logging import setup_logging
 
 from ._docker import LiveKitDocker, StartupError
 from ._https import LiveKitHTTPS, LocalTokenIssuer
-from .config import load_server_config, with_sample_config
+from .config import load_server_config, with_prepared_tls
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
@@ -25,7 +25,7 @@ async def _watch_container(docker: LiveKitDocker) -> None:
 
 
 async def main(config: Path | None, *, dev: bool = False, ready_file: Path | None = None) -> None:
-    cfg = None if dev else with_sample_config(load_server_config(config))
+    cfg = None if dev else with_prepared_tls(load_server_config(config))
     docker = LiveKitDocker(cfg)
     endpoints = [LocalTokenIssuer(cfg)] if cfg is not None else []
     if cfg is not None:

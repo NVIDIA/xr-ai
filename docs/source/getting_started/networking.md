@@ -106,10 +106,11 @@ LiveKit bearer token authenticates a client but does not encrypt the transport.
 
 ## Cloud VMs behind NAT
 
-LiveKit advertises an ICE address that clients can reach on ports 7881 and 7882.
-Both signaling and media go to LiveKit. On a cloud VM with only a private
-address, enable STUN-based public-IP discovery on the LiveKit server. For the
-bundled service, set this in `livekit_server.yaml`:
+LiveKit advertises an ICE address that clients can use on ports 7881 and 7882.
+Media goes directly to LiveKit. On a cloud VM with only a private address,
+enable STUN-based public-IP discovery in the LiveKit YAML. For a sample-owned
+server, copy `sample_livekit_server.yaml` and pass the copy with
+`--livekit-config`:
 
 ```yaml
 lk_use_external_ip: true
@@ -143,20 +144,25 @@ Each shipped agent sample accepts `--hub-config PATH`. For example, from
 `agent-samples/simple-vlm-example/`, after starting its required model services:
 
 ```bash
-uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml
+uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml --no-local-livekit \
+  --frontend-config /srv/xr-ai/frontend.yaml
 ```
 
-The sample passes this file through `Process(config=...)` to DeviceIOHub's
-existing `--config` option. It replaces the sample hub YAML; it is not an
-overlay. Omit the option to use the sample default. A relative CLI filename
-resolves against the launch directory. Relative asset and certificate paths
-inside the selected YAML resolve against that file's directory. No tracked
-sample files are modified, and no separate validation rules or certificate
-restrictions apply to deployment-owned configuration.
+The sample passes the file to DeviceIOHub as its complete YAML configuration.
+Omit the option to use the sample default. Use `--livekit-config PATH` or
+`--frontend-config PATH` to supply custom YAML. Pass `--no-local-livekit` or
+`--no-web-frontend` for services the sample should leave to the deployment. The
+example uses an existing LiveKit instance and runs a local frontend with custom
+routes. The stock frontend points to loopback on TCP 7880 and 7883. When the
+sample owns LiveKit, match the hub endpoints, room, and identity with the
+LiveKit YAML.
 
-When selecting a deployment hub configuration for XR Render, supply its browser
-assets through that configuration. The launcher skips its sample-default web
-vendor preparation and automatic browser-page suppression in this mode.
+CLI paths resolve against the launch directory. Relative asset and certificate
+paths inside each YAML resolve against that file's directory. XR Render uses its
+native frontend profile by default for native CloudXR clients. A custom frontend
+for the XR Render WebRTC profile needs the CloudXR routes in
+`yaml/web_frontend.yaml`. Use `--no-web-frontend` if the deployment hosts the
+page separately.
 
 The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`. Its
 token issuer and the public client issuer can have separate URLs.

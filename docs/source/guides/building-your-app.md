@@ -188,10 +188,12 @@ The copied `model-servers/` directory is an application-owned preset if you
 choose to maintain it; the commands below reuse the repository's Conversation
 stack without changing its configuration.
 
-The copied launcher can {ref}`start LiveKit <start-livekit-server>`
-automatically with its stock hub YAML. For an existing deployment, configure
-`lk_internal_url` and `lk_token_url` in the hub YAML and pass it with
-`--hub-config`. See {ref}`existing-livekit-server` for the issuer contract.
+The copied launcher {ref}`starts LiveKit <start-livekit-server>` as a separate
+process. For an existing deployment, configure `lk_internal_url` and
+`lk_token_url` in the hub YAML and pass it with `--hub-config` and
+`--no-local-livekit`. Use `--frontend-config` for the deployment's browser URLs
+and forwarding routes. See {ref}`existing-livekit-server` for the issuer
+contract.
 
 Frame selection and vision inference use separate public paths: import
 live-frame selection from `xr_ai_tools.current_frame` and image inference from

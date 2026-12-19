@@ -22,12 +22,12 @@ Refer to the {doc}`quickstart </getting_started/quickstart>` to run the demo.
 
 Responses stream to Pocket TTS and the `vlm.response` data topic.
 
-The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
-starts passive session capture; capture is disabled by default. The
-`yaml/models.json` profile configures the Cosmos3 Nano and Pocket TTS client
-adapters and endpoints. `yaml/voice_gate.yaml` configures the speaker-ASR
-endpoint. Start those endpoints together with
-the sample's model-server stack.
+The orchestrator declares LiveKit, DeviceIOHub, the worker, and the web frontend
+as separate processes. Passing `--session-recording` also starts passive session
+capture. The `yaml/models.json` profile configures the Cosmos3 Nano and Pocket
+TTS client adapters and endpoints. `yaml/voice_gate.yaml` configures the
+speaker-ASR endpoint. Start those endpoints together with the sample's
+model-server stack.
 
 `VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
 and cleanup. It publishes accepted speech and typed text as a participant-scoped

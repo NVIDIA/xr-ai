@@ -13,9 +13,9 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-A stock sample starts LiveKit as a separate service. The service generates a
-fresh signing key and secret and issues room tokens to DeviceIOHub. The sample
-and DeviceIOHub need only the issuer URL.
+A stock sample declares LiveKit as a separate process. LiveKit generates a fresh
+signing key and secret and issues room tokens to DeviceIOHub. The hub uses the
+issuer URL from its own YAML.
 
 To supply a stable signing pair for a separately started bundled service, set
 `credentials_file` in a private `livekit_server.yaml`. A relative path resolves

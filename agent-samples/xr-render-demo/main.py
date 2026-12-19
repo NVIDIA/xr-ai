@@ -66,9 +66,11 @@ from xr_ai_launcher import (
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
+_LIVEKIT_CONFIG = Path("../../services/livekit-server/sample_livekit_server.yaml")
 
 _WORKER_CONFIG = "yaml/xr_render_demo_worker.yaml"
 _CLOUDXR_CONFIG = "yaml/cloudxr_runtime.yaml"
+_WEB_FRONTEND_CONFIG = Path("yaml/web_frontend.yaml")
 
 
 # ── Process stack ─────────────────────────────────────────────────────────────
@@ -94,9 +96,29 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help="use hub YAML instead of the sample default (relative to launch directory)")
+                        help=("use hub YAML (relative to launch directory). Use --no-local-livekit or "
+                              "--no-web-frontend to skip starting those services"))
     parser.add_argument("--health-port", type=int, metavar="PORT",
                         help="serve stack process health on loopback PORT (1–65535; disabled by default)")
+    livekit = parser.add_mutually_exclusive_group()
+    livekit.add_argument(
+        "--livekit-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
+        help="launch LiveKit with this YAML (relative to launch directory)",
+    )
+    livekit.add_argument(
+        "--no-local-livekit", dest="livekit_config", action="store_const", const=None,
+        help="skip local LiveKit and use the hub YAML lk_internal_url and lk_token_url",
+    )
+    frontend = parser.add_mutually_exclusive_group()
+    frontend.add_argument(
+        "--frontend-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
+        help="launch the web frontend with this YAML (relative to launch directory)",
+    )
+    frontend.add_argument(
+        "--no-web-frontend", dest="frontend_config", action="store_const", const=None,
+        help="leave web frontend startup to the deployment",
+    )
+    parser.set_defaults(livekit_config=_LIVEKIT_CONFIG, frontend_config=_WEB_FRONTEND_CONFIG)
     return parser
 
 
@@ -106,6 +128,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def _build_processes(
     *, capture: bool = False, hub_config: Path | None = None, frontend_cloudxr: bool = False,
+    livekit_config: str | Path | None = _LIVEKIT_CONFIG,
+    frontend_config: str | Path | None = _WEB_FRONTEND_CONFIG,
 ) -> list[Process]:
     processes = [
         Process("hub",        "../../services/device-io-hub",                "device_io_hub",
@@ -128,6 +152,14 @@ def _build_processes(
             index for index, process in enumerate(processes) if process.name == "hub"
         )
         processes.insert(hub_index + 1, _CAPTURE_PROCESS)
+    if livekit_config is not None:
+        processes.insert(0, Process(
+            "livekit", "../../services/livekit-server", "livekit_server", config=livekit_config,
+        ))
+    if frontend_config is not None:
+        processes.append(Process(
+            "web-frontend", "../../services/web-frontend", "web_frontend", config=frontend_config,
+        ))
     return processes
 
 
@@ -324,14 +356,13 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     setup_logging("orchestrator", namespace="xr-render-demo")
-    frontend_config = None
+    frontend_config = args.frontend_config
     frontend_cloudxr = False
-    if hub_config is None:
+    if frontend_config is not None:
         frontend_cloudxr = not is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG))
         if frontend_cloudxr:
-            frontend_config = "yaml/web_frontend.yaml"
             _ensure_web_vendor()
-        else:
+        elif (_BASE / frontend_config).resolve() == (_BASE / _WEB_FRONTEND_CONFIG).resolve():
             frontend_config = "yaml/native_frontend.yaml"
             logger.info("native device profile: web client page disabled, skipping vendor build")
     _ensure_lovr_bin()
@@ -339,11 +370,10 @@ def run(argv: Sequence[str] | None = None) -> None:
         capture=args.session_recording,
         hub_config=hub_config,
         frontend_cloudxr=frontend_cloudxr,
-    )
-    run_stack(
-        processes, _BASE, health_port=args.health_port, start_local_livekit=hub_config is None,
+        livekit_config=args.livekit_config,
         frontend_config=frontend_config,
     )
+    run_stack(processes, _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":
