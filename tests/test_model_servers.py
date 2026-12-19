@@ -56,12 +56,34 @@ _embedding = importlib.util.module_from_spec(_EMBEDDING_SPEC)
 _EMBEDDING_SPEC.loader.exec_module(_embedding)
 
 
-@pytest.mark.parametrize("project, package", [
+_VLLM_PROJECTS = [
     ("vlm-server", "vlm_server"),
     ("embedding-server", "embedding_server"),
     ("nemotron-omni-llm", "nemotron_omni_llm_server"),
     ("nemotron3-nano-llm", "nemotron3_nano_llm_server"),
+]
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
+@pytest.mark.parametrize("argv,code", [
+    (["--help"], 0), (["--confg", "custom.yaml"], 2), (["--conf", "custom.yaml"], 2),
+    (["--config", "custom.yaml", "--typo"], 2),
 ])
+def test_vllm_cli_rejects_invalid_arguments_before_serving(project, package, argv, code, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services" / project))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "custom.yaml").write_text("model: test\n")
+    server = importlib.import_module(f"{package}.__main__")
+    monkeypatch.setattr(sys, "argv", [package, *argv])
+    monkeypatch.setattr(server, "setup_logging", lambda *_a, **_kw: None)
+    monkeypatch.setattr(server, "serve", lambda **_kw: pytest.fail("must not start a server"))
+    monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: pytest.fail("must not prepare inference"))
+    with pytest.raises(SystemExit) as exit_info:
+        server.run()
+    assert exit_info.value.code == code
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
 def test_vllm_cli_uses_packaged_defaults_only_when_config_omitted(project, package, tmp_path, monkeypatch):
     project_dir = _REPO_ROOT / "services" / project
     monkeypatch.syspath_prepend(str(project_dir))
@@ -77,6 +99,8 @@ def test_vllm_cli_uses_packaged_defaults_only_when_config_omitted(project, packa
     explicit.write_text("port: 9876\nmodel_cache: cache\n")
     monkeypatch.setattr(sys, "argv", [package, f"--config={explicit}"])
     assert server._load_config() == ({"port": 9876, "model_cache": "cache"}, tmp_path, None)
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(explicit), "--ready-file=ready"])
+    assert server._load_config() == ({"port": 9876, "model_cache": "cache"}, tmp_path, Path("ready"))
     monkeypatch.setattr(sys, "argv", [package, "--config", "missing.yaml"])
     with pytest.raises(SystemExit, match="2"):
         server._load_config()
@@ -590,3 +614,67 @@ def test_repository_yaml_paths_exclude_apps_and_virtual_environments(
         path.write_text("enabled: true\n")
 
     assert _repository_yaml_paths(tmp_path) == sorted((included, nested_apps))
+
+
+@pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="Linux process ownership")
+def test_custom_magpie_stack_stops_only_its_marked_listener(profile_base, monkeypatch):
+    import threading
+    import time
+
+    from xr_ai_launcher import _stack as launcher
+    from xr_ai_vllm import _docker
+
+    from _helpers_subprocess import health_ok, pick_free_port
+
+    # Exercise the real CLI, exec-time environment, HTTP server and stop path
+    # with a tiny NeMo stand-in instead of downloading weights.
+    project = _REPO_ROOT / "services/magpie-tts"
+    servers = ((project, "magpie_tts_server"),)
+    port = pick_free_port()
+    (profile_base / "yaml/custom.yaml").write_text(yaml.safe_dump({
+        "magpie_tts_server": {"host": "127.0.0.1", "port": port, "device": "cpu",
+                              "model": "local", "model_cache": "cache"},
+    }))
+    (profile_base / "torch.py").touch()
+    models = profile_base / "nemo/collections/tts/models"
+    models.mkdir(parents=True)
+    (models / "magpietts.py").write_text(
+        "class MagpieTTSModel:\n"
+        "    @classmethod\n"
+        "    def from_pretrained(cls, name): return cls()\n"
+        "    def eval(self): pass\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(map(str, [profile_base, project])))
+    monkeypatch.setattr(_stack, "require_credentials", lambda *_: None)
+    # Use the launcher's python -m fallback in the test interpreter.
+    monkeypatch.setattr(launcher.shutil, "which", lambda *_a, **_kw: None)
+    launched = []
+    spawn = launcher._spawn
+
+    def capture(*args, **kwargs):
+        proc = spawn(*args, **kwargs)
+        launched.append(proc)
+        return proc
+
+    monkeypatch.setattr(launcher, "_spawn", capture)
+    try:
+        run_model_stack(profile_base, servers, gpu_profile="custom")
+        proc, = launched
+        deadline = time.monotonic() + 10
+        while not health_ok(port):
+            assert proc.poll() is None and time.monotonic() < deadline
+            time.sleep(0.05)
+        assert _docker.is_xr_ai_server_process(proc.pid, "magpie_tts_server", port)
+        assert not _docker.is_xr_ai_server_process(proc.pid, "magpie_tts_server", port + 1)
+        # Restrict discovery to the child of this test. The stop helper still
+        # verifies /proc and signals the process, which the parent must reap.
+        monkeypatch.setattr(_docker, "container_on_port_checked", lambda _: (None, True))
+        monkeypatch.setattr(_docker, "pid_on_port_checked", lambda _: (proc.pid, True, True))
+        threading.Thread(target=proc.wait, daemon=True).start()
+        run_model_stack(profile_base, servers, stop=True, gpu_profile="custom")
+        assert proc.poll() is not None and not health_ok(port)
+    finally:
+        for proc in launched:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)

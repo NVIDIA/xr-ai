@@ -678,12 +678,12 @@ def run() -> None:
 
     setup_logging("tts-pocket")
 
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config",     type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
     p.add_argument("--_serve",     action="store_true",
                    help=argparse.SUPPRESS)
-    ns, _ = p.parse_known_args()
+    ns = p.parse_args()
 
     config_file = ns.config if ns.config is not None else files(__package__).joinpath("default.yaml")
     try:

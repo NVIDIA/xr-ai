@@ -60,10 +60,10 @@ def load_config(argv: list[str] | None = None) -> tuple[dict, Path, Path | None]
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config", type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args(argv)
+    ns = p.parse_args(argv)
 
     cfg: dict = {}
     yaml_dir = Path.cwd()

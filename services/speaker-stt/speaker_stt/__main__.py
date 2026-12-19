@@ -376,7 +376,7 @@ async def _serve(cfg: dict, ready_file: Path | None) -> None:
 
 
 def _run() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--config", type=Path)
     parser.add_argument("--ready-file", type=Path)
     parser.add_argument("--_serve", action="store_true", help=argparse.SUPPRESS)

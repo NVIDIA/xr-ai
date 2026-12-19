@@ -258,12 +258,10 @@ def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    setup_logging("tts-magpie")
-
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--config",     type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
+    ns = p.parse_args()
 
     config_file = ns.config if ns.config is not None else files(__package__).joinpath("default.yaml")
     try:
@@ -282,6 +280,17 @@ def run() -> None:
     else:
         yaml_dir = ns.config.parent.resolve()
 
+    # A managed stack can outlive its launcher. Linux exposes the exec-time
+    # environment in /proc, so record the selected port before serving.
+    if os.environ.get("_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER") == "magpie_tts_server":
+        markers = {"XR_AI_VLLM_MANAGED": "1", "XR_AI_VLLM_PORT": str(int(cfg.get("port", _DEFAULT_PORT)))}
+        if any(os.environ.get(key) != value for key, value in markers.items()):
+            os.execvpe(
+                sys.executable,
+                [sys.executable, "-m", "magpie_tts_server", *sys.argv[1:]],
+                os.environ | markers,
+            )
+    setup_logging("tts-magpie")
     asyncio.run(_run(cfg, yaml_dir, ready_file=ns.ready_file))
 
 
