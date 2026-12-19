@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
-
-# Used by the sample launchers. The web frontend shares development TLS with
-# this service and exposes the browser endpoints.
-# Match room_name in this file to room_name in the hub YAML.
-https_host: 127.0.0.1
-room_name: xr-room

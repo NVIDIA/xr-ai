@@ -5,7 +5,7 @@ room_name: xr-room
 
 lk_internal_url: ws://127.0.0.1:7880
 # For an external issuer, start LiveKit independently and pass --hub-config
-# with --no-local-livekit.
+# with livekit.launch_mode = "reuse" in the sample's services.toml.
 lk_token_url: https://127.0.0.1:7883/token
 
 # The web frontend serves the stock browser page.

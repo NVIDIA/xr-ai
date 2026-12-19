@@ -66,8 +66,7 @@ for automatic LiveKit startup. The sample declares a separate LiveKit service
 that generates signing credentials and issues room tokens. Connect through HTTPS
 port 8080. Keep TCP ports 7880, 7883, and 8080 free for the stock launch.
 
-For an existing LiveKit server, pass `--no-local-livekit` and follow the
-[configured LiveKit setup].
+For an existing LiveKit server, follow the [configured LiveKit setup].
 
 Run all commands from `agent-samples/xr-render-demo/`. Start the local models
 first:

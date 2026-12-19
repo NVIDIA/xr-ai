@@ -12,12 +12,10 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from xr_ai_launcher import Process, read_config_scalar, run_stack
+from xr_ai_launcher import Process, configure_sample_services, read_config_scalar, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
-_LIVEKIT_CONFIG = Path("../../services/livekit-server/sample_livekit_server.yaml")
-_WEB_FRONTEND_CONFIG = Path("../../services/web-frontend/web_frontend.yaml")
 _WORKER_CONFIG = _BASE / "yaml" / "lab_instrument_monitoring_worker.yaml"
 
 _CAPTURE_PROCESS = Process(
@@ -49,29 +47,9 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help=("use hub YAML (relative to launch directory). Use --no-local-livekit or "
-                              "--no-web-frontend to skip starting those services"))
+                        help="use hub YAML (relative to launch directory)")
     parser.add_argument("--health-port", type=int, metavar="PORT",
                         help="serve stack process health on loopback PORT (1–65535; disabled by default)")
-    livekit = parser.add_mutually_exclusive_group()
-    livekit.add_argument(
-        "--livekit-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
-        help="launch LiveKit with this YAML (relative to launch directory)",
-    )
-    livekit.add_argument(
-        "--no-local-livekit", dest="livekit_config", action="store_const", const=None,
-        help="skip local LiveKit and use the hub YAML lk_internal_url and lk_token_url",
-    )
-    frontend = parser.add_mutually_exclusive_group()
-    frontend.add_argument(
-        "--frontend-config", metavar="PATH", type=lambda value: Path(value).expanduser().resolve(),
-        help="launch the web frontend with this YAML (relative to launch directory)",
-    )
-    frontend.add_argument(
-        "--no-web-frontend", dest="frontend_config", action="store_const", const=None,
-        help="leave web frontend startup to the deployment",
-    )
-    parser.set_defaults(livekit_config=_LIVEKIT_CONFIG, frontend_config=_WEB_FRONTEND_CONFIG)
     return parser
 
 
@@ -124,8 +102,6 @@ def _materialize_worker_config(
 
 def _build_processes(
     worker_config: Path = _WORKER_CONFIG, *, capture: bool = False, hub_config: Path | None = None,
-    livekit_config: str | Path | None = _LIVEKIT_CONFIG,
-    frontend_config: str | Path | None = _WEB_FRONTEND_CONFIG,
 ) -> list[Process]:
     processes = [
         Process(
@@ -143,14 +119,8 @@ def _build_processes(
     ]
     if capture:
         processes.insert(1, _CAPTURE_PROCESS)
-    if livekit_config is not None:
-        processes.insert(0, Process(
-            "livekit", "../../services/livekit-server", "livekit_server", config=livekit_config,
-        ))
-    if frontend_config is not None:
-        processes.append(Process(
-            "web-frontend", "../../services/web-frontend", "web_frontend", config=frontend_config,
-        ))
+    processes.insert(0, Process("livekit", "../../services/livekit-server", "livekit_server"))
+    processes.append(Process("web-frontend", "../../services/web-frontend", "web_frontend"))
     return processes
 
 
@@ -165,9 +135,8 @@ def run(argv: Sequence[str] | None = None) -> None:
         )
         processes = _build_processes(
             worker_config, capture=args.session_recording, hub_config=hub_config,
-            livekit_config=args.livekit_config, frontend_config=args.frontend_config,
         )
-        run_stack(processes, _BASE, health_port=args.health_port)
+        run_stack(configure_sample_services(processes, _BASE), _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":

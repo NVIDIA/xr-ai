@@ -430,9 +430,8 @@ def test_server_config_resolves_supplied_https_files(monkeypatch, tmp_path):
 def test_sample_livekit_uses_its_own_config_and_the_prepared_certificate(monkeypatch, tmp_path):
     leaf, key, ca = (str(tmp_path / name) for name in ("leaf.crt", "leaf.key", "root.crt"))
     monkeypatch.setenv("_XR_AI_PREPARED_DEV_TLS", json.dumps([leaf, key, ca]))
-    path = Path(__file__).resolve().parents[1] / "services/livekit-server/sample_livekit_server.yaml"
 
-    cfg = with_prepared_tls(load_server_config(path))
+    cfg = with_prepared_tls(load_server_config(None))
     assert (cfg.cert_file, cfg.key_file) == (leaf, key)
     assert cfg.room_name == "xr-room"
     assert cfg.https_host == "127.0.0.1"

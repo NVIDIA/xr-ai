@@ -30,6 +30,7 @@ from device_io_hub.transport.livekit import _web_server
 from device_io_hub.transport.livekit._token import request_room_token
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from livekit.api import TokenVerifier
+from livekit_server import __main__ as _livekit_cli
 from livekit_server import _https
 from livekit_server._docker import StartupError
 from livekit_server.config import LiveKitServerConfig
@@ -287,11 +288,11 @@ def test_preflight_cli_checks_hub_token_scheme_with_development_tls(tmp_path, mo
     hub = tmp_path / "hub.yaml"
     hub.write_text("lk_token_url: http://127.0.0.1:7883/token\n")
     monkeypatch.setattr(sys, "argv", [
-        "check_hub_web_settings", "--check-livekit", "--development-tls", "--config", str(hub),
+        "livekit_server", "--check-stack", "--development-tls", "--hub-config", str(hub),
     ])
 
     with pytest.raises(SystemExit) as caught:
-        _tls_cli.run()
+        _livekit_cli.run()
 
     assert caught.value.code == 1
     assert "lk_token_url must be https://127.0.0.1:7883/token" in capsys.readouterr().err

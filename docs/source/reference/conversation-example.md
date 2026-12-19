@@ -53,7 +53,7 @@ health on loopback for a supervisor. Refer to the generated
 {doc}`command reference <command-line>` for the sample's options.
 
 The orchestrator starts LiveKit, DeviceIOHub, the worker, and the web frontend
-as separate processes. Pass `--no-local-livekit` or `--no-web-frontend` when the
+as separate processes. Use {ref}`sample-service-configuration` when the
 deployment runs those services. Passing `--session-recording` also starts
 passive session capture. The `yaml/models.json` profile configures client
 adapters and endpoints for Nemotron-3 Nano Omni (answering), Cosmos3 Nano

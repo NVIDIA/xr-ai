@@ -114,7 +114,10 @@ def _serve(config: FrontendConfig, ready_file: Path | None) -> None:
 
 def run() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, required=True, help="Frontend YAML")
+    parser.add_argument(
+        "--config", type=Path, default=Path(__file__).resolve().parents[1] / "web_frontend.yaml",
+        help="Frontend YAML (defaults to services/web-frontend/web_frontend.yaml in the checkout)",
+    )
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--ready-file", type=Path, help="Touch this file when the listener is ready")
     options.add_argument("--check-config", action="store_true", help="Validate routes, TLS files and the listener bind")

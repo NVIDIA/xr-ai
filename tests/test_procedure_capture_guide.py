@@ -88,7 +88,7 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
         assert health_port is None
         assert processes[0].command == "livekit_server"
         assert processes[-1].command == "web_frontend"
-        assert (base / processes[-1].config).is_file()
+        assert processes[-1].config is None
         assert [p.name for p in processes] == expected
         assert [p for p in processes if p.name == "capture"] == recording_processes
         assert base == _SAMPLE

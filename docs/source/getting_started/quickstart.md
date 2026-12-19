@@ -45,37 +45,37 @@ provide signaling on TCP 7880 and serve the token endpoint over HTTPS on TCP
 ### Configured LiveKit server
 
 For an independently running server, start LiveKit and its token issuer before
-DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the hub YAML. Pass
-`--hub-config PATH --no-local-livekit` to the sample. To start the sample's own
-LiveKit with different settings, copy
-`services/livekit-server/sample_livekit_server.yaml` and pass
-`--livekit-config PATH`. Match the hub's room, signaling port, and token port to
-the service YAML.
+DeviceIOHub. Set `lk_internal_url` and `lk_token_url` in the hub YAML and pass
+it with `--hub-config PATH`. Set `livekit.launch_mode = "reuse"` in the sample's
+{ref}`services.toml <sample-service-configuration>`. To configure LiveKit
+started by the sample, copy
+`services/livekit-server/livekit_server/default.yaml` and set `livekit.config`
+to the copy. Match the hub's room, signaling port, and token port to that YAML.
 
 The stock web frontend forwards signaling to `127.0.0.1:7880` and token requests
 to `127.0.0.1:7883`. For remote LiveKit or changed local ports, copy the
-sample's frontend YAML, update the route upstreams, and pass it with
-`--frontend-config PATH`. Keep the copy beside the original or make
+sample's frontend YAML, update the route upstreams, and set
+`web-frontend.config` to the copy. Keep it beside the original or make
 `web_client_dir` absolute, because relative paths resolve against the copied
 file's directory. For XR Render, copy `yaml/web_frontend.yaml` for a WebRTC
 profile or `yaml/native_frontend.yaml` for a native profile. Use
-`--no-web-frontend` if another service serves the page. To serve the page from
-DeviceIOHub, use `--no-web-frontend` and set `enable_web_server: true`,
-`web_client_dir`, `web_client_livekit_url`, and `web_client_token_url` in the
-hub YAML. Set `web_client_cloudxr_port` for WebXR.
+`web-frontend.launch_mode = "reuse"` if another service serves the page. To
+serve it from DeviceIOHub, use that same setting and set `enable_web_server` to
+`true`, then configure `web_client_dir`, `web_client_livekit_url`, and
+`web_client_token_url` in the hub YAML. Set `web_client_cloudxr_port` for WebXR.
 
 A sample that starts LiveKit serves the bundled issuer over HTTPS, with or
 without the web frontend. With `development_tls: false` in the frontend YAML and
 no configured certificate, that issuer uses loopback HTTP. Then set
 `lk_token_url: http://127.0.0.1:7883/token` in a hub YAML passed with
 `--hub-config`. For a hub-served page, provide an external client token issuer
-or use `--livekit-config` with `cert_file`, `key_file`, and an `https_host` of
-`0.0.0.0`. That certificate must list `127.0.0.1` or `localhost` to match the
-URL, and the hub host must trust its CA. For a certificate that lists only a
-public name, start LiveKit independently, pass `--no-local-livekit`, and set
-`lk_token_url` to that name, such as `https://livekit.example.com:7883/token`.
-Set `web_client_token_url` to an issuer URL the browser can reach. See
-{ref}`existing-livekit-server`.
+or set `livekit.config` to a LiveKit YAML with `cert_file`, `key_file`, and an
+`https_host` of `0.0.0.0`. That certificate must list `127.0.0.1` or `localhost`
+to match the URL, and the hub host must trust its CA. For a certificate that
+lists only a public name, start LiveKit independently and set
+`livekit.launch_mode` to `"reuse"`. Set `lk_token_url` to that name, such as
+`https://livekit.example.com:7883/token`. Set `web_client_token_url` to an
+issuer URL the browser can reach. See {ref}`existing-livekit-server`.
 
 To start the bundled service independently, run from the repository root:
 
@@ -83,10 +83,12 @@ To start the bundled service independently, run from the repository root:
 uv run --project services/livekit-server livekit_server
 ```
 
-Use `--config PATH` with a private copy of
-`services/livekit-server/livekit_server.yaml` to customize the service. Set the
-service's `room_name` to match the hub's `room_name`. Without TLS, the default
-issuer URL is `http://127.0.0.1:7883/token`. Wait for
+Without `--config`, the service uses
+`services/livekit-server/livekit_server/default.yaml`, which sets
+`https_host: 127.0.0.1` and `room_name: xr-room`. Use `--config PATH` with a
+private copy of `services/livekit-server/livekit_server.yaml` to customize the
+service. Set the service's `room_name` to match the hub's `room_name`. Without
+TLS, the default issuer URL is `http://127.0.0.1:7883/token`. Wait for
 `LiveKit signaling and token issuer ready` before starting the sample. For a
 stable signing pair, set `credentials_file` as described in {doc}`credentials`.
 

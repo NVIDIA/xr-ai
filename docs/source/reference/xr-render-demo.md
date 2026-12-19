@@ -47,7 +47,7 @@ Before starting the stack, the orchestrator runs two setup steps:
 - **Web vendor bundle** — builds the CloudXR and LiveKit ESM bundle via
   `client-samples/web-xr-build/build.sh` (skipped if already present; requires
   `npm`). The sample builds it when it starts the web frontend on a WebRTC
-  device profile. With `--no-web-frontend`, run
+  device profile. For an independently launched frontend, run
   `client-samples/web-xr-build/build.sh` first when DeviceIOHub or another
   service serves the WebXR page.
 - **LOVR binary** — auto-downloads LOVR v0.18.0 AppImage to `deps/lovr/` if

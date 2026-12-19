@@ -249,3 +249,6 @@ agent-samples/xr-render-demo/eval/.only
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Local sample service overrides
+agent-samples/*/services.toml

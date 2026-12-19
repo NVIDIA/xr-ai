@@ -8,21 +8,21 @@
 The frontend serves the browser app, public CA download at `/cert`, and browser
 settings at `/connection-config.json`. It forwards HTTP and WebSocket requests
 according to its own YAML. Stock samples declare it on port 8080 alongside their
-upstream services. Select a different YAML with `--frontend-config` or skip it
-with `--no-web-frontend` when the deployment serves the web client.
+upstream services. Set `web-frontend.config` or `web-frontend.launch_mode` in
+the sample's `services.toml` to customize startup or reuse a running frontend.
 
 From the repository root, start a frontend independently with:
 
 ```bash
-uv run --project services/web-frontend web_frontend --config services/web-frontend/web_frontend.yaml
+uv run --project services/web-frontend web_frontend
 ```
 
-Use the bundled [web frontend config](web_frontend.yaml) or the [XR Render
-config](../../agent-samples/xr-render-demo/yaml/web_frontend.yaml) as a starting
-point. XR Render also ships a [native client
-config](../../agent-samples/xr-render-demo/yaml/native_frontend.yaml). Paths to
-files and client assets resolve relative to the frontend YAML. The frontend
-follows symlinks inside `web_client_dir` and serves their contents.
+Without `--config`, the service uses the
+[bundled web frontend config](web_frontend.yaml). Copy that file or the
+[XR Render config][xr-render-web] as a starting point. XR Render also ships a
+[native client config][xr-render-native]. Paths to files and client assets
+resolve relative to the frontend YAML. The frontend follows symlinks inside
+`web_client_dir` and serves their contents.
 
 - `host` and `port` set the listener. Set `development_tls: true` for the shared
   development certificate, or supply `cert_file` and `key_file`. Use
@@ -62,3 +62,6 @@ For stock setup and network details, see
 [Getting started](https://nvidia.github.io/xr-ai/latest/getting_started/quickstart.html)
 and
 [Networking](https://nvidia.github.io/xr-ai/latest/getting_started/networking.html).
+
+[xr-render-web]: ../../agent-samples/xr-render-demo/yaml/web_frontend.yaml
+[xr-render-native]: ../../agent-samples/xr-render-demo/yaml/native_frontend.yaml

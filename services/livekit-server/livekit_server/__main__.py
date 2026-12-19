@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import signal
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from xr_ai_logging import setup_logging
 
 from ._docker import LiveKitDocker, StartupError
 from ._https import LiveKitEndpoint
+from ._preflight import livekit_ports
 from .config import load_server_config, with_prepared_tls
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -95,9 +97,15 @@ def run() -> None:
     )
     options.add_argument("--dev", action="store_true", help="start LiveKit in loopback development mode")
     parser.add_argument("--ready-file", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--check-stack", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--hub-config", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--development-tls", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    setup_logging("livekit")
     try:
+        if args.check_stack:
+            print(json.dumps(livekit_ports(args.hub_config, args.config, development_tls=args.development_tls)))
+            return
+        setup_logging("livekit")
         asyncio.run(main(args.config, dev=args.dev, ready_file=args.ready_file))
     except (OSError, StartupError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

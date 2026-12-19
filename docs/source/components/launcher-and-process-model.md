@@ -192,9 +192,9 @@ The launcher prepares shared development TLS and checks the declared frontend
 listener before starting the stack. The frontend serves browser files, the
 public CA and `/connection-config.json`. Its YAML lists HTTP and WebSocket
 routes to LiveKit and, for XR Render's WebRTC profile, CloudXR. DeviceIOHub runs
-with its web listener disabled in the stock stack. The sample CLI lets you
-replace or skip LiveKit and the frontend independently. See
-{ref}`configured-livekit-server`.
+with its web listener disabled in the stock stack. Use
+{ref}`sample-service-configuration` to configure or reuse LiveKit and the
+frontend independently.
 
 At shutdown, the launcher stops the LiveKit process it started after the other
 owned processes. A reused server stays running. It must provide signaling on TCP
@@ -323,11 +323,11 @@ signatures, types, defaults, fields, and method behavior are generated in the
 {doc}`Python API reference </reference/python/index>`.
 
 **`xr-ai-launcher`** — process management for the xr-ai stack: the `Process`,
-`Parallel`, and `run_stack` API described above, plus helpers for CloudXR
-environment setup, credential loading, and GPU detection. Intentionally
-based on the standard library and the dependency-free `xr-ai-gpu` utility so
-it can be added to any sample without pulling in the dependency
-chain of the processes it manages.
+`Parallel`, and `run_stack` API described above, `configure_sample_services` for
+a sample's `services.toml`, plus helpers for CloudXR environment setup,
+credential loading, and GPU detection. The launcher depends on the standard
+library and the dependency-free `xr-ai-gpu` utility, keeping the managed
+processes' dependencies in their own environments.
 
 **`xr-ai-logging`** — shared loguru setup for the monorepo. Every process calls
 `setup_logging()` once at startup to get a unified logging stack: a stderr sink

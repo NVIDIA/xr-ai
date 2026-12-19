@@ -14,7 +14,7 @@ from unittest.mock import Mock
 import pytest
 import yaml
 from device_io_hub.capture.config import load_capture_config
-from xr_ai_launcher import _stack
+from xr_ai_launcher import configure_sample_services
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REQUIRED_SERVICES = {
@@ -614,18 +614,14 @@ def test_sample_selects_deployment_hub_config(sample_name, extra, relative, tmp_
     sample.run([*extra, "--hub-config", str(argument)])
     (defaults, default_options), (configured, configured_options) = launches
     assert configured_options == default_options
-    expected_frontend = (
-        "yaml/web_frontend.yaml" if sample_name == "xr-render-demo"
-        else "../../services/web-frontend/web_frontend.yaml"
-    )
+    from livekit_server.config import load_server_config
+
     assert defaults[0].command == "livekit_server"
-    assert defaults[0].config == Path("../../services/livekit-server/sample_livekit_server.yaml")
-    assert (sample._BASE / defaults[0].config).resolve() == (sample._BASE / _stack._SAMPLE_LIVEKIT_CONFIG).resolve()
-    livekit = yaml.safe_load((sample._BASE / defaults[0].config).read_text())
+    assert defaults[0].config is None
     hub = yaml.safe_load(original)
-    assert hub.get("room_name", "xr-room") == livekit["room_name"]
+    assert hub.get("room_name", "xr-room") == load_server_config(None).room_name
     assert defaults[-1].command == "web_frontend"
-    assert defaults[-1].config == Path(expected_frontend)
+    assert defaults[-1].config == ("yaml/web_frontend.yaml" if sample_name == "xr-render-demo" else None)
     services = {"livekit", "web-frontend", "cloudxr"}
     assert [p for p in configured if p.name in services] == [p for p in defaults if p.name in services]
     if sample_name == "xr-render-demo":
@@ -690,17 +686,30 @@ def test_sample_can_select_each_service_independently(tmp_path, monkeypatch, sam
         monkeypatch.setattr(sample, "read_device_profile", lambda _: "webrtc")
         monkeypatch.setattr(sample, "_ensure_lovr_bin", lambda: None)
         monkeypatch.setattr(sample, "_ensure_web_vendor", lambda: None)
-    sample.run(["--hub-config", "hub.yaml", "--no-local-livekit", "--frontend-config", "frontend.yaml"])
-    processes, _ = launches.pop()
-    assert all(p.name != "livekit" for p in processes)
-    assert processes[0].config == tmp_path / "hub.yaml"
-    assert processes[-1].config == tmp_path / "frontend.yaml"
+    def configure(processes, base):
+        assert base == sample._BASE
+        return configure_sample_services(processes, tmp_path)
 
-    sample.run(["--livekit-config", "livekit.yaml", "--no-web-frontend"])
+    monkeypatch.setattr(sample, "configure_sample_services", configure)
+    settings = tmp_path / "services.toml"
+    (tmp_path / "frontend.yaml").touch()
+    (tmp_path / "livekit.yaml").touch()
+    settings.write_text('[livekit]\nlaunch_mode = "reuse"\n[web-frontend]\nconfig = "frontend.yaml"\n')
+    sample.run(["--hub-config", "hub.yaml"])
     processes, _ = launches.pop()
-    assert all(p.name != "web-frontend" for p in processes)
-    assert processes[0].config == tmp_path / "livekit.yaml"
-    assert processes[1].config == "yaml/device_io_hub.yaml"
+    by_name = {process.name: process for process in processes}
+    assert by_name["livekit"].launch_mode == "reuse"
+    assert by_name["hub"].config == tmp_path / "hub.yaml"
+    assert by_name["web-frontend"].config == tmp_path / "frontend.yaml"
+
+    settings.write_text('[livekit]\nconfig = "livekit.yaml"\n[web-frontend]\nlaunch_mode = "reuse"\n')
+    args = ["--output-root", "evidence"] if sample_name == "procedure-capture-guide" else []
+    sample.run(args)
+    processes, _ = launches.pop()
+    by_name = {process.name: process for process in processes}
+    assert by_name["web-frontend"].launch_mode == "reuse"
+    assert by_name["livekit"].config == tmp_path / "livekit.yaml"
+    assert by_name["hub"].config == "yaml/device_io_hub.yaml"
 
 
 def test_native_render_uses_a_frontend_without_browser_assets(monkeypatch):
@@ -741,19 +750,24 @@ def test_render_frontend_selection_is_independent_of_hub(tmp_path, monkeypatch, 
     vendor = Mock()
     monkeypatch.setattr(sample, "_ensure_web_vendor", vendor)
 
-    args = ["--hub-config", "hub.yaml"]
+    def configure(processes, base):
+        assert base == sample._BASE
+        return configure_sample_services(processes, tmp_path)
+
+    monkeypatch.setattr(sample, "configure_sample_services", configure)
+    if selection == "custom.yaml":
+        (tmp_path / selection).touch()
     if selection is None:
-        args.append("--no-web-frontend")
-    else:
-        config = sample._BASE / "yaml/web_frontend.yaml" if selection == "stock" else selection
-        args.extend(["--frontend-config", str(config)])
-    sample.run(args)
+        (tmp_path / "services.toml").write_text('[web-frontend]\nlaunch_mode = "reuse"\n')
+    elif selection != "stock":
+        (tmp_path / "services.toml").write_text(f'[web-frontend]\nconfig = "{selection}"\n')
+    sample.run(["--hub-config", "hub.yaml"])
 
     processes, = launches
     transports = {p.name: p for p in processes}
     assert transports["hub"].config == tmp_path / "hub.yaml"
     if expected is None:
-        assert "web-frontend" not in transports
+        assert transports["web-frontend"].launch_mode == "reuse"
     else:
         path = tmp_path / expected if expected == "custom.yaml" else expected
         assert transports["web-frontend"].config == path

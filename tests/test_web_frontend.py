@@ -7,9 +7,10 @@ import asyncio
 import errno
 import socket
 import ssl
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from loguru import logger
 from starlette.websockets import WebSocketDisconnect
+from web_frontend import __main__ as _frontend_cli
 from web_frontend.__main__ import (
     _check_bind,
     _FrontendServer,
@@ -200,6 +202,18 @@ def test_frontend_relays_an_independent_websocket_with_route_options(
     assert options["proxy"] is None
     assert options["additional_headers"]["authorization"] == "Bearer example"
     assert "cookie" not in options["additional_headers"]
+
+
+def test_frontend_entry_point_loads_service_defaults(monkeypatch):
+    serve = Mock()
+    monkeypatch.setattr(_frontend_cli, "_serve", serve)
+    monkeypatch.setattr(_frontend_cli, "setup_logging", Mock())
+    monkeypatch.setattr(sys, "argv", ["web_frontend"])
+
+    _frontend_cli.run()
+
+    root = Path(__file__).resolve().parents[1]
+    serve.assert_called_once_with(load_config(root / "services/web-frontend/web_frontend.yaml"), None)
 
 
 def test_frontend_loads_stock_and_sample_owned_configuration():
@@ -528,9 +542,22 @@ def test_hub_web_settings_remove_the_hub_asset_path(tmp_path):
     hub = tmp_path / "hub.yaml"
     hub.write_text("enable_web_server: false\nweb_client_dir: ./web\n")
     frontend = tmp_path / "native_frontend.yaml"
-    with pytest.raises(ValueError, match=f"Remove web_client_dir from the hub YAML. {frontend} owns it.") as caught:
+    with pytest.raises(ValueError) as caught:
         hub_web_port(hub, frontend)
+    assert f"Remove web_client_dir from the hub YAML and set it in {frontend}." in str(caught.value)
     assert "Move these settings" not in str(caught.value)
+
+
+def test_hub_web_settings_name_services_toml_without_a_frontend_yaml(tmp_path):
+    from xr_ai_dev_tls.__main__ import hub_web_port
+
+    hub = tmp_path / "hub.yaml"
+    hub.write_text("enable_web_server: false\nweb_client_dir: ./web\n")
+    with pytest.raises(ValueError) as caught:
+        hub_web_port(hub, None)
+    assert str(caught.value).endswith(
+        "set it in a frontend YAML selected by web-frontend.config in the sample's services.toml."
+    )
 
 
 @pytest.mark.parametrize(("hub_yaml", "expected"), [

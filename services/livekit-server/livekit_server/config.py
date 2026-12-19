@@ -13,6 +13,8 @@ from pathlib import Path
 import yaml
 from xr_ai_dev_tls import prepared_development_certificates
 
+_DEFAULT_CONFIG = Path(__file__).with_name("default.yaml")
+
 
 @dataclass(frozen=True)
 class LiveKitServerConfig:
@@ -51,16 +53,15 @@ class LiveKitServerConfig:
 
 
 def load_server_config(path: Path | None) -> LiveKitServerConfig:
-    data: dict = {}
-    if path is not None:
-        try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"{path}: configuration must be UTF-8 encoded") from exc
-        if data is None:
-            data = {}
-        if not isinstance(data, dict):
-            raise ValueError(f"{path}: top-level configuration must be a YAML mapping")
+    path = path if path is not None else _DEFAULT_CONFIG
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: configuration must be UTF-8 encoded") from exc
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: top-level configuration must be a YAML mapping")
     settings = {item.name for item in fields(LiveKitServerConfig)} - {"api_key", "api_secret"}
     unknown = data.keys() - settings - {"credentials_file"}
     if unknown:
@@ -72,8 +73,11 @@ def load_server_config(path: Path | None) -> LiveKitServerConfig:
         api_key, api_secret = _read_credentials_file(data["credentials_file"], path)
     else:
         api_key, api_secret = "xr-ai-" + secrets.token_hex(16), secrets.token_hex(32)
-    cfg = LiveKitServerConfig(api_key, api_secret, **{name: data[name] for name in settings & data.keys()})
-    if path is not None and cfg.cert_file:
+    try:
+        cfg = LiveKitServerConfig(api_key, api_secret, **{name: data[name] for name in settings & data.keys()})
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if cfg.cert_file:
         return replace(
             cfg,
             cert_file=str((path.parent / cfg.cert_file).resolve()),

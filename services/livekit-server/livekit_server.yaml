@@ -16,7 +16,7 @@ lk_port_udp: 7882   # WebRTC UDP media
 # The listener serves HTTP on loopback without certificate settings.
 # Configure both files to serve HTTPS /token and WSS signaling on this listener.
 # The stock web frontend serves public HTTPS on port 8080.
-# The sample launchers use sample_livekit_server.yaml for loopback HTTPS.
+# Without --config, livekit_server uses livekit_server/default.yaml.
 # https_host: 0.0.0.0
 # https_port: 7883
 # cert_file: tls/server.crt

@@ -107,8 +107,8 @@ LiveKit bearer token authenticates a client but does not encrypt the transport.
 LiveKit advertises an ICE address that clients can use on ports 7881 and 7882.
 Media goes directly to LiveKit. On a cloud VM with only a private address,
 enable STUN-based public-IP discovery in the LiveKit YAML. For a sample-owned
-server, copy `sample_livekit_server.yaml` and pass the copy with
-`--livekit-config`:
+server, configure `livekit.config` in the sample's
+{ref}`services.toml <sample-service-configuration>` and set in the LiveKit YAML:
 
 ```yaml
 lk_use_external_ip: true
@@ -142,24 +142,55 @@ Each shipped agent sample accepts `--hub-config PATH`. For example, from
 `agent-samples/simple-vlm-example/`, after starting its required model services:
 
 ```bash
-uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml --no-local-livekit \
-  --frontend-config /srv/xr-ai/frontend.yaml
+uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml
 ```
 
-The sample passes the file to DeviceIOHub as its complete YAML configuration.
-Omit the option to use the sample default. Use `--livekit-config PATH` or
-`--frontend-config PATH` to supply custom YAML. Pass `--no-local-livekit` or
-`--no-web-frontend` for services the sample should leave to the deployment. The
-example uses an existing LiveKit instance and runs a local frontend with custom
-routes. The stock frontend points to loopback on TCP 7880 and 7883. When the
-sample owns LiveKit, match the hub endpoints and room with the LiveKit YAML.
+The sample passes the file to DeviceIOHub as its complete configuration. The CLI
+path resolves relative to the launch directory.
 
-CLI paths resolve against the launch directory. Relative asset and certificate
-paths inside each YAML resolve against that file's directory. XR Render uses its
-native frontend profile by default for native CloudXR clients. A custom frontend
-for the XR Render WebRTC profile needs the CloudXR routes in
-`yaml/web_frontend.yaml`. Use `--no-web-frontend` if the deployment hosts the
-page separately.
+(sample-service-configuration)=
+## Sample service configuration
+
+The stock sample starts LiveKit and the web frontend using their defaults. To
+customize startup, save `services.toml` next to the sample's `main.py`. This
+example reuses an existing LiveKit instance and starts a local frontend with
+deployment-specific routes.
+
+```toml
+[livekit]
+launch_mode = "reuse"
+
+[web-frontend]
+config = "/srv/xr-ai/frontend.yaml"
+```
+
+The file accepts a `[livekit]` and a `[web-frontend]` table, each with optional
+`config` and `launch_mode` keys. Any other table or key, or a `launch_mode`
+other than `"own"` or `"reuse"`, stops the launch. The `config` key selects a
+service YAML. A `config` that names no file, or one beside
+`launch_mode = "reuse"`, also stops the launch. Relative paths in
+`services.toml` resolve against the sample directory, and `~` expands to your
+home directory. Paths inside a service YAML resolve against that YAML's
+directory. To start from the defaults, copy
+`services/livekit-server/livekit_server/default.yaml` or
+`services/web-frontend/web_frontend.yaml`.
+
+With `launch_mode = "reuse"`, the sample leaves service startup, shutdown and
+health checks to the deployment. For a reused LiveKit, set the hub's
+`lk_internal_url` and `lk_token_url` to that server and use a certificate the
+hub host already trusts. The hub receives the development CA only for a LiveKit
+that the sample starts or finds on its own. Reuse the web frontend when another
+service or DeviceIOHub serves the page. The stock frontend points to loopback on
+TCP 7880 and 7883. When the sample starts LiveKit, match the hub endpoints and
+room to the LiveKit YAML.
+
+The file applies to every run of that sample in the checkout, and Git ignores it
+in the repository samples. For a second setup of the same sample, use a separate
+checkout with its own `services.toml`.
+
+XR Render selects its own frontend YAML based on the CloudXR device profile. A
+custom frontend for the WebRTC profile needs the CloudXR routes in
+`yaml/web_frontend.yaml`.
 
 The hub dials `lk_internal_url`, which defaults to `ws://127.0.0.1:7880`. Its
 `lk_token_url` can differ from the token URL that clients use.

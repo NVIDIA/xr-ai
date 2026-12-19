@@ -20,11 +20,11 @@ from unittest.mock import Mock, call
 import pytest
 
 import xr_ai_launcher._stack as _stack
+from xr_ai_launcher import configure_sample_services
 
 
 _LIVEKIT = _stack.Process(
     "livekit", "../../services/livekit-server", "livekit_server",
-    config=Path("../../services/livekit-server/sample_livekit_server.yaml"),
     environment={"LIVEKIT_TEST_SETTING": "server"},
 )
 _FRONTEND = _stack.Process(
@@ -37,6 +37,95 @@ _FRONTEND = _stack.Process(
 def stock_livekit_ports(monkeypatch):
     ports = {"lk_port_ws": 7880, "lk_port_tcp": 7881, "https_port": 7883}
     monkeypatch.setattr(_stack, "_sample_livekit_ports", Mock(return_value=ports))
+
+
+@pytest.mark.parametrize(("settings", "message"), [
+    ("[livekit", "Expected ']'"),
+    ("[live-kit]", "unknown service 'live-kit'. Use [livekit] or [web-frontend]."),
+    ('livekit = "yes"', "must be a table"),
+    ('[livekit]\nmode = "reuse"', "must be a table"),
+    ('[livekit]\nlaunch_mode = "external"', "launch_mode must be own or reuse"),
+    ('[livekit]\nconfig = ""', "config must be a YAML path"),
+    ('[livekit]\nconfig = false', "config must be a YAML path"),
+    ('[livekit]\nconfig = "missing.yaml"', "which is not a file"),
+    ('[livekit]\nlaunch_mode = "reuse"\nconfig = "livekit.yaml"', "has no effect when launch_mode is reuse"),
+])
+def test_sample_service_config_refuses_invalid_overrides(tmp_path, settings, message):
+    config = tmp_path / "services.toml"
+    config.write_text(settings)
+    with pytest.raises(SystemExit, match=rf"{re.escape(str(config))}: .*{re.escape(message)}"):
+        configure_sample_services([_LIVEKIT, _FRONTEND], tmp_path)
+
+
+@pytest.mark.parametrize("location", ["relative", "absolute", "home"])
+def test_sample_service_config_resolves_config_paths_and_keeps_other_entries(monkeypatch, tmp_path, caplog, location):
+    caplog.set_level("INFO", logger="xr_ai_launcher._sample_services")
+    override = tmp_path / "service.yaml"
+    override.touch()
+    monkeypatch.setattr(os.path, "expanduser", lambda user: str(tmp_path) if user == "~" else user)
+    setting = {"relative": override.name, "absolute": str(override), "home": f"~/{override.name}"}[location]
+    parallel = _stack.Parallel([_stack.Process("worker", "worker", "sample_worker")])
+    processes = [_LIVEKIT, parallel, _FRONTEND]
+    assert configure_sample_services(processes, tmp_path) is processes
+    assert "Applying" not in caplog.text
+    (tmp_path / "services.toml").write_text(
+        f'[livekit]\nconfig = "{setting}"\n[web-frontend]\nlaunch_mode = "reuse"\n'
+    )
+
+    assert configure_sample_services(processes, tmp_path) == [
+        replace(_LIVEKIT, config=override), parallel, replace(_FRONTEND, launch_mode="reuse"),
+    ]
+    assert f"Applying {tmp_path / 'services.toml'}." in caplog.text
+
+
+@pytest.mark.parametrize("config", [None, "custom.yaml"])
+def test_frontend_preflights_pass_only_explicit_config(monkeypatch, tmp_path, config):
+    frontend = replace(_FRONTEND, config=config)
+    hub = _stack.Process("hub", "hub", "device_io_hub", config="hub.yaml")
+    cancellation = Mock()
+    preflight = Mock(return_value="")
+    monkeypatch.setattr(_stack, "_run_preflight", preflight)
+    monkeypatch.setattr(_stack, "_project_command", lambda _project, command, **_: [command])
+
+    _stack._prepare_development_tls(tmp_path, frontend, cancellation)
+    _stack._sample_hub_web_port(tmp_path, hub, frontend, cancellation)
+    _stack._check_frontend(tmp_path, frontend, cancellation, {})
+
+    web_args = ["--config", str(tmp_path / config)] if config else []
+    hub_args = ["--frontend-config", str(tmp_path / config)] if config else []
+    assert [entry.args[0] for entry in preflight.call_args_list] == [
+        ["web_frontend", *web_args, "--prepare-tls"],
+        ["check_hub_web_settings", "--config", str(tmp_path / "hub.yaml"), *hub_args],
+        ["web_frontend", *web_args, "--check-config"],
+    ]
+
+
+def test_declared_service_reuse_skips_local_checks_and_processes(monkeypatch, tmp_path):
+    monkeypatch.setattr(_stack, "load_credentials", Mock())
+    prepare_frontend = Mock()
+    prepare_livekit = Mock()
+    check_ports = Mock()
+    check_hub_web = Mock()
+    check_frontend = Mock()
+    monkeypatch.setattr(_stack, "_prepare_development_tls", prepare_frontend)
+    monkeypatch.setattr(_stack, "_prepare_livekit_tls", prepare_livekit)
+    monkeypatch.setattr(_stack, "_sample_livekit_ports", check_ports)
+    monkeypatch.setattr(_stack, "_sample_hub_web_port", check_hub_web)
+    monkeypatch.setattr(_stack, "_check_frontend", check_frontend)
+    monkeypatch.setattr(_stack, "_wait_ready", Mock())
+    monkeypatch.setattr(_stack, "_shutdown", Mock())
+    spawn = Mock(return_value=_FakePopen("hub"))
+    monkeypatch.setattr(_stack, "_spawn", spawn)
+    hub = _stack.Process("hub", "hub", "device_io_hub", config="hub.yaml")
+
+    _stack.run_stack(
+        [replace(_LIVEKIT, launch_mode="reuse"), hub, replace(_FRONTEND, launch_mode="reuse")],
+        tmp_path, exit_after_ready=True,
+    )
+
+    assert [entry.args[0] for entry in spawn.call_args_list] == [hub]
+    for preflight in (prepare_frontend, prepare_livekit, check_ports, check_hub_web, check_frontend):
+        preflight.assert_not_called()
 
 
 def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
@@ -359,7 +448,7 @@ def test_prepare_livekit_tls_invokes_preflight(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("development_tls", [False, True])
 def test_livekit_port_preflight_passes_tls_setting(monkeypatch, tmp_path, development_tls):
-    monkeypatch.setattr(_stack, "_project_command", Mock(return_value=["uv", "run", "--module", "xr_ai_dev_tls"]))
+    monkeypatch.setattr(_stack, "_project_command", Mock(return_value=["uv", "run", "livekit_server"]))
     ports = {"lk_port_ws": 7880, "lk_port_tcp": 7881, "https_port": 7883}
     preflight = Mock(return_value=json.dumps(ports))
     monkeypatch.setattr(_stack, "_run_preflight", preflight)
@@ -371,11 +460,13 @@ def test_livekit_port_preflight_passes_tls_setting(monkeypatch, tmp_path, develo
         ) == ports
 
     _stack._project_command.assert_called_once_with(
-        (tmp_path / _LIVEKIT.project).resolve(), "check_hub_web_settings", module="xr_ai_dev_tls",
+        (tmp_path / _LIVEKIT.project).resolve(), "livekit_server",
     )
     command = preflight.call_args.args[0]
-    assert "--check-livekit" in command
+    assert "--check-stack" in command
     assert ("--development-tls" in command) == development_tls
+    assert command[-2:] == ["--hub-config", str(tmp_path / "hub.yaml")]
+    assert "--config" not in command
 
 
 @pytest.mark.parametrize(("frontend", "development_tls", "reuse_livekit", "config", "mode", "https_port", "names"), [
@@ -476,7 +567,7 @@ def test_frontend_without_livekit_reserves_only_declared_services(monkeypatch, t
     _stack.socket.create_connection.assert_not_called()
     assert reserved[8096] == (
         f"the DeviceIOHub web server in {tmp_path / 'hub.yaml'}. "
-        "To keep the hub page, skip the web_frontend process (--no-web-frontend in stock samples). "
+        "To keep the hub page, set web-frontend.launch_mode to reuse in the sample's services.toml. "
         "To use the frontend, set enable_web_server: false in the hub YAML."
     )
     if mode == "own":
@@ -488,7 +579,7 @@ def test_frontend_without_livekit_reserves_only_declared_services(monkeypatch, t
 def test_livekit_preflight_defaults_match_the_two_services(tmp_path):
     from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
     from livekit_server.config import LiveKitServerConfig
-    from xr_ai_dev_tls.__main__ import livekit_ports
+    from livekit_server._preflight import livekit_ports
 
     hub = LiveKitConnectorConfig()
     livekit = LiveKitServerConfig("test-key", "test-secret")
@@ -527,7 +618,7 @@ def test_livekit_preflight_defaults_match_the_two_services(tmp_path):
 def test_livekit_settings_mismatch_stops_before_spawn(monkeypatch, tmp_path, capfd, hub_yaml, message):
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", tmp_path / "livekit.lock")
     monkeypatch.setattr(_stack, "load_credentials", Mock())
-    monkeypatch.setattr(_stack, "_project_command", lambda *_args, **_kwargs: [sys.executable, "-m", "xr_ai_dev_tls"])
+    monkeypatch.setattr(_stack, "_project_command", lambda *_args, **_kwargs: [sys.executable, "-m", "livekit_server"])
     monkeypatch.setattr(_stack, "_prepare_development_tls", Mock(return_value={}))
     spawn = Mock()
     monkeypatch.setattr(_stack, "_spawn", spawn)
@@ -550,7 +641,7 @@ def test_livekit_settings_mismatch_stops_before_spawn(monkeypatch, tmp_path, cap
     ("https://127.0.0.1:7883/token", False, True, "0.0.0.0", None),
 ])
 def test_token_url_matches_livekit_listener(tmp_path, hub_url, development_tls, certificate, host, error):
-    from xr_ai_dev_tls.__main__ import livekit_ports
+    from livekit_server._preflight import livekit_ports
 
     server = tmp_path / "livekit.yaml"
     hub = tmp_path / "hub.yaml"
@@ -566,12 +657,35 @@ def test_token_url_matches_livekit_listener(tmp_path, hub_url, development_tls, 
             livekit_ports(hub, server, development_tls=development_tls)
 
 
+@pytest.mark.parametrize(("contents", "message"), [
+    ("[", "invalid YAML"),
+    ("https_port: 0", "https_port must be a port"),
+])
+def test_livekit_preflight_reports_errors_in_server_config(tmp_path, contents, message):
+    from livekit_server._preflight import livekit_ports
+
+    config = tmp_path / "livekit.yaml"
+    config.write_text(contents)
+    with pytest.raises(ValueError, match=rf"{re.escape(str(config))}: {message}"):
+        livekit_ports(None, config)
+
+
+def test_livekit_preflight_reads_default_ports_through_the_loader(monkeypatch, tmp_path):
+    import livekit_server.config
+    from livekit_server._preflight import livekit_ports
+
+    default = tmp_path / "default.yaml"
+    default.write_text("lk_port_ws: 9880\n")
+    monkeypatch.setattr(livekit_server.config, "_DEFAULT_CONFIG", default)
+    assert livekit_ports(None, None)["lk_port_ws"] == 9880
+
+
 def test_custom_livekit_locks_and_reserves_configured_ports(monkeypatch, tmp_path):
     lock = tmp_path / "livekit.lock"
     monkeypatch.setattr(_stack, "_LOCAL_LIVEKIT_LOCK", lock)
     probe = Mock()
     monkeypatch.setattr(_stack.socket, "create_connection", probe)
-    monkeypatch.setattr(_stack, "_project_command", lambda *_args, **_kwargs: [sys.executable, "-m", "xr_ai_dev_tls"])
+    monkeypatch.setattr(_stack, "_project_command", lambda *_args, **_kwargs: [sys.executable, "-m", "livekit_server"])
     monkeypatch.setattr(_stack, "_prepare_development_tls", Mock(return_value={}))
     monkeypatch.setattr(_stack, "_sample_hub_web_port", Mock(return_value=None))
     monkeypatch.setattr(_stack, "_check_frontend", Mock())
@@ -747,7 +861,7 @@ def test_local_livekit_reports_missing_issuer_before_starting_hub(monkeypatch, t
         _stack._reuse_local_livekit()
 
     assert (
-        "For your own deployment, skip the sample LiveKit process (--no-local-livekit in stock samples) "
+        "For your own deployment, set livekit.launch_mode to reuse in the sample's services.toml "
         "and set lk_internal_url and lk_token_url in the hub YAML."
     ) in str(caught.value)
     assert "docker stop xr-ai-livekit-server" in str(caught.value)

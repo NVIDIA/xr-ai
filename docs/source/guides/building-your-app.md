@@ -190,10 +190,11 @@ stack without changing its configuration.
 
 The copied launcher {ref}`starts LiveKit <start-livekit-server>` as a separate
 process. For an existing deployment, configure `lk_internal_url` and
-`lk_token_url` in the hub YAML and pass it with `--hub-config` and
-`--no-local-livekit`. Use `--frontend-config` for the deployment's browser URLs
-and forwarding routes. See {ref}`existing-livekit-server` for the issuer
-contract.
+`lk_token_url` in the hub YAML and pass it with `--hub-config`. Set
+`livekit.launch_mode = "reuse"` in
+{ref}`services.toml <sample-service-configuration>`, and set
+`web-frontend.config` to a frontend YAML with the deployment's browser URLs and
+forwarding routes. See {ref}`existing-livekit-server` for the issuer contract.
 
 Frame selection and vision inference use separate public paths: import
 live-frame selection from `xr_ai_tools.current_frame` and image inference from

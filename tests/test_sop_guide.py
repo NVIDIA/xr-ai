@@ -1551,7 +1551,7 @@ def test_cli_selects_guide_with_independent_session_recording(
         assert health_port is None
         assert processes[0].command == "livekit_server"
         assert processes[-1].command == "web_frontend"
-        assert (base / processes[-1].config).is_file()
+        assert processes[-1].config is None
         assert [p.name for p in processes] == expected
         worker = next(p for p in processes if p.name == "worker")
         assert worker.command == "procedure_capture_guide_worker"
