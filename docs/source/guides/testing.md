@@ -37,21 +37,17 @@ camera device is needed for these tests.
 
 ## Run the suite
 
-From the repository root:
+From the repository root, keep the environment at the repository root for nltk
+compatibility and select the test project's pytest configuration explicitly:
 
 ```bash
-uv sync --locked --project tests
-uv run --locked --project tests pytest -v -m "not gpu"
+UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --locked --project tests
+UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv run --locked --project tests \
+  pytest -c tests/pyproject.toml tests -v --tb=short --color=yes -m "not gpu"
 ```
 
-CI runs the same selection on Python 3.11 through 3.14 from `tests/`, with the
-project environment at the repository root for nltk compatibility. The
-equivalent repository-root command is:
-
-```bash
-uv run --locked --project tests \
-  pytest -v --tb=short --color=yes -m "not gpu"
-```
+CI runs the same selection on Python 3.11 through 3.14 from `tests/`, using the
+same repository-root environment location.
 
 Tests marked `integration` may start real CPU subprocesses and still run in CI.
 Tests that require a real GPU, Docker, or NVENC use the `gpu` marker and run

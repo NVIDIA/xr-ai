@@ -127,7 +127,7 @@ quoted prose. Keep review notes outside the strict guide schema.
 
 For the human-review handoff, after approval run from
 `agent-samples/procedure-capture-guide/` with
-`uv run main.py --mode guide "<slug>-guide/guide.yaml"`; this path is relative
+`uv run --locked main.py --mode guide "<slug>-guide/guide.yaml"`; this path is relative
 to the sample, not the repository root. Use an absolute path for a guide saved elsewhere.
 
 Give each step its own initially false completion boolean. Use the same field
@@ -138,19 +138,3 @@ Preserve the linked step chain and user-controlled advancement.
 Validate from the repository root and repair YAML yourself until it passes:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
-```
-
-Then compare each review-table row to the actual trigger and gate: no omitted
-action, weakened condition, unsupported success, or unnecessary blocked step.
-Read the linked procedure as instructions for someone performing the task
-afresh: it must express the intended actions and success criteria without
-requiring the person to reconstruct the recording.
-Schema validity does not prove evidence coverage or physical correctness.
-
-## Return the draft
-
-Report the selected packet, output paths, validation result, evidence gaps,
-consequential assumptions, and approval blockers. Keep the guide draft and mark
-it as not yet runtime-evaluated. Do not create evaluation results or start a
-revision loop here; return to [the orchestration workflow](../SKILL.md).

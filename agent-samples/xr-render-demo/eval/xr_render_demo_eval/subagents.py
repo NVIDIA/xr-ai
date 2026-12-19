@@ -10,9 +10,9 @@ add/update/remove_primitive calls are matched order-independently against
 expected argument ranges, so a regression localises to one agent and one
 prompt instead of an end-to-end transcript.
 
-    uv run --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents
-    uv run --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents placement
-    uv run --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents swap_two_objects
+    uv run --locked --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents
+    uv run --locked --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents placement
+    uv run --locked --project agent-samples/xr-render-demo/eval xr_render_demo_eval_subagents swap_two_objects
 """
 
 import argparse

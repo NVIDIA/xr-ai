@@ -4,15 +4,14 @@
 name: dependency-manifest
 
 # dependency-manifest/ holds the committed, fully resolved dependency set as of
-# the last uv.toml cutoff change or targeted security refresh. Ordinary project
-# changes remain deferred to the next refresh. Each job regenerates one lock the
-# way DEPENDENCIES.md describes and fails on drift.
+# the last qualification cutoff change or targeted security refresh. Ordinary project
+# changes remain deferred to the next refresh. The Python job validates the
+# archive's own lock; web and Android jobs check their recorded qualification.
 
 on:
   push:
     branches: [main]
     paths:
-      - 'uv.toml'
       - 'dependency-manifest/**'
       - '.github/scripts/generate_dependency_map.py'
       - '.github/scripts/generate_dependency_manifest.py'
@@ -20,7 +19,6 @@ on:
       - '.github/workflows/dependency-manifest.yml'
   pull_request:
     paths:
-      - 'uv.toml'
       - 'dependency-manifest/**'
       - '.github/scripts/generate_dependency_map.py'
       - '.github/scripts/generate_dependency_manifest.py'
@@ -44,15 +42,15 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
         with:
+          version: "0.12.3"
           enable-cache: true
-          # The check re-resolves from every pyproject.toml, so key the cache on
-          # those and the shared cutoff rather than the committed lock.
+          # Validate the historical snapshot independently of current project locks.
           cache-dependency-glob: |
             **/pyproject.toml
-            uv.toml
+            dependency-manifest/qualification.toml
 
       - name: Check manifest and Python lockfile
-        run: uv run --script .github/scripts/generate_dependency_manifest.py --check
+        run: uv run --script .github/scripts/generate_dependency_manifest.py --check-snapshot
 
   android-locks:
     name: android lockfiles

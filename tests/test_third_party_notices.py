@@ -6,16 +6,22 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
 import pytest
 
 _ROOT = Path(__file__).resolve().parents[1]
-_LOCK = tomllib.loads((_ROOT / "dependency-manifest" / "uv.lock").read_text())
+_LOCK_PATHS = subprocess.check_output(
+    ["git", "ls-files", "--", "*/uv.lock"], cwd=_ROOT, text=True,
+).splitlines()
 _LOCK_VERSIONS: dict[str, set[str]] = {}
-for _package in _LOCK["package"]:
-    _LOCK_VERSIONS.setdefault(_package["name"], set()).add(_package["version"])
+for _path in _LOCK_PATHS:
+    if Path(_path).parts[0] == "apps":
+        continue
+    for _package in tomllib.loads((_ROOT / _path).read_text())["package"]:
+        _LOCK_VERSIONS.setdefault(_package["name"], set()).add(_package["version"])
 
 _NOTICES = (_ROOT / "THIRD_PARTY_NOTICES.md").read_text()
 _RECIPROCAL_SECTION = _NOTICES.split(
@@ -108,6 +114,24 @@ _LICENSE_RECORDS = {
 }
 
 
+_ADDITIONAL_LICENSE_RECORDS = {
+    "soxr": {
+        "1.1.0": (
+            ("soxr-1.1.0/COPYING.LGPL", "GNU LESSER GENERAL PUBLIC LICENSE"),
+            ("soxr-1.1.0/LICENSE-libsoxr", "SoX Resampler Library"),
+            ("soxr-1.1.0/LICENSE-PFFFT", "FFTPACK license"),
+        ),
+    },
+    "soundfile": {
+        "0.14.0": (
+            ("soundfile-0.14.0/LICENSE", "Copyright"),
+            ("soundfile-0.14.0/COPYING.libsndfile", "GNU LESSER GENERAL PUBLIC LICENSE"),
+            ("soundfile-0.14.0/native-notices.md", "## libmp3lame"),
+            ("soundfile-0.14.0/native-notices.md", "## libmpg123"),
+        ),
+    },
+}
+
 def test_license_sensitive_dependency_denylist_is_guarded() -> None:
     """Keep every known license-sensitive lock entry under test."""
     assert _LICENSE_SENSITIVE_PACKAGES <= _LOCK_VERSIONS.keys()
@@ -121,12 +145,16 @@ def test_reciprocal_dependency_has_current_license_record(package: str) -> None:
     """Fail a dependency refresh that leaves its compliance record stale."""
     audited_version, license_files = _LICENSE_RECORDS[package]
     assert _RECIPROCAL_VERSIONS[package] == audited_version
-    assert audited_version in _LOCK_VERSIONS[package]
-    for relative_path, required_text in license_files:
-        license_file = _ROOT / "third_party_licenses" / relative_path
-        contents = license_file.read_text()
-        assert contents.strip()
-        assert required_text in contents
+    records = {audited_version: license_files, **_ADDITIONAL_LICENSE_RECORDS.get(package, {})}
+    assert _LOCK_VERSIONS[package] <= records.keys(), f"Unaudited {package} versions in committed locks"
+    for version in _LOCK_VERSIONS[package]:
+        for relative_path, required_text in records[version]:
+            license_file = _ROOT / "third_party_licenses" / relative_path
+            contents = license_file.read_text()
+            assert contents.strip()
+            assert required_text in contents
+            if version != audited_version:
+                assert f"third_party_licenses/{package}-{version}/" in _NOTICES
 
 
 def test_text_unidecode_artistic_license_election_is_explicit() -> None:

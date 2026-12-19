@@ -28,6 +28,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
+        with:
+          version: "0.12.3"
 
       - name: Check generated dependency map
         run: uv run --script .github/scripts/generate_dependency_map.py --check
@@ -44,12 +46,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
         with:
+          version: "0.12.3"
           enable-cache: true
           # Include local package metadata and each independent environment lock.
           cache-dependency-glob: |
             **/pyproject.toml
             **/uv.lock
-            uv.toml
+            dependency-manifest/qualification.toml
 
       - name: Check every committed project lock
-        run: python3 .github/scripts/check_project_locks.py
+        run: uv run --script .github/scripts/check_project_locks.py

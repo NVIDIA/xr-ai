@@ -17,7 +17,7 @@ separate.
 From the repository root, run it as one process:
 
 ```
-uv run --project services/device-io-hub device_io_hub \
+uv run --locked --project services/device-io-hub device_io_hub \
   --config services/device-io-hub/device_io_hub.yaml
 ```
 
@@ -237,7 +237,7 @@ for agent audio and data. It does not expose return traffic to agent APIs.
 Run the hub first, then start capture from the repository root:
 
 ```
-uv run --project services/device-io-hub device_io_capture \
+uv run --locked --project services/device-io-hub device_io_capture \
   --config services/device-io-hub/media_capture.yaml
 ```
 
@@ -264,7 +264,7 @@ pass for its burned-in panels, and records the derived result under
 Render or re-render any completed bundle independently of the capture process:
 
 ```
-uv run --project services/device-io-hub device_io_capture_render \
+uv run --locked --project services/device-io-hub device_io_capture_render \
   ~/.local/share/xr-ai/captures/<session-directory>
 ```
 
