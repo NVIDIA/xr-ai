@@ -71,5 +71,5 @@ async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tm
     assert launched["gpu_memory_utilization"] == 0.11
     assert launched["model_cache"] == str(expected_cache)
     assert not expected_cache.is_relative_to(smoke.ROOT)
-    assert events[-1] == [("embedding", launched["port"])]
+    assert events[-1] == [("embedding_server", launched["port"])]
     assert ("terminate" in events) is (failure == "timeout")
