@@ -8,24 +8,37 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import math
 import sys
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import nemo_relay
 import pytest
 import yaml
+from _stub_openai import StubOpenAI
 from xr_ai_hub import FrameUnavailable
 from xr_ai_interaction import ParticipantJoined, ParticipantLeft, ResponseOutput, UserQuery
-from xr_ai_models import ChatMessage, ChatResponse, DecisionAnswer, DecisionResponse, ToolCall
+from xr_ai_models import (
+    ChatMessage,
+    ChatResponse,
+    DecisionAnswer,
+    DecisionResponse,
+    ToolCall,
+    load_models_config,
+    make_vlm,
+)
+from xr_ai_models import _factory as model_factory
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
 from xr_ai_tools import Tool, ToolSet
 from xr_ai_tools.current_frame import CurrentFrameRequest, ImageFrame
 from xr_ai_tools.image import ImageReference, ImageRegistry
 from xr_ai_tools.tool_calling import ToolCallRecord, ToolLoopResult
-from xr_ai_tools.vision import ImageQueryChunk, ImageQueryResult
+from xr_ai_tools.types import EmptyRequest
+from xr_ai_tools.vision import ImageQueryChunk, ImageQueryRequest, ImageQueryResult
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent, WebEventsAgent
 
@@ -77,11 +90,14 @@ from tea_making_worker.video_log import (  # noqa: E402  # pyright: ignore[repor
     _is_no_change,
 )
 from tea_making_worker.web_events import TeaWebEventsAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.workflow import GuidanceAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_worker.workflow import GuidanceAgent  # noqa: E402
 from tea_making_worker.workflow_state import WorkflowStore  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_worker.workflow_tools import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    AdvanceRequest,
     CurrentViewRequest,
     TemperatureThresholdRequest,
+    TemperatureVerifyRequest,
+    _TeaImageQueryTool,
     participant_current_view_tool,
     temperature_threshold_tool,
 )
@@ -704,9 +720,510 @@ async def test_temperature_threshold_is_independent_of_tea_target() -> None:
 
     assert at_threshold.above is False
     assert above_threshold.above is True
-    assert workflow.step("heat_water").agent.tools == (
-        "temperature__threshold",
+    assert "temperature__verify" in workflow.step("heat_water").voice.tools
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_defaults", (True, False))
+async def test_heat_readiness_uses_fresh_displayed_readings_and_the_active_target(use_defaults: bool) -> None:
+    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    decision_questions = _sample_decision_questions(workflow)
+    assert {"fill_water", "start_steeping"} <= decision_questions.keys()
+    assert "heat_water" not in decision_questions
+    decisions = SimpleNamespace(decide=AsyncMock(side_effect=[
+        _temperature_unit_decision(choice)
+        for choice in ("celsius", "absent", "unusable", "fahrenheit", "celsius", "fahrenheit", "fahrenheit", "celsius")
+    ]))
+    llm = SimpleNamespace(chat=AsyncMock(side_effect=AssertionError("heat must not ask a model to commit")))
+    frame_source = SimpleNamespace(execute=AsyncMock())
+    vision = SimpleNamespace(_read_temperature=AsyncMock())
+    guidance = GuidanceAgent(
+        workflow=workflow,
+        llm=llm,  # type: ignore[arg-type]
+        current_frame=frame_source,  # type: ignore[arg-type]
+        image_query=vision,  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
+        decisions=decisions,  # type: ignore[arg-type]
     )
+    session = guidance.store.get("participant-temp")
+    guidance.store.start(session)
+    if not use_defaults:
+        guidance.store.observe(session, "accepted")
+        assert guidance.store.commit(
+            session,
+            {
+                "tea_name": "Example Green Tea",
+                "target_temperature_c": 93.2,
+                "steep_duration_s": 120,
+                "guidance_source": "package",
+                "tea_ready": True,
+            },
+            "",
+        ).complete
+    guidance.store.advance(session, skip=use_defaults)
+    guidance.store.advance(session, skip=True)
+    assert session.step_id == "heat_water"
+    target = 93 if use_defaults else 93.2
+    target_f = 199.4 if use_defaults else 199.76
+    assert session.state["target_temperature_c"] == target
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    verify = tools.get("temperature__verify")
+    assert advance is not None and verify is not None
+
+    assert (await verify.execute(TemperatureVerifyRequest(reading=100, unit="celsius"))).ready
+    assert session.evidence_hits == 0
+    assert "not complete" in (await advance.execute(AdvanceRequest())).message
+
+    observations = [
+        (1, 98, "C", 1),
+        (1, 98, "C", 1),  # Same source frame cannot confirm twice.
+        (2, 212, None, 1),
+        (3, 212, "°", 1),
+        (4, 212, "W", 1),
+        (5, None, "F", 1),
+        (6, "212", "F", 1),
+        (7, 100, "F", 0),  # 100°F is below either brewing target.
+        (8, target, "C", 1),
+        (9, math.nextafter(target_f, -math.inf), "F", 0),
+        (10, target_f, "℉", 1),
+        (11, target, "℃", 2),
+    ]
+    for position, value, unit, expected_hits in observations:
+        await _temperature_tick(guidance, session, position, _temperature_caption(value, unit))
+        assert session.evidence_hits == expected_hits
+        assert guidance.store.step_complete(session) == (expected_hits == 2)
+        assert session.step_id == "heat_water"
+
+    assert frame_source.execute.await_args.args[0].participant_id == session.participant_id
+    assert "Read the kettle or thermometer display" in vision._read_temperature.await_args.args[0].query
+    assert "displayed temperature meets the brewing target" in guidance.store.drain_notices(session)[-1]
+    llm.chat.assert_not_awaited()
+    assert [call.args[0] for call in decisions.decide.await_args_list] == [
+        {"visible_unit_text": text} for text in ("C", "°", "W", "F", "C", "F", "℉", "℃")
+    ]
+    assert all(set(call.args[1]) == {"unit"} for call in decisions.decide.await_args_list)
+    await advance.execute(AdvanceRequest())
+    assert session.step_id == "start_steeping"
+
+
+def _temperature_unit_decision(choice: str) -> DecisionResponse:
+    return DecisionResponse({"unit": DecisionAnswer(choice, 1.0, {choice: 1.0})}, "clef", {}, {})
+
+
+@pytest.mark.parametrize(
+    ("response", "error", "message"),
+    [
+        (None, httpx.ConnectError("provider internals"), "VLM server unavailable"),
+        (ChatResponse('{"value": 90, "unit": "C"}', None, None, "length", {}), None, "truncated"),
+        (ChatResponse("", None, None, "stop", {}), None, "did not produce an answer"),
+    ],
+)
+async def test_temperature_vlm_failure_records_unavailable_trigger(response, error, message) -> None:
+    images = ImageRegistry()
+    reference = images.put(b"jpeg bytes", owner="active")
+    frame = ImageFrame(
+        image=reference, width=1, height=1, timestamp_us=1, sequence=1, participant_id="active", track_id="test",
+    )
+    vlm = SimpleNamespace(ask_image=AsyncMock(return_value=response, side_effect=error))
+    decisions = SimpleNamespace(decide=AsyncMock())
+    guidance = GuidanceAgent(
+        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        llm=SimpleNamespace(),
+        current_frame=SimpleNamespace(execute=AsyncMock(return_value=frame)),
+        image_query=_TeaImageQueryTool(images=images, vlm=vlm, system_prompt=""),
+        rag=SimpleNamespace(),
+        decisions=decisions,
+    )
+    _activate_test_step(guidance, "heat_water")
+    session = guidance.store.get("active")
+    await guidance._tick(session)
+    vlm.ask_image.assert_awaited_once()
+    decisions.decide.assert_not_awaited()
+    assert session.evidence_hits == 0
+    events = guidance.store.drain_events(session)
+    assert events[-1].event == "trigger.unavailable"
+    assert message in events[-1].message
+    assert "provider internals" not in events[-1].message
+
+
+async def test_temperature_image_query_propagates_cancellation() -> None:
+    images = ImageRegistry()
+    image = images.put(b"display", owner="active")
+    started = asyncio.Event()
+    finished = asyncio.Event()
+
+    async def ask_image(*_args, **_kwargs):
+        try:
+            started.set()
+            await asyncio.Future()
+        finally:
+            finished.set()
+
+    tool = _TeaImageQueryTool(
+        images=images, vlm=SimpleNamespace(ask_image=ask_image), system_prompt="",
+    )
+    request = ImageQueryRequest(image=image, query="Read its value.")
+    pending = asyncio.create_task(tool._read_temperature(request))
+    await started.wait()
+    pending.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await pending
+    assert finished.is_set()
+
+
+def _temperature_caption(value, unit):
+    return ImageQueryResult(text=json.dumps({"value": value, "unit": unit}))
+
+
+@pytest.mark.parametrize("nim", [False, True])
+async def test_temperature_image_query_sends_schema_on_the_wire(nim, monkeypatch) -> None:
+    models = load_models_config(_ROOT / "deployment/nim/models.yaml" if nim else _SAMPLE / "yaml/models.local.json")
+    if nim:
+        # The documented tea-specific opt-in keeps all other preset capabilities.
+        models.vlm("vlm").adapter.capabilities["json_schema"] = True
+    stub = StubOpenAI()
+    stub.set_chat_message(content='{"value": 93, "unit": "C"}')
+    constructor = model_factory.OpenAICompatVLM
+    images = ImageRegistry()
+    image = images.put(b"\x89PNG\r\n\x1a\n", owner="participant")
+    async with stub.client() as http:
+        monkeypatch.setattr(model_factory, "OpenAICompatVLM", lambda **kwargs: constructor(client=http, **kwargs))
+        async with make_vlm(models, "vlm") as vlm:
+            tool = _TeaImageQueryTool(
+                images=images,
+                vlm=vlm,
+                system_prompt="Read the visible display.",
+            )
+            result = await tool._read_temperature(ImageQueryRequest(image=image, query="Read its value."))
+    assert result.available and json.loads(result.text) == {"value": 93, "unit": "C"}
+    request = stub.last_json()
+    assert request["model"] == ("nvidia/cosmos3-nano-reasoner" if nim else "llm")
+    assert request["messages"][-1]["content"][0]["image_url"]["url"].startswith("data:image/png;base64,")
+    response_format = request["response_format"]
+    assert response_format["type"] == "json_schema"
+    schema = response_format["json_schema"]["schema"]
+    assert schema["required"] == ["value", "unit"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["unit"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
+
+
+async def _temperature_tick(guidance, session, sequence, caption):
+    guidance._current_frame.execute.return_value = ImageFrame(
+        image=ImageReference(uri=f"frame-{sequence}.jpg"),
+        width=2,
+        height=2,
+        timestamp_us=sequence * 1_000,
+        sequence=sequence,
+        participant_id=session.participant_id,
+        track_id="camera",
+    )
+    is_temperature = guidance.store.active_step(session).agent.mode == "temperature"
+    query = guidance._image_query._read_temperature if is_temperature else guidance._image_query.execute
+    query.return_value = caption
+    session.next_tick = 0
+    await guidance._tick(session)
+
+
+async def _temperature_foreground_turn(foreground, text, turn_id):
+    ctx = SimpleNamespace(
+        metadata=SimpleNamespace(participant_id="active", message_id=turn_id),
+        publish=AsyncMock(),
+    )
+    await foreground.answer(UserQuery(text=text, timestamp_us=50), ctx)
+    await foreground._tasks["active"]
+    return next(
+        call.args[1].response
+        for call in ctx.publish.await_args_list
+        if call.args[0] is FOREGROUND_RECORD_TOPIC
+    )
+
+
+@pytest.mark.asyncio
+async def test_declared_instrument_unit_enables_two_fresh_readings_and_keeps_native_gate() -> None:
+    foreground = _foreground_for_route_test("shared", step_id="heat_water")
+    foreground._llm.chat = AsyncMock(return_value=ChatResponse("I can help.", None, [], "stop", {}))
+    guidance = foreground._guidance
+    guidance._current_frame = SimpleNamespace(execute=AsyncMock())
+    decisions = AsyncMock(side_effect=[
+        _temperature_unit_decision(choice)
+        for choice in ("celsius", "unusable", "absent", "celsius", "celsius")
+    ])
+    guidance._decisions = SimpleNamespace(decide=decisions)
+    session = guidance.store.get("active")
+    await _temperature_tick(guidance, session, 1, _temperature_caption(212, None))
+    decisions.assert_not_awaited()
+    assert session.evidence_hits == 0
+    for index, wording in enumerate((
+        "Is my kettle display in Fahrenheit?",
+        "The recipe says 200 degrees Fahrenheit.",
+        "I want the kettle set to 200 degrees Fahrenheit.",
+        "My kettle is set to 200 degrees Fahrenheit.",
+        "Can you answer in Fahrenheit?",
+        "Someone said 'my kettle is in Fahrenheit'.",
+        "My kettle is not in Fahrenheit.",
+        "My kettle is in Fahrenheit, not Fahrenheit.",
+        "Fahrenheit",
+        "My kettle is in Kelvin.",
+    )):
+        assert await _temperature_foreground_turn(foreground, wording, f"unrelated-{index}") == "I can help."
+        assert session._instrument_unit is None
+    query = "My kettle display is in Fahrenheit."
+    assert "use Fahrenheit" in await _temperature_foreground_turn(foreground, query, "declared-f")
+    await _temperature_foreground_turn(foreground, "Is it hot enough?", "follow-up")
+    messages = foreground._llm.chat.await_args.args[0]
+    assert json.loads(messages[-1].content)["state"]["instrument_unit"] == "fahrenheit"
+    assert session._instrument_unit.turn_id == "declared-f"
+    assert session._instrument_unit.text == query
+    decisions.assert_not_awaited()
+
+    for index, caption, hits in (
+        (2, _temperature_caption(212, "C"), 0),
+        (3, _temperature_caption(212, "W"), 0),
+        (4, _temperature_caption(210, "°"), 1),
+        (4, _temperature_caption(210, "°"), 1),
+        (5, _temperature_caption(None, None), 1),
+        (6, _temperature_caption(210, None), 2),
+    ):
+        await _temperature_tick(guidance, session, index, caption)
+        assert session.evidence_hits == hits
+        assert guidance.store.step_complete(session) == (hits == 2)
+    assert decisions.await_count == 3
+    assert session.step_id == "heat_water"
+    advance = guidance.active_tools("active").get("workflow__advance")
+    await _temperature_foreground_turn(foreground, "My kettle displays Celsius, not Fahrenheit.", "revised")
+    assert session.evidence_hits == 0
+    assert "not complete" in (await advance.execute(AdvanceRequest())).message
+    assert not any("meets the brewing target" in notice for notice in guidance.store.drain_notices(session))
+    for position in (7, 8):
+        await _temperature_tick(guidance, session, position, _temperature_caption(93, "C"))
+    assert decisions.await_count == 5
+    await advance.execute(AdvanceRequest())
+    assert session.step_id == "start_steeping"
+    assert session._instrument_unit is None
+
+
+async def test_late_temperature_unit_decision_cannot_credit_a_corrected_declaration() -> None:
+    foreground = _foreground_for_route_test("shared", step_id="heat_water")
+    guidance = foreground._guidance
+    guidance._current_frame = SimpleNamespace(execute=AsyncMock())
+    session = guidance.store.get("active")
+    assert "use Fahrenheit" in await _temperature_foreground_turn(
+        foreground, "My kettle displays Fahrenheit.", "first"
+    )
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def classify(*_args, **_kwargs):
+        started.set()
+        await release.wait()
+        return _temperature_unit_decision("absent")
+
+    guidance._decisions = SimpleNamespace(decide=AsyncMock(side_effect=classify))
+    pending = asyncio.create_task(_temperature_tick(guidance, session, 1, _temperature_caption(210, "°")))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    try:
+        response = await asyncio.wait_for(
+            _temperature_foreground_turn(foreground, "My kettle displays Celsius.", "correction"),
+            timeout=2,
+        )
+        assert "use Celsius" in response
+    finally:
+        release.set()
+        await pending
+    assert session.evidence_hits == 0
+    assert session.state["heating_started"] is False
+    await _temperature_tick(guidance, session, 2, _temperature_caption(210, None))
+    assert session.evidence_hits == 1
+    guidance._decisions.decide.assert_awaited_once()
+
+
+async def test_failed_temperature_unit_decision_does_not_use_the_declaration() -> None:
+    foreground = _foreground_for_route_test("shared", step_id="heat_water")
+    guidance = foreground._guidance
+    guidance._current_frame = SimpleNamespace(execute=AsyncMock())
+    session = guidance.store.get("active")
+    assert "use Fahrenheit" in await _temperature_foreground_turn(
+        foreground, "My kettle displays Fahrenheit.", "first"
+    )
+    guidance._decisions = SimpleNamespace(decide=AsyncMock(side_effect=RuntimeError("Clef unavailable")))
+    with pytest.raises(RuntimeError, match="Clef unavailable"):
+        await _temperature_tick(guidance, session, 1, _temperature_caption(210, "W"))
+    assert session.evidence_hits == 0
+    assert session.state["heating_started"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ("correction", "skip", "reset"))
+async def test_pending_temperature_transcription_cannot_survive_context_change(change) -> None:
+    foreground = _foreground_for_route_test("shared", step_id="heat_water")
+    foreground._llm.chat = AsyncMock(return_value=ChatResponse("I can help.", None, [], "stop", {}))
+    guidance = foreground._guidance
+    guidance._current_frame = SimpleNamespace(execute=AsyncMock())
+    session = guidance.store.get("active")
+    await _temperature_foreground_turn(foreground, "My thermometer is in Fahrenheit.", "first")
+    await _temperature_tick(guidance, session, 1, _temperature_caption(212, None))
+    assert session.evidence_hits == 1
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def transcribe(*_args, **_kwargs):
+        started.set()
+        await release.wait()
+        return _temperature_caption(212, None)
+
+    guidance._image_query._read_temperature.side_effect = transcribe
+    pending = asyncio.create_task(
+        _temperature_tick(guidance, session, 2, _temperature_caption(212, None))
+    )
+    await asyncio.wait_for(started.wait(), timeout=2)
+    tools = guidance.active_tools("active")
+    if change == "correction":
+        wording = "Correction, my thermometer display is Celsius, not Fahrenheit."
+        assert "use Celsius" in await _temperature_foreground_turn(foreground, wording, "correction")
+    elif change == "skip":
+        await tools.get("workflow__advance").execute(AdvanceRequest(skip=True))
+    else:
+        await tools.get("workflow__reset").execute(EmptyRequest())
+    release.set()
+    await pending
+    assert session.evidence_hits == 0
+    assert session.state["heating_started"] is False
+    if change == "correction":
+        guidance._image_query._read_temperature.side_effect = None
+        await _temperature_tick(guidance, session, 3, _temperature_caption(100, None))
+        assert session.evidence_hits == 1
+        await _temperature_foreground_turn(foreground, "My thermometer reads Celsius.", "same")
+        assert session.evidence_hits == 1
+    else:
+        assert session._instrument_unit is None
+
+
+@pytest.mark.asyncio
+async def test_renamed_heat_step_uses_native_verifier_and_configured_view_question(tmp_path: Path) -> None:
+    raw = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    heat = next(step for step in raw["steps"] if step["id"] == "heat_water")
+    heat["id"] = "reach_brew_target"
+    for step in raw["steps"]:
+        if step.get("next") == "heat_water":
+            step["next"] = heat["id"]
+    identify = next(step for step in raw["steps"] if step["id"] == "identify")
+    identify["id"] = "heat_water"
+    identify["complete_when"]["heating_started"] = False
+    raw["task"]["start_step"] = identify["id"]
+    question = "Transcribe the display as a JSON object with value and unit."
+    heat["trigger"]["arguments"]["question"] = question
+    heat["complete_when"]["water_filled"] = True
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    foreground = _foreground_for_route_test("shared", step_id=identify["id"], workflow_path=path)
+    foreground._llm.chat = AsyncMock(return_value=ChatResponse("I can help.", None, [], "stop", {}))
+    guidance = foreground._guidance
+    guidance._current_frame = SimpleNamespace(execute=AsyncMock())
+    guidance._image_query.execute = AsyncMock()
+    guidance._llm.chat = AsyncMock(return_value=_commit_response({}, evidence="unknown"))
+    decide = AsyncMock(side_effect=AssertionError("heat must not call Clef"))
+    guidance._decisions = SimpleNamespace(decide=decide)
+    session = guidance.store.get("active")
+    utterance = "The kettle displays Celsius."
+    assert await _temperature_foreground_turn(foreground, utterance, "identify-unit") == "I can help."
+    assert session._instrument_unit is None
+    await _temperature_tick(guidance, session, 1, ImageQueryResult(text="Unclear package"))
+    guidance._llm.chat.assert_awaited_once()
+    guidance._llm.chat.reset_mock()
+    _activate_test_step(guidance, heat["id"])
+    assert "use Celsius" in await _temperature_foreground_turn(foreground, utterance, "heat-unit")
+    valid = _temperature_caption(93, None)
+    session.state["water_filled"] = False
+    await _temperature_tick(guidance, session, 1, valid)
+    assert session.evidence_hits == 0
+    assert session.state["heating_started"] is False
+    assert session.state["water_filled"] is False
+    session.state["water_filled"] = True
+    await _temperature_tick(guidance, session, 2, valid)
+    assert session.evidence_hits == 1
+    for position, malformed in enumerate((
+        "The display reads 100°C.",
+        '```json\n{"value": 100, "unit": "°C"}\n```',
+        '{"value": 100, "unit": "C", "role": "current"}',
+        '{"value": "100", "unit": "C"}',
+    ), 3):
+        await _temperature_tick(guidance, session, position, ImageQueryResult(text=malformed))
+        assert session.evidence_hits == 1
+        assert not guidance.store.step_complete(session)
+    await _temperature_tick(guidance, session, 7, valid)
+    assert guidance.store.step_complete(session)
+    assert guidance._image_query._read_temperature.await_args.args[0].query == question
+    guidance._llm.chat.assert_not_awaited()
+    decide.assert_not_awaited()
+    advance = guidance.active_tools("active").get("workflow__advance")
+    await advance.execute(AdvanceRequest())
+    assert session._instrument_unit is None
+    assert session.step_id == "start_steeping"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "error"),
+    [
+        ({"complete_when": {"heating_started": False}}, "heating_started"),
+        ({"writes": []}, "heating_started"),
+        ({"trigger": {"function": "clock__timer", "interval_s": 2}}, "current_view"),
+    ],
+)
+def test_heat_step_rejects_incompatible_configuration(tmp_path: Path, overrides, error) -> None:
+    raw = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    heat = next(step for step in raw["steps"] if step["id"] == "heat_water")
+    heat.update(overrides)
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        load_workflow(path)
+
+
+@pytest.mark.asyncio
+async def test_temperature_mode_honors_configured_evidence_count(tmp_path: Path) -> None:
+    raw = yaml.safe_load((_SAMPLE / "yaml/workflow.yaml").read_text())
+    heat = next(step for step in raw["steps"] if step["id"] == "heat_water")
+    heat["evidence"]["consecutive"] = 1
+    path = tmp_path / "workflow.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    guidance = GuidanceAgent(
+        workflow=load_workflow(path),
+        llm=SimpleNamespace(),
+        current_frame=SimpleNamespace(execute=AsyncMock()),
+        image_query=SimpleNamespace(_read_temperature=AsyncMock()),
+        rag=SimpleNamespace(),
+    )
+    guidance._decisions = SimpleNamespace(decide=AsyncMock(return_value=_temperature_unit_decision("celsius")))
+    _activate_test_step(guidance, "heat_water")
+    session = guidance.store.get("active")
+    await _temperature_tick(guidance, session, 1, _temperature_caption(93, "C"))
+    assert guidance.store.step_complete(session)
+
+
+@pytest.mark.asyncio
+async def test_heat_skip_leaves_temperature_unverified() -> None:
+    guidance = GuidanceAgent(
+        workflow=load_workflow(_SAMPLE / "yaml/workflow.yaml"),
+        llm=SimpleNamespace(),  # type: ignore[arg-type]
+        current_frame=SimpleNamespace(),  # type: ignore[arg-type]
+        image_query=SimpleNamespace(),  # type: ignore[arg-type]
+        rag=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    session = guidance.store.get("participant-skip-temperature")
+    guidance.store.start(session)
+    guidance.store.advance(session, skip=True)
+    guidance.store.advance(session, skip=True)
+    tools = guidance.active_tools(session.participant_id)
+    assert tools is not None
+    advance = tools.get("workflow__advance")
+    assert advance is not None
+
+    result = await advance.execute(AdvanceRequest(skip=True))
+
+    assert session.step_id == "start_steeping"
+    assert not session.state["heating_started"]
+    assert "I skipped the temperature check" in result.message
 
 
 def _commit_response(
@@ -1038,102 +1555,28 @@ async def test_observation_eval_validates_extra_proposals_without_executing_them
 
 
 @pytest.mark.asyncio
-async def test_heating_uses_two_positive_llm_judgments() -> None:
-    class Llm:
-        async def chat(self, messages, **_kwargs):
-            caption = json.loads(messages[-1].content)["observation"]
-            supported = caption.startswith("Current display")
-            unknown = "unclear" in caption or "No current reading" in caption
-            return _commit_response(
-                {"heating_started": True} if supported else {},
-                evidence="unknown" if unknown else "rejected",
-            )
-
-    guidance = _guidance_for_observation(Llm())
-    session = guidance.store.get("participant-heating-judgment")
-    guidance.store.start(session)
-    guidance.store.advance(session, skip=True)
-    guidance.store.advance(session, skip=True)
-
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "No current reading is visible; the printed target is 93 Celsius.",
-    )
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "Current display reads 55 degrees Celsius.",
-    )
-    assert session.state["heating_started"] is False
-
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "The display shows 58, but its unit is unclear.",
-    )
-    await _observe_caption(
-        guidance,
-        session.participant_id,
-        "Current display reads 56 degrees Celsius.",
-    )
-    assert session.state["heating_started"] is True
-
-
-@pytest.mark.asyncio
-async def test_heating_clear_negative_resets_positive_judgment() -> None:
-    class Llm:
-        async def chat(self, messages, **_kwargs):
-            caption = json.loads(messages[-1].content)["observation"]
-            supported = "above fifty" in caption
-            return _commit_response(
-                {"heating_started": True} if supported else {},
-            )
-
-    guidance = _guidance_for_observation(Llm())
-    session = guidance.store.get("participant-heating-reset")
-    guidance.store.start(session)
-    guidance.store.advance(session, skip=True)
-    guidance.store.advance(session, skip=True)
-
-    await _observe_caption(guidance, session.participant_id, "Reading above fifty.")
-    await _observe_caption(guidance, session.participant_id, "Reading is forty.")
-    await _observe_caption(guidance, session.participant_id, "Reading above fifty.")
-    assert session.state["heating_started"] is False
-
-    await _observe_caption(guidance, session.participant_id, "Reading above fifty.")
-    assert session.state["heating_started"] is True
-
-
-@pytest.mark.asyncio
 async def test_malformed_commit_preserves_positive_judgment() -> None:
-    responses = iter(
-        (
-            _commit_response({"heating_started": True}),
-            _commit_response({"not_writable": True}),
-            _commit_response({"heating_started": True}),
-        )
-    )
-
-    class Llm:
-        async def chat(self, _messages, **_kwargs):
-            return next(responses)
-
-    guidance = _guidance_for_observation(Llm())
+    llm = SimpleNamespace(chat=AsyncMock(side_effect=[
+        _commit_response({"not_writable": True}),
+        _commit_response({
+            "tea_name": "Example Green Tea",
+            "target_temperature_c": 80,
+            "steep_duration_s": 120,
+            "guidance_source": "package",
+            "tea_ready": True,
+        }),
+    ]))
+    guidance = _guidance_for_observation(llm)
     session = guidance.store.get("participant-malformed-commit")
     guidance.store.start(session)
-    guidance.store.advance(session, skip=True)
-    guidance.store.advance(session, skip=True)
-
-    await _observe_caption(guidance, session.participant_id, "Reading above fifty.")
-    assert session.evidence_hits == 1
+    guidance.store.observe(session, "accepted")
 
     await _observe_caption(guidance, session.participant_id, "Malformed judgment.")
     assert session.evidence_hits == 1
-    assert session.state["heating_started"] is False
+    assert not guidance.store.step_complete(session)
 
-    await _observe_caption(guidance, session.participant_id, "Reading above fifty.")
-    assert session.state["heating_started"] is True
+    await _observe_caption(guidance, session.participant_id, "Example Green Tea. Brew at 80°C for 2 minutes.")
+    assert guidance.store.step_complete(session)
 
 
 @pytest.mark.parametrize("copy_recipe", [False, True])
@@ -1776,7 +2219,8 @@ async def test_current_view_tool_recovers_only_camera_unavailability(error_type)
         raise error
 
     frames = Tool("camera_failure", "Select a frame.", CurrentFrameRequest, ImageFrame, fail)
-    tool = participant_current_view_tool("alice", frames, None)  # type: ignore[arg-type]
+    query = SimpleNamespace(execute=AsyncMock())
+    tool = participant_current_view_tool("alice", frames, query)  # type: ignore[arg-type]
     if error_type is FrameUnavailable:
         result = await tool.execute(CurrentViewRequest(question="Visible?"))
         assert not result.available and "camera failed" in result.text
@@ -1784,6 +2228,7 @@ async def test_current_view_tool_recovers_only_camera_unavailability(error_type)
         with pytest.raises(error_type) as raised:
             await tool.execute(CurrentViewRequest(question="Visible?"))
         assert raised.value is error
+    query.execute.assert_not_awaited()
 
 
 @pytest.mark.parametrize("error_type", [FrameUnavailable, ValueError, TypeError, RuntimeError])
@@ -2597,13 +3042,14 @@ def _foreground_for_route_test(
     prompt: str,
     *,
     step_id: str = "fill_water",
+    workflow_path: Path | None = None,
 ) -> ForegroundAgent:
-    workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
+    workflow = load_workflow(workflow_path or _SAMPLE / "yaml/workflow.yaml")
     guidance = GuidanceAgent(
         workflow=workflow,
         llm=SimpleNamespace(),  # type: ignore[arg-type]
         current_frame=SimpleNamespace(),  # type: ignore[arg-type]
-        image_query=SimpleNamespace(),  # type: ignore[arg-type]
+        image_query=SimpleNamespace(_read_temperature=AsyncMock()),
         rag=SimpleNamespace(),  # type: ignore[arg-type]
     )
     _activate_test_step(guidance, step_id)

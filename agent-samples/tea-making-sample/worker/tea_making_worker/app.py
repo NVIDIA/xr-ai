@@ -23,7 +23,6 @@ from xr_ai_models import (
 )
 from xr_ai_runtime import AgentRuntime
 from xr_ai_tools.rag import RAGTools
-from xr_ai_tools.vision import ImageQueryTool
 from xr_ai_voice import HubVoiceTransport, VadConfig, VoiceAgent, llm_update_combiner
 from xr_ai_voicegate import load_voice_gate_config
 from xr_ai_web_events import WebEventsAgent
@@ -47,6 +46,7 @@ from .transcript import TranscriptAgent
 from .video_log import VideoLogAgent
 from .web_events import TeaWebEventsAgent
 from .workflow import GuidanceAgent
+from .workflow_tools import _TeaImageQueryTool
 
 _CLIENT_TEXT_TOPIC = "agent.response"
 _CURRENT_VIEW_PROMPT = (
@@ -128,6 +128,9 @@ async def _run_worker(
     decisions: DecisionService | None,
     ready_file: Path | None,
 ) -> None:
+    has_temperature = any(step.agent.mode == "temperature" for step in workflow.steps.values())
+    if has_temperature and models.vlm("vlm").adapter.capabilities.get("json_schema") is not True:
+        raise ValueError("temperature mode requires the 'vlm' model to declare json_schema support")
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     llm = make_llm(models, "llm")
     vlm = make_vlm(models, "vlm")
@@ -196,7 +199,7 @@ async def _run_worker(
             workflow=workflow,
             llm=llm,
             current_frame=images.get_current_frame,
-            image_query=ImageQueryTool(
+            image_query=_TeaImageQueryTool(
                 images=images.images,
                 vlm=vlm,
                 system_prompt=_CURRENT_VIEW_PROMPT,
