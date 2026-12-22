@@ -549,6 +549,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `urllib3>=2.8.0`
   - `anyio>=4.0`
   - `pocket-tts==4.0.1`
+  - `tokenizers>=0.21,<1.0`
   - `torch>=2.5.0`
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
