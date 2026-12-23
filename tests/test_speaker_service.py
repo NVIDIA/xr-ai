@@ -8,21 +8,20 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import socket
-import sys
 import threading
 from dataclasses import asdict
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
+import httpx
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 from speaker_stt import __main__ as service
 from speaker_stt import _inference
 from starlette.websockets import WebSocketDisconnect
 from websockets.asyncio.client import connect
 from xr_ai_voicegate._speaker import _SpeakerConfig
+
+from _helpers_subprocess import pick_free_port
 
 _CFG = {
     "host": "127.0.0.1",
@@ -430,65 +429,29 @@ async def test_invalid_capacity_fails_before_model_loading_or_readiness(tmp_path
 
 @pytest.mark.asyncio
 async def test_model_environment_precedence_and_readiness_cleanup(tmp_path, monkeypatch):
-    loads = []
-    listeners = []
     monkeypatch.setenv("HF_HOME", "operator-hf")
     monkeypatch.setenv("HF_XET_HIGH_PERFORMANCE", "0")
     monkeypatch.delenv("NEMO_CACHE_DIR", raising=False)
-    monkeypatch.setattr(service, "_reuse", lambda *_args: asyncio.sleep(0, result=False))
-    def load(cfg):
-        assert listeners, "model loading precedes listener ownership"
-        loads.append(cfg)
-        return _models()
+
+    cache = tmp_path / "models"
+    ready = tmp_path / "ready"
+
+    def load(_cfg):
+        assert os.environ["HF_HOME"] == "operator-hf"
+        assert os.environ["HF_XET_HIGH_PERFORMANCE"] == "0"
+        assert os.environ["NEMO_CACHE_DIR"] == str(cache / "nemo")
+        assert not ready.exists()
+        raise RuntimeError("model load failed")
 
     monkeypatch.setattr(_inference, "_Models", load)
-
-    class Listener:
-        def close(self):
-            pass
-
-    def listener(_cfg):
-        owned = Listener()
-        listeners.append(owned)
-        return owned
-
-    monkeypatch.setattr(service, "_listener", listener)
-    ready = tmp_path / "ready"
-    observed = []
-
-    class Config:
-        def __init__(self, app, **_kwargs):
-            self.app = app
-
-    class UvicornServer:
-        def __init__(self, config):
-            self.config = config
-
-        async def serve(self, *, sockets):
-            observed.extend(sockets)
-            async with self.config.app.router.lifespan_context(self.config.app):
-                assert ready.exists()
-
-    import uvicorn
-
-    monkeypatch.setattr(uvicorn, "Config", Config)
-    monkeypatch.setattr(uvicorn, "Server", UvicornServer)
-    cache = tmp_path / "models"
-    await service._serve({**_CFG, "model_cache": str(cache)}, ready)
-
-    assert len(loads) == 1 and len(observed) == 1
-    assert os.environ["HF_HOME"] == "operator-hf"
-    assert os.environ["HF_XET_HIGH_PERFORMANCE"] == "0"
-    assert os.environ["NEMO_CACHE_DIR"] == str((cache / "nemo").resolve())
+    with pytest.raises(RuntimeError, match="model load failed"):
+        await service._serve({**_CFG, "port": pick_free_port(), "model_cache": str(cache)}, ready)
     assert not ready.exists()
 
 
 @pytest.mark.asyncio
 async def test_real_loopback_server_exchanges_ordered_pcm(tmp_path, monkeypatch):
-    probe = socket.socket()
-    probe.bind(("127.0.0.1", 0))
-    port = probe.getsockname()[1]
-    probe.close()
+    port = pick_free_port()
 
     monkeypatch.setattr(_inference, "_Models", lambda _cfg: _models())
     cfg = {
@@ -502,16 +465,9 @@ async def test_real_loopback_server_exchanges_ordered_pcm(tmp_path, monkeypatch)
         async with asyncio.timeout(5):
             while not ready.exists():
                 await asyncio.sleep(0.01)
-        status = await service._status(f"http://127.0.0.1:{port}")
-        assert status == service._identity(cfg)
-        monkeypatch.setenv(service._READY_PROCESS_MAY_EXIT_ENV, "1")
-        reused_ready = tmp_path / "reused.ready"
-        monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (os.getpid(), True, True))
-        monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: True)
-        assert await service._reuse(cfg, reused_ready)
-        assert reused_ready.exists()
-        with pytest.raises(RuntimeError, match="configuration changed"):
-            await service._reuse({**cfg, "precision": "float32"}, tmp_path / "changed.ready")
+        async with httpx.AsyncClient(trust_env=False) as client:
+            response = await client.get(f"http://127.0.0.1:{port}/health")
+            assert response.json() == service._identity(cfg)
         uri = f"ws://127.0.0.1:{port}{service._STREAM_PATH}"
         async with connect(uri) as websocket:
             await websocket.send(json.dumps(_opening(audio_origin_us=123)))
@@ -525,123 +481,6 @@ async def test_real_loopback_server_exchanges_ordered_pcm(tmp_path, monkeypatch)
             }
     finally:
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        with pytest.raises(asyncio.CancelledError):
+            await task
     assert not ready.exists()
-
-
-def test_wrapper_execs_owned_listener_with_configured_port(tmp_path, monkeypatch):
-    config = tmp_path / "speaker.yaml"
-    config.write_text(yaml.safe_dump({**_CFG, "port": 8123, "model_cache": "models"}))
-    monkeypatch.setattr(service, "setup_logging", lambda *_args: None)
-    monkeypatch.setattr(sys, "argv", ["speaker_stt", "--config", str(config)])
-    monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (None, True, False))
-    captured = {}
-
-    class Executed(Exception):
-        pass
-
-    def execvpe(executable, argv, env):
-        captured.update(executable=executable, argv=argv, env=env)
-        raise Executed
-
-    monkeypatch.setattr(service.os, "execvpe", execvpe)
-    with pytest.raises(Executed):
-        service._run()
-
-    assert captured["executable"] == sys.executable
-    assert captured["argv"][-2:] == ["--config", str(config)]
-    assert captured["env"]["XR_AI_VLLM_MANAGED"] == "1"
-    assert captured["env"]["XR_AI_VLLM_PORT"] == "8123"
-    assert service._READY_PROCESS_MAY_EXIT_ENV not in captured["env"]
-
-
-def test_persistent_reuse_returns_before_exec_or_clearing_launcher_flag(tmp_path, monkeypatch):
-    config = tmp_path / "speaker.yaml"
-    cfg = {**_CFG, "model_cache": str(tmp_path / "models")}
-    config.write_text(yaml.safe_dump(cfg))
-    ready = tmp_path / "ready"
-    monkeypatch.setattr(sys, "argv", ["speaker_stt", "--config", str(config), "--ready-file", str(ready)])
-    monkeypatch.setenv(service._READY_PROCESS_MAY_EXIT_ENV, "1")
-    monkeypatch.setattr(service, "setup_logging", lambda *_args: None)
-    monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (123, True, True))
-    monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(service, "_status", AsyncMock(return_value=service._identity(cfg)))
-    watcher = AsyncMock()
-    monkeypatch.setattr(service, "_watch_reused", watcher)
-    monkeypatch.setattr(service.os, "execvpe", lambda *_args: pytest.fail("reused service was exec'd"))
-    service._run()
-    assert ready.exists() and os.environ[service._READY_PROCESS_MAY_EXIT_ENV] == "1"
-    watcher.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("inspection,marked,error", [
-    ((None, False, False), False, "cannot inspect"),
-    ((None, True, True), False, "cannot inspect"),
-    ((123, True, True), False, "unmanaged listener"),
-])
-async def test_reuse_requires_verified_managed_listener_before_http_probe(monkeypatch, inspection, marked, error):
-    status = AsyncMock()
-    monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: inspection)
-    monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: marked)
-    monkeypatch.setattr(service, "_status", status)
-    with pytest.raises(RuntimeError, match=error):
-        await service._reuse(_CFG, None)
-    status.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_owned_warming_listener_does_not_allocate_another_model(monkeypatch):
-    monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (123, True, True))
-    monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(service, "_status", AsyncMock(return_value=None))
-    with pytest.raises(RuntimeError, match="not ready"):
-        await service._reuse(_CFG, None)
-
-
-@pytest.mark.asyncio
-async def test_reuse_detects_listener_replacement_during_health_probe(monkeypatch):
-    pids = iter([123, 456])
-    monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (next(pids), True, True))
-    monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(service, "_status", AsyncMock(return_value=service._identity(_CFG)))
-    with pytest.raises(RuntimeError, match="changed during inspection"):
-        await service._reuse(_CFG, None)
-
-
-def test_status_refuses_foreign_or_old_protocol_endpoint(monkeypatch):
-    class Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            pass
-
-    monkeypatch.setattr(service.urllib.request, "urlopen", lambda *_args, **_kwargs: Response())
-    for identity in (
-        {"service": "foreign", "protocol": service._PROTOCOL},
-        {"service": service._SERVICE, "protocol": service._PROTOCOL - 1},
-    ):
-        monkeypatch.setattr(service.json, "load", lambda _response, value=identity: value)
-        with pytest.raises(RuntimeError, match="incompatible"):
-            service._blocking_status("http://127.0.0.1:8102")
-
-
-@pytest.mark.asyncio
-async def test_reuse_watcher_requires_three_consecutive_status_failures(monkeypatch):
-    expected = {"service": service._SERVICE, "protocol": service._PROTOCOL, "fingerprint": "same"}
-    responses = iter([None, None, expected, None, None, None])
-    calls = []
-
-    async def status(base_url):
-        calls.append(base_url)
-        return next(responses)
-
-    async def no_sleep(_seconds):
-        pass
-
-    monkeypatch.setattr(service, "_status", status)
-    monkeypatch.setattr(service.asyncio, "sleep", no_sleep)
-    with pytest.raises(RuntimeError, match="no longer available"):
-        await service._watch_reused("http://127.0.0.1:8102", "same")
-    assert len(calls) == 6

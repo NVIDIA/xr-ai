@@ -14,28 +14,15 @@ changes.
 
 ## Existing services
 
-Each agent sample has a `model-servers/` convenience launcher that brings up
-only its required local inference servers. It waits for readiness and returns;
-the servers remain running while you start, stop, or develop the agent sample.
-These launchers are editable development presets. Applications can also use
-compatible services launched individually or independently operated endpoints.
-Refer to {doc}`deploying-with-nim` for external NIM endpoints.
+Each agent sample has a `model-servers/` convenience launcher that starts
+its required local inference servers and monitors them in the foreground.
+A port or Docker container name already in use causes startup to fail.
+Stop the existing service through its own launcher or ask its operator to
+release the address before retrying.
 
-Inspect the selected services' configured ports before invoking a model
-launcher. Server identities are shared across samples, but reuse checks differ:
-
-- **vLLM Docker:** reuse requires the expected container name and a matching
-  launch-configuration fingerprint. On the selected ports, startup can evict
-  other xr-ai containers and listeners, or recreate a changed container.
-- **Pocket TTS:** reuses a listener whose `/health` endpoint returns HTTP 200
-  and identifies Pocket TTS, without checking ownership or a
-  launch-configuration fingerprint.
-- **Speaker ASR:** requires an owned listener and matching service fingerprint.
-  An unmanaged listener or configuration mismatch stops startup; it does not
-  evict or recreate the existing service.
-
-Before launching against occupied ports, establish that services will be reused
-unchanged or obtain permission from their operator to replace them.
+Applications can also use compatible services launched individually or
+independently operated endpoints. Refer to {doc}`deploying-with-nim` for
+external NIM endpoints.
 
 ## Required local servers
 
@@ -44,197 +31,183 @@ unchanged or obtain permission from their operator to replace them.
 | Conversation example | Speaker ASR, Pocket TTS, Nemotron Omni, Cosmos VLM, Clef router |
 | Simple VLM (legacy) | speaker ASR, Pocket TTS, Cosmos VLM |
 | Lab instrument monitoring | Speaker ASR, TTS, Nemotron Omni, Cosmos VLM |
-| Tea making | Speaker ASR, TTS, Nemotron Omni, Nemotron embedding |
+| Tea making | Speaker ASR, TTS, Nemotron Omni, Clef router, Nemotron embedding |
 | XR render demo | Speaker ASR, TTS, Nemotron Omni, Cosmos VLM |
 | Procedure capture and guide | Batch STT, Pocket TTS, Nemotron Omni, Cosmos VLM |
 
 The conversation example uses Omni for language and Clef for turn routing.
 Tea making uses Omni for both language and vision; its RAG service needs
 embeddings. XR rendering uses one Omni server for its LLM roles and does not
-need embeddings. Hubs, workers, RAG, scene, and rendering processes remain in
-the agent launcher; the model launcher brings up inference servers only.
+need embeddings. The application runs its agent inline and manages its own
+Hub, RAG, scene, or other capability executables. The model launcher owns
+only the inference services it starts.
 
 The conversation example, Simple VLM, lab monitoring, tea making, and XR render
 workers require speaker ASR on port 8102. They do not contain a batch-STT model
 role or automatically fall back to the batch server on 8103. Procedure capture
 and guide uses batch STT on port 8103 with speaker selection disabled.
-For explicit batch speech, replace `speaker-stt` with `stt` in the sample's
-launcher service list and every selected hardware YAML, add the existing
-batch adapter under `models.stt` in the worker profile, and disable
+For explicit batch speech, replace the speaker process with a
+`stt_server` command. Replace the speaker section with a `stt_server` section
+in each hardware profile, add the existing batch adapter under `models.stt` in the worker profile, and disable
 `speaker.enabled` in the selected voice-gate YAML. To use automatic selection,
 retain both servers and a real batch client. Refer to
 {doc}`/reference/agent-sdk-voice` for backend policy.
 
 ## Start, develop, and stop
 
-The following commands use deprecated Simple VLM as a legacy worked example.
-For new voice-and-vision applications, start with
-{doc}`/reference/conversation-example`. Run the example commands from
-`agent-samples/simple-vlm-example/`:
+Use the Conversation sample to run the model stack and agent in separate
+terminals. Configure `HF_TOKEN` first. Refer to
+{doc}`/getting_started/credentials`. Follow the host setup in the {doc}`quickstart </getting_started/quickstart>`.
+From the repository root, start the model stack in the first terminal.
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers
-uv run simple_vlm_example
+cd agent-samples/conversation-example/model-servers
+uv run python main.py
 ```
 
-The first command downloads any missing weights, waits for healthy servers,
-and returns. Configure `HF_TOKEN` first; refer to
-{doc}`/getting_started/credentials`. Automatic GPU detection selects a bundled
-profile. To choose one explicitly, pass `--gpu-profile NAME` with the filename
-stem of a YAML file in the sample's `model-servers/yaml/` directory.
+`uv` prepares separate Python environments for the launcher
+and its selected services. The services download missing weights. The sample selects a bundled profile for the
+detected GPU. To choose a profile explicitly, pass `--gpu-profile NAME` with the
+profile filename without its `.yaml` suffix.
+Refer to {doc}`/reference/command-line` for each sample's command.
 
-Stopping or restarting the agent leaves models warm. Stop its model stack
-when finished:
+Wait for the launcher to report that every process is ready. Keep it running,
+then start the agent in a second terminal.
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers --stop
+cd agent-samples/conversation-example
+uv run python main.py
 ```
 
-Stop does not detect GPUs or require download credentials. Without an explicit
-profile it uses the selected services' shared default ports. If a hardware
-profile overrides ports, pass that same `--gpu-profile NAME` when stopping;
-this applies its port settings without inspecting the GPU. GPU placement and
-memory budgets do not affect cleanup. Refer to {doc}`/reference/command-line` for each sample's
-command. Each launcher has only `--stop` and `--gpu-profile`, besides help.
+Restart the agent as needed while the first terminal keeps the models loaded.
+When finished, press Ctrl+C in the agent terminal and then in the model
+terminal. A supervisor can send SIGTERM to the model launcher instead.
 
-If a later model fails to start, or startup is cancelled, servers that had
-signaled readiness when cleanup began stay running. Fix the failure and rerun
-the same model command to reuse them. If the fix changes a server that already
-started, run the model command with `--stop` first so the new settings take
-effect. You can also use `--stop` to clear retained servers. Unfinished Docker
-backend launches are stopped through their managed wrappers. Persistent
-pip-backend vLLM runs in a separate session and can keep loading after its
-wrapper is stopped; use `--stop` once it is listening to clear it.
+If a service fails or the launch is interrupted, the launcher shuts down
+every service it started, including services that already signaled readiness.
+Fix the reported error and rerun the model command. The downloaded weight
+cache remains available. For shutdown limits, refer to
+{ref}`model-server-lifecycle`.
 
-On startup failure, merged server YAML remains in a private `model-configs-*`
-directory under the existing run logs, at the paths printed in the failure
-summary. Successful startup removes those files. Credentials belong in the
-environment, not YAML; retained snapshots clear the supported inline `hf_token`
-field and never copy environment variables. Treat customized configurations
-and logs as private when sharing diagnostics.
+Keep credentials in the environment and review logs before sharing them.
 
 ## Switch samples or update the checkout
 
-Use this flow whenever the set of models or server settings changes:
-
-1. Stop the agent and run its model command with `--stop`, using the current
-   checkout and the profile that launched it.
+1. Stop the agent, then stop its foreground model launcher.
 2. Switch samples, update the checkout, or edit the server configuration.
-3. Run the destination sample's model launcher, wait for readiness, and start
-   the agent.
+3. Start the destination model launcher, wait for readiness, and start the
+   agent in a second terminal.
 
-The downloaded weight cache is retained. You can restart the agent repeatedly
-without stopping models while its server configuration stays the same.
+Samples commonly use the same ports and Docker container names. Run one
+local sample model stack at a time unless you configure distinct resources.
+When upgrading from a checkout that kept services running after the model
+launcher returned, use the old checkout's stop command before updating.
+Refer to {ref}`foreground-model-server-migration`.
 
-These stacks use common ports and server identities. They are intended for
-one local sample stack at a time. Stopping a stack also stops recognized
-services on its configured ports if another sample or manual invocation
-started them; `--stop` cannot selectively stop only services started by the
-latest invocation. Always stop the source stack before switching so unused
-models release memory. If any affected service predates your run, obtain its
-operator's authorization before that whole-stack shutdown and switch.
-Starting a stack does not stop services outside its selection.
+## Select services in your application
 
-Launchers read the current configuration; they do not keep a launch history
-or reconcile every older checkout. If you already switched, use the previous
-checkout's stop command and configuration before starting the new stack.
-This explicit workflow is the supported way to apply upgrades and config
-edits. Changes to a convenience preset do not require backward-compatible
-launch plans or migration machinery for old running servers. Existing service
-ownership checks still refuse to stop unknown listeners. Refer to
-{doc}`/components/ai-services` for runtime persistence and cleanup details.
+Install the executables your application needs. A service can live in a
+separate virtual environment, particularly when model runtimes require
+different versions of PyTorch. Pass the absolute executable path to select
+that environment. For built-in services, use the matching path function,
+such as `xr_ai_services.vlm_server()`, in a checkout or bundle that contains
+the executable. The launcher never searches `PATH`. Run
+`services/vlm-server/bin/vlm_server --help` from the root to prepare just
+that service and inspect its options. The launcher starts
+commands directly and waits for readiness in the order you declare.
 
-## Developer sample API
+```python
+import asyncio
+from pathlib import Path
 
-Model-server samples call the public
-{py:func}`xr_ai_model_server_stack.run_model_stack` entry point. Their code
-owns argument parsing, the base directory, and the list of required local
-servers. Configuration composition and process management remain inside the
-utility; sample code imports only public XR AI APIs.
+from xr_ai_launcher import Process, run_stack
 
-## Configuration layers
 
-| Layer | Location | Responsibility |
-|---|---|---|
-| Service defaults | `services/<service>/<entry>.yaml` | Models, images, ports, cache paths, and common runtime settings |
-| Sample GPU profile | `agent-samples/<sample>/model-servers/yaml/<gpu-profile>.yaml` | Placement, memory budgets, concurrency, and workload overrides for that sample |
-| Model selection | `agent-samples/<sample>/model-servers/main.py` | Explicit list of required local servers |
-| Consumer profile | `agent-samples/<sample>/yaml/models*.json` | Client adapters and endpoints used by workers and capability services |
-
-The launcher combines each server's service defaults with its entry in the
-selected sample GPU profile. Sample values replace whole top-level fields;
-there is no recursive inheritance. For example, a `hf_overrides` mapping
-replaces the shared mapping entirely. Every selected server must have a
-mapping in the profile, including `{}` if no overrides are needed.
-
-The resulting complete YAML files are temporary startup inputs to the existing
-service commands. Cache paths in service defaults resolve relative to the service
-YAML; a sample `model_cache` override resolves relative to that sample profile.
-The helper makes those paths absolute before launching services. Other relative
-path settings must be supplied as absolute paths when added to an override.
-Refer to {doc}`/reference/configuration` for the checked-in YAML and comments.
-
-## Tune a sample and hardware combination
-
-Edit the sample's GPU profile rather than copying complete server YAML files.
-For example, this entry places Cosmos on GPU 0 with an explicit cache:
-
-```yaml
-vlm:
-  cuda_visible_devices: "0"
-  gpu_memory_utilization: 0.47
-  kv_cache_memory_bytes: 1610612736
-  max_model_len: 8192
-  enforce_eager: true
+async def start_models(profiles: Path, profile: str) -> None:
+    folder = profiles / profile
+    processes = [
+        Process("vision", "/opt/vision/bin/vlm_server", config=folder / "vision.yaml"),
+        Process("depth", ("/opt/depth/bin/serve-depth", "--device", "cuda"), config=folder / "depth.yaml"),
+    ]
+    async with run_stack(processes):
+        await asyncio.Future()
 ```
 
-`gpu_memory_utilization` controls vLLM's startup admission threshold. With
-explicit `kv_cache_memory_bytes`, the byte value sizes the cache independently;
-neither is a cap on total server memory. Embedding models retain a fractional
-memory budget. Place STT and TTS alongside the larger models deliberately.
+Call this coroutine from a foreground entry point that handles SIGINT and
+SIGTERM. Pass an absolute profiles directory owned by the application. Here
+`serve-depth` is an application-supplied executable. It accepts
+`--config <file>` and `--ready-file <path>`, creates the ready file once it
+can serve requests and stays in the foreground. It must stop its own workers
+and containers on shutdown or failed initialization. Leave externally
+managed endpoints out of this list. Refer to
+{doc}`/components/launcher-and-process-model` for the lifecycle contract.
 
-Context length, concurrency, image and video limits, and CUDA graph settings
-can also affect memory. Tune them with placement and cache size, accounting for
-all selected models and application processes; XR rendering also needs graphics
-memory. The initial per-sample overrides retain the former conservative stack
-budgets. Removing unused models leaves spare capacity rather than automatically
-increasing the remaining models' allocations.
+## Configure the model services
 
-To support custom hardware, copy the closest profile YAML within that sample,
-edit its server entries, and select its filename stem with `--gpu-profile NAME`.
-An explicit profile bypasses automatic selection; it does not establish that
-the models fit. Validate a cold start of the whole sample stack on the target
-hardware and inspect vLLM's reported token capacity and concurrency.
+Each sample keeps its profiles in `model-servers/yaml/<profile>.yaml`.
+Its `model-servers/main.py` declares the service paths and order. Each
+profile section uses the corresponding `Process.name` as its key. The
+sample chooses a compact
+hardware profile using GPU detection or `--gpu-profile`. For example,
+`model-servers/yaml/blackwell_96G.yaml` contains these
+settings.
 
-## Change a model or endpoint
+```yaml
+speaker_stt:
+  cuda_visible_devices: '0'
+pocket_tts_server:
+  cuda_visible_devices: '0'
+vlm_server:
+  gpu_memory_utilization: 0.23
+  kv_cache_memory_bytes: 1610612736
+  max_num_seqs: 4
+```
 
-Stop models before changing service defaults, sample overrides, or ports. A
-service default edit affects every sample and standalone launch that uses that server. Keep each
-consumer profile's model adapters and endpoints synchronized with the service.
-Consumer profiles do not need deployment ownership objects; the convenience
-launcher's explicit server list controls local startup and shutdown.
+The sample writes each nonempty section to a private temporary file. For
+example, Cosmos receives only the three fields under `vlm_server`. The
+section key is omitted from the file. An empty section such as
+`clef_server: {}` runs that service without `--config`. Temporary files
+remain available until the stack shuts down and are removed when startup
+fails or the launcher exits normally.
 
-For an independently operated or hosted model, start no local replacement:
-configure the corresponding role in the sample's consumer profile and launch
-the agent against that endpoint. If keeping some local models, edit the local
-launcher list and its GPU-profile entries to match. Refer to
-{doc}`/reference/agent-sdk-models` for adapters and credentials.
+The launcher inherits `CUDA_VISIBLE_DEVICES` unchanged. Configure device
+placement through service settings such as `cuda_visible_devices` where
+supported. The generic launcher passes the path through to the command. Each built-in
+model service reads its own `default.yaml`, replaces only the supplied
+top-level fields and validates the result. For a mapping such as
+`hf_overrides`, supply the whole mapping you want. A different model may
+require a different architecture override. The sample resolves an explicit
+relative `model_cache` beside the hardware profile before writing the
+temporary file, so its location is independent of the temporary directory.
+
+Customer applications can use separate files as in the Python example above,
+or choose their own profile format. A custom service decides how to read,
+combine and validate its settings. Keep credentials outside the profile.
+
+For a different workload, adjust placement, memory and concurrency in your
+application configuration. Check `cuda_visible_devices`, `gpu_memory_utilization`, explicit KV cache
+budgets and maximum context lengths against the **combined** memory footprint.
+Allow headroom for graphics on XR deployments. Validate a cold start on the
+target hardware. Keep workers' adapters and endpoints in `yaml/models.json`
+aligned with model identifiers and ports. Stop the old launchers before
+changing hardware profiles, ports or container names.
 
 ## Launch a service individually
 
-Service projects already expose commands accepting complete YAML via `--config`.
-For example, from the repository root:
-
 ```bash
-uv run --project services/vlm-server vlm_server \
-  --config services/vlm-server/vlm_server.yaml
+vlm_server
+# Or apply deployment-specific settings over the service defaults.
+vlm_server --config /etc/my-app/vision.yaml
 ```
 
-Standalone YAML under `services/` is intended for individual launch and can
-use more memory than a multi-model sample stack. A sample override file is
-partial and cannot be passed directly to a service command. For a manually
-assembled stack, provide complete service YAML and tune the aggregate GPU use.
-Refer to {doc}`/components/ai-services` for the service entry points and lifecycle.
+Each installed model service supplies its own `default.yaml`. Omit `--config`
+to use it unchanged. For example, a file containing just `port: 8190` changes
+the port while preserving all other default settings. The four vLLM services
+use Docker unless you explicitly set `vllm_backend: pip`. A standalone memory
+budget may need adjustment when running multiple models on one GPU.
+A relative `model_cache` resolves beside the supplied file. Without an explicit
+path installed wheels use `~/.cache/xr-ai/models` and editable source installs
+share the checkout's `models/` directory.
 
 (rag-embedding-health)=
 ## RAG embedding health

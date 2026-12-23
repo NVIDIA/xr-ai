@@ -5,8 +5,7 @@
 
 Stdlib-only by contract (see package docstring). ``yaml`` is imported
 function-locally in :func:`load_config` so ``import xr_ai_vllm`` stays
-dependency-free for the orchestrator ``--stop`` path, which declares no
-pyyaml.
+dependency-free until a service loads YAML.
 """
 from __future__ import annotations
 
@@ -55,24 +54,39 @@ def load_config(argv: list[str] | None = None) -> tuple[dict, Path, Path | None]
     Reconfigures stdout/stderr to line-buffered so logs flush under the
     launcher's piped stdout. Returns ``(cfg, yaml_dir, ready_file)``;
     ``yaml_dir`` is the config's directory (cwd when no config is given),
-    used as the base for relative paths like ``model_cache``.
+    used as the base for relative paths like ``model_cache``. With no file,
+    this helper returns an empty mapping. Built-in model entry points apply
+    their packaged defaults in their own configuration loaders.
+
+    Raises:
+        SystemExit: Help was requested, an unknown or abbreviated option
+            was passed, or the selected YAML could not be read as a mapping.
     """
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config", type=Path, default=None)
+    p = argparse.ArgumentParser(allow_abbrev=False)
+    p.add_argument(
+        "--config", type=Path, default=None,
+        help="Service YAML file. The default backend is Docker. Set vllm_backend: pip to use the local vLLM CLI.",
+    )
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args(argv)
+    ns = p.parse_args(argv)
 
     cfg: dict = {}
     yaml_dir = Path.cwd()
-    if ns.config and ns.config.exists():
+    if ns.config is not None:
         import yaml
 
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
+        try:
+            data = yaml.safe_load(ns.config.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as exc:
+            p.error(f"could not read config {ns.config}: {exc}")
+        if data is not None and not isinstance(data, dict):
+            p.error(f"config {ns.config} must contain a YAML mapping")
+        if data is not None:
+            cfg = data
 
     return cfg, yaml_dir, ns.ready_file
 

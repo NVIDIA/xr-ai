@@ -415,6 +415,5 @@ def test_loader_coerces_extra_sans(
 
     cfg_file = tmp_path / "device_io_hub.yaml"
     cfg_file.write_text("api_key: devkey\napi_secret: secret\n" + yaml_value + "\n")
-    monkeypatch.setattr("sys.argv", ["prog", "--config", str(cfg_file)])
 
-    assert load_config().web_server_extra_sans == expected
+    assert load_config(cfg_file).web_server_extra_sans == expected

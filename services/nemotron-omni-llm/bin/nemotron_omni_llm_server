@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+project=${0%/*}/..
+exec python3 -I -B "$project/../launch_service.py" "$project" nemotron_omni_llm_server "$@"

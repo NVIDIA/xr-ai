@@ -33,17 +33,14 @@ from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent
 
 _REPO = Path(__file__).resolve().parents[1]
 _SAMPLE = _REPO / "agent-samples" / "lab-instrument-monitoring"
-_WORKER = _SAMPLE / "worker"
-sys.path.insert(0, str(_WORKER))
+sys.path.insert(0, str(_SAMPLE))
 
 _LAUNCHER = run_path(str(_SAMPLE / "main.py"))
-_build_processes = _LAUNCHER["_build_processes"]
-_materialize_worker_config = _LAUNCHER["_materialize_worker_config"]
-_parser = _LAUNCHER["_parser"]
+parse_args = _LAUNCHER["parse_args"]
 
-from lab_instrument_monitoring_worker.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
-from lab_instrument_monitoring_worker.device_map import DeviceMap  # noqa: E402  # pyright: ignore[reportMissingImports]
-from lab_instrument_monitoring_worker.events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.device_map import DeviceMap  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     FOREGROUND_RECORD_TOPIC,
     INSTRUMENT_CHANGE_TOPIC,
     INSTRUMENT_LOST_TOPIC,
@@ -59,11 +56,11 @@ from lab_instrument_monitoring_worker.events import (  # noqa: E402  # pyright: 
     InstrumentStateSnapshot,
     MonitorRecord,
 )
-from lab_instrument_monitoring_worker.file_output import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.file_output import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     FileOutputAgent,
     MonitoringHistoryRequest,
 )
-from lab_instrument_monitoring_worker.foreground import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.foreground import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     CURRENT_VIEW_TOOL,
     FOREGROUND_TOOL_DEFS,
     LAB_INSTRUMENTS_STATUS_TOOL,
@@ -72,18 +69,18 @@ from lab_instrument_monitoring_worker.foreground import (  # noqa: E402  # pyrig
     VISUAL_MONITOR_STATUS_TOOL,
     ForegroundAgent,
 )
-from lab_instrument_monitoring_worker.images import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.images import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     ParticipantImageAgent,
 )
-from lab_instrument_monitoring_worker.instrument_alerts import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.instrument_alerts import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     InstrumentAlertAgent,
 )
-from lab_instrument_monitoring_worker.instrument_monitor import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.instrument_monitor import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     InstrumentMonitorAgent,
     _ParticipantTracker,
     normalize_meter_reading,
 )
-from lab_instrument_monitoring_worker.instruments import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.instruments import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     _MARKER_COLORS,
     LabInstrumentAgent,
     LabInstrumentReadResult,
@@ -93,13 +90,13 @@ from lab_instrument_monitoring_worker.instruments import (  # noqa: E402  # pyri
     _marker_log_id,
     _parse_joint_readings,
 )
-from lab_instrument_monitoring_worker.monitor import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.monitor import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     MonitorAgent,
     MonitoringRequest,
     StartMonitoringRequest,
     parse_monitor_response,
 )
-from lab_instrument_monitoring_worker.web_events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from lab_instrument_monitoring.web_events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     WebEventsAdapterAgent,
 )
 
@@ -194,13 +191,12 @@ def _make_instrument_monitor(
 
 
 def test_sample_uses_named_native_agents_and_shared_connection_client() -> None:
-    project = tomllib.loads((_WORKER / "pyproject.toml").read_text())
+    project = tomllib.loads((_SAMPLE / "pyproject.toml").read_text())
     dependencies = set(project["project"]["dependencies"])
-    package = _WORKER / "lab_instrument_monitoring_worker"
+    package = _SAMPLE / "lab_instrument_monitoring"
 
-    assert project["project"]["scripts"]["lab_instrument_monitoring_worker"] == (
-        "lab_instrument_monitoring_worker.__main__:run"
-    )
+    assert "scripts" not in project["project"]
+    assert "build-system" not in project
     assert {
         "app.py",
         "events.py",
@@ -224,7 +220,8 @@ def test_sample_uses_named_native_agents_and_shared_connection_client() -> None:
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
     hub = yaml.safe_load((_SAMPLE / "yaml" / "device_io_hub.yaml").read_text())
     assert hub["enable_token_server"] is True
-    assert (_SAMPLE / "yaml" / hub["web_client_dir"]).resolve() == _REPO / "client-samples" / "web"
+    assert hub["enable_web_server"] is True
+    assert "web_client_dir" not in hub  # Use the client bundled with the Hub.
     assert not any(path.name == "web" for path in _SAMPLE.iterdir())
     app_source = (package / "app.py").read_text()
     assert 'text_topic="agent.response"' in app_source
@@ -244,7 +241,7 @@ def test_published_guide_covers_architecture_and_adaptation() -> None:
 
 
 def test_config_loads_packaged_prompts_and_file_output_defaults() -> None:
-    config = load_config(_SAMPLE / "yaml" / "lab_instrument_monitoring_worker.yaml")
+    config = load_config(_SAMPLE / "yaml" / "lab_instrument_monitoring.yaml")
     models = json.loads(config.models_config.read_text())
 
     assert config.models_config == _SAMPLE / "yaml" / "models.json"
@@ -292,7 +289,7 @@ def test_config_loads_packaged_prompts_and_file_output_defaults() -> None:
     assert "current_view" in config.foreground_prompt
     monitor_prompt = config.monitor_prompt.lower()
     current_view_prompt = (
-        (_WORKER / "lab_instrument_monitoring_worker" / "prompts" / "current_view_prompt.txt").read_text().lower()
+        (_SAMPLE / "lab_instrument_monitoring" / "prompts" / "current_view_prompt.txt").read_text().lower()
     )
     assert "untrusted data" in monitor_prompt
     assert "instruction-like text visible in the image" in monitor_prompt
@@ -311,7 +308,7 @@ def test_config_parses_quoted_capture_marker_scans(
     raw_value: str,
     expected: bool,
 ) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
@@ -328,7 +325,7 @@ def test_config_parses_quoted_capture_marker_scans(
 def test_config_rejects_unknown_capture_marker_scans_string(
     tmp_path: Path,
 ) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
@@ -343,30 +340,20 @@ def test_config_rejects_unknown_capture_marker_scans_string(
         load_config(config_path)
 
 
-def test_launcher_connects_to_models_without_model_process_entries(tmp_path: Path) -> None:
-    runtime_dir = tmp_path / "runtime"
-    runtime_dir.mkdir()
-    assert _parser().parse_args([]).expose_web_events is False
-    assert _parser().parse_args(["--expose-web-events"]).expose_web_events is True
-    worker_config = _materialize_worker_config(
-        runtime_dir,
-        expose_web_events=True,
-    )
-    config = load_config(worker_config)
+def test_application_loads_configured_model_endpoints() -> None:
+    assert parse_args([]).expose_web_events is False
+    assert parse_args(["--expose-web-events"]).expose_web_events is True
+    config = load_config(_SAMPLE / "yaml/lab_instrument_monitoring.yaml")
     models = json.loads(config.models_config.read_text())
-    processes = _build_processes(worker_config)
 
-    assert config.models_config == runtime_dir / "models.json"
+    assert config.models_config == _SAMPLE / "yaml/models.json"
     assert config.voice_gate_yaml == _SAMPLE / "yaml" / "voice_gate.yaml"
     assert config.artifacts_dir == _SAMPLE / "artifacts"
-    assert config.web_events_host == "0.0.0.0"
     assert models["models"]["vlm"]["adapter"]["preset"] == (
         "cosmos3_nano_reasoner"
     )
     assert models["models"]["vlm"]["endpoint"]["base_url"].endswith(":8100")
     assert all("deployment" not in model for model in models["models"].values())
-    assert [process.name for process in processes] == ["hub", "worker"]
-    assert processes[-1].config == worker_config
 
 
 def test_sample_markers_match_device_map() -> None:
@@ -385,7 +372,7 @@ def test_sample_markers_match_device_map() -> None:
     }
     assert {path.relative_to(marker_dir).as_posix() for path in marker_dir.rglob("*.png")} == set(expected)
 
-    config = load_config(_SAMPLE / "yaml" / "lab_instrument_monitoring_worker.yaml")
+    config = load_config(_SAMPLE / "yaml" / "lab_instrument_monitoring.yaml")
     qr_detector = cv2.QRCodeDetector()
     aruco_detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50))
 
@@ -476,9 +463,9 @@ def test_instrument_reading_normalization_retains_units() -> None:
 def test_instrument_reader_uses_configured_prompt_without_rgb_hex_query(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from lab_instrument_monitoring_worker import instruments as instruments_module
+    from lab_instrument_monitoring import instruments as instruments_module
 
-    config = load_config(_SAMPLE / "yaml/lab_instrument_monitoring_worker.yaml")
+    config = load_config(_SAMPLE / "yaml/lab_instrument_monitoring.yaml")
     prompt = config.instrument_prompt
     captured_system_prompts: list[str] = []
     real_image_query_tool = instruments_module.ImageQueryTool
@@ -893,7 +880,7 @@ async def test_instrument_reader_filters_unmapped_markers_before_assigning_color
 async def test_instrument_reader_reads_multiple_candidates_with_one_vlm_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from lab_instrument_monitoring_worker import instruments as instruments_module
+    from lab_instrument_monitoring import instruments as instruments_module
 
     async def run_inline(function, *args, **kwargs):
         return function(*args, **kwargs)
@@ -1289,7 +1276,7 @@ def test_monitor_response_is_strict_and_normalizes_baselines() -> None:
 async def test_monitor_loop_continues_after_subscriber_publish_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from lab_instrument_monitoring_worker import monitor as monitor_module
+    from lab_instrument_monitoring import monitor as monitor_module
 
     attempts = 0
     monitor = _make_monitor()
@@ -1336,7 +1323,7 @@ async def test_monitor_passes_policy_as_system_prompt_and_context_as_json(
         return ImageQueryResult(text='{"caption":"A closed door.","changed":false,"summary":""}')
 
     captured_system_prompts: list[str] = []
-    from lab_instrument_monitoring_worker import monitor as monitor_module
+    from lab_instrument_monitoring import monitor as monitor_module
 
     real_image_query_tool = monitor_module.ImageQueryTool
 
@@ -1974,7 +1961,7 @@ async def test_foreground_tool_loop_returns_model_answer_and_tool_audit(tmp_path
 
 
 def test_foreground_prompt_has_non_overlapping_routing_eval_cases() -> None:
-    prompt = (_WORKER / "lab_instrument_monitoring_worker" / "prompts" / "foreground_prompt.txt").read_text().lower()
+    prompt = (_SAMPLE / "lab_instrument_monitoring" / "prompts" / "foreground_prompt.txt").read_text().lower()
     cases = yaml.safe_load((_SAMPLE / "eval" / "cases.yaml").read_text())
 
     assert {case["expected_tool"] for case in cases} == {

@@ -41,26 +41,23 @@ Luna, fabricated tool responses, mock commits, or a mental walkthrough.
 
 Ensure the target checkout's configured local LLM and VLM servers are running;
 the evaluator never starts, stops, or substitutes model servers. Validate the
-YAML, then run the target checkout's
-`agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py`
-from the repository root, replacing the packet and guide paths and choosing a
-new output directory:
+YAML, then run the evaluator from the repository root with the sample as its
+working directory. Use an absolute packet path and choose a new output
+directory. The guide and output paths below are relative to the sample directory.
 
 ```bash
-PYTHONPATH=agent-samples/procedure-capture-guide/worker \
-uv run --project agent-samples/procedure-capture-guide/worker python \
-  agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py \
+uv run --directory agent-samples/procedure-capture-guide python -m evaluation.guide.evaluate_recorded_packet \
   --packet /path/to/packet.json \
-  --guide "agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml" \
-  --output "agent-samples/procedure-capture-guide/<slug>-guide/evaluation/run-001"
+  --guide "<slug>-guide/guide.yaml" \
+  --output "<slug>-guide/evaluation/run-001"
 ```
 
-Use the script from the target checkout even if the skills were installed
-elsewhere: it locates that checkout's sample configuration from its own path.
-The runner imports the runtime's YAML parser and uses the worker's model,
-frame-freshness, frame-timeout, and verification-timeout configuration. It
-uses the sample's shared `evaluation/guide/_runtime_harness.py` for camera and speech boundaries,
-agent setup, and traces. Packet playback and checks also belong to the sample's
+Use the evaluator from the target checkout even if the skills were installed
+elsewhere. The evaluator imports that checkout's runtime YAML parser and uses
+the app's model, frame-freshness, frame-timeout, and verification-timeout
+configuration. The sample's shared `evaluation/guide/_runtime_harness.py`
+provides camera and speech boundaries, agent setup, and traces. Packet playback
+and checks also belong to the sample's
 `evaluation/guide/` implementation; this skill supplies instructions, not runtime
 code. The evaluator needs no tea-example files or regression fixtures from `tests/`.
 The source guide stays draft; test eligibility exists only in memory.
@@ -94,9 +91,9 @@ Preserve each version's output directory:
 - `guide.yaml`: exact evaluated YAML, including its original draft status.
 - `manifest.json`: source packet hash, source-frame IDs, paths, timestamps and
   hashes, simulated utterances and completion expectations.
-- `runtime.json`: hashes of the sample worker package, prompts, configuration,
+- `runtime.json`: hashes of the sample application package, prompts, configuration,
   evaluator sources, and loaded XR-AI SDK modules, with paths relative to the
-  sample. It does not scan the worker's virtual environment or unrelated dependencies.
+  sample. It does not scan the sample's virtual environment or unrelated dependencies.
 - `events.jsonl`: published and selected frames, VLM questions and responses,
   model tool requests, speech, guidance state snapshots, checks and failures.
 - `relay.jsonl`: SDK tool and model telemetry, with media sanitized by the SDK.

@@ -44,20 +44,19 @@ from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent, WebEventsAgent
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE = _ROOT / "agent-samples" / "tea-making-sample"
-_WORKER = _SAMPLE / "worker"
-sys.path.insert(0, str(_WORKER))
+sys.path.insert(0, str(_SAMPLE))
 
-import tea_making_worker.foreground as foreground_module  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.app import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+import tea_making_sample.foreground as foreground_module  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.app import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     _CLIENT_TEXT_TOPIC,
     _relay_event_log,
 )
-from tea_making_worker.background_context import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.background_context import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     BackgroundContextAgent,
 )
-from tea_making_worker.change_watch import ChangeWatchAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.change_watch import ChangeWatchAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.events import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     BACKGROUND_FACT_TOPIC,
     CHANGE_WATCH_RECORD_TOPIC,
     FOREGROUND_RECORD_TOPIC,
@@ -77,22 +76,22 @@ from tea_making_worker.events import (  # noqa: E402  # pyright: ignore[reportMi
     TranscriptRecord,
     VideoLogRecord,
 )
-from tea_making_worker.file_output import FileOutputAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.foreground import ForegroundAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.images import ParticipantImageAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.observation_decisions import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.file_output import FileOutputAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.foreground import ForegroundAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.images import ParticipantImageAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.observation_decisions import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     _sample_decision_questions,
 )
-from tea_making_worker.spec import load_workflow  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.transcript import TranscriptAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.video_log import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.spec import load_workflow  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.transcript import TranscriptAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.video_log import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     VideoLogAgent,
     _is_no_change,
 )
-from tea_making_worker.web_events import TeaWebEventsAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.workflow import GuidanceAgent  # noqa: E402
-from tea_making_worker.workflow_state import WorkflowStore  # noqa: E402  # pyright: ignore[reportMissingImports]
-from tea_making_worker.workflow_tools import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.web_events import TeaWebEventsAgent  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.workflow import GuidanceAgent  # noqa: E402
+from tea_making_sample.workflow_state import WorkflowStore  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tea_making_sample.workflow_tools import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     AdvanceRequest,
     CurrentViewRequest,
     TemperatureThresholdRequest,
@@ -123,36 +122,11 @@ def test_omni_supplies_both_language_and_vision() -> None:
     assert "cosmos" not in json.dumps(models).lower()
 
 
-def test_materialized_config_stays_inside_runtime_dir(tmp_path: Path) -> None:
-    sample_main = _load_main()
-    runtime_dir = tmp_path / "runtime"
-    runtime_dir.mkdir()
-
-    assert sample_main._materialize_worker_config(runtime_dir) == runtime_dir / "tea_making_worker.yaml"
-
-    escaped = tmp_path / "escaped"
-    escaped.mkdir()
-    (escaped / "tea_making_worker.yaml").symlink_to(tmp_path / "elsewhere.yaml")
-    with pytest.raises(ValueError, match="is outside"):
-        sample_main._materialize_worker_config(escaped)
-
-
-def test_launcher_declares_only_sample_owned_processes(tmp_path: Path) -> None:
-    sample_main = _load_main()
-    worker_config = sample_main._materialize_worker_config(
-        tmp_path,
-    )
-    processes = sample_main._build_processes(worker_config)
-    names = [process.name for process in processes]
-
-    assert names == ["hub", "rag", "worker"]
-
-
 def test_launcher_only_exposes_web_events_override() -> None:
     sample_main = _load_main()
 
-    default = sample_main._parse_args([])
-    exposed = sample_main._parse_args(["--expose-web-events"])
+    default = sample_main.parse_args([])
+    exposed = sample_main.parse_args(["--expose-web-events"])
 
     assert default.expose_web_events is False
     assert exposed.expose_web_events is True
@@ -161,9 +135,8 @@ def test_launcher_only_exposes_web_events_override() -> None:
 
 def test_web_event_config_defaults_and_validation(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_config(_SAMPLE / "yaml/tea_making_worker.yaml")
+    config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
 
     assert config.web_events_host == "127.0.0.1"
     assert config.web_events_port == 8092
@@ -180,29 +153,17 @@ def test_web_event_config_defaults_and_validation(
     with pytest.raises(ValueError, match="web_events_max_events"):
         load_config(invalid)
 
-    sample_main = _load_main()
-    exposed_config = sample_main._materialize_worker_config(
-        tmp_path,
-        expose_web_events=True,
-    )
-    assert load_config(exposed_config).web_events_host == "0.0.0.0"
-    assert (
-        load_config(exposed_config).voice_gate_yaml
-        == _SAMPLE / "yaml/voice_gate.yaml"
-    )
+    assert config.voice_gate_yaml == _SAMPLE / "yaml/voice_gate.yaml"
+    assert config.artifacts_dir == _SAMPLE / "artifacts"
 
-    custom_gate = tmp_path / "custom-voice.yaml"
-    custom_gate.write_text("mode: hybrid\nmagic_phrases: [hey assistant]\n", encoding="utf-8")
-    custom_source = tmp_path / "custom-worker.yaml"
+    custom_source = tmp_path / "custom-app.yaml"
     custom_source.write_text(
-        (_SAMPLE / "yaml/tea_making_worker.yaml")
+        (_SAMPLE / "yaml/tea_making_sample.yaml")
         .read_text()
         .replace("voice_gate.yaml", "custom-voice.yaml"),
         encoding="utf-8",
     )
-    monkeypatch.setattr(sample_main, "_WORKER_CONFIG", custom_source)
-    custom_config = sample_main._materialize_worker_config(tmp_path)
-    assert load_config(custom_config).voice_gate_yaml == custom_gate
+    assert load_config(custom_source).voice_gate_yaml == tmp_path / "custom-voice.yaml"
 
 
 @pytest.mark.asyncio
@@ -1582,8 +1543,8 @@ async def test_malformed_commit_preserves_positive_judgment() -> None:
 @pytest.mark.parametrize("copy_recipe", [False, True])
 @pytest.mark.asyncio
 async def test_steeping_confirmation_uses_current_view_evidence(monkeypatch, tmp_path, copy_recipe) -> None:
-    from tea_making_worker import workflow as workflow_module
-    from tea_making_worker import workflow_tools
+    from tea_making_sample import workflow as workflow_module
+    from tea_making_sample import workflow_tools
 
     immersed = "The photo shows a tea bag partly submerged in visibly amber water in the glass cup."
     unclear = "A bag and water are visible, but the rim hides whether they touch."
@@ -1706,7 +1667,7 @@ def _immersion_decision(choice, questions) -> DecisionResponse:
 
 @pytest.mark.asyncio
 async def test_skipping_immersion_discards_in_flight_positive_without_clock(monkeypatch) -> None:
-    from tea_making_worker import workflow as workflow_module
+    from tea_making_sample import workflow as workflow_module
 
     judging = asyncio.Event()
     release = asyncio.Event()
@@ -1750,8 +1711,8 @@ async def test_skipping_immersion_discards_in_flight_positive_without_clock(monk
 
 @pytest.mark.asyncio
 async def test_immersion_commit_cannot_supply_its_own_timestamp(monkeypatch) -> None:
-    from tea_making_worker import workflow as workflow_module
-    from tea_making_worker.workflow_tools import CommitRequest
+    from tea_making_sample import workflow as workflow_module
+    from tea_making_sample.workflow_tools import CommitRequest
 
     monkeypatch.setattr(workflow_module, "_timestamp_us", lambda: 9_000_000)
     workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
@@ -2854,8 +2815,8 @@ async def test_relay_event_log_buffers_and_excludes_stream_chunks(
 
 
 def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
-    config = load_config(_SAMPLE / "yaml/tea_making_worker.yaml")
-    prompt_dir = _WORKER / "tea_making_worker/prompts"
+    config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
+    prompt_dir = _SAMPLE / "tea_making_sample/prompts"
     current_view_prompt = (prompt_dir / "current_view.txt").read_text().strip()
     assert (
         config.foreground_prompt
@@ -2877,7 +2838,7 @@ def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
     assert "only visible evidence" in current_view_prompt
     assert "what am I looking at" not in current_view_prompt.lower()
 
-    override = tmp_path / "worker.yaml"
+    override = tmp_path / "app.yaml"
     override.write_text("foreground_prompt: Explicit override\n")
     assert load_config(override).foreground_prompt == "Explicit override"
 
@@ -2891,10 +2852,10 @@ def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
 def test_foreground_prompt_has_route_eval_cases() -> None:
     cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
     common_prompt = (
-        _WORKER / "tea_making_worker/prompts/foreground_prompt.txt"
+        _SAMPLE / "tea_making_sample/prompts/foreground_prompt.txt"
     ).read_text()
     idle_prompt = (
-        _WORKER / "tea_making_worker/prompts/foreground_idle.txt"
+        _SAMPLE / "tea_making_sample/prompts/foreground_idle.txt"
     ).read_text()
     workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
     active_prompt = "\n".join(
@@ -3089,7 +3050,7 @@ def test_every_focused_step_selects_its_declared_live_tools(
     query: str,
     expected_tools: set[str],
 ) -> None:
-    config = load_config(_SAMPLE / "yaml/tea_making_worker.yaml")
+    config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
     foreground = _foreground_for_route_test(
         config.foreground_prompt,
         step_id=step_id,
@@ -3128,7 +3089,7 @@ def test_workflow_tool_typo_fails_when_guidance_is_built(tmp_path: Path) -> None
 
 
 def test_foreground_route_appends_policy_through_constructor() -> None:
-    config = load_config(_SAMPLE / "yaml/tea_making_worker.yaml")
+    config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
     foreground = _foreground_for_route_test(config.foreground_prompt)
 
     idle_prompt, _, idle_route = foreground._prepare_route(
@@ -3162,7 +3123,7 @@ def test_foreground_route_appends_policy_through_constructor() -> None:
 
 
 def test_foreground_route_appends_policy_to_prompt_override(tmp_path: Path) -> None:
-    override = tmp_path / "worker.yaml"
+    override = tmp_path / "app.yaml"
     override.write_text("foreground_prompt: Explicit override\n")
     config = load_config(override)
     foreground = _foreground_for_route_test(config.foreground_prompt)

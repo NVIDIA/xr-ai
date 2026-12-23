@@ -18,7 +18,7 @@ For a new application, start with this sample in place of deprecated
 
 ## Runtime boundary
 
-The worker composes `xr_ai_routing.AgentRouter` and
+The app composes `xr_ai_routing.AgentRouter` and
 `xr_ai_conversation.Conversation` with its visual and note-taking agents.
 Responses stream to Pocket TTS and the `vlm.response` data topic.
 
@@ -48,11 +48,11 @@ clears the sample's notes, alerts, conversation context, and frame resources.
 
 Deployments can select their own hub YAML with `--hub-config PATH`. Relative
 paths resolve from the launch directory; omitting the option uses the sample's
-`yaml/device_io_hub.yaml`. Pass `--health-port PORT` to expose stack process
-health on loopback for a supervisor. Refer to the generated
+`yaml/device_io_hub.yaml`. Pass `--health-port PORT` to expose the sample's
+aggregate readiness at `/healthz` on loopback. Refer to the generated
 {doc}`command reference <command-line>` for the sample's options.
 
-The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
+The application starts DeviceIOHub, then runs its agent inline. Passing `--session-recording` also
 starts passive session capture; capture is disabled by default. The
 `yaml/models.json` profile configures client adapters and endpoints for
 Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), Pocket TTS, and
@@ -61,12 +61,13 @@ speaker-conditioned multi-talker STT service at `127.0.0.1:8102`; the local
 model-server stack configures that service's models and GPU placement. The LLM adapter
 enables Omni reasoning with a 4096-token soft reasoning hint and a 4608-token
 total output limit. Start those endpoints together with
-the sample's local model-server stack. The worker checks LLM, Clef, and VLM
+the sample's local model-server stack. The app checks LLM, Clef, and VLM
 health and waits for the required speaker STT service before opening the voice
 session; readiness does not send an inference request through the VLM.
 
-`VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
-and cleanup. It publishes accepted speech and typed text as a participant-scoped
+`VoiceAgent` owns hub transport, voice gating, TTS, and voice cleanup.
+It marks the sample ready when the optional endpoint is enabled and voice
+initialization completes. It publishes accepted speech and typed text as a participant-scoped
 `UserQuery`. `xr_ai_routing.AgentRouter` subscribes directly to the configured
 query topic. Clef routes among general conversation, direct visual observation,
 visual alert controls, and foreground note-taking. General conversation answers
@@ -114,7 +115,7 @@ replaces an existing job. “Cancel the visual alert” cancels it. Cancelling o
 replacing an alert also withdraws its announcement or description if voice output
 has not started speaking it. Ordinary
 questions and fragments are not alert controls. Each participant owns an
-independent job; departure and worker shutdown cancel its work and wait for that
+independent job; departure and app shutdown cancel its work and wait for that
 cleanup to finish, even if they are cancelled themselves while waiting.
 
 The backup judge sees Cosmos's text description rather than the image, so it
@@ -196,15 +197,15 @@ from a present observation; they do not expire or remove information.
 
 ## Source map
 
-The worker package is under
-`agent-samples/conversation-example/worker/conversation_example_worker/`:
+The entry point is `agent-samples/conversation-example/main.py`. It starts the
+services and runs the application from
+`agent-samples/conversation-example/conversation_example/`.
 
 | File | Responsibility |
 |---|---|
-| `__main__.py` | Parses launcher arguments and starts the worker |
 | `app.py` | Composition root for `VoiceAgent`, `AgentRouter`, route agents, services, and readiness |
 | `_topics.py` | Names the sample-owned voice input and lifecycle topics |
-| `config.py` | Resolves worker, model, voice-gate, and prompt settings |
+| `config.py` | Resolves app, model, voice-gate, and prompt settings |
 | `prompts/note_control.txt` | Note action instructions for dictation, question handoff, readback, and finish |
 | `_note_taking.py` | Implements the sample-owned focused note-taking destination |
 | `_alert_agent.py` | Owns one-shot background visual alerts: requests, the paced watch, announcement, and job lifecycle |
@@ -235,7 +236,7 @@ repository root with the `tests` project environment:
 uv --config-file uv.toml run --project tests pytest \
   tests/test_xr_ai_conversation.py \
   tests/test_xr_ai_routing.py \
-  tests/test_conversation_example_worker.py \
+  tests/test_conversation_example_app.py \
   tests/test_conversation_example_visual_destinations.py \
   tests/test_conversation_example_agents.py \
   tests/test_conversation_example_alerts.py \
@@ -246,11 +247,11 @@ uv --config-file uv.toml run --project tests pytest \
 |---|---|
 | Routing, native admission, decline/reroute, default fallback, focus, cancellation | `test_xr_ai_routing.py` |
 | Completed history, named context, byte budgets, compaction, acknowledgment races | `test_xr_ai_conversation.py` |
-| Current-frame-only observation and camera/tool failures | `test_conversation_example_visual_destinations.py`, `test_conversation_example_worker.py` |
+| Current-frame-only observation and camera/tool failures | `test_conversation_example_visual_destinations.py`, `test_conversation_example_app.py` |
 | One-shot matching, failure, cancellation, participant isolation | `test_conversation_example_alerts.py` |
-| Note capture, readback, focus, release/handoff, context sharing | `test_conversation_example_worker.py`, `test_conversation_example_agents.py` |
+| Note capture, readback, focus, release/handoff, context sharing | `test_conversation_example_app.py`, `test_conversation_example_agents.py` |
 | Decision eval scoring with fixture-faithful and wrong decisions | `test_conversation_example_decision_eval.py` |
-| Sample wiring, readiness, Relay attribution and voice-stream boundaries | `test_conversation_example_worker.py` |
+| Sample wiring, readiness, Relay attribution and voice-stream boundaries | `test_conversation_example_app.py` |
 
 The decision eval scores the routing and control decisions that the configured
 Clef model makes. It sends every turn of `eval/conversation-flows.yaml` through
@@ -260,12 +261,12 @@ authored completion, which later turns see as completed history. Each turn
 checks the destination that answered, the router's first choice, named
 admissions and native control actions, the answer's disposition, and router
 focus. A turn passes when every check it specifies passes; the run exits
-nonzero when fewer than 80% of turns pass. Run it from the repository root when
-the configured Clef router is available:
+nonzero when fewer than 80% of turns pass. Run it from the sample directory
+when the configured Clef router is available.
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
-  python agent-samples/conversation-example/eval/run_decision_eval.py \
+cd agent-samples/conversation-example
+uv run python -m eval.run_decision_eval \
   --output /tmp/conversation-example-decision-eval.jsonl
 ```
 
@@ -276,11 +277,10 @@ frame.
 
 The alert compiler has a separate replay tool that calls the configured Omni
 endpoint without creating watches or acquiring camera frames. Run it from the
-repository root with the model endpoint available and other inference idle:
+sample directory with the model endpoint available and other inference idle.
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
-  python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
+uv run python -m eval.run_alert_compile_eval \
   --output /tmp/alert-compile-eval.jsonl
 ```
 
@@ -288,8 +288,7 @@ To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
-  python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
+uv run python -m eval.run_alert_compile_eval \
   --case banana_presence_after_raise_refusal --repeat 10 --seed 100 \
   --thinking-budgets 256 1024 --max-tokens 1280 \
   --output /tmp/alert-compile-budget-eval.jsonl
@@ -339,28 +338,28 @@ before the sample so speech requests can succeed.
 
 Run and edit the sample from `agent-samples/conversation-example/`. The
 orchestrator always passes `yaml/device_io_hub.yaml` to DeviceIOHub and
-`yaml/conversation_example_worker.yaml` to the worker. The worker resolves its
-models and voice-gate files relative to the worker YAML, so the checked-in
+`yaml/conversation_example.yaml` to the app. The app resolves its
+models and voice-gate files relative to the app YAML, so the checked-in
 layout works without command-line configuration arguments.
 
 | File | Owns |
 |---|---|
-| `yaml/conversation_example_worker.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
+| `yaml/conversation_example.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | LLM/VLM/STT/TTS/Clef adapters, endpoints, and conversation generation defaults |
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
-| `worker/conversation_example_worker/prompts/system.txt` | Default VLM instruction |
+| `conversation_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
-`conversation_example`; configuration is loaded only at process startup. For
-example, lower `silero_threshold` in the worker YAML if quieter speech is being
+`uv run python main.py` from `agent-samples/conversation-example/`; configuration is loaded only at process startup. For
+example, lower `silero_threshold` in the app YAML if quieter speech is being
 missed, or change `conversation.start_phrase` and `conversation.stop_phrase`
 in the voice-gate YAML. Set `conversation.require_wake_phrase: true` to require
 its configured `magic_phrases` during an active conversation. Set `mode: hybrid`
 to also accept wake-addressed one-off questions while closed, or `mode: wake_only`
 to use wake-addressed turns without a persistent conversation. Refer to
-{ref}`voice-conversation-controls`. Relative paths in the worker YAML are resolved from `yaml/`, not
+{ref}`voice-conversation-controls`. Relative paths in the app YAML are resolved from `yaml/`, not
 from the shell's current directory.
 
 The `acknowledgment_delay_secs` setting enables route-aware intention
@@ -387,8 +386,8 @@ efficiently than English. Raise it only together with the Clef service's
 Changing an entry in `models.json` changes only the client adapter or endpoint
 that this sample uses. It does not reconfigure or restart the shared server.
 For a checkpoint, port, GPU, or model-runtime change, refer to
-{doc}`/guides/customizing-model-servers`, update the sample model stack, stop that
-persistent stack, and start it again before restarting this sample.
+{doc}`/guides/customizing-model-servers`. Stop the model launcher, apply the
+change, and start the model stack again before restarting this sample.
 
 Refer to the generated {doc}`configuration <configuration>` reference for exact
 fields, checked-in values, and adjacent YAML comments.
@@ -402,7 +401,7 @@ described in {doc}`/guides/deploying-with-nim`. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run conversation_example --session-recording` to
+Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/conversation-example/` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under
@@ -418,7 +417,7 @@ participant-lifetime bundle closes.
 
 Encoding and file writes run in the separate capture process behind bounded
 queues. If recording falls behind, it drops pending capture frames rather than
-backpressuring the hub or worker. MP4 finalization requires `ffmpeg` on `PATH`.
+backpressuring the hub or app. MP4 finalization requires `ffmpeg` on `PATH`.
 Omit `--session-recording` when a deployment must not retain device media.
 
 Wake phrases match at the start of a final transcript or after sentence-final
@@ -427,7 +426,7 @@ before that boundary and the phrase itself are discarded before dispatch.
 
 ## Relay output
 
-The worker writes `relay-events.jsonl` beside `worker.log` in the per-run log
+The app writes `relay-events.jsonl` beside `app.log` in the per-run log
 directory printed at startup. It records runtime publications, receiving-agent
 callbacks, the complete `conversation-example.turn` lifetime, and nested vision and model
 calls. Per-token model marks, incremental voice fragments, and empty stream
@@ -443,16 +442,16 @@ sensitive. Inspect a running sample with:
 tail -F /tmp/log_conversation-example_*/relay-events.jsonl
 ```
 
-Model HTTP diagnostics are also enabled at DEBUG. `worker.log` records the
+Model HTTP diagnostics are also enabled at DEBUG. `app.log` records the
 redacted request payload, provider response, and each raw streaming event,
 including reasoning fields when the endpoint returns them. The per-run file
 sink captures DEBUG by default; set `XR_AI_VERBOSE=1` before launch to show
 these records in the terminal as well:
 
 ```bash
-rg 'llm\.trace' /tmp/log_conversation-example_*/worker.log
+rg 'llm\.trace' /tmp/log_conversation-example_*/app.log
 ```
 
 The model trace redacts credentials and inline media, but text prompts,
-questions, reasoning, and generated responses remain visible in the worker
+questions, reasoning, and generated responses remain visible in the app
 log. Treat that file as sensitive diagnostic output.

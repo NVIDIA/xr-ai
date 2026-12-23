@@ -10,7 +10,7 @@ These regressions test the harness contract, not local-model perception.
 """
 
 import asyncio
-import importlib.util
+import importlib
 import io
 import json
 import runpy
@@ -26,17 +26,12 @@ from PIL import Image
 
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"
 _TEST_DATA = Path(__file__).resolve().parent
-_SCRIPTS = _SAMPLE / "evaluation/guide"
 
 
 @pytest.fixture
 def packets(monkeypatch):
-    monkeypatch.syspath_prepend(str(_SAMPLE / "worker"))
-    monkeypatch.syspath_prepend(str(_SCRIPTS))
-    spec = importlib.util.spec_from_file_location("recorded_camera_eval", _SCRIPTS / "_recorded_camera.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    monkeypatch.syspath_prepend(str(_SAMPLE))
+    return importlib.import_module("evaluation.guide._recorded_camera")
 
 
 def make_packet(directory, count=16, color="blue"):
@@ -125,8 +120,10 @@ def test_packet_cli_uses_runtime_controls_and_unique_source_evidence(
     output = tmp_path / "result"
     monkeypatch.setattr(sys, "argv", ["guide.py", "--packet", str(packet), "--guide", str(path),
                                     "--output", str(output), "--tail-s", "15" if expected else "2"])
+    cli_module = "evaluation.guide.evaluate_recorded_packet"
+    monkeypatch.delitem(sys.modules, cli_module, raising=False)
     with pytest.raises(SystemExit) as exit_status:
-        runpy.run_path(str(_SCRIPTS / "evaluate_recorded_packet.py"), run_name="__main__")
+        runpy.run_module(cli_module, run_name="__main__")
     assert exit_status.value.code == (0 if expected else 1)
     result = json.loads((output / "result.json").read_text())
     assert result["passed"] is expected
@@ -167,7 +164,7 @@ def test_packet_cli_uses_runtime_controls_and_unique_source_evidence(
 async def test_evaluation_attributes_overlapping_model_calls_to_their_origin(
     packets, runtime_models, tmp_path, monkeypatch, runner, wrong_foreground_call,
 ):
-    from procedure_capture_guide_worker.guide.agent import GuideAgent
+    from procedure_capture_guide.guide.agent import GuideAgent
     from xr_ai_models import ChatMessage, ChatResponse, ToolCall
 
     llm, _vlm = runtime_models
@@ -225,18 +222,10 @@ async def test_evaluation_attributes_overlapping_model_calls_to_their_origin(
     guide_path.write_text(yaml.safe_dump(guide))
     output = tmp_path / "result"
     if runner == "packet":
-        spec = importlib.util.spec_from_file_location(
-            "attribution_packet_eval", _SCRIPTS / "evaluate_recorded_packet.py",
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = importlib.import_module("evaluation.guide.evaluate_recorded_packet")
         passed = await module.evaluate(packet, guide_path, output, tail_s=5)
     else:
-        tea_eval = _SAMPLE / "example-guides/tea-making/evaluation"
-        monkeypatch.syspath_prepend(str(tea_eval))
-        spec = importlib.util.spec_from_file_location("attribution_scenario_eval", tea_eval / "run_scenario.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = importlib.import_module("example-guides.tea-making.evaluation.run_scenario")
         manifest = tmp_path / "scenario.yaml"
         manifest.write_text(yaml.safe_dump({
             "guide_path": "guide.yaml", "fail_fast": True, "actions": [
@@ -276,7 +265,7 @@ async def test_evaluation_attributes_overlapping_model_calls_to_their_origin(
 def test_packet_cli_rejects_announcements_that_disagree_with_progress(
     packets, runtime_models, tmp_path, monkeypatch, fault,
 ):
-    from procedure_capture_guide_worker.guide.guiding import _Guide
+    from procedure_capture_guide.guide.guiding import _Guide
 
     packet = make_packet(tmp_path)
     guide = yaml.safe_load((_TEST_DATA / "test_procedure_indicator_guide.yaml").read_text())
@@ -311,8 +300,10 @@ def test_packet_cli_rejects_announcements_that_disagree_with_progress(
     output = tmp_path / "result"
     monkeypatch.setattr(sys, "argv", ["guide.py", "--packet", str(packet), "--guide", str(path),
                                     "--output", str(output), "--tail-s", "15"])
+    cli_module = "evaluation.guide.evaluate_recorded_packet"
+    monkeypatch.delitem(sys.modules, cli_module, raising=False)
     with pytest.raises(SystemExit) as exit_status:
-        runpy.run_path(str(_SCRIPTS / "evaluate_recorded_packet.py"), run_name="__main__")
+        runpy.run_module(cli_module, run_name="__main__")
     assert exit_status.value.code == 1
     assert injected > 0
     result = json.loads((output / "result.json").read_text())
@@ -332,14 +323,13 @@ def test_packet_cli_rejects_announcements_that_disagree_with_progress(
 
 
 def test_runtime_provenance_excludes_environment_and_tracks_loaded_sdk(packets, tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(_SAMPLE / "evaluation/guide"))
-    from _runtime_harness import _runtime_hashes as runtime_hashes
+    from evaluation.guide._runtime_harness import _runtime_hashes as runtime_hashes
     sample = tmp_path / "sample"
-    sources = ["yaml/models.json", "yaml/worker.yaml", "yaml/guide-agent-config.yaml",
-               "worker/procedure_capture_guide_worker/guide/agent.py",
-               "worker/procedure_capture_guide_worker/guide/prompts/guide_vision.txt"]
-    excluded = ["worker/.venv/lib/dependency.py", "worker/.venv/lib/prompt.txt",
-                "worker/unrelated.py", "worker/sibling_package/other.py"]
+    sources = ["yaml/models.json", "yaml/procedure_capture_guide.yaml", "yaml/guide-agent-config.yaml",
+               "procedure_capture_guide/guide/agent.py",
+               "procedure_capture_guide/guide/prompts/guide_vision.txt"]
+    excluded = [".venv/lib/dependency.py", ".venv/lib/prompt.txt",
+                "unrelated.py", "sibling_package/other.py"]
     for relative in sources + excluded:
         path = sample / relative
         path.parent.mkdir(parents=True, exist_ok=True)

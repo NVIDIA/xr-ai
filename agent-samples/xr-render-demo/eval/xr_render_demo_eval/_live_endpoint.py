@@ -4,8 +4,8 @@
 """Private eval-only endpoint for injecting synthetic hub traffic.
 
 This is deliberately NOT part of xr_ai_hub.ProcessorEndpoint. ProcessorEndpoint
-is the worker-facing API; synthetic participant lifecycle and upstream data belong
-in a connector-owned test fixture, not in any worker abstraction.
+is the app-facing API; synthetic participant lifecycle and upstream data belong
+in a connector-owned test fixture, not in the app.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ class LiveEvalEndpoint:
 
     Publishes synthetic participant events and text queries directly to the
     hub's input socket, simulating a connector (e.g. LiveKit bridge) without
-    going through the worker-facing ProcessorEndpoint API.
+    going through the app-facing ProcessorEndpoint API.
     """
 
     def __init__(

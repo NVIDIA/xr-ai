@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
+from _xr_ai_service_config import load_overlay
 
 DEFAULT_MODEL = "Cloudflare/clef-flash"
 DEFAULT_REVISION = "17f0b0ad64efb65d273590632833508766b2aae6"
@@ -31,7 +31,7 @@ class ServerConfig:
 
 
 def identity(config: ServerConfig) -> dict[str, str]:
-    """Return the exact, non-secret runtime identity used for safe reuse."""
+    """Return the non-secret runtime identity reported by the health endpoint."""
     configuration = {
         "model_name": config.model_name,
         "model_revision": config.model_revision,
@@ -57,16 +57,9 @@ def identity(config: ServerConfig) -> dict[str, str]:
     }
 
 
-def load_config(path: Path) -> ServerConfig:
-    """Read a YAML config and resolve its filesystem paths against that file."""
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
-        raise ValueError(f"could not read config {path}: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise ValueError("config must contain a YAML mapping")
-
-    base = path.resolve().parent
+def load_config(path: Path | None) -> ServerConfig:
+    """Overlay the supplied YAML on the packaged defaults."""
+    raw, base = load_overlay(__file__, path, package_name=__package__)
 
     def resolve_path(value: str) -> Path:
         result = Path(value).expanduser()

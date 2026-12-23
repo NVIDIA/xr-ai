@@ -5,8 +5,9 @@
 
 # Agent SDK
 
-Packages are named for the Python surface developers import. Each package has
-its own environment and concise entry-point README.
+The [`xr-ai` core distribution](xr-ai/) installs the launcher, GPU inventory,
+logging, and Hub client together. Each import stays in its own package.
+Service runtimes and the other SDK packages are installed separately.
 
 | Directory | Import | Distribution | Use it for |
 |---|---|---|---|

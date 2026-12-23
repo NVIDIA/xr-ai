@@ -19,7 +19,8 @@ Typical usage in an orchestrator::
     from xr_ai_launcher import ensure_credentials
 
     ensure_credentials("HF_TOKEN")          # prompt once, cache forever
-    asyncio.run(run_stack(PROCESSES, _BASE))
+    async with run_stack(PROCESSES, _BASE):
+        await run_my_app()
 """
 from __future__ import annotations
 

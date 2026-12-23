@@ -4,16 +4,15 @@
 """
 Loads LiveKitConnectorConfig from a YAML file.
 
-Looks for device_io_hub.yaml in the current working directory by default.
+Uses the bundled device_io_hub.yaml by default.
 Pass --config <path> on the command line to use a different file.
 
-Relative paths in the YAML (e.g. web_client_dir: ../../client-samples/web) are
+Relative paths in the YAML (e.g. web_client_dir: assets) are
 resolved relative to the YAML file's own directory, so the file is portable
 regardless of where the process is started from.
 """
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import os
 import secrets
@@ -66,32 +65,25 @@ def _warn_unknown_keys(data: dict, valid: set[str], path: Path, section: str) ->
         )
 
 
-def load_config() -> LiveKitConnectorConfig:
+def load_config(config_path: Path | None = None) -> LiveKitConnectorConfig:
     """
-    Parse --config from argv, load the YAML file if it exists, and return
-    a fully populated LiveKitConnectorConfig.
+    Load the selected YAML and return a fully populated LiveKitConnectorConfig.
 
     If either environment credential is set, require a complete, non-blank
     environment pair instead of YAML credentials. Otherwise, use the YAML pair
     or generate a fresh pair when both YAML values are missing or blank.
-    A partial pair remains an error. With no --config flag, a missing
-    device_io_hub.yaml in CWD uses configuration defaults. An empty YAML
+    A partial pair remains an error. With no --config flag, the Hub
+    loads its packaged configuration. An empty YAML
     document also uses defaults. Unknown top-level and video_recording keys
     are ignored with a warning.
     """
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--config", default=None)
-    args, _ = parser.parse_known_args()
-
-    config_path = Path(args.config) if args.config else Path.cwd() / DEFAULT_CONFIG_NAME
-
-    if not config_path.exists():
-        if args.config:
-            raise FileNotFoundError(f"Config file not found: {config_path}")
-        logger.info("No {} found; using defaults. Supply --config <path> to load a configuration", config_path)
-        data: dict = {"enable_web_server": False, "web_client_dir": ""}
-        _apply_env_credentials(data)
-        return LiveKitConnectorConfig(**data)
+    package = Path(__file__).resolve().parent
+    default = package / DEFAULT_CONFIG_NAME
+    if not default.is_file():  # Editable install.
+        default = package.parent / DEFAULT_CONFIG_NAME
+    config_path = config_path.resolve() if config_path is not None else default
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Config file not found: {config_path}")
 
     logger.info("Loading config from {}", config_path)
     base = config_path.parent
@@ -119,6 +111,12 @@ def load_config() -> LiveKitConnectorConfig:
 
     if _web_client_disabled():
         data["web_client_dir"] = ""
+
+    elif data.get("enable_web_server") and "web_client_dir" not in data:
+        web = package / "web"
+        if not web.is_dir():  # Editable install.
+            web = package.parents[2] / "client-samples/web"
+        data["web_client_dir"] = str(web)
 
     # Resolve any relative path fields relative to the YAML file's directory.
     for key in ("web_client_dir", "browser_dir", "cert_file", "key_file"):

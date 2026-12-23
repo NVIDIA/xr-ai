@@ -57,8 +57,7 @@ incoming_file_ipc_hwm: 2
 enable_web_server: true
 web_server_host:   "0.0.0.0"
 web_server_port:   8080
-# Path is relative to this file's directory.
-web_client_dir:    ../../client-samples/web
+# Omit web_client_dir for the bundled client. An explicit path is relative to this file.
 # HTTPS is on by default. A stable development root CA and a signed server
 # leaf are auto-generated on first run under ~/.local/share/xr-ai/. Browsers
 # reach LiveKit via the same-origin wss://<host>:web_server_port/rtc proxy.

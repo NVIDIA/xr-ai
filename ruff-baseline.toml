@@ -10,18 +10,18 @@
 # with `uv run --script .github/scripts/ruff_baseline.py --write`.
 
 [lint.extend-per-file-ignores]
-"agent-samples/lab-instrument-monitoring/worker/lab_instrument_monitoring_worker/foreground.py" = ["BLE001"]  # BLE001=2
-"agent-samples/lab-instrument-monitoring/worker/lab_instrument_monitoring_worker/instrument_monitor.py" = ["BLE001"]  # BLE001=4
-"agent-samples/lab-instrument-monitoring/worker/lab_instrument_monitoring_worker/instruments.py" = ["BLE001"]  # BLE001=2
-"agent-samples/lab-instrument-monitoring/worker/lab_instrument_monitoring_worker/monitor.py" = ["BLE001"]  # BLE001=2
-"agent-samples/procedure-capture-guide/worker/procedure_capture_guide_worker/capture/agent.py" = ["BLE001"]  # BLE001=2
-"agent-samples/procedure-capture-guide/worker/procedure_capture_guide_worker/capture/capturing.py" = ["BLE001"]  # BLE001=5
-"agent-samples/simple-vlm-example/worker/simple_vlm_example_worker/app.py" = ["BLE001"]  # BLE001=1
-"agent-samples/tea-making-sample/worker/tea_making_worker/change_watch.py" = ["BLE001"]  # BLE001=2
-"agent-samples/tea-making-sample/worker/tea_making_worker/foreground.py" = ["BLE001"]  # BLE001=2
-"agent-samples/tea-making-sample/worker/tea_making_worker/transcript.py" = ["BLE001"]  # BLE001=1
-"agent-samples/tea-making-sample/worker/tea_making_worker/video_log.py" = ["BLE001"]  # BLE001=2
-"agent-samples/tea-making-sample/worker/tea_making_worker/workflow.py" = ["BLE001"]  # BLE001=3
+"agent-samples/lab-instrument-monitoring/lab_instrument_monitoring/foreground.py" = ["BLE001"]  # BLE001=2
+"agent-samples/lab-instrument-monitoring/lab_instrument_monitoring/instrument_monitor.py" = ["BLE001"]  # BLE001=4
+"agent-samples/lab-instrument-monitoring/lab_instrument_monitoring/instruments.py" = ["BLE001"]  # BLE001=2
+"agent-samples/lab-instrument-monitoring/lab_instrument_monitoring/monitor.py" = ["BLE001"]  # BLE001=2
+"agent-samples/procedure-capture-guide/procedure_capture_guide/capture/agent.py" = ["BLE001"]  # BLE001=2
+"agent-samples/procedure-capture-guide/procedure_capture_guide/capture/capturing.py" = ["BLE001"]  # BLE001=5
+"agent-samples/simple-vlm-example/simple_vlm_example/app.py" = ["BLE001"]  # BLE001=1
+"agent-samples/tea-making-sample/tea_making_sample/change_watch.py" = ["BLE001"]  # BLE001=2
+"agent-samples/tea-making-sample/tea_making_sample/foreground.py" = ["BLE001"]  # BLE001=2
+"agent-samples/tea-making-sample/tea_making_sample/transcript.py" = ["BLE001"]  # BLE001=1
+"agent-samples/tea-making-sample/tea_making_sample/video_log.py" = ["BLE001"]  # BLE001=2
+"agent-samples/tea-making-sample/tea_making_sample/workflow.py" = ["BLE001"]  # BLE001=3
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/harness.py" = ["BLE001"]  # BLE001=2
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/live_explore.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/live_garble.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
@@ -30,13 +30,12 @@
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/live_pose_matrix.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/subagents.py" = ["BLE001"]  # BLE001=1
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/supervisor.py" = ["BLE001"]  # BLE001=1
-"agent-samples/xr-render-demo/main.py" = ["BLE001"]  # BLE001=1
 "agent-samples/xr-render-demo/scene/xr_render_scene/service.py" = ["BLE001"]  # BLE001=1
-"agent-samples/xr-render-demo/worker/xr_render_demo_worker/_physical_color.py" = ["BLE001"]  # BLE001=2
-"agent-samples/xr-render-demo/worker/xr_render_demo_worker/agent.py" = ["BLE001"]  # BLE001=2
-"agent-samples/xr-render-demo/worker/xr_render_demo_worker/agents/vision/agent.py" = ["BLE001"]  # BLE001=2
-"agent-samples/xr-render-demo/worker/xr_render_demo_worker/app.py" = ["BLE001"]  # BLE001=1
-"agent-samples/xr-render-demo/worker/xr_render_demo_worker/xr_session.py" = ["BLE001"]  # BLE001=3
+"agent-samples/xr-render-demo/xr_render_demo/_physical_color.py" = ["BLE001"]  # BLE001=2
+"agent-samples/xr-render-demo/xr_render_demo/agent.py" = ["BLE001"]  # BLE001=2
+"agent-samples/xr-render-demo/xr_render_demo/agents/vision/agent.py" = ["BLE001"]  # BLE001=2
+"agent-samples/xr-render-demo/xr_render_demo/app.py" = ["BLE001"]  # BLE001=1
+"agent-samples/xr-render-demo/xr_render_demo/xr_session.py" = ["BLE001"]  # BLE001=3
 "agent-sdk/xr-ai-models/xr_ai_models/_riva_grpc.py" = ["BLE001"]  # BLE001=1
 "agent-sdk/xr-ai-tools/xr_ai_tools/rag.py" = ["BLE001"]  # BLE001=1
 "agent-sdk/xr-ai-tools/xr_ai_tools/rpc.py" = ["BLE001"]  # BLE001=2
@@ -55,7 +54,7 @@
 "services/device-io-hub/device_io_hub/capture/_video.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_connector.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_hub.py" = ["BLE001"]  # BLE001=9
-"services/device-io-hub/device_io_hub/transport/livekit/_docker.py" = ["B904", "BLE001", "S110"]  # B904=1 BLE001=4 S110=2
+"services/device-io-hub/device_io_hub/transport/livekit/_docker.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_lk_proxy.py" = ["BLE001", "S110"]  # BLE001=4 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_room_client.py" = ["BLE001", "S110"]  # BLE001=7 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_token_server.py" = ["BLE001"]  # BLE001=1
@@ -68,13 +67,10 @@
 "services/speaker-stt/speaker_stt/__main__.py" = ["BLE001"]  # BLE001=2
 "services/stt-server/stt_server/__main__.py" = ["BLE001"]  # BLE001=1
 "services/video-memory-service/video_memory_service/service.py" = ["BLE001"]  # BLE001=1
-"tests/_helpers.py" = ["BLE001"]  # BLE001=2
 "tests/_helpers_subprocess.py" = ["BLE001"]  # BLE001=1
 "tests/conftest.py" = ["BLE001", "S110"]  # BLE001=3 S110=3
 "tests/test_gpu_llm_servers.py" = ["BLE001"]  # BLE001=1
 "tests/test_gpu_stt_server.py" = ["BLE001"]  # BLE001=1
 "tests/test_gpu_video_recorder.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
-"tests/test_gpu_vlm_server.py" = ["BLE001", "S110"]  # BLE001=1 S110=1
-"utils/xr-ai-launcher/xr_ai_launcher/_stack.py" = ["BLE001", "S110"]  # BLE001=5 S110=2
+"utils/xr-ai-launcher/xr_ai_launcher/_stack.py" = ["BLE001", "S110"]  # BLE001=4 S110=2
 "utils/xr-ai-vllm/xr_ai_vllm/_config.py" = ["BLE001"]  # BLE001=2
-"utils/xr-ai-vllm/xr_ai_vllm/_lifecycle.py" = ["BLE001"]  # BLE001=1

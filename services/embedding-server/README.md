@@ -11,8 +11,7 @@ OpenAI-compatible vLLM wrapper for
 Run this command from the repository root:
 
 ```bash
-uv run --project services/embedding-server embedding_server \
-  --config services/embedding-server/embedding_server.yaml
+uv run --project services/embedding-server embedding_server
 ```
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
@@ -23,5 +22,5 @@ uv run --project services/embedding-server embedding_server \
 
 Refer to [AI inference servers](https://nvidia.github.io/xr-ai/latest/components/ai-services.html#per-server-notes)
 for endpoints, dimensions, deployment, cache, and runtime guidance. The
-adjacent `embedding_server.yaml` and its comments define the standalone
+packaged `embedding_server/default.yaml` and its comments define the standalone
 configuration.

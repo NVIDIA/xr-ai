@@ -24,7 +24,7 @@ automatically:
 
 | File | Common changes |
 |---|---|
-| `yaml/tea_making_worker.yaml` | Selected configuration files, observation cadence, VAD, timeouts, artifacts, and event viewer |
+| `yaml/tea_making_sample.yaml` | Selected configuration files, observation cadence, VAD, timeouts, artifacts, and event viewer |
 | `yaml/workflow.yaml` | Workflow state, steps, evidence rules, tools, and messages |
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Documents, embedding role, cache, chunking, and retrieval threshold |
@@ -47,31 +47,24 @@ every checked-in field and example value.
 
 ## Run
 
-Run all commands from `agent-samples/tea-making-sample/`. Start the sample’s local
-models first:
+Configure model credentials, then start the local models in
+`agent-samples/tea-making-sample/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers tea_making_sample_model_servers
+uv run python main.py
 ```
 
-Wait for the launcher to report that all processes are ready and return. Then
-start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/tea-making-sample/`.
 
 ```bash
-uv sync
-uv run tea_making_sample
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 To record a demo session, use:
 
 ```bash
-uv run tea_making_sample --session-recording
+uv run python main.py --session-recording
 ```
 
 Refer to the [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/tea-making-sample.html#opt-in-session-capture)
@@ -81,7 +74,7 @@ To make the unauthenticated event viewer reachable from a trusted private
 network, use this alternative sample command:
 
 ```bash
-uv run tea_making_sample --expose-web-events
+uv run python main.py --expose-web-events
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -91,8 +84,8 @@ Say “Stop talking to me” to close the conversation. The optional event viewe
 `http://127.0.0.1:8092` by default, and durable output is written below
 `artifacts/`.
 
-The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers tea_making_sample_model_servers --stop`.
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="run-it"></a><a id="foreground-behavior"></a>

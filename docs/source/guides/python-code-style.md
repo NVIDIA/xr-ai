@@ -29,14 +29,14 @@ scope.
 
 A package that other projects import, such as everything under `agent-sdk/` and
 `utils/` and any library a service or sample publishes, follows every section.
-A runnable service, orchestrator, or sample worker publishes no API: keep its
+A runnable service, orchestrator, or sample application publishes no API: keep its
 modules private to the project and do not import them from elsewhere, except
 from its own tests. The exception rules apply to all of them, and each entry
 point is a sanctioned broad-catch site.
 
 The rules apply established Python guidance, cited rule by rule. This reference
 does not adopt any external style guide wholesale; for example, the repository's
-worker packages use relative imports, which the Google guide discourages. Each
+sample packages use relative imports, which the Google guide discourages. Each
 section ends with its **Basis**, which names the standard it comes from. A rule
 marked **Repository convention** goes beyond a published standard to settle a
 pattern that the repository handled inconsistently, and it has no external
@@ -154,7 +154,7 @@ everything inside a private sub-package is internal, and it names "a package's
 `__init__` module that exposes functionality from submodules" as the documented
 way to expose names. PEP 8 also calls explicit relative imports "an acceptable
 alternative to absolute imports, especially when dealing with complex package
-layouts", and `AGENTS.md` requires relative internal imports in worker
+layouts", and `AGENTS.md` requires relative internal imports in sample
 packages. Treating the sub-package `__init__.py` as the parent's boundary, the
 one-way dependency rule, and logic-free `__init__.py` files are **repository
 conventions**.

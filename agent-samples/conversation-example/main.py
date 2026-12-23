@@ -1,37 +1,34 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Run the conversation-example hub and worker processes.
+"""Run the conversation example and its hub.
 
-The worker composes voice input, Clef routing, four conversation destinations,
+The app composes voice input, Clef routing, four conversation destinations,
 and the shared model clients. Its separately managed local model stack lives in
 ``model-servers/``. Optional session recording runs as a separate capture
-process owned by DeviceIOHub.
+process supervised by the application.
 
-Run from ``agent-samples/conversation-example/`` with ``uv run conversation_example``.
+Run ``uv run python main.py`` from the sample directory.
 """
 
 from __future__ import annotations
 
 import argparse
-import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
+import xr_ai_services
 from xr_ai_launcher import Process, run_stack
 from xr_ai_logging import setup_logging
+from xr_ai_sample_helpers.readiness import serve_readiness
+from xr_ai_sample_helpers.shutdown import run_with_signal_shutdown
 
 _BASE = Path(__file__).resolve().parent
-
-_CAPTURE_PROCESS = Process(
-    "capture",
-    "../../services/device-io-hub",
-    "device_io_capture",
-    config="yaml/media_capture.yaml",
-)
+_APP_CONFIG = _BASE / "yaml/conversation_example.yaml"
 
 
-def _parser() -> argparse.ArgumentParser:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Conversational assistance with routed current-view observation.",
     )
@@ -41,54 +38,51 @@ def _parser() -> argparse.ArgumentParser:
         help=("enable session recording of participant video, bidirectional audio, and data-channel traffic"),
     )
     parser.add_argument(
-        "--hub-config", type=Path, metavar="PATH",
+        "--hub-config",
+        type=Path,
+        metavar="PATH",
         help="use hub YAML instead of the sample default (relative to launch directory)",
     )
     parser.add_argument(
-        "--health-port", type=int, metavar="PORT",
-        help="serve stack process health on loopback PORT (1–65535; disabled by default)",
+        "--health-port",
+        type=int,
+        metavar="PORT",
+        help="serve sample readiness on loopback PORT (1–65535; disabled by default)",
     )
-    return parser
+    return parser.parse_args(argv)
 
 
-def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    return _parser().parse_args(sys.argv[1:] if argv is None else argv)
-
-
-def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -> list[Process]:
-    """Build the hub, worker, and explicitly requested capture process."""
-
+async def run_sample(
+    args: argparse.Namespace,
+    log_file: Path,
+    app_ready: Callable[[], AbstractAsyncContextManager[Path | None]],
+) -> None:
+    hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     processes = [
         Process(
             "hub",
-            "../../services/device-io-hub",
-            "device_io_hub",
-            config=hub_config or "yaml/device_io_hub.yaml",
-        ),
-        Process(
-            "worker",
-            "worker",
-            "conversation_example_worker",
-            config="yaml/conversation_example_worker.yaml",
+            command=xr_ai_services.device_io_hub(),
+            config=hub_config or _BASE / "yaml/device_io_hub.yaml",
         ),
     ]
-    if capture:
-        processes.insert(1, _CAPTURE_PROCESS)
-    return processes
+    if args.session_recording:
+        processes.append(
+            Process("capture", command=xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml")
+        )
+    async with run_stack(processes), app_ready() as ready_file:
+        from conversation_example.app import run_conversation
+        from conversation_example.config import load_config
+
+        config = load_config(_APP_CONFIG)
+        await run_conversation(config, ready_file=ready_file, _log_file=log_file)
 
 
-PROCESSES = _build_processes()
-
-
-def run(argv: Sequence[str] | None = None) -> None:
-    args = _parse_args(argv)
-    hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
-    setup_logging("orchestrator", namespace="conversation-example")
-    run_stack(
-        _build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-        health_port=args.health_port,
-    )
+async def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
+    log_file = setup_logging("app", namespace="conversation-example")
+    with serve_readiness(args.health_port) as app_ready:
+        await run_sample(args, log_file, app_ready)
 
 
 if __name__ == "__main__":
-    run()
+    run_with_signal_shutdown(main())

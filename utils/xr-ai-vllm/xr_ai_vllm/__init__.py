@@ -6,12 +6,11 @@ xr-ai-vllm — pluggable vLLM backend for xr-ai inference services.
 
 Lets each vLLM-backed service host vllm via either:
 
-* `pip`    — pip-installed `vllm` CLI in the wrapper's venv (default; today's behavior).
-* `docker` — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …` (NGC container).
+* `pip`    — pip-installed `vllm` CLI in the wrapper's venv.
+* `docker` — `vllm serve …` (default NGC container).
 
-The choice is per-server, set via `vllm_backend: pip|docker` in the service's
-YAML. Both paths honor identical config keys (model, ports, vllm flags); only
-the runtime hosting vllm differs.
+Each service uses Docker unless its YAML selects `vllm_backend: pip`.
+Both backends accept the same model, port and vLLM flags.
 
 Stdlib-only by contract — no vllm or other heavy deps imported here, so the
 docker path stays light even when pip vllm is not installed.
@@ -21,8 +20,7 @@ Typical usage from a service wrapper::
     from xr_ai_vllm import serve, DEFAULT_IMAGE
 
     serve(
-        backend=cfg.get("vllm_backend", "pip"),
-        persistent=True,
+        backend=cfg.get("vllm_backend", "docker"),
         image=cfg.get("vllm_image", DEFAULT_IMAGE),
         container_name="xr-ai-vllm-vlm-server",
         log_prefix="vlm_server",
@@ -41,8 +39,6 @@ Typical usage from a service wrapper::
 """
 from __future__ import annotations
 
-import logging
-import os
 from pathlib import Path
 
 from . import _docker, _pip
@@ -55,8 +51,6 @@ from ._config import (
     setup_hf_env,
 )
 
-log = logging.getLogger(__name__)
-
 DEFAULT_IMAGE = "nvcr.io/nvidia/vllm:26.11-py3"
 """Default NGC vLLM image used when a service does not override ``vllm_image``.
 
@@ -67,7 +61,6 @@ Individual services may pin a newer image when required by their model.
 def serve(
     *,
     backend: str,
-    persistent: bool,
     image: str = DEFAULT_IMAGE,
     container_name: str,
     log_prefix: str,
@@ -91,21 +84,9 @@ def serve(
     so caller-side flag construction is unchanged from the per-service
     wrappers' previous inline argv.
 
-    *persistent* controls the pip-mode lifecycle only:
-
-    * ``True``  — vLLM pip process starts in a new session so it survives
-      wrapper restarts.  Cleanup is via `stop_persistent_servers`.
-    * ``False`` — die with the wrapper.
-
-    For the docker backend *persistent* is ignored: the container always
-    runs foreground with ``start_new_session=True``, so it escapes the
-    launcher's process group regardless. Use
-    ``Process(..., launch_mode="persist")`` in the orchestrator ``main.py``
-    to tell the launcher not to kill the wrapper on shutdown.
-
-    *container_name* is only consulted in docker mode. Use a stable,
-    service-specific name (e.g. ``xr-ai-vllm-<entry-point>``) so the stop
-    helper can find it.
+    The service stays in the foreground and owns the process or container
+    until shutdown. In Docker mode, *container_name* identifies the requested
+    container. A conflicting name or unavailable serving port fails startup.
 
     Docker mode resolves *model* from the mounted *model_cache* inside the
     container and serves the cached snapshot directory under
@@ -133,7 +114,6 @@ def serve(
 
     if backend == "pip":
         _pip.run(
-            persistent=persistent,
             log_prefix=log_prefix,
             vllm_argv=vllm_argv,
             host=host,
@@ -162,149 +142,8 @@ def serve(
         )
 
 
-def stop_persistent_servers(
-    services: list[tuple[str, int]],
-) -> bool:
-    """Stop persisted servers and report whether every discovered server stopped.
-
-    *services* is a list of ``(label, port)`` tuples.  For each entry:
-
-    1. Look for a docker container labelled ``xr-ai-vllm.port=<port>``
-       (stamped at start time by the vLLM wrapper) and ``docker stop`` it.
-    2. Fall back to port → pid for pip-mode vLLM or in-process servers
-       (e.g. STT). Pocket TTS is signalled as a complete process group; other
-       local servers are signalled by PID.
-
-    A missing container and listener is already stopped. Output is print-style
-    with ``[<label>] …`` prefixes. Discovery errors and listeners that are not
-    identified as xr-ai services fail closed without sending a signal.
-    """
-    import signal
-    import time
-
-    success = True
-    found = False
-    for label, port in services:
-        container_name, container_checked = _docker.container_on_port_checked(port)
-        if not container_checked:
-            print(f"  [{label}] cannot inspect :{port} ownership — not stopping", flush=True)
-            success = False
-            continue
-
-        if container_name:
-            found = True
-            print(f"  [{label}] stopping container {container_name}…", flush=True)
-            if _docker.stop_container(container_name):
-                # Remove the container so the next launch goes through a full
-                # `docker run` and picks up YAML config changes (without removal,
-                # `docker start` reuses the old container with its baked-in
-                # argv — stale --limit-mm-per-prompt, extra_pip, etc.).
-                #
-                # Tradeoff acknowledged: `_docker.run`'s start-on-existing path
-                # skipped bootstrap installs, including any extra_pip such as
-                # mamba-ssm / causal-conv1d for Nemotron-Omni. Forcing rm means
-                # those rerun on every restart — a small extra cost on warm
-                # caches, in exchange for config edits actually applying.
-                # Acceptable: persistent-servers exists to skip MODEL reloads,
-                # not pip reinstalls.
-                if _docker.remove_container(container_name):
-                    print(f"  [{label}] stopped and removed", flush=True)
-                else:
-                    print(f"  [{label}] stopped (rm failed — "
-                          f"run `docker rm {container_name}` to apply config changes)",
-                          flush=True)
-            else:
-                print(f"  [{label}] docker stop failed — check `docker ps -a`",
-                      flush=True)
-                success = False
-            continue
-
-        pid, pid_checked, listening = _docker.pid_on_port_checked(port)
-        if not pid_checked or (listening and pid is None):
-            print(f"  [{label}] cannot inspect :{port} ownership — not stopping", flush=True)
-            success = False
-            continue
-        if not listening:
-            continue
-
-        assert pid is not None
-        found = True
-        if not _docker.is_xr_ai_server_process(pid, label, port):
-            print(f"  [{label}] listener on :{port} is not an xr-ai server — not stopping",
-                  flush=True)
-            success = False
-            continue
-
-        pgid = (
-            _docker._pocket_owned_process_group(pid, port)
-            if label == "tts"
-            else None
-        )
-        if pgid is not None:
-            print(
-                f"  [{label}] stopping (process group {pgid}, port={port})…",
-                flush=True,
-            )
-            try:
-                os.killpg(pgid, signal.SIGTERM)
-                for _ in range(40):
-                    time.sleep(0.5)
-                    if not _docker.process_group_alive(pgid):
-                        print(f"  [{label}] stopped", flush=True)
-                        break
-                else:
-                    print(f"  [{label}] force-killing", flush=True)
-                    os.killpg(pgid, signal.SIGKILL)
-                    for _ in range(50):
-                        time.sleep(0.1)
-                        if not _docker.process_group_alive(pgid):
-                            print(f"  [{label}] stopped", flush=True)
-                            break
-                    else:
-                        print(
-                            f"  [{label}] still running after SIGKILL",
-                            flush=True,
-                        )
-                        success = False
-            except ProcessLookupError:
-                print(f"  [{label}] already gone", flush=True)
-            continue
-
-        print(f"  [{label}] stopping (pid={pid}, port={port})…", flush=True)
-        try:
-            os.kill(pid, signal.SIGTERM)
-            for _ in range(40):
-                time.sleep(0.5)
-                try:
-                    os.kill(pid, 0)
-                except ProcessLookupError:
-                    print(f"  [{label}] stopped", flush=True)
-                    break
-            else:
-                print(f"  [{label}] force-killing", flush=True)
-                os.kill(pid, signal.SIGKILL)
-                for _ in range(50):
-                    time.sleep(0.1)
-                    try:
-                        os.kill(pid, 0)
-                    except ProcessLookupError:
-                        print(f"  [{label}] stopped", flush=True)
-                        break
-                else:
-                    print(f"  [{label}] still running after SIGKILL", flush=True)
-                    success = False
-        except ProcessLookupError:
-            print(f"  [{label}] already gone", flush=True)
-
-    if not found:
-        print("  No persistent servers found running.", flush=True)
-
-    return success
-
-
 __all__ = [
     "serve",
-    "stop_persistent_servers",
     "DEFAULT_IMAGE",
     "resolve_model_cache",
     "load_config",

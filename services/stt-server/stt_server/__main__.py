@@ -10,7 +10,7 @@ OpenAI-compatible transcription API:
     POST /v1/audio/transcriptions   (multipart/form-data)
     GET  /v1/models
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses packaged defaults with any settings specified by --config <path>.yaml.
 
 Config keys
 -----------
@@ -20,19 +20,16 @@ Config keys
     host:              str    Bind address (default: "0.0.0.0")
     startup_timeout_s: float  Seconds allowed for a cold start (default: 600)
     model_cache:       str    NeMo + HF weight cache.  Resolved relative to this YAML.
-                              Default: ../../models
+                              Fallback for an explicit YAML with no cache: ../../models
 """
-import argparse
 import asyncio
 import math
 import os
 import signal
-import subprocess
+import socket
 import sys
 import tempfile
 import threading
-import time
-import urllib.request
 import warnings
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
@@ -48,25 +45,23 @@ warnings.filterwarnings(
     "ignore", message="Couldn't find ffmpeg or avconv", category=RuntimeWarning,
 )
 
-import yaml
 from loguru import logger
+from _xr_ai_service_config import parse_cli, require_strings
 from xr_ai_logging import setup_logging
 
 _DEFAULT_PORT              = 8103
 _DEFAULT_STARTUP_TIMEOUT_S = 600.0
-_PROCESS_STOP_TIMEOUT_S    = 10.0
-_IDLE_HEALTH_FAILURE_LIMIT = 3
 
 
 def _parse_startup_timeout(value: object) -> float:
     """Return a positive finite startup timeout from user configuration."""
     try:
         timeout_s = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(
             "'startup_timeout_s' must be a finite number greater than zero"
         ) from exc
-    if not math.isfinite(timeout_s) or timeout_s <= 0:
+    if isinstance(value, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
         raise ValueError(
             "'startup_timeout_s' must be a finite number greater than zero"
         )
@@ -237,18 +232,34 @@ def _build_app(cfg: dict, model_cache: Path):
     return app, backend
 
 
-def _health_ok(port: int) -> bool:
-    """Return True if an STT server is already answering /health on *port*."""
-    return _health_url_ok(f"http://127.0.0.1:{port}/health")
+async def _load_backend(backend: _AsrBackend) -> None:
+    """Initialize Parakeet without letting stuck native work block shutdown."""
+    loop = asyncio.get_running_loop()
+    loaded = loop.create_future()
 
+    def _publish(error: BaseException | None) -> None:
+        if loaded.done():
+            return
+        if error is None:
+            loaded.set_result(None)
+        else:
+            loaded.set_exception(error)
 
-def _health_url_ok(health_url: str) -> bool:
-    """Return True if *health_url* answers successfully."""
-    try:
-        with urllib.request.urlopen(health_url, timeout=2) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    def _load() -> None:
+        error: BaseException | None = None
+        try:
+            backend._ensure_loaded()
+        except BaseException as exc:
+            error = exc
+        try:
+            loop.call_soon_threadsafe(_publish, error)
+        except RuntimeError:
+            # A startup timeout closes the loop while the daemon loader is
+            # still unwinding. The process is already exiting in that case.
+            pass
+
+    threading.Thread(target=_load, name="parakeet-model-loader", daemon=True).start()
+    await loaded
 
 
 async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> None:
@@ -273,239 +284,84 @@ async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> Non
     port = int(cfg.get("port", _DEFAULT_PORT))
     host = cfg.get("host", "0.0.0.0")
 
-    # Reuse a server that survived a previous stack run (weight persistence).
-    if _health_ok(port):
-        logger.info("STT server already running on :{} — reusing", port)
-        if ready_file:
-            ready_file.touch()
-        await asyncio.get_running_loop().run_in_executor(
-            None, _idle_until_stopped, f"http://127.0.0.1:{port}/health"
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.create_server((host, port), family=family) as listener:
+        listener.setblocking(False)
+        app, backend = _build_app(cfg, model_cache)
+        startup_timeout_s = _parse_startup_timeout(
+            cfg.get("startup_timeout_s", _DEFAULT_STARTUP_TIMEOUT_S)
         )
-        return
+        config = uvicorn.Config(app, host=host, port=port, log_level="warning")
+        server = uvicorn.Server(config)
 
-    app, backend = _build_app(cfg, model_cache)
-
-    # Load weights before serving so a bad model name / OOM crashes the
-    # process at startup instead of surfacing as HTTP 500 on the first
-    # client request. Doing this before uvicorn.Config() means the port
-    # never opens if the model can't be loaded.
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, backend._ensure_loaded)
-
-    config = uvicorn.Config(app, host=host, port=port, log_level="warning")
-    server = uvicorn.Server(config)
-
-    logger.info("Ready  →  http://localhost:{}/v1", port)
-    if ready_file:
-        ready_file.touch()
-    await server.serve()
-    logger.info("Stopped.")
-
-
-def _wait_until_healthy(
-    process: subprocess.Popen,
-    health_url: str,
-    timeout_s: float,
-    poll_s: float = 1.0,
-) -> None:
-    """Wait for health while reporting a detached server crash immediately."""
-    deadline = time.monotonic() + timeout_s
-    while True:
-        returncode = process.poll()
-        if returncode is not None:
-            raise RuntimeError(
-                f"server exited with status {returncode} before becoming healthy"
-            )
-        if _health_url_ok(health_url):
-            return
-
-        remaining_s = deadline - time.monotonic()
-        if remaining_s <= 0:
-            raise TimeoutError(
-                f"server did not become healthy within {timeout_s:g} seconds"
-            )
-
-        # Waiting on the process, rather than sleeping blindly, wakes the
-        # wrapper as soon as a failed import, download, or CUDA load exits.
+        marker = None
+        task = None
         try:
-            returncode = process.wait(timeout=min(poll_s, remaining_s))
-        except subprocess.TimeoutExpired:
-            continue
-        raise RuntimeError(
-            f"server exited with status {returncode} before becoming healthy"
-        )
-
-
-def _terminate_process(
-    process: subprocess.Popen,
-    timeout_s: float = _PROCESS_STOP_TIMEOUT_S,
-) -> None:
-    """Terminate and reap a detached server, escalating if it does not stop."""
-    if process.poll() is not None:
-        return
-    with suppress(ProcessLookupError):
-        process.terminate()
-    try:
-        process.wait(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        with suppress(ProcessLookupError):
-            process.kill()
-        process.wait()
-
-
-def _start_persistent_server(
-    cmd: list[str],
-    health_url: str,
-    startup_timeout_s: float,
-) -> subprocess.Popen:
-    """Start the detached server and return it once its health check passes."""
-    process: subprocess.Popen | None = None
-    pending_signal: int | None = None
-
-    def _abort_startup(signum, _frame) -> None:
-        nonlocal pending_signal
-        # SystemExit is not swallowed by health probes that intentionally catch
-        # ordinary connection errors. Cleanup runs after the interrupted wait
-        # unwinds, so subprocess internals cannot be re-entered by this handler.
-        if pending_signal is not None:
-            return
-        pending_signal = signum
-        if process is not None:
-            raise SystemExit(128 + signum)
-
-    previous_handlers = {}
-    try:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            previous_handlers[sig] = signal.signal(sig, _abort_startup)
-        process = subprocess.Popen(cmd, start_new_session=True)
-        if pending_signal is not None:
-            raise SystemExit(128 + pending_signal)
-        _wait_until_healthy(process, health_url, startup_timeout_s)
-    except (Exception, KeyboardInterrupt, SystemExit):
-        # Until readiness, every wrapper exit must take its detached child with
-        # it. Ignore repeated signals during the bounded cleanup; after this
-        # function returns, persistence is intentional.
-        pending_signal = pending_signal or 0
-        if process is not None:
-            _terminate_process(process)
-        raise
-    finally:
-        for sig, handler in previous_handlers.items():
-            signal.signal(sig, handler)
-    assert process is not None
-    return process
-
-
-def _idle_until_stopped(
-    health_url: str,
-    process: subprocess.Popen | None = None,
-    poll_s: float = 5.0,
-) -> None:
-    """Keep the wrapper alive while the persisted server is still running."""
-    health_failures = 0
-    while True:
-        if process is None:
-            time.sleep(poll_s)
-        else:
             try:
-                returncode = process.wait(timeout=poll_s)
-            except subprocess.TimeoutExpired:
-                pass
-            else:
-                if returncode != 0:
-                    raise SystemExit(
-                        f"[stt_server] persistent server exited with status {returncode}"
-                    )
-                return
+                async with asyncio.timeout(startup_timeout_s):
+                    await _load_backend(backend)
+                    task = asyncio.create_task(server.serve(sockets=[listener]))
+                    while not server.started:
+                        if task.done():
+                            await task
+                            if server.should_exit and not server.lifespan.should_exit:
+                                return
+                            raise RuntimeError("HTTP server stopped before becoming ready")
+                        await asyncio.sleep(0.05)
+            except TimeoutError as exc:
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+                raise TimeoutError(
+                    f"server did not become ready within {startup_timeout_s:g} seconds"
+                ) from exc
 
-        if _health_url_ok(health_url):
-            health_failures = 0
-            continue
+            if not server.should_exit:
+                if ready_file is not None:
+                    marker = ready_file.open("x")
+                logger.info("Ready at {}:{}", host, listener.getsockname()[1])
+            await asyncio.shield(task)
+        finally:
+            try:
+                if marker is not None:
+                    with marker, suppress(FileNotFoundError):
+                        if os.path.samestat(os.fstat(marker.fileno()), ready_file.lstat()):
+                            ready_file.unlink()
+            finally:
+                if task is not None and not task.done():
+                    server.should_exit = True
+                    await task
 
-        if process is None:
-            # A reused server has no child handle for this wrapper to manage.
-            return
 
-        health_failures += 1
-        if health_failures < _IDLE_HEALTH_FAILURE_LIMIT:
-            print(
-                f"[stt_server] health endpoint unreachable "
-                f"({health_failures}/{_IDLE_HEALTH_FAILURE_LIMIT}); retrying",
-                flush=True,
-            )
-            continue
-
-        _terminate_process(process)
-        raise SystemExit(
-            f"[stt_server] persistent server failed "
-            f"{_IDLE_HEALTH_FAILURE_LIMIT} consecutive health checks; terminated"
-        )
+def _validate_config(cfg: dict) -> None:
+    require_strings(cfg, "model", "device")
+    if cfg["device"] not in ("auto", "cpu", "cuda"):
+        raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
+    _parse_startup_timeout(cfg["startup_timeout_s"])
 
 
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    cfg, yaml_dir, ready_file = parse_cli(
+        __file__, package_name=__package__, description=__doc__,
+        validate=_validate_config,
+    )
     setup_logging("stt")
 
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    p.add_argument("--_serve",     action="store_true",
-                   help=argparse.SUPPRESS)  # internal: actual server mode
-    ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
-        yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
-
-    if ns._serve:
-        # Persistent server subprocess — loads model and serves until killed.
-        asyncio.run(_run(cfg, yaml_dir, ready_file=None))
-        return
-
-    # ── wrapper mode ──────────────────────────────────────────────────────────
-    port = int(cfg.get("port", _DEFAULT_PORT))
+    # Uvicorn replays captured signals after shutdown. Keep TERM in Python so
+    # cancellation unwinds the listener and readiness-file cleanup.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        startup_timeout_s = _parse_startup_timeout(
-            cfg.get("startup_timeout_s", _DEFAULT_STARTUP_TIMEOUT_S)
-        )
-    except ValueError as exc:
-        raise SystemExit(f"[stt_server] {exc}") from exc
-    health_url = f"http://127.0.0.1:{port}/health"
-
-    # Reuse an already-running server (survived a previous stack shutdown).
-    already_up = _health_url_ok(health_url)
-
-    if already_up:
-        print(f"[stt_server] already running on port {port} — reusing", flush=True)
-        if ns.ready_file:
-            ns.ready_file.touch()
-        _idle_until_stopped(health_url)
-        return
-
-    # Spawn the actual server in its own process group so it outlives the
-    # launcher's killpg when the stack shuts down.
-    cmd = [sys.executable, "-m", "stt_server", "--_serve"]
-    if ns.config:
-        cmd += ["--config", str(ns.config)]
-    print(
-        f"[stt_server] starting persistent server on port {port} "
-        f"(startup timeout: {startup_timeout_s:g}s)…",
-        flush=True,
-    )
-    try:
-        process = _start_persistent_server(cmd, health_url, startup_timeout_s)
-    except (RuntimeError, TimeoutError) as exc:
-        raise SystemExit(f"[stt_server] {exc}") from exc
-
-    print(f"[stt_server] Ready  →  http://localhost:{port}/v1", flush=True)
-    if ns.ready_file:
-        ns.ready_file.touch()
-    _idle_until_stopped(health_url, process)
+        asyncio.run(_run(cfg, yaml_dir, ready_file=ready_file))
+    except KeyboardInterrupt:
+        pass
+    except (OSError, TimeoutError, ValueError) as exc:
+        raise SystemExit(f"[stt_server] {exc}") from None
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

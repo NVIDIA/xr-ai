@@ -5,12 +5,20 @@
 from __future__ import annotations
 
 import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from textwrap import dedent
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from xr_ai_vllm._config import gpu_is_dgx_spark, gpu_compute_major, parse_config_bool, setup_hf_env
-from xr_ai_vllm._lifecycle import health_ok, health_url, wait_until_healthy
+from xr_ai_vllm import _pip
+from xr_ai_vllm._lifecycle import _ShutdownRequest, health_ok, health_url, wait_until_healthy
 
 
 class TestParseConfigBool:
@@ -187,7 +195,7 @@ class TestHealthOk:
         mock_resp.__enter__ = lambda s: s
         mock_resp.__exit__ = MagicMock(return_value=False)
         mock_resp.status = 200
-        with patch("xr_ai_vllm._lifecycle.urllib.request.urlopen", return_value=mock_resp):
+        with patch("xr_ai_vllm._lifecycle._HEALTH_OPENER.open", return_value=mock_resp):
             assert health_ok("http://127.0.0.1:8100/health")
 
     def test_returns_false_on_non_200(self):
@@ -195,12 +203,12 @@ class TestHealthOk:
         mock_resp.__enter__ = lambda s: s
         mock_resp.__exit__ = MagicMock(return_value=False)
         mock_resp.status = 503
-        with patch("xr_ai_vllm._lifecycle.urllib.request.urlopen", return_value=mock_resp):
+        with patch("xr_ai_vllm._lifecycle._HEALTH_OPENER.open", return_value=mock_resp):
             assert not health_ok("http://127.0.0.1:8100/health")
 
     def test_returns_false_on_connection_error(self):
         with patch(
-            "xr_ai_vllm._lifecycle.urllib.request.urlopen",
+            "xr_ai_vllm._lifecycle._HEALTH_OPENER.open",
             side_effect=OSError("connection refused"),
         ):
             assert not health_ok("http://127.0.0.1:8100/health")
@@ -209,29 +217,243 @@ class TestHealthOk:
 class TestWaitUntilHealthy:
     def test_returns_immediately_when_healthy(self):
         with patch("xr_ai_vllm._lifecycle.health_ok", return_value=True):
-            # is_alive always True; health immediately OK → should not raise.
-            wait_until_healthy("http://127.0.0.1:8100/health", is_alive=lambda: True)
+            wait_until_healthy(
+                "http://127.0.0.1:8100/health", is_alive=lambda: True, shutdown=_ShutdownRequest(),
+            )
 
     def test_raises_system_exit_when_process_dies(self):
-        # health_ok always False; is_alive returns False on first call.
-        call_count = [0]
-
-        def _dead():
-            call_count[0] += 1
-            return False
-
-        with patch("xr_ai_vllm._lifecycle.health_ok", return_value=False), \
-             patch("xr_ai_vllm._lifecycle.time.sleep"):
-            with pytest.raises(SystemExit):
-                wait_until_healthy("http://127.0.0.1:8100/health", is_alive=_dead)
+        with pytest.raises(SystemExit):
+            wait_until_healthy(
+                "http://127.0.0.1:8100/health", is_alive=lambda: False, shutdown=_ShutdownRequest(),
+            )
 
     def test_polls_until_healthy(self):
-        """health_ok returns False once, then True — must not raise."""
-        results = [False, True]
+        with patch("xr_ai_vllm._lifecycle.health_ok", side_effect=[False, True]) as probe:
+            wait_until_healthy(
+                "http://127.0.0.1:8100/health",
+                is_alive=lambda: True,
+                shutdown=_ShutdownRequest(),
+                poll_s=0,
+            )
+        assert probe.call_count == 2
 
-        def _health(_url, **_kw):
-            return results.pop(0) if results else True
 
-        with patch("xr_ai_vllm._lifecycle.health_ok", side_effect=_health), \
-             patch("xr_ai_vllm._lifecycle.time.sleep"):
-            wait_until_healthy("http://127.0.0.1:8100/health", is_alive=lambda: True)
+def _wait_for_file(path: Path, process: subprocess.Popen) -> None:
+    deadline = time.monotonic() + 10
+    while not path.exists():
+        assert process.poll() is None, f"pip service exited early with {process.returncode}"
+        assert time.monotonic() < deadline, f"pip service did not create {path.name}"
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize("after_readiness", [False, True])
+@pytest.mark.parametrize("signal_group", [False, True])
+def test_pip_shutdown_reaps_isolated_group_child(tmp_path, unused_tcp_port, after_readiness, signal_group):
+    child_info = tmp_path / "child"
+    ready_file = tmp_path / "ready"
+    child_program = dedent('''
+        import os
+        import signal
+        import sys
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from pathlib import Path
+
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        path = Path(sys.argv[1])
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(f"{os.getpid()} {os.getpgrp()}")
+        temporary.replace(path)
+
+        if sys.argv[3] == "False":
+            signal.pause()
+        else:
+            class HealthHandler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.end_headers()
+
+            HTTPServer(("127.0.0.1", int(sys.argv[2])), HealthHandler).serve_forever()
+    ''')
+    wrapper_program = dedent('''
+        import sys
+        from pathlib import Path
+
+        from xr_ai_vllm._pip import run
+
+        port = int(sys.argv[1])
+        run(
+            log_prefix="test",
+            vllm_argv=[sys.executable, "-c", sys.argv[3], *sys.argv[4:]],
+            host="127.0.0.1",
+            port=port,
+            ready_file=Path(sys.argv[2]),
+        )
+    ''')
+    proc = subprocess.Popen(
+        [
+            sys.executable, "-c", wrapper_program, str(unused_tcp_port), str(ready_file),
+            child_program, str(child_info), str(unused_tcp_port), str(after_readiness),
+        ],
+        start_new_session=True,
+    )
+    try:
+        _wait_for_file(child_info, proc)
+        child_pid, child_group = map(int, child_info.read_text().split())
+        assert child_group == child_pid != proc.pid
+        if after_readiness:
+            _wait_for_file(ready_file, proc)
+
+        if signal_group:
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+        assert proc.wait(timeout=10) == 128 + signal.SIGTERM
+
+        with pytest.raises(ProcessLookupError):
+            os.kill(child_pid, 0)
+        assert not ready_file.exists()
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=5)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux subreaper")
+@pytest.mark.parametrize("exit_early", [False, True])
+def test_pip_reaps_engine_worker_even_if_cli_exits_first(tmp_path, unused_tcp_port, exit_early):
+    marker = tmp_path / "worker"
+    engine = dedent("""
+        import os, signal, sys
+        from pathlib import Path
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        path = Path(sys.argv[1])
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(str(os.getpid()))
+        tmp.replace(path)
+        signal.pause()
+    """)
+    cli = dedent("""
+        import signal, subprocess, sys, time
+        from pathlib import Path
+        subprocess.Popen([sys.executable, "-c", sys.argv[1], sys.argv[2]])
+        while not Path(sys.argv[2]).exists():
+            time.sleep(0.01)
+        if sys.argv[3] == "True":
+            sys.exit(21)
+        signal.pause()
+    """)
+    wrapper = dedent("""
+        import sys
+        from xr_ai_vllm import _lifecycle, _pip
+        _pip._STOP_TIMEOUT = 0.2
+        try:
+            _pip.run(log_prefix="test", host="127.0.0.1", port=int(sys.argv[1]),
+                     ready_file=None, vllm_argv=[sys.executable, "-c", *sys.argv[2:]])
+        except _lifecycle.BackendExited:
+            sys.exit(21)
+    """)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", wrapper, str(unused_tcp_port), cli, engine, str(marker), str(exit_early)],
+        start_new_session=True,
+    )
+    try:
+        _wait_for_file(marker, proc)
+        worker = int(marker.read_text())
+        if not exit_early:
+            proc.terminate()
+        assert proc.wait(timeout=10) == (21 if exit_early else 128 + signal.SIGTERM)
+        with pytest.raises(ProcessLookupError):
+            os.kill(worker, 0)
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        if marker.exists():
+            try:
+                os.kill(int(marker.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        raise
+
+
+def test_pip_shutdown_force_kills_and_reaps_child_ignoring_sigterm(tmp_path):
+    ready = tmp_path / "ignoring-term"
+    child_program = dedent('''
+        import signal
+        import sys
+        from pathlib import Path
+
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        Path(sys.argv[1]).touch()
+        signal.pause()
+    ''')
+    with subprocess.Popen(
+        [sys.executable, "-c", child_program, str(ready)], start_new_session=True,
+    ) as child:
+        try:
+            _wait_for_file(ready, child)
+            _pip._stop_child(child)
+            assert child.returncode == -signal.SIGKILL
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+
+
+def test_pip_busy_port_refuses_to_spawn(monkeypatch, tmp_path):
+    popen = MagicMock()
+    monkeypatch.setattr(_pip.subprocess, "Popen", popen)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        with pytest.raises(RuntimeError, match="Address already in use"):
+            _pip.run(
+                log_prefix="test",
+                vllm_argv=["vllm", "serve", "model"],
+                host="127.0.0.1",
+                port=listener.getsockname()[1],
+                ready_file=tmp_path / "ready",
+            )
+    popen.assert_not_called()
+
+
+def test_pip_launch_reports_original_os_error(monkeypatch, caplog, unused_tcp_port):
+    error = OSError("missing pip executable")
+    monkeypatch.setattr(_pip.subprocess, "Popen", MagicMock(side_effect=error))
+    with pytest.raises(OSError) as exc:
+        _pip.run(
+            log_prefix="test",
+            vllm_argv=["vllm", "serve", "model"],
+            host="127.0.0.1",
+            port=unused_tcp_port,
+            ready_file=None,
+        )
+    assert exc.value is error
+    expected = str(Path(sys.executable).with_name("vllm"))
+    assert _pip.subprocess.Popen.call_args.args[0] == [expected, "serve", "model"]
+    assert f"could not start pip vLLM executable {expected}" in caplog.text
+
+
+def test_pip_startup_exit_reports_rc_and_endpoint(caplog, unused_tcp_port):
+    with pytest.raises(SystemExit, match="1"):
+        _pip.run(
+            log_prefix="test",
+            vllm_argv=[sys.executable, "-c", "raise SystemExit(17)"],
+            host="127.0.0.1",
+            port=unused_tcp_port,
+            ready_file=None,
+        )
+    assert f"127.0.0.1:{unused_tcp_port}/health" in caplog.text
+    assert "rc=17" in caplog.text
+
+
+
+def test_ready_marker_leaves_replacement_untouched(tmp_path):
+    from xr_ai_vllm import _lifecycle
+
+    path = tmp_path / "ready"
+    with _lifecycle.ready_marker(path):
+        assert path.exists()
+        path.unlink()
+        path.write_text("other service")
+    assert path.read_text() == "other service"

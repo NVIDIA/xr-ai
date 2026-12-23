@@ -18,10 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import signal
-import time
-import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -30,49 +27,20 @@ from xr_ai_hub      import (AGENT_STATUS_TOPIC, AudioChunk, DataMessage,
 from device_io_hub.ipc import ConnectorEndpoint
 
 
-def kill_orphan_vllm(port: int, wait_s: float = 20.0) -> None:
-    """Kill a persistent vLLM child still listening on *port* after teardown.
-
-    The vlm/llm wrappers Popen ``vllm serve`` with ``start_new_session=True``
-    so the wrapper's SIGTERM can't reach it (production wants vLLM to outlive
-    a stack restart). Tests must clean that up explicitly or the next test
-    starts with the GPU full.
-    """
-    try:
-        with urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/health", timeout=1.0,
-        ) as r:
-            if r.status != 200:
-                return
-    # Connection refused / timeout / non-200 means no orphan to kill.
-    except Exception:
+async def stop_server(process: asyncio.subprocess.Process) -> None:
+    """Signal the owned service and give it time to release its backend."""
+    if process.returncode is not None:
         return
+    process.terminate()
     try:
-        from xr_ai_vllm._docker import pid_on_port
-        pid = pid_on_port(port)
-    # xr_ai_vllm not installed in this env, or pid_on_port couldn't introspect.
-    except Exception:
-        return
-    if pid is None:
-        return
-    try:
-        os.kill(pid, signal.SIGTERM)
-    # Process already exited between the port probe and the signal.
-    except ProcessLookupError:
-        return
-    deadline = time.monotonic() + wait_s
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        # Signal-0 raised ESRCH — child has fully exited.
-        except ProcessLookupError:
-            return
-        time.sleep(0.5)
-    try:
-        os.kill(pid, signal.SIGKILL)
-    # Exited between the SIGTERM grace loop and the SIGKILL fallback.
-    except ProcessLookupError:
-        pass
+        status = await asyncio.wait_for(process.wait(), timeout=20)
+    except TimeoutError:
+        process.kill()
+        await asyncio.wait_for(process.wait(), timeout=5)
+        raise AssertionError("service exceeded its shutdown deadline") from None
+    assert status in (0, -signal.SIGTERM, 128 + signal.SIGTERM), (
+        f"service shutdown failed with exit status {status}"
+    )
 
 
 @dataclass

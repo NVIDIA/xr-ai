@@ -10,7 +10,7 @@ reproduce (their [Recent conversation] is far shorter than a live one):
 a perception question answered from the transcript, or a describe-the-view
 request answered by reciting SCENE OBJECTS. Same-session turns inside the
 supervisor's recall window are out of scope here; diagnose those from the
-worker log and the transcript store.
+app log and the transcript store.
 
 Run subsets: `live_perception.py [case-name ...]`.
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 from xr_ai_hub import DataMessage
 from xr_ai_tools.rpc import RPCClient
 from xr_ai_tools.text_memory import AddTranscriptRequest, RecallConversationRequest, TextMemoryTools
-from xr_render_demo_worker.config import load_config
+from xr_render_demo.config import load_config
 from xr_render_scene import AddPrimitiveRequest, EmptyRequest, RemovePrimitiveRequest, SceneClient
 
 from ._live_endpoint import LiveEvalEndpoint, live_participant
@@ -34,8 +34,8 @@ CANONICAL = {"position": {"x": 0, "y": 1.6, "z": 0}, "forward": {"x": 0, "y": 0,
              "yaw_deg": 0.0, "pitch_deg": 0.0, "ts": 1}
 
 def _text_memory_dir() -> str:
-    """The driver reads the same transcript store the worker writes."""
-    yaml_path = Path(__file__).resolve().parents[2] / "yaml" / "xr_render_demo_worker.yaml"
+    """The driver reads the same transcript store the app writes."""
+    yaml_path = Path(__file__).resolve().parents[2] / "yaml" / "xr_render_demo.yaml"
     return load_config(yaml_path).text_memory_dir
 
 

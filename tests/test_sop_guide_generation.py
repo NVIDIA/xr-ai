@@ -4,7 +4,6 @@
 """Offline contract tests for direct, model-authored guide YAML, not generation."""
 
 import copy
-import os
 import re
 import shutil
 import subprocess
@@ -17,10 +16,10 @@ import yaml
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"
 _TEST_DATA = Path(__file__).resolve().parent
 _REFERENCES = _SAMPLE / "guide-generation-skills/draft-guide/references"
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from procedure_capture_guide_worker._validate_guide import main  # noqa: E402
-from procedure_capture_guide_worker.guide._workflow_spec import load_workflow, parse_workflow  # noqa: E402
+from procedure_capture_guide._validate_guide import main  # noqa: E402
+from procedure_capture_guide.guide._workflow_spec import load_workflow, parse_workflow  # noqa: E402
 
 
 def test_installed_skill_workflow_resolves_children_and_shared_references(tmp_path):
@@ -44,11 +43,12 @@ def test_installed_skill_workflow_resolves_children_and_shared_references(tmp_pa
 
 
 def test_packet_entry_point_imports_without_example_or_test_helpers(tmp_path):
-    scripts = tmp_path / "sample/evaluation/guide"
-    shutil.copytree(_SAMPLE / "evaluation/guide", scripts)
+    sample = tmp_path / "sample"
+    shutil.copytree(_SAMPLE / "evaluation/guide", sample / "evaluation/guide")
+    shutil.copytree(_SAMPLE / "procedure_capture_guide", sample / "procedure_capture_guide")
     result = subprocess.run(
-        [sys.executable, str(scripts / "evaluate_recorded_packet.py"), "--help"],
-        cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(_SAMPLE / "worker")},
+        [sys.executable, "-E", "-m", "evaluation.guide.evaluate_recorded_packet", "--help"],
+        cwd=sample,
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -69,7 +69,7 @@ def test_generated_guide_packages_are_local_but_example_guides_are_tracked():
 
 
 def test_validator_accepts_examples_and_shipped_guides_without_a_schema_fork(capsys):
-    from procedure_capture_guide_worker import _validate_guide
+    from procedure_capture_guide import _validate_guide
 
     assert _validate_guide.load_workflow is load_workflow
     paths = (sorted(_REFERENCES.glob("*.yaml"))
@@ -375,14 +375,13 @@ def test_module_cli_exit_code_and_read_only_behavior(tmp_path, visual):
     path = tmp_path / "guide.yaml"
     path.write_text(yaml.safe_dump(visual))
     before = path.read_bytes()
-    env = {**os.environ, "PYTHONPATH": str(_SAMPLE / "worker")}
-    command = [sys.executable, "-m", "procedure_capture_guide_worker._validate_guide", str(path)]
-    success = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    command = [sys.executable, "-E", "-m", "procedure_capture_guide._validate_guide", str(path)]
+    success = subprocess.run(command, cwd=_SAMPLE, capture_output=True, text=True, timeout=30)
     assert success.returncode == 0, success.stderr
     assert "draft, 2 steps" in success.stdout
     assert path.read_bytes() == before
     path.write_text("not: a guide")
-    failure = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    failure = subprocess.run(command, cwd=_SAMPLE, capture_output=True, text=True, timeout=30)
     assert failure.returncode == 1
     assert "invalid:" in failure.stderr
     assert "Traceback" not in failure.stderr

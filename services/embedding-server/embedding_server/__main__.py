@@ -9,7 +9,7 @@ pip-installed ``vllm`` CLI or the NGC ``nvcr.io/nvidia/vllm`` docker container
 (per ``vllm_backend`` in YAML). The model config selects vLLM's pooling runner
 and exposes ``/v1/embeddings``; chat/completions is not available.
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
+Uses the packaged default.yaml with any settings specified by ``--config``.
 
 Config keys
 -----------
@@ -26,7 +26,7 @@ Config keys
     enforce_eager:           bool   Skip CUDA graph capture (default: false).
     attention_backend:       str    Optional vLLM --attention-backend; omitted
                                     by default so vLLM selects the backend.
-    vllm_backend:            str    "pip" (default) or "docker".
+    vllm_backend:            str    "docker" (default) or "pip".
     vllm_image:              str    NGC image when vllm_backend=docker
                                     (default: nvcr.io/nvidia/vllm:26.11-py3).
     spark_uma:               bool   Enable DGX Spark cold-start safeguards
@@ -34,11 +34,12 @@ Config keys
 """
 import os
 import sys
+from pathlib import Path
 
+from _xr_ai_service_config.vllm import parse_vllm_cli
 from xr_ai_logging import setup_logging
 from xr_ai_vllm import (
     DEFAULT_IMAGE,
-    load_config,
     parse_config_bool,
     resolve_model_cache,
     serve,
@@ -58,29 +59,35 @@ _DEFAULT_EAGER       = False
 _CONTAINER_NAME = "xr-ai-vllm-embedding-server"
 
 
+def _load_config() -> tuple[dict, Path, Path | None]:
+    return parse_vllm_cli(
+        __file__,
+        package_name=__package__,
+        string_keys=("model", "attention_backend"),
+        parse_bool=parse_config_bool,
+    )
+
+
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    cfg, yaml_dir, ready_file = _load_config()
     setup_logging("embedding-server")
-
-    cfg, yaml_dir, ready_file = load_config()
 
     model        = cfg.get("model",                _DEFAULT_MODEL)
     host         = cfg.get("host",                 _DEFAULT_HOST)
     port         = int(cfg.get("port",             _DEFAULT_PORT))
     served_name  = cfg.get("served_model_name",    _DEFAULT_SERVED_NAME)
-    max_seqs     = int(cfg.get("max_num_seqs",     _DEFAULT_SEQS))
-    tp_size      = int(cfg.get("tensor_parallel_size", _DEFAULT_TP))
-    max_ctx      = int(cfg.get("max_model_len",    _DEFAULT_CTX))
-    gpu_mem      = float(cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM))
-    enforce_eager = parse_config_bool(
-        cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
-    )
+    max_seqs     = cfg.get("max_num_seqs",     _DEFAULT_SEQS)
+    tp_size      = cfg.get("tensor_parallel_size", _DEFAULT_TP)
+    max_ctx      = cfg.get("max_model_len",    _DEFAULT_CTX)
+    gpu_mem      = cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM)
+    enforce_eager = cfg.get("enforce_eager", _DEFAULT_EAGER)
     attention_backend = cfg.get("attention_backend")
-    backend      = cfg.get("vllm_backend",         "pip")
+    backend      = cfg.get("vllm_backend",         "docker")
     image        = cfg.get("vllm_image",           DEFAULT_IMAGE)
-    spark_uma    = parse_config_bool(cfg.get("spark_uma", False), "spark_uma")
+    spark_uma    = cfg.get("spark_uma", False)
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
     cuda_devices = setup_hf_env(cfg, model_cache)
@@ -100,7 +107,6 @@ def run() -> None:
 
     serve(
         backend=backend,
-        persistent=True,
         image=image,
         container_name=_CONTAINER_NAME,
         log_prefix="embedding_server",

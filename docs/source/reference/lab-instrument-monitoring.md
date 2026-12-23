@@ -61,9 +61,9 @@ accepted speech or typed query         ├─> current frame + generic VLM query
 `VoiceAgent` publishes participant-scoped queries and lifecycle events into
 `AgentRuntime`. Agents call peer tools directly, while typed topics fan results
 out to independent consumers. LiveKit remains inside DeviceIOHub and does not
-appear in the worker's agent contracts.
+appear in the app's agent contracts.
 
-The worker uses native `xr_ai_runtime` agents and `xr_ai_tools` instances. It
+The app uses native `xr_ai_runtime` agents and `xr_ai_tools` instances. It
 does not use NVIDIA Agent Toolkit, PydanticAI, MCP clients, or MCP servers.
 
 ## Agent responsibilities
@@ -121,8 +121,8 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run lab_instrument_monitoring --session-recording`
-from `agent-samples/lab-instrument-monitoring/` to start `device_io_capture`
+Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/lab-instrument-monitoring/`
+to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
 combined with `--expose-web-events`.
@@ -135,7 +135,7 @@ AAC-LC audio. Raw media and the exact data timeline are retained. Demo encoding
 requires an NVIDIA GPU with NVENC support and `ffmpeg` on `PATH`.
 
 Capture uses bounded queues and drops pending capture frames if encoding falls
-behind, so recording does not backpressure the hub or worker. Omit `--session-recording`
+behind, so recording does not backpressure the hub or app. Omit `--session-recording`
 when the deployment must not retain device media. Refer to
 {doc}`../components/server-runtime` for the capture bundle and renderer contract.
 
@@ -147,32 +147,31 @@ raw bundle separately.
 
 ## Configuration
 
-Run and edit the sample from `agent-samples/lab-instrument-monitoring/`. The
-orchestrator reads the files below on every start and materializes a temporary
-worker configuration with absolute paths. Edit the checked-in files, not the
-temporary copy named in the logs.
+Edit the files under `agent-samples/lab-instrument-monitoring/yaml/`.
+The application loads these files at startup and resolves relative settings
+from the configuration files that declare them.
 
 | File | Owns |
 |---|---|
-| `yaml/lab_instrument_monitoring_worker.yaml` | Monitor and snapshot cadence, lost-device threshold, image freshness, VAD, output directory, and event-viewer port and history |
+| `yaml/lab_instrument_monitoring.yaml` | Monitor and snapshot cadence, lost-device threshold, image freshness, VAD, output directory, and event-viewer port and history |
 | `yaml/device_map.yaml` | QR payloads and ArUco IDs mapped to instrument names |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 
 For example, shorten both visual polling periods by setting
-`monitor_interval_s` and `instrument_monitor_interval_s` in the worker YAML,
+`monitor_interval_s` and `instrument_monitor_interval_s` in the app YAML,
 or replace entries under `devices` in `device_map.yaml` with the identifiers
 attached to real instruments. Paths such as `device_map_yaml` and
-`artifacts_dir` are resolved relative to the worker YAML.
+`artifacts_dir` are resolved relative to the app YAML.
 
-Restart `lab_instrument_monitoring` after an edit; configuration is not
+Restart `uv run python main.py` from `agent-samples/lab-instrument-monitoring/` after an edit; configuration is not
 hot-reloaded. The `--expose-web-events` option intentionally overrides
-`web_events_host` in the runtime copy, so use that option rather than editing
+`web_events_host` in memory, so use that option rather than editing
 the host to expose the unauthenticated viewer. Changing `models.json` changes
 only the endpoints consumed by this sample. Refer to
 {doc}`/guides/customizing-model-servers` for server-side model, GPU, port, or
-memory changes, then restart the sample's persistent model stack.
+memory changes, then restart the sample's model stack.
 
 Refer to the generated {doc}`configuration <configuration>` reference for exact
 fields, checked-in values, and adjacent YAML comments.
@@ -212,7 +211,7 @@ To add a foreground capability:
 `LabInstrumentAgent` implements a deterministic perception pipeline:
 
 1. Select one current participant frame.
-2. Optionally save that exact source image under `artifacts/marker-scans/` when
+2. Optionally save that exact source image under `agent-samples/lab-instrument-monitoring/artifacts/marker-scans/` when
    `capture_marker_scans` is enabled.
 3. Detect every QR and ArUco marker in the frame.
 4. Resolve each marker through `DeviceMap`.
@@ -339,7 +338,7 @@ STT transcript. Refer to {ref}`voice-conversation-controls`.
 Each connection writes to a new participant-scoped directory:
 
 ```text
-artifacts/
+agent-samples/lab-instrument-monitoring/artifacts/
 ├── relay-events.jsonl
 └── <participant>-<utc-session-stamp>/
     ├── monitor.jsonl
@@ -355,7 +354,7 @@ notices, or errors. Foreground records include the query, response, and
 model-selected tool names. Relay events contain prompts, responses, participant
 metadata, and tool lifecycles; live camera bytes are redacted by the shared
 vision tool. When `capture_marker_scans` is enabled, every lab-instrument
-invocation saves the exact source JPEG under `marker-scans/`; the worker log
+invocation saves the exact source JPEG under `marker-scans/`; the app log
 records that path and marker-family counts for debugging. Unmapped marker
 payloads are represented by a bounded hash rather than logged verbatim.
 Instrument monitoring records contain discrete changes, one-time
@@ -401,7 +400,7 @@ leave.
 - A superseding foreground query cancels the previous participant turn.
 - Agent tasks fork the Relay context so tool execution remains traceable.
 - Model and tool cancellation propagates; it is not converted into a result.
-- Only subscribed participants participate in worker readiness.
+- Only subscribed participants participate in app readiness.
 
 Preserve these rules when moving logic between agents. Most intermittent leaks
 and cross-participant bugs come from changing ownership without moving cleanup.
@@ -429,8 +428,8 @@ Start the sample's local model servers, then run these commands from
 `agent-samples/lab-instrument-monitoring/`:
 
 ```bash
-uv run --project worker python eval/eval.py
-uv run --project worker python eval/visual_eval.py
+uv run python -m eval.eval
+uv run python -m eval.visual_eval
 ```
 
 `eval/cases.yaml` checks the foreground model's complete first action, exact

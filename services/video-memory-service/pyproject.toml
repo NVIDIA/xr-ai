@@ -30,3 +30,6 @@ video_memory_service = "video_memory_service.__main__:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["video_memory_service"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"video_memory_service.yaml" = "video_memory_service/video_memory_service.yaml"

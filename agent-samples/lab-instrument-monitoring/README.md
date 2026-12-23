@@ -11,9 +11,8 @@ camera readings with instruments, reports meaningful changes, and records
 durable participant-scoped output.
 
 Nemotron-3 Nano Omni handles foreground tool routing, while Cosmos3 Nano
-Reasoner handles image inference. The sample launches its hub, worker, and
-application-specific processes, but reuses STT, TTS, LLM, and VLM endpoints
-from the sample's local model stack.
+Reasoner handles image inference. The sample starts its hub and runs the monitor and event viewer inline. It
+uses STT, TTS, LLM, and VLM endpoints from the separately launched model stack.
 
 ## Configure
 
@@ -22,14 +21,14 @@ automatically:
 
 | File | Common changes |
 |---|---|
-| `yaml/lab_instrument_monitoring_worker.yaml` | Monitor cadence, lost-device timeout, frame freshness, VAD, artifacts, and event-viewer port and history |
+| `yaml/lab_instrument_monitoring.yaml` | Monitor cadence, lost-device timeout, frame freshness, VAD, artifacts, and event-viewer port and history |
 | `yaml/device_map.yaml` | QR or ArUco identifiers and their instrument names |
 | `yaml/voice_gate.yaml` | Wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Reused model adapters and endpoint addresses |
 | `yaml/media_capture.yaml` | Opt-in session recording output, NVENC, audio, captions, and retention |
 | `yaml/device_io_hub.yaml` | Room, ports, web client, and network behavior |
 
-For example, change the two monitoring intervals without changing worker code:
+For example, change the two monitoring intervals without changing app code:
 
 ```yaml
 monitor_interval_s: 2.0
@@ -45,31 +44,24 @@ every checked-in field and example value.
 
 ## Run
 
-Run all commands from `agent-samples/lab-instrument-monitoring/`. Start the
-local models first:
+Configure model credentials, then start the local models in
+`agent-samples/lab-instrument-monitoring/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers lab_instrument_monitoring_model_servers
+uv run python main.py
 ```
 
-Wait for the launcher to report that all processes are ready and return. Then
-start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/lab-instrument-monitoring/`.
 
 ```bash
-uv sync
-uv run lab_instrument_monitoring
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 To record a demo session, use:
 
 ```bash
-uv run lab_instrument_monitoring --session-recording
+uv run python main.py --session-recording
 ```
 
 Refer to the [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/lab-instrument-monitoring.html#opt-in-session-capture)
@@ -79,15 +71,15 @@ To make the unauthenticated event viewer reachable from a trusted private
 network, use this alternative sample command:
 
 ```bash
-uv run lab_instrument_monitoring --expose-web-events
+uv run python main.py --expose-web-events
 ```
 
 Connect with the authenticated URL and token printed by DeviceIOHub. Durable
-JSONL output is written below `artifacts/`, and the bounded live event viewer
+JSONL output is written under `artifacts/`, and the bounded live event viewer
 is available at `http://127.0.0.1:8092` by default.
 
-The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers lab_instrument_monitoring_model_servers --stop`.
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="file-outputs"></a><a id="foreground-routing-eval"></a>

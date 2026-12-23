@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import sys
-import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -26,10 +25,10 @@ import nemo_relay
 import xr_ai_models
 from loguru import logger
 from PIL import Image
-from procedure_capture_guide_worker.config import load_config
-from procedure_capture_guide_worker.guide.agent import GuideAgent
-from procedure_capture_guide_worker.guide.events import PARTICIPANT_JOINED_TOPIC, USER_QUERY_TOPIC
-from procedure_capture_guide_worker.guide.guides import SelectedGuide
+from procedure_capture_guide.config import load_config
+from procedure_capture_guide.guide.agent import GuideAgent
+from procedure_capture_guide.guide.events import PARTICIPANT_JOINED_TOPIC, USER_QUERY_TOPIC
+from procedure_capture_guide.guide.guides import SelectedGuide
 from xr_ai_hub import FrameData, FrameSignal, PixelFormat
 from xr_ai_interaction import ParticipantJoined, ResponseOutput, UserQuery
 from xr_ai_runtime import Agent, AgentRuntime, RuntimeContext, subscribe
@@ -44,10 +43,10 @@ _PID = "guide-eval"
 
 def _runtime_hashes(models_config: Path, sources: tuple[Path, ...] = ()) -> dict[str, str]:
     """Identify sample sources and loaded SDK code without scanning environments."""
-    paths = {models_config.resolve(), _SAMPLE / "yaml/worker.yaml",
+    paths = {models_config.resolve(), _SAMPLE / "yaml/procedure_capture_guide.yaml",
              _SAMPLE / "yaml/guide-agent-config.yaml", Path(__file__).resolve()}
     paths.update(path.resolve() for path in sources)
-    package = _SAMPLE / "worker/procedure_capture_guide_worker"
+    package = _SAMPLE / "procedure_capture_guide"
     for pattern in ("*.py", "*.txt"):
         paths.update(package.rglob(pattern))
     sdk_packages = {"xr_ai_runtime", "xr_ai_hub", "xr_ai_models", "xr_ai_tools", "xr_ai_voice", "xr_ai_interaction"}
@@ -159,11 +158,9 @@ async def run_evaluation(
             stream.write(json.dumps(event) + "\n")
         print(json.dumps(event), flush=True)
 
-    with tempfile.TemporaryDirectory(prefix="guide-eval-config-") as temporary:
-        request = Path(temporary) / "request.json"
-        request.write_text(json.dumps({"worker_config": str(_SAMPLE / "yaml/worker.yaml"),
-                                       "mode": "guide", "guide_path": str(guide.path.resolve())}))
-        settings = load_config(request)
+    settings = load_config(
+        _SAMPLE / "yaml/procedure_capture_guide.yaml", mode="guide", guide_path=str(guide.path.resolve())
+    )
     models = xr_ai_models.load_models_config(settings.models_config)
     llm, vlm = xr_ai_models.make_llm(models, "llm"), xr_ai_models.make_vlm(models, "vlm")
     chat = llm.chat
@@ -230,7 +227,7 @@ async def run_evaluation(
             return result
 
     vision = Vision(images=images, vlm=vlm, system_prompt=(
-        _SAMPLE / "worker/procedure_capture_guide_worker/guide/prompts/guide_vision.txt"
+        _SAMPLE / "procedure_capture_guide/guide/prompts/guide_vision.txt"
     ).read_text())
     runtime = AgentRuntime()
     agent = runtime.register("guide", TracedGuideAgent(

@@ -7,32 +7,54 @@
 
 ## Overview
 
-An XR AI application runs a hub, agent workers, and any additional services it
-needs. The launcher starts those processes in dependency order, waits for
-readiness, and stops the application stack if a monitored process exits. Use
-it to make your application repeatable to launch and operate.
+The sample's `main.py` runs its application logic in the foreground. It opens
+one `async with run_stack(...)` scope for the services it needs. The application
+runs after those services signal readiness and can finish its cleanup while
+they are still available. A separately started model launcher keeps its own
+scope open across application restarts.
 
 ## Declare the application stack
 
-Application samples own their DeviceIOHub and worker processes. Model services may
-instead be declared with `launch_mode="reuse"` and started separately through the
-sample's separate `model-servers/` convenience launcher.
+The sample's `pyproject.toml` declares the SDK dependencies and the private
+editable helper project in `agent-samples/sample-helpers/`. Its application
+package is a source directory beside `main.py`. The model launcher has its
+own environment and imports the same local helper package. DeviceIOHub,
+optional capture and capabilities such as the XR Render scene are separate
+commands. The launcher does not install those runtimes into the application.
 
-An application sample has at least these two sub-projects:
+From a checkout, run these commands in separate terminals, starting models
+first.
 
-| Sub-project | Role | Dependencies |
-|---|---|---|
-| `<sample>/` | Orchestrator — declares owned and reused processes in code | `xr-ai-launcher`, `xr-ai-logging`, and sample-specific orchestration dependencies |
-| `<sample>/worker/` | Agent worker — connects to hub via IPC, runs agent logic | `xr-ai-hub-client`, numpy, etc. |
+```bash
+# First terminal, from the repository root
+cd agent-samples/conversation-example/model-servers
+uv run python main.py
+
+# Second terminal, from the repository root
+cd agent-samples/conversation-example
+uv run python main.py --health-port 8093
+```
+
+Both entry points call `xr_ai_services` functions to locate built-in executables.
+
+Each service entry, such as `services/device-io-hub/bin/device_io_hub`,
+names its own project and console script. All entries share
+`services/launch_service.py`. This standard-library helper prepares the
+project's independent environment with `uv`, then replaces itself with the
+installed console command. Setup errors stop the launch. A separately
+installed service console script needs neither this checkout nor `uv`.
+The Hub bundle prototype provisions its own runtime in the user cache.
 
 Samples may add capability or eval sub-projects. Each sample's `model-servers/`
-project is a separate inference convenience launcher with no worker. It combines
-each service's own YAML under `services/` with sample-owned GPU
-profiles. Refer to {doc}`/guides/customizing-model-servers` for configuration and
+project is a separate inference launcher. The sample selects a GPU profile
+and writes each nonempty service section to a temporary file. The generic
+launcher only passes the file path. Each built-in model service loads and
+validates its own settings. Refer to
+{doc}`/guides/customizing-model-servers` for configuration and
 startup, shutdown, and sample-switching workflows.
 
 **Configuration convention** — the YAML configuration path for each process is declared
-explicitly in the orchestrator's `PROCESSES` list via the `config=` field of
+explicitly in the application's service list via the `config=` field of
 `Process`. The launcher passes it as `--config <path>` to the subprocess.
 Application and service configuration normally lives in the sample's `yaml/`
 directory. A capability sub-project may keep its configuration beside that
@@ -40,71 +62,80 @@ project, such as `xr-render-demo/scene/scene_service.yaml`. Omit `config=` for
 processes that use their own internal defaults.
 
 Samples that support interchangeable local and hosted models may set
-`models_config` in the worker YAML. The worker SDK's `load_models_config()`
+`models_config` in the application YAML. The SDK's `load_models_config()`
 accepts omitted `deployment` metadata and defaults it to external ownership.
-Consumer samples declare only application processes and let workers connect to
+Consumer samples declare only application dependencies and connect to
 the configured endpoints; their launchers do not read model profiles.
 
 Launcher profile loaders require the wrapped JSON form with `adapter`,
 `endpoint`, and `deployment` objects for each model. `load_model_deployment()`
-reads the profile selected by the worker YAML, while `load_deployment_profile()`
+reads the profile selected by the application YAML, while `load_deployment_profile()`
 reads a profile path directly. Both use only the standard library and expose
 deployment metadata and credential requirements. The sample-local model
 launchers declare their service lists directly and do not use these loaders.
 Explicit reused and external deployment entries remain accepted by the loaders. Refer to
-{ref}`model profile formats <deployment-profiles>` for the worker and launcher
+{ref}`model profile formats <deployment-profiles>` for the application and launcher
 requirements.
 
-The orchestrator declares the process sequence in code:
+An independent application can launch an installed command and a custom
+model together. This example receives the application's existing coroutine
+function as `serve` and runs it directly in the application process.
 
 ```python
-_BASE = Path(__file__).resolve().parent   # sample root
+from pathlib import Path
 
-PROCESSES = [
-    Process("hub",    "../../services/device-io-hub", "device_io_hub",
-            config="yaml/device_io_hub.yaml"),
-    Process("worker", "worker",               "my_agent_worker",
-            config="yaml/my_agent_worker.yaml"),
-    # Optional shared components — add as needed:
-    # Process("cloudxr", "../../services/cloudxr-runtime", "cloudxr_runtime",
-    #         config="yaml/cloudxr_runtime.yaml"),
-]
+import xr_ai_services
+from xr_ai_launcher import Process, run_stack
 
-def run() -> None:
-    run_stack(PROCESSES, _BASE)
+
+async def main(serve):
+    config = Path("/etc/my-app")
+    services = [
+        Process("hub", xr_ai_services.device_io_hub(), config=config / "hub.yaml"),
+        Process("model", ("/opt/intent/bin/customer_model", "--device", "cuda"),
+                config=config / "model.yaml"),
+    ]
+    async with run_stack(services):
+        await serve()
 ```
+
+The application calls `xr_ai_services` to locate a built-in executable in
+the checkout or installed bundle. A missing service fails explicitly. The
+local prototype wheelhouse includes only DeviceIOHub. For other services
+pass an absolute executable path as a string or `Path`. If you need arguments,
+pass a tuple starting with that path and followed by argument strings.
+The launcher never searches `PATH`. A console script selects the interpreter
+that installed it. The launcher inherits the
+working directory and resolves relative config paths against an explicit
+`base`. Each service decides which settings it requires, how to load defaults
+and when it can accept requests.
 
 ## Rules
 
-- **Spawned stack items start in declaration order** — non-`reuse` members of a
-  `Parallel` item start concurrently, and the launcher waits for each spawned
-  `Process` or `Parallel` member to create its `--ready-file` before starting
-  the next item. Declare items in dependency order (hub before workers and
-  application processes after the services they call).
-- **Every spawned process accepts `--ready-file <path>`** and must `Path(path).touch()`
-  when it is fully initialized and ready to serve requests.
-- **Native voice workers** pass the ready file to `VoiceAgent`; its private
-  media session touches it only after the input transport's hub IPC
-  receive loop has started.
-- `device_io_hub` always runs as its own process — never embedded in-process.
-- The worker never imports anything from `device_io_hub` or `xr_ai_launcher`.
-- Process management lives in `utils/xr-ai-launcher/`, not inside any process it manages.
-- `run_stack` is fail-fast while monitoring: if any spawned process exits, the
-  rest are terminated.
+- Start dependencies in order. A `Parallel` group starts together and the next
+  item waits for every member.
+- Each child accepts `--ready-file PATH` and creates the file only after
+  initialization. It stays in the foreground and owns its own resources.
+- Use `asyncio.run()` for interactive Ctrl+C cancellation. An application
+  entry point can opt in to graceful SIGTERM shutdown by cancelling its main
+  task and letting cleanup finish.
+- Leave external endpoints out of the launch list or use
+  `launch_mode="reuse"` to declare a dependency that the launcher leaves under
+  operator control.
 
 (consumer-model-readiness)=
 ## Consumer model readiness
 
-Worker readiness reports local initialization, not general model availability.
-Batch STT, TTS, LLM, and VLM health are not polled automatically. Start the
-sample's model-server stack and wait for its launcher to return before starting
-the sample, or provision and validate external endpoints first. Server wrappers
-perform their own startup and reuse checks.
+Application readiness reports local initialization. Batch STT, TTS, LLM,
+and VLM health checks require explicit probes. Start the
+sample's foreground model launcher and wait for model readiness before starting
+the sample in another terminal. For external endpoints, provision and validate
+them before starting the sample.
 
 `VoiceAgent` waits for explicitly supplied `probes`. It also selects the
 configured speaker ASR backend; `speaker.backend: required` waits for that
-service before worker readiness. Endpoint `readiness` and `health_path` settings
-control explicit `health()` calls and do not enable automatic worker polling.
+service before reporting readiness. Endpoint `readiness` and `health_path` settings
+control explicit `health()` calls.
 Applications that need batch STT and TTS health checks can pass
 `probes={"stt": stt.health, "tts": tts.health}` to `VoiceAgent`.
 
@@ -116,174 +147,89 @@ checks can delay readiness independently of the voice runtime.
 
 ## Serial and parallel items
 
-The stack is declared as a sequence of `Process` or `Parallel` items:
-
-- `Process` — when not configured with `launch_mode="reuse"`, started alone;
-  the launcher waits for it to signal ready before moving on.
-- `Parallel([p1, p2, ...])` — all non-`reuse` processes in the group are started
-  at once; the launcher waits for every spawned member to signal ready before
-  the next item in the sequence begins. If any spawned member exits before
-  signaling ready, the launcher stops owned processes and unfinished persistent
-  wrappers, just as it would for a serial process. Persistent services that
-  had signaled readiness when cleanup began stay running.
+Use `Process` for one service and `Parallel` for independent services. In a
+checkout, the following dependencies start after the Hub.
 
 ```python
-PROCESSES = [
-    Process("vlm", "../../services/vlm-server", "vlm_server",
-            launch_mode="reuse"),
-    Process(
-        "embedding", "../../services/embedding-server", "embedding_server",
-        launch_mode="reuse",
-    ),
-    Process("hub", "../../services/device-io-hub", "device_io_hub",
-            config="yaml/device_io_hub.yaml"),
+import xr_ai_services
+from xr_ai_launcher import Parallel, Process
+
+services = [
+    Process("hub", xr_ai_services.device_io_hub()),
     Parallel([
-        Process("video-memory", "../../services/video-memory-service",
-                "video_memory_service", config="yaml/video_memory_service.yaml"),
-        Process("rag", "../../services/rag-service", "rag_service",
-                config="yaml/rag_service.yaml"),
+        Process("video-memory", xr_ai_services.video_memory_service(), config="/etc/my-app/video.yaml"),
+        Process("rag", xr_ai_services.rag_service(), config="/etc/my-app/rag.yaml"),
     ]),
-    Process("worker", "worker", "my_agent_worker"),
 ]
 ```
 
 ## How `run_stack` works
 
-For each spawned process (an entry not configured with `launch_mode="reuse"`),
-the launcher:
-
-1. Resolves the project directory and YAML configuration from the sample root (`base`
-   — all relative paths in `Process.project` and `Process.config` are resolved
-   against it).
-2. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>`
-   in a new process group, so the whole group (`uv` plus its children) can be
-   torn down together rather than leaving orphans.
-3. Waits for the process to create *<f>* (the ready file), recording a DEBUG
-   progress line every five seconds. It is visible with `XR_AI_VERBOSE` and in
-   the per-run log. Every launched child remains supervised during startup;
-   only a ready `persist` process under `exit_after_ready=True` may exit with
-   status 0. All other exits abort startup.
-4. Once all processes are ready, monitors them: any exit triggers a graceful
-   shutdown of the rest (SIGTERM, escalating to SIGKILL after a timeout).
-
-Each spawned process is responsible for creating its own ready file at the
-moment it is fully initialized and able to serve requests — after model warm-up,
-after the IPC socket connects, after the HTTP server starts listening, etc.
-
-Pass `exit_after_ready=True` to `run_stack` to return immediately once
-everything is ready instead of monitoring — useful for launchers whose
-processes are all `launch_mode="persist"` and are designed to outlive the
-orchestrator (e.g. `model-servers`). For a persistent process, this also tells
-a bootstrap that reused an already-running service that it may exit after
-signaling readiness. Without `exit_after_ready=True`, the bootstrap remains
-alive so the launcher can continue monitoring it.
+The launcher starts each direct child in a separate session to isolate
+terminal signals. It appends `--config PATH` when supplied and always passes
+a fresh `--ready-file PATH`. While it waits, it reports pending names every five
+seconds and watches every previously launched service for exits. Startup can
+be bounded by the caller with `asyncio.timeout`.
 
 ### The `--ready-file` protocol
 
-The launcher injects `--ready-file <path>` into every spawned command. The
-process must `Path(path).touch()` the moment it is fully initialized and able
-to serve requests. The launcher blocks on the file's existence; if the process
-exits before creating it, startup is aborted. Owned processes and unfinished
-persistent wrappers are stopped; persistent services that had signaled readiness
-when cleanup began stay running. A service in a separate session needs its
-wrapper to forward shutdown signals; persistent pip-backend vLLM does not
-forward them before readiness and can keep loading.
-This makes readiness explicit and process-defined: a model server signals ready
-after weights load, an HTTP server after it starts listening, a worker after
-its IPC receive loop is active.
+Each service creates its marker when usable, for example after a model
+warm-up and listener startup. The launcher enters the application scope only
+once every marker exists. Service exits during startup abort the launch.
+An exit during application execution interrupts the scope through asyncio
+cancellation. Use a `finally` block for app cleanup and allow cancellation to
+propagate.
 
-### Foreground stack health
+(foreground-stack-health)=
+### Sample readiness endpoint
 
-Applications using `run_stack` can pass `health_port=8093` to expose process
-health to a local supervisor or monitoring script. Repository samples expose
-this as `--health-port PORT`. The listener binds only to loopback, separately
-from the worker's optional event viewer. For example, from
-`agent-samples/simple-vlm-example/`:
+Pass the sample's `--health-port 8093` to expose
+`http://127.0.0.1:8093/healthz`. The endpoint is disabled by default and binds
+only to loopback. An invalid or occupied port fails before the sample starts
+its services.
 
-```bash
-uv run simple_vlm_example --health-port 8093
-```
+GET and HEAD return HTTP 503 during service startup and application
+initialization. They return HTTP 200 after `run_stack` enters and the app
+signals readiness. GET returns a JSON object with one field, `status`, set
+to `ready` or `not_ready`. HEAD returns the same status code without a body.
+The sample clears readiness when app execution unwinds, before the launcher
+stops the supervised services.
 
-Query `http://127.0.0.1:8093/healthz` locally. It returns 503 while startup or
-cleanup is in progress, and 200 after startup completes while every spawned
-process is still running. Every request checks the child-process handles.
-The JSON response contains `status` (`ready` or `not_ready`), `processes`
-(spawned names mapped to `running` or `exited`), and `unchecked_reuse` (names
-of external services that are not checked). HEAD returns the same status
-without a body. Shutdown signals immediately clear readiness.
-An unreachable endpoint means the orchestrator cannot report health; it does
-not establish whether its child processes or external services have stopped.
-Keep the endpoint private; use SSH forwarding for remote inspection.
+The sample source owns this endpoint. When enabled, the sample passes a
+readiness file to `VoiceAgent`, which creates it after the voice transport
+starts. Applications using the SDK can report readiness through their own
+mechanism. Entering `run_stack` confirms initialization of the services it
+started.
 
-This is process health, not an inference or dependency probe. Services declared
-with `launch_mode="reuse"` are not checked, and live child processes may still
-be unresponsive. The listener is disabled by default and for
-`exit_after_ready=True`. Invalid or occupied ports fail before launching
-processes. Refer to `run_stack` for the API contract.
+### Ownership and shutdown
 
-### `launch_mode`: own, persist, reuse
+The default `launch_mode="own"` starts a new command. Reused commands remain
+under operator control. Normal exit, cancellation and errors all stop owned
+direct children with SIGTERM and allow up to 20 seconds before SIGKILL.
+Each service must stop its own workers and containers. The launcher never
+signals a listener based on its port, guesses descendants or kills a process
+group. SIGKILL and crashes can prevent orderly cleanup.
 
-`Process.launch_mode` controls spawn and shutdown behaviour:
-
-- `"own"` (default) — the launcher spawns this process and kills it on
-  shutdown.
-- `"persist"` — the launcher spawns this process but leaves it running on
-  shutdown. Use for heavy model servers that need to survive stack restarts
-  (e.g. vLLM containers). Cleanup is the caller's responsibility. The optional
-  `port` field is metadata; `model-servers` uses it to select cleanup targets,
-  while generic `run_stack` does not inspect it.
-- `"reuse"` — the launcher does **not** spawn this process; it is assumed to be
-  already running (e.g. started by `model-servers`). The entry in the process
-  list documents the dependency; the launcher skips it entirely and does not
-  kill it on shutdown.
-
-On a clean ready-exit, `persist` and `reuse` processes are left running. On an
-abort during startup (SIGINT, SIGTERM, or an unexpected exit by any launched
-process), the launcher stops `own` processes and `persist` wrappers that have
-not signaled readiness. Persistent services that had signaled readiness when
-cleanup began stay running, including ready members of a parallel group whose
-other members failed. For model-server stacks, use the sample's model command
-with `--stop` to clear retained models. Externally started `reuse` services
-remain untouched. Signal handling stays active through cleanup; repeated SIGINT
-or SIGTERM does not interrupt cleanup or force early SIGKILL. A wrapper that
-ignores SIGTERM can take the full 20-second shutdown timeout plus up to 5
-seconds waiting after SIGKILL. SIGKILL and launcher crashes cannot run this
-cleanup.
+To keep models running across app restarts, run the model launcher separately.
+For an application that only hosts services, await `asyncio.Future()` inside
+the scope until cancellation.
 
 ## Process failures
 
-When a managed process cannot start, exits before readiness, or exits while
-the stack is being monitored, the launcher prints the failed process,
-command, project, configuration, and exit status or spawn error. When the
-configured run-log directory exists, the summary includes its path. Inspect
-the service's terminal output and run logs for the underlying error and any
-recovery advice. Each service controls its own log filename. Before reporting
-a terminated child's failure, the launcher waits up to one second for its
-pending terminal output to be forwarded. A descendant that keeps an output
-pipe open cannot hold up this wait indefinitely.
-
-An unexpected monitored exit is a stack failure even when the child exits with
-code 0; the launcher returns 1 in that case. Other child exit codes are
-preserved, and signal termination maps to `128 + signal number`. Startup
-cancellation returns `128 + signal number` (130 for SIGINT, 143 for SIGTERM);
-cancellation after readiness follows normal shutdown. Summary errors do not
-replace the original failure. Every launched process remains monitored until the
-entire stack is ready. An unexpected exit during startup triggers startup
-cleanup even if the exiting process had already signaled ready. Other persistent
-services that had signaled readiness when cleanup began stay running. With
-`exit_after_ready=True`, a `persist` wrapper may exit successfully after
-signaling ready while its service keeps running.
+A failure summary identifies the command, service, supplied configuration,
+exit status or spawn error and available run-log directory. The launcher
+allows up to a second for pending child output before reporting a failure.
+A spawn error preserves the original exception. A child exit raises
+`subprocess.CalledProcessError`, even for an unexpected zero exit. The sample
+CLIs map zero to 1, preserve other exit codes and report signal termination
+as 128 plus the signal number. Concurrent failures may arrive together in an
+exception group.
 
 ## Adding a new managed process
 
-There is no per-process launcher module to write — the launcher spawns any uv
-sub-project generically. To add a new process to a stack:
-
-1. Make the sub-project's entry-point command accept `--ready-file <path>`
-   (touch it once ready) and, if it takes configuration, `--config <path>`.
-2. Add a `Process` (or `Parallel`) entry to the orchestrator's `PROCESSES`
-   list, in dependency order, pointing at the sub-project directory and its
-   entry-point command — exactly like the `hub` and `worker` entries above.
+Provide a foreground executable that implements the readiness protocol and
+cleans up its own resources. Accept `--config PATH` if it takes configuration.
+Declare the executable and its arguments in the application's ordered list.
 
 ## Shared `utils/` packages
 
@@ -322,13 +268,11 @@ and the participant-joined greeting hook. Workers feed STT transcripts via
 `feed` and register handlers for the events it emits (query, stop, phrase-only,
 drop, participant-joined).
 
-**`xr-ai-vllm`** — pluggable vLLM backend for inference services. Each
-vLLM-backed service can host vllm via `pip` (the pip-installed `vllm` CLI in
-the wrapper's venv, the default) or `docker` (the image selected by
-`vllm_image`), chosen per-server via `vllm_backend: pip|docker` in the service
-YAML. Both paths honor identical configuration keys; only the runtime hosting
-vllm differs. Stdlib-only by contract, so the docker path stays light even when
-pip vllm is not installed.
+**`xr-ai-vllm`** supports two runtimes for inference services. Each service
+defaults to Docker and uses the image selected by `vllm_image`. Set
+`vllm_backend: pip` in the service YAML to use the `vllm` CLI in the
+wrapper's virtual environment. The Docker path works without a local
+vLLM installation.
 
 GPU hardware facts live in `xr-ai-gpu`, independently of application
 orchestration. Launcher profile matching uses its strict full inventory with no

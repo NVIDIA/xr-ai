@@ -13,18 +13,18 @@ from typing import Any
 import cv2
 import numpy as np
 import yaml
-from lab_instrument_monitoring_worker.instruments import (
+from lab_instrument_monitoring.instruments import (
     LabInstrumentAgent,
     _annotate_markers,
     _assign_marker_colors,
     _parse_joint_readings,
 )
-from lab_instrument_monitoring_worker.monitor import parse_monitor_response
+from lab_instrument_monitoring.monitor import parse_monitor_response
 from xr_ai_models import load_models_config, make_vlm
 from xr_ai_tools.marker_tracking import MarkerPoint, MarkerType, TrackedMarker
 
 _SAMPLE = Path(__file__).resolve().parents[1]
-_PROMPTS = _SAMPLE / "worker" / "lab_instrument_monitoring_worker" / "prompts"
+_PROMPTS = _SAMPLE / "lab_instrument_monitoring" / "prompts"
 _MODELS_CONFIG = _SAMPLE / "yaml" / "models.json"
 
 

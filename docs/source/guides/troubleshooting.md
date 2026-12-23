@@ -28,36 +28,16 @@ exit codes, and process ownership.
 ## Setup-time issues
 
 (dgx-spark-docker-socket-permission-denied-during-model-server-cleanup)=
-### Docker socket permission denied during model-server cleanup
+### Docker socket permission denied
 
-**Symptom:** stopping the sample's model-server command prints a line like this for a selected port
-whose ownership cannot be inspected:
+**Symptom:** the vLLM service logs permission denied for
+`/var/run/docker.sock` during startup or shutdown.
 
-```text
-[<service>] cannot inspect :<port> ownership — not stopping
-```
+**Diagnosis:** run `docker ps` without `sudo` from the login session used to
+start the model launcher.
 
-It can then print `No persistent servers found running` before ending with:
-
-```text
-simple_vlm_example_model_servers: error: one or more configured model servers could not be stopped
-```
-
-**Cause:** the login session lacks Docker socket access. This can affect DGX
-Spark and other Linux model-server hosts. Cleanup checks only managed services
-in the selected deployment; startup does not sweep omitted services. When Docker
-inspection fails, the empty-result message does not establish that no servers
-are running, and cleanup aborts because ownership could not be verified.
-
-**Diagnosis:** run `docker ps` without `sudo` from the same login session. If
-it reports permission denied for `/var/run/docker.sock`, the launcher cannot
-inspect persistent containers. The ownership check includes Docker's error
-output in the launch log. These cleanup errors can have other causes; use
-that output or the direct command to confirm socket access is the problem.
-
-**Fix:** complete the Docker group setup and refresh the launch session as
-described in {ref}`docker-host-setup`. Verify that `docker ps` succeeds without
-`sudo`, then retry the model-server command.
+**Fix:** complete the Docker group setup, refresh the login session, and verify
+that `docker ps` succeeds. Refer to {ref}`docker-host-setup`.
 
 ### DGX Spark — `uv sync` fails to build a wheel
 
@@ -186,8 +166,7 @@ bounded retry are separate safeguards for that stage.
 
 ### DGX Spark — LOVR auto-download is not supported
 
-**Symptom:** `uv run --project agent-samples/xr-render-demo xr_render_demo`
-exits at startup with:
+**Symptom:** XR Render exits at startup with:
 
 ```
 xr-render-demo: LOVR auto-download is not supported on linux/aarch64.
@@ -231,7 +210,7 @@ compilation occurs inside the container; host NVCC is not required.
 
 **Fix:** follow {ref}`docker-host-setup` to verify Docker access, register the
 NVIDIA runtime if needed, and check GPU access from a container. Retain the
-vLLM image pinned by the reviewed hardware profile.
+vLLM image pinned in `services/vlm-server/vlm_server/default.yaml`.
 
 ### GPU service aborts with `cuDNN version incompatibility`
 
@@ -249,8 +228,8 @@ LD_LIBRARY_PATH contains incompatible version of cudnn.
 venv — the exact version that venv's PyTorch was compiled against — so torch
 loads the wrong runtime and aborts.
 
-**Fix:** the launcher handles this automatically — the sample's model-server command or
-`xr_render_demo` strip any `libcudnn`-bearing directory from each child's
+**Fix:** the model launcher and the XR Render orchestrator strip any
+`libcudnn`-bearing directory from each child's
 `LD_LIBRARY_PATH` before spawning (logged once as a WARNING), so the
 venv-bundled cuDNN is used. If you hit this running a service **directly**
 (outside the launcher), clear the conflicting path yourself first:
@@ -391,8 +370,8 @@ with no user or bot speech.
 timeout disabled, so a quiet session stays connected indefinitely.
 
 **If you want it:** set `idle_timeout_secs: <seconds>` (e.g. `300` for 5 min)
-in the sample's worker YAML (`simple_vlm_example_worker.yaml` or
-`xr_render_demo_worker.yaml`); `0` or unset keeps it disabled. The knob is
+in the sample's application YAML (`simple_vlm_example.yaml` or
+`xr_render_demo.yaml`); `0` or unset keeps it disabled. The knob is
 owned by `xr_ai_voice.VoiceAgent`.
 
 (web-client-empty-response)=
@@ -560,12 +539,13 @@ but the server then sits silent for several minutes before becoming healthy.
 **Cause:** CUDA graph capture and, for FP4 MoE models, FlashInfer autotuning
 happen on first run after weight load. They are silent.
 
-**Fix:** the default Omni profiles set `enforce_eager: false` to enable CUDA
-graph capture and maximize steady-state throughput, so this startup delay is
-expected. For development, set `enforce_eager: true` in the active model YAML
-to skip CUDA graph capture. Eager mode starts faster but can reduce per-token
-throughput; keep the default when steady-state performance matters more than
-cold-start time.
+**Fix:** Omni's packaged `default.yaml` sets `enforce_eager: false` to enable
+CUDA graph capture and maximize steady-state throughput, so this startup
+delay is expected. For development, set `enforce_eager: true` under
+`nemotron_omni_llm_server` in the sample GPU profile or in a standalone
+service configuration to skip CUDA graph capture. Eager mode starts faster
+but can reduce per-token throughput. Keep the default when steady-state
+performance matters more than cold-start time.
 
 ### vLLM exits before readiness with insufficient GPU memory
 
@@ -578,41 +558,21 @@ and prints the configured utilization when available. Free memory held by other
 processes, reduce model context or concurrency, or use a device with more
 GPU-visible memory. The complete original error remains in the reported log file.
 
-### `xr_render_demo` exits but VRAM is still pinned
+### XR Render exits but VRAM is still pinned
 
-**By design.** The vLLM-backed servers (`nemotron_omni_llm_server`,
-`vlm_server`, and `nemotron3_nano_llm_server`) survive stack
-restarts so model weights stay loaded across worker crashes and debug
-restarts. Refer to {doc}`/components/ai-services` → *vLLM model
-persistence*.
+The foreground model launcher runs independently of the agent, so its
+services keep GPU memory allocated across agent restarts.
 
-**Fix:** from the repository root, stop XR Render's model stack to release its
-VRAM:
-
-```bash
-cd agent-samples/xr-render-demo
-uv run --project model-servers xr_render_demo_model_servers --stop
-```
-
-Use the current sample's own model command with `--stop` and the same explicit
-`--gpu-profile NAME` used at launch. Stop before switching samples, updating the
-checkout, or changing the old configuration. Refer to
-{doc}`/guides/customizing-model-servers` for the flow.
-
-For Pocket TTS this sends `SIGTERM` to its verified launcher-owned process
-group, waits up to 20 s, then sends `SIGKILL`. Pocket TTS remains in that group
-so the same escalation also reaches it if stack startup aborts before TTS
-signals readiness. Already-ready model servers are retained until explicit
-cleanup. The stop command falls back to the listener PID if process-group ownership cannot be verified,
-and other local servers always use PID-only cleanup. For docker-mode servers it runs
-`docker stop <container_name>` (escalating to `docker kill` after 20 s). Safe
-to run while the stack is down. The command exits nonzero rather than reporting
-success if server ownership cannot be verified or any target remains running.
+Press Ctrl+C in the terminal that started the model stack and wait for it to
+exit. If a crash or SIGKILL left a container or listener running, identify
+its owner and stop it through that deployment. For older model stacks that
+returned after readiness, use the old checkout's stop command. Refer to
+{ref}`model-server-lifecycle` and {ref}`foreground-model-server-migration`.
 
 ### First run downloads models silently
 
-**Symptom:** `uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers`
-appears to hang at startup the first time.
+**Symptom:** The sample model launcher appears to hang the first time
+you run `uv run python main.py` from your sample’s `model-servers/` directory.
 
 **Cause:** model weights are downloading from HuggingFace into `models/` at
 the repository root (gitignored; the Cosmos3 checkpoint alone is tens of GB).

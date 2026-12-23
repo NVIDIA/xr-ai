@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# STT server configuration — nvidia/parakeet-tdt-0.6b-v3.
+# OpenAI-compatible API at http://localhost:8103/v1
+
+# NeMo model name.
+# nvidia/parakeet-tdt-0.6b-v3  — 0.6B TDT model; CC-BY-4.0; ~1.5 GB VRAM
+# nvidia/parakeet-rnnt-1.1b    — stronger, larger; same CC-BY-4.0 license
+model: nvidia/parakeet-tdt-0.6b-v3
+
+# Inference device: "cuda", "cpu", or "auto" (CUDA if available, else CPU).
+device: auto
+
+# HTTP port (1–65535).
+port: 8103
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
+host: "0.0.0.0"
+
+# A cold start imports NeMo, downloads weights when absent, initializes CUDA,
+# and loads the model before /health opens. Use a positive finite number, and
+# increase it on slow links.
+startup_timeout_s: 600
+
+# NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+model_cache: ../../../models
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.
+cuda_visible_devices: null

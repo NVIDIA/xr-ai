@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 from pathlib import Path
 
 import jwt
@@ -15,10 +14,6 @@ from device_io_hub._config_loader import load_config
 from device_io_hub.transport.livekit._docker import _render_livekit_config
 from device_io_hub.transport.livekit._token import make_client_token
 from loguru import logger
-
-
-def _reset_argv(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["device_io_hub"])
 
 
 def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monkeypatch):
@@ -35,8 +30,7 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     default = sample / "device_io_hub.yaml"
     default.write_text("room_name: sample-room\nweb_server_port: 9999\n")
     monkeypatch.chdir(sample)
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
-    cfg = load_config()
+    cfg = load_config(selected)
     assert cfg.room_name == "xr-room"
     assert cfg.web_server_port == 8080
     assert cfg.web_client_dir == str(deployment / "assets")
@@ -61,8 +55,7 @@ def test_listener_url_derivation_is_identical_for_yaml_and_direct_config(tmp_pat
         values.update(lk_internal_url=explicit[0], token_server_url=explicit[1])
     selected = tmp_path / "hub.yaml"
     selected.write_text(yaml.safe_dump(values))
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
-    loaded = load_config()
+    loaded = load_config(selected)
     direct = LiveKitConnectorConfig(api_key="key", api_secret="secret", **values)
     for cfg in (loaded, direct):
         assert cfg.lk_internal_url == (explicit[0] if explicit else f"ws://127.0.0.1:{ports[0]}")
@@ -74,9 +67,10 @@ def test_selected_and_default_config_share_validation(tmp_path, monkeypatch, sel
     monkeypatch.chdir(tmp_path)
     path = tmp_path / ("customer.yaml" if selected else "device_io_hub.yaml")
     path.write_text("return_audio_max_buffer_s: 0\n")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(path)] if selected else ["device_io_hub"])
+    if not selected:
+        monkeypatch.setattr("device_io_hub._config_loader.__file__", str(tmp_path / "_config_loader.py"))
     with pytest.raises(ValueError, match="return_audio_max_buffer_s"):
-        load_config()
+        load_config(path if selected else None)
 
 
 @pytest.mark.parametrize("advertised", [None, "wss://external.example/rtc"])
@@ -131,9 +125,9 @@ def test_load_config_rejects_partial_livekit_credentials(
     api_secret,
     yaml_text,
 ) -> None:
+    config_path = tmp_path / "device_io_hub.yaml"
     if yaml_text is not None:
-        (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
+        config_path.write_text(yaml_text, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
@@ -143,7 +137,7 @@ def test_load_config_rejects_partial_livekit_credentials(
         monkeypatch.setenv("LIVEKIT_API_SECRET", api_secret)
 
     with pytest.raises(ValueError, match="LiveKit credentials are required") as exc_info:
-        load_config()
+        load_config(config_path if yaml_text is not None else None)
 
     message = str(exc_info.value)
     assert "device_io_hub.yaml" in message
@@ -154,7 +148,6 @@ def test_load_config_rejects_partial_livekit_credentials(
 def test_load_config_accepts_livekit_credentials_from_environment(
     tmp_path, monkeypatch
 ) -> None:
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
@@ -163,7 +156,8 @@ def test_load_config_accepts_livekit_credentials_from_environment(
 
     assert cfg.api_key == "env-key"
     assert cfg.api_secret == "env-secret"
-    assert cfg.enable_web_server is False
+    assert cfg.enable_web_server is True
+    assert (Path(cfg.web_client_dir) / "index.html").is_file()
 
 
 def test_load_config_strips_livekit_credentials(tmp_path, monkeypatch) -> None:
@@ -172,12 +166,11 @@ def test_load_config_strips_livekit_credentials(tmp_path, monkeypatch) -> None:
         "api_key: ' yaml-key  '\napi_secret: ' yaml-secret  '\n",
         encoding="utf-8",
     )
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVEKIT_API_KEY", " env-key\n")
     monkeypatch.setenv("LIVEKIT_API_SECRET", " env-secret\n")
 
-    cfg = load_config()
+    cfg = load_config(config_path)
 
     assert cfg.api_key == "env-key"
     assert cfg.api_secret == "env-secret"
@@ -193,12 +186,11 @@ def test_load_config_environment_overrides_yaml_credentials(
         "room_name: yaml-room\n",
         encoding="utf-8",
     )
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    cfg = load_config()
+    cfg = load_config(config_path)
 
     assert cfg.api_key == "env-key"
     assert cfg.api_secret == "env-secret"
@@ -211,12 +203,11 @@ def test_load_config_accepts_yaml_credentials(tmp_path, monkeypatch) -> None:
         "api_key: yaml-key\napi_secret: yaml-secret\n",
         encoding="utf-8",
     )
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
-    cfg = load_config()
+    cfg = load_config(config_path)
 
     assert cfg.api_key == "yaml-key"
     assert cfg.api_secret == "yaml-secret"
@@ -232,15 +223,15 @@ def test_load_config_accepts_yaml_credentials(tmp_path, monkeypatch) -> None:
     ],
 )
 def test_load_config_generates_fresh_credentials(tmp_path, monkeypatch, yaml_text) -> None:
+    config_path = tmp_path / "device_io_hub.yaml"
     if yaml_text is not None:
-        (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
+        config_path.write_text(yaml_text, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
-    first = load_config()
-    second = load_config()
+    first = load_config(config_path if yaml_text is not None else None)
+    second = load_config(config_path if yaml_text is not None else None)
 
     assert re.fullmatch(r"xr-ai-[0-9a-f]{32}", first.api_key)
     assert re.fullmatch(r"xr-ai-[0-9a-f]{64}", first.api_secret)
@@ -272,14 +263,14 @@ def test_load_config_generates_fresh_credentials(tmp_path, monkeypatch, yaml_tex
 def test_load_config_rejects_partial_or_invalid_yaml_credentials(
     tmp_path, monkeypatch, yaml_text
 ) -> None:
-    (tmp_path / "device_io_hub.yaml").write_text(yaml_text, encoding="utf-8")
-    _reset_argv(monkeypatch)
+    config_path = tmp_path / "device_io_hub.yaml"
+    config_path.write_text(yaml_text, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
     with pytest.raises(ValueError, match="LiveKit credentials are required"):
-        load_config()
+        load_config(config_path)
 
 
 @pytest.mark.parametrize(
@@ -292,11 +283,10 @@ def test_shipped_hub_config_runs_without_credential_setup(monkeypatch, config_pa
     config_path = root / config_path
     data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     assert data["api_key"] == data["api_secret"] == ""
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
-    config = load_config()
+    config = load_config(config_path)
 
     assert config.api_key
     assert config.api_secret
@@ -326,11 +316,10 @@ def test_unknown_config_keys_warn_with_source_and_accepted_keys(
 ) -> None:
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_text(contents + "web_server_port: 8123\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    cfg = load_config()
+    cfg = load_config(config_path)
 
     warnings = [message.record["message"] for message in config_logs if message.record["level"].name == "WARNING"]
     assert len(warnings) == 1
@@ -349,11 +338,10 @@ def test_unknown_keys_are_grouped_by_section(tmp_path, monkeypatch, config_logs)
         "video_recording:\n  room_name: nested-secret\n  enabled: false\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    load_config()
+    load_config(config_path)
 
     warnings = [message.record["message"] for message in config_logs if message.record["level"].name == "WARNING"]
     assert len(warnings) == 2
@@ -373,24 +361,22 @@ def test_known_config_keys_do_not_warn(tmp_path, monkeypatch, config_logs) -> No
         "room_name: configured\nvideo_recording:\n  enabled: false\n  bitrate: 1000\n",
         encoding="utf-8",
     )
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    assert load_config().room_name == "configured"
+    assert load_config(config_path).room_name == "configured"
     assert not any(message.record["level"].name == "WARNING" for message in config_logs)
 
 
 def test_credential_typo_warns_when_hub_generates_credentials(tmp_path, monkeypatch, config_logs) -> None:
     config_path = (tmp_path / "device_io_hub.yaml").resolve()
     config_path.write_text("api_secert: intended-secret\n", encoding="utf-8")
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LIVEKIT_API_KEY", raising=False)
     monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
 
-    config = load_config()
+    config = load_config(config_path)
 
     assert re.fullmatch(r"xr-ai-[0-9a-f]{32}", config.api_key)
     assert re.fullmatch(r"xr-ai-[0-9a-f]{64}", config.api_secret)
@@ -399,32 +385,33 @@ def test_credential_typo_warns_when_hub_generates_credentials(tmp_path, monkeypa
     assert all("intended-secret" not in message and config.api_secret not in message for message in messages)
 
 
-@pytest.mark.parametrize("contents", [None, "", "# Empty configuration\n"])
+@pytest.mark.parametrize("contents", ["", "# Empty configuration\n"])
 def test_config_default_fallback_is_visible(tmp_path, monkeypatch, config_logs, contents) -> None:
     config_path = (tmp_path / "device_io_hub.yaml").resolve()
     if contents is not None:
         config_path.write_text(contents, encoding="utf-8")
-    _reset_argv(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    load_config()
+    load_config(config_path)
 
     messages = [message.record["message"] for message in config_logs]
     assert any(str(config_path) in message and "using defaults" in message for message in messages)
-    if contents is None:
-        assert any("--config <path>" in message for message in messages)
+
+def test_default_hub_ignores_working_directory_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "device_io_hub.yaml").write_text("room_name: accidental\n")
+    assert load_config().room_name != "accidental"
 
 
 @pytest.mark.parametrize("contents", ["false\n", "[]\n", "room_name\n"])
 def test_hub_config_requires_a_mapping(tmp_path, monkeypatch, contents) -> None:
     config_path = tmp_path / "device_io_hub.yaml"
     config_path.write_text(contents, encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
 
     with pytest.raises(ValueError, match="must be a YAML mapping") as error:
-        load_config()
+        load_config(config_path)
 
     assert str(config_path) in str(error.value)
 
@@ -433,10 +420,9 @@ def test_hub_config_requires_a_mapping(tmp_path, monkeypatch, contents) -> None:
 def test_recording_config_requires_a_mapping(tmp_path, monkeypatch, contents) -> None:
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_text(f"video_recording: {contents}\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
 
     with pytest.raises(ValueError, match="video_recording must be a YAML mapping") as error:
-        load_config()
+        load_config(config_path)
 
     assert str(config_path) in str(error.value)
 
@@ -445,20 +431,18 @@ def test_recording_config_requires_a_mapping(tmp_path, monkeypatch, contents) ->
 def test_null_or_empty_recording_config_is_disabled(tmp_path, monkeypatch, contents) -> None:
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_text(f"video_recording: {contents}\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
     monkeypatch.setenv("LIVEKIT_API_KEY", "env-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "env-secret")
 
-    assert load_config().video_recording in (None, {})
+    assert load_config(config_path).video_recording in (None, {})
 
 
 def test_hub_config_utf8_error_names_the_file(tmp_path, monkeypatch) -> None:
     config_path = tmp_path / "custom_hub.yaml"
     config_path.write_bytes(b"room_name: \xff\n")
-    monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(config_path)])
 
     with pytest.raises(ValueError, match="must be UTF-8 encoded") as error:
-        load_config()
+        load_config(config_path)
 
     assert str(config_path) in str(error.value)
     assert isinstance(error.value.__cause__, UnicodeDecodeError)

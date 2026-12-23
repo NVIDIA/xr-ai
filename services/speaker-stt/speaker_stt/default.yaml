@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# HTTP and WebSocket bind address. 127.0.0.1 limits access to this machine.
+host: 127.0.0.1
+# HTTP and WebSocket port (1–65535).
+port: 8102
+# Hugging Face ID of the speaker-conditioned streaming ASR model.
+asr_model: nvidia/multitalker-parakeet-streaming-0.6b-v1
+# Hugging Face ID of the streaming speaker diarization model.
+diar_model: nvidia/Nemotron-3-Diarization
+# PyTorch inference device, for example cuda or cuda:0.
+device: cuda
+# Inference precision. Accepted values are bf16 and float32.
+precision: bf16
+# NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+model_cache: ../../../models
+# Maximum number of simultaneous streaming sessions.
+# Each session holds one diarization cache and up to eight candidate ASR caches.
+# After enrollment, diagnostics add temporary ASR caches for non-owner speakers.
+max_sessions: 16
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.
+cuda_visible_devices: null

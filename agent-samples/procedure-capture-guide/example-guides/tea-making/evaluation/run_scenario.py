@@ -16,17 +16,16 @@ import hashlib
 import json
 import math
 import re
-import sys
 from pathlib import Path
 
 import yaml
-from _scene_rendering import load_scenes, render_scene
-from _visual_expectations import matches_answer, visual_cases
-from procedure_capture_guide_worker.guide.guides import load_guide
+from evaluation.guide import _runtime_harness as runtime
+from procedure_capture_guide.guide.guides import load_guide
+
+from ._scene_rendering import load_scenes, render_scene
+from ._visual_expectations import matches_answer, visual_cases
 
 _SAMPLE = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(_SAMPLE / "evaluation/guide"))
-import _runtime_harness as runtime  # noqa: E402
 
 
 def validate_actions(manifest: dict, cases: dict) -> None:

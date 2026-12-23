@@ -9,7 +9,7 @@ import time
 from types import SimpleNamespace
 
 from xr_ai_hub import DataMessage
-from xr_render_demo_worker.xr_session import XRSessionController
+from xr_render_demo.xr_session import XRSessionController
 from xr_render_scene.schemas import SceneHealth, StartXRResult
 
 

@@ -12,7 +12,7 @@ OpenAI-compatible speech API:
 
 Response formats: wav (default), pcm (raw signed-16-bit LE at sample_rate Hz)
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses packaged defaults with any settings specified by --config <path>.yaml.
 
 Config keys
 -----------
@@ -24,18 +24,20 @@ Config keys
     host:           str   Bind address (default: "0.0.0.0")
     sample_rate:    int   Output sample rate Hz (default: 22050)
     model_cache:    str   NeMo + HF weight cache.  Resolved relative to this YAML.
-                          Default: ../../models
+                          Fallback for an explicit YAML with no cache: ../../models
 """
-import argparse
 import asyncio
 import io
 import os
+import signal
+import socket
 import sys
 import threading
+from contextlib import suppress
 from pathlib import Path, PurePosixPath
 
-import yaml
 from loguru import logger
+from _xr_ai_service_config import parse_cli, require_strings
 from xr_ai_logging import setup_logging
 
 _DEFAULT_PORT        = 8104
@@ -235,43 +237,85 @@ async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> Non
     port = int(cfg.get("port", _DEFAULT_PORT))
     host = cfg.get("host", "0.0.0.0")
 
-    app, backend = _build_app(cfg, model_cache)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    try:
+        listener = socket.create_server((host, port), family=family)
+    except OSError as exc:
+        raise SystemExit(f"Cannot listen on {host}:{port}: {exc}") from exc
+    with listener:
+        listener.setblocking(False)
+        app, backend = _build_app(cfg, model_cache)
+        await asyncio.to_thread(backend._ensure_loaded)
+        config = uvicorn.Config(app, host=host, port=port, log_level="warning")
+        server = uvicorn.Server(config)
 
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, backend._ensure_loaded)
+        marker = None
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        try:
+            while not server.started:
+                if task.done():
+                    await task
+                    if server.should_exit and not server.lifespan.should_exit:
+                        return
+                    raise RuntimeError("HTTP server stopped before becoming ready")
+                await asyncio.sleep(0.05)
+            if not server.should_exit:
+                if ready_file is not None:
+                    marker = ready_file.open("x")
+                logger.info("Ready at {}:{}", host, listener.getsockname()[1])
+            await asyncio.shield(task)
+        finally:
+            try:
+                if marker is not None:
+                    with marker, suppress(FileNotFoundError):
+                        if os.path.samestat(os.fstat(marker.fileno()), ready_file.lstat()):
+                            ready_file.unlink()
+            finally:
+                if not task.done():
+                    server.should_exit = True
+                    await task
 
-    config = uvicorn.Config(app, host=host, port=port, log_level="warning")
-    server = uvicorn.Server(config)
 
-    logger.info("Ready  →  http://localhost:{}/v1", port)
-    # Signal readiness to the launcher AFTER the model is loaded (above) so
-    # _wait_ready unblocks. Without this the launcher blocks forever — the
-    # process stays alive serving, so it never appears via proc.poll() either.
-    if ready_file:
-        ready_file.touch()
-    await server.serve()
-    logger.info("Stopped.")
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    config = defaults | overrides
+    if config["model"] != defaults["model"] and "model_revision" not in overrides:
+        config.pop("model_revision", None)
+    return config
+
+
+def _validate_config(cfg: dict) -> None:
+    require_strings(cfg, "model", "device")
+    if cfg["device"] not in ("auto", "cpu", "cuda"):
+        raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
+    rate = cfg["sample_rate"]
+    if isinstance(rate, str) and rate.isascii() and rate.isdecimal():
+        rate = int(rate)
+    if type(rate) is not int or rate <= 0:
+        raise ValueError("sample_rate must be a positive integer")
 
 
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    cfg, yaml_dir, ready_file = parse_cli(
+        __file__, package_name=__package__, description=__doc__,
+        merge=_merge_config,
+        validate=_validate_config,
+    )
     setup_logging("tts-magpie")
 
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
-        yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
-
-    asyncio.run(_run(cfg, yaml_dir, ready_file=ns.ready_file))
+    # Uvicorn replays captured signals after shutdown. Keep TERM in Python so
+    # cancellation unwinds the listener and readiness-file cleanup.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        asyncio.run(_run(cfg, yaml_dir, ready_file=ready_file))
+    except KeyboardInterrupt:
+        pass
+    except OSError as exc:
+        raise SystemExit(f"[magpie_tts_server] {exc}") from None
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

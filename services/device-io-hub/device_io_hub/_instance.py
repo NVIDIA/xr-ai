@@ -5,19 +5,14 @@
 One hub per machine.
 
 Every hub names its LiveKit container ``xr-ai-livekit-server``, and by default
-hubs also share the IPC socket paths under ``/tmp`` and the LiveKit host
-ports. Neither claim fails while another hub holds it. LiveKit startup
-force-removes a container of the same name so a run that crashed can be
-restarted, and ZeroMQ replaces an existing ``ipc://`` socket file on bind.
-Without a guard, a second hub silently takes over the first one's resources
-and breaks the sample that is running on it.
+hubs also share IPC socket paths under ``/tmp``. Docker rejects a container
+name conflict, while ZeroMQ replaces an existing ``ipc://`` socket file on
+bind. The lock prevents a second hub from replacing the first hub's sockets.
 
 :func:`acquire_instance_lock` takes an exclusive lock before the hub claims
 anything. The kernel releases the lock when the process exits, however it
-exits, so holding it proves that no other hub is alive and that whatever the
-hub finds in its place was left by a run that is gone. The lock covers hubs
-that share this ``/tmp``; a hub in a container with a private ``/tmp`` and
-the host Docker socket is not covered.
+exits. The lock covers hubs that share this ``/tmp``. The LiveKit container
+ID recorded at creation governs Docker cleanup independently of the lock.
 """
 from __future__ import annotations
 

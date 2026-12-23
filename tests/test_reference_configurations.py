@@ -64,11 +64,11 @@ def test_models_reference_loads_consumer_roles_with_existing_local_ports(tmp_pat
     working.write_text(_MODELS_REFERENCE.read_text())
     config = load_models_config(working)
     role_services = {
-        "llm": "nemotron-omni-llm/nemotron_omni_llm_server.yaml",
-        "vlm": "vlm-server/vlm_server.yaml",
-        "stt": "stt-server/stt_server.yaml",
-        "tts": "pocket-tts/pocket_tts_server.yaml",
-        "embedding": "embedding-server/embedding_server.yaml",
+        "llm": "nemotron-omni-llm/nemotron_omni_llm_server/default.yaml",
+        "vlm": "vlm-server/vlm_server/default.yaml",
+        "stt": "stt-server/stt_server/default.yaml",
+        "tts": "pocket-tts/pocket_tts_server/default.yaml",
+        "embedding": "embedding-server/embedding_server/default.yaml",
     }
     assert set(config.entries) == set(role_services) | {"decision"}
     assert config.required_credentials == ()

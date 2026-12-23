@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 _REPO_ROOT      = Path(__file__).resolve().parents[1]
 _MAGPIE_PROJECT = _REPO_ROOT / "services" / "magpie-tts"
 _MAGPIE_BIN     = _MAGPIE_PROJECT / ".venv" / "bin" / "magpie_tts_server"
-_MAGPIE_YAML    = _MAGPIE_PROJECT / "magpie_tts_server.yaml"
+_MAGPIE_YAML    = _MAGPIE_PROJECT / "magpie_tts_server" / "default.yaml"
 _DEFAULT_PORT   = 8104
 
 
@@ -51,18 +51,8 @@ def _pick_port(preferred: int) -> int:
         return s.getsockname()[1]
 
 
-def _port_open(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(0.2)
-        try:
-            s.connect(("127.0.0.1", port))
-            return True
-        except OSError:
-            return False
-
-
-async def _wait_for_port(port: int, *, proc: subprocess.Popen, timeout: float) -> None:
-    """Poll the bind port until accept-able or proc dies."""
+async def _wait_for_ready(ready_file: Path, *, proc: subprocess.Popen, timeout: float) -> None:
+    """The listener is reserved before Magpie loads its model."""
     deadline = asyncio.get_running_loop().time() + timeout
     while asyncio.get_running_loop().time() < deadline:
         if proc.poll() is not None:
@@ -78,10 +68,10 @@ async def _wait_for_port(port: int, *, proc: subprocess.Popen, timeout: float) -
                 f"magpie_tts_server exited early with code {proc.returncode}"
                 + server_log
             )
-        if _port_open(port):
+        if ready_file.exists():
             return
         await asyncio.sleep(0.5)
-    raise TimeoutError(f"magpie_tts_server did not open port {port} within {timeout}s")
+    raise TimeoutError(f"magpie_tts_server did not become ready within {timeout}s")
 
 
 def _post_speech(port: int, model: str, text: str) -> bytes:
@@ -136,8 +126,9 @@ async def test_magpie_tts_smoke(tmp_path: Path) -> None:
 
     env = {**os.environ, "XR_AI_LOG_ROOT": str(tmp_path / "logs")}
 
+    ready_file = tmp_path / "ready"
     proc = subprocess.Popen(
-        [str(_MAGPIE_BIN), "--config", str(cfg_path)],
+        [str(_MAGPIE_BIN), "--config", str(cfg_path), "--ready-file", str(ready_file)],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         env=env,
@@ -147,7 +138,7 @@ async def test_magpie_tts_smoke(tmp_path: Path) -> None:
     try:
         # NeMo first-load + CUDA init + cold weight download can take a
         # while; budget for a full ~1 GB pull on a fresh machine.
-        await _wait_for_port(port, proc=proc, timeout=900.0)
+        await _wait_for_ready(ready_file, proc=proc, timeout=900.0)
         body = await asyncio.get_running_loop().run_in_executor(
             None, _post_speech, port, model_name, "Hello, world.",
         )

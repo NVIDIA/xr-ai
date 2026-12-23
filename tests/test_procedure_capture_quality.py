@@ -16,10 +16,10 @@ import pytest
 from pydantic import ValidationError
 from test_procedure_capture_guide import announcements, capture_context, demo, joined, packet, speak  # noqa: F401
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide/worker"))
-from procedure_capture_guide_worker.capture import preflight  # noqa: E402
-from procedure_capture_guide_worker.capture.agent import CaptureAgent  # noqa: E402
-from procedure_capture_guide_worker.capture.quality import (  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"))
+from procedure_capture_guide.capture import preflight  # noqa: E402
+from procedure_capture_guide.capture.agent import CaptureAgent  # noqa: E402
+from procedure_capture_guide.capture.quality import (  # noqa: E402
     NotificationSchedule,
     QualityConfig,
     QualityFeedback,
@@ -650,7 +650,7 @@ def test_new_capture_discards_preview_rate_and_stale_frame():
 
 
 async def test_failed_quality_journal_leaves_recording_and_alerts_operational(demo, monkeypatch):
-    from procedure_capture_guide_worker.capture import capturing
+    from procedure_capture_guide.capture import capturing
 
     append = capturing._append_jsonl
 
@@ -685,7 +685,7 @@ def test_frame_history_is_bounded_at_high_rates():
     assert scene.state.baseline_fps == pytest.approx(300, rel=1e-4)
 
 async def test_packet_finalization_drains_cancelled_diagnostic_append(demo, monkeypatch):
-    from procedure_capture_guide_worker.capture import capturing
+    from procedure_capture_guide.capture import capturing
 
     await demo.capture.receive(joined())
     await speak(demo, "start capture")

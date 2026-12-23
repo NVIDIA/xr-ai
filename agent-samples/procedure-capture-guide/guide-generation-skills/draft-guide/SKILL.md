@@ -10,7 +10,7 @@ description: Write and validate the first evidence-linked guide YAML from a comp
 
 # Draft a Procedure Guide
 
-Author guide YAML directly with file and image tools. The capture worker does
+Author guide YAML directly with file and image tools. The capture app does
 not invoke this skill. Do not generate code, use a plan compiler, connect to a
 live user, or approve a guide. Return the initial draft and evidence notes to the
 [orchestration skill](../SKILL.md), which owns evaluation, revision, and final handoff.
@@ -27,7 +27,7 @@ Read [the contract](references/packet-and-guide-schema.md) and
 [the blocked example](references/review-blocked.yaml) for an unresolved
 required identity or unsupported verification. Adapt structure, never example
 objects, counts, durations, or source IDs. These files are the authoring API;
-do not scan unrelated repository files or worker code unless validation exposes
+do not scan unrelated repository files or app code unless validation exposes
 a question they do not answer.
 
 Keep the repository root as the working directory. Use the requested packet,
@@ -125,20 +125,19 @@ the strict guide YAML. Keep `task.status: draft`, a 1–5 word punctuation-free 
 version increment for an authorized replacement. Use block-style YAML and
 quoted prose. Keep review notes outside the strict guide schema.
 
-For the human-review handoff, after approval run from
-`agent-samples/procedure-capture-guide/` with
-`uv run main.py --mode guide "<slug>-guide/guide.yaml"`; this path is relative
-to the sample, not the repository root. Use an absolute path for a guide saved elsewhere.
+For the human-review handoff, after approval run from `agent-samples/procedure-capture-guide/`
+with `uv run python main.py --mode guide "<slug>-guide/guide.yaml"`.
+The guide path is relative to the sample directory. Use an absolute path for a guide saved elsewhere.
 
 Give each step its own initially false completion boolean. Use the same field
 in `writes`, `complete_when`, and direct `evidence.commit`. Timer setup completes
 on its own boolean, not a timestamp sentinel or an earlier step's boolean.
 Preserve the linked step chain and user-controlled advancement.
 
-Validate from the repository root and repair YAML yourself until it passes:
+From the repository root, run the validator with the sample as its working directory and repair the YAML until it passes.
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide/worker python -m procedure_capture_guide_worker._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+uv run --directory agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
 ```
 
 Then compare each review-table row to the actual trigger and gate: no omitted

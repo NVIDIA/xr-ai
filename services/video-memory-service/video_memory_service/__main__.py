@@ -6,6 +6,7 @@
 import argparse
 import asyncio
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -17,7 +18,9 @@ from xr_ai_tools.rpc import RPCServer
 from .service import VideoMemoryService
 from .store import ChunkStore
 
-_DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "video_memory_service.yaml"
+_DEFAULT_CONFIG = Path(__file__).with_name("video_memory_service.yaml")
+if not _DEFAULT_CONFIG.is_file():  # Editable install.
+    _DEFAULT_CONFIG = _DEFAULT_CONFIG.parent.parent / _DEFAULT_CONFIG.name
 
 
 async def _serve(config: dict, ready_file: Path | None) -> None:
@@ -49,15 +52,40 @@ def _load_config(config_path: Path | None) -> dict:
     return yaml.safe_load(path.read_text()) or {}
 
 
+async def _run(config: dict, ready_file: Path | None) -> None:
+    loop = asyncio.get_running_loop()
+    main_task = asyncio.current_task()
+    stopping = False
+    installed_signals = []
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            main_task.cancel()
+
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop)
+            installed_signals.append(sig)
+        await _serve(config, ready_file)
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
+    finally:
+        for sig in installed_signals:
+            loop.remove_signal_handler(sig)
+
+
 def run() -> None:
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = argparse.ArgumentParser(description="Run the video memory RPC service", allow_abbrev=False)
     parser.add_argument("--config", type=Path, default=None)
     parser.add_argument("--ready-file", type=Path, default=None)
-    args, _ = parser.parse_known_args()
+    args = parser.parse_args()
 
     setup_logging("video-memory-service")
     config = _load_config(args.config)
-    asyncio.run(_serve(config, args.ready_file))
+    asyncio.run(_run(config, args.ready_file))
 
 
 if __name__ == "__main__":

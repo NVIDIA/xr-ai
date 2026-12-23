@@ -7,7 +7,6 @@ import re
 import runpy
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -33,23 +32,10 @@ def _section(source: str, heading: str) -> str:
     return match.group(1)
 
 
-def _sample_projects() -> list[tuple[Path, str]]:
-    projects: list[tuple[Path, str]] = []
-    project_paths = sorted(
-        path
-        for category in ("agent-samples", "model-server-samples")
-        for pattern in ("*/pyproject.toml", "*/model-servers/pyproject.toml")
-        for path in (_ROOT / category).glob(pattern)
-    )
-    for project_path in project_paths:
-        sample_dir = project_path.parent
-        if not (sample_dir / "main.py").is_file():
-            continue
-        metadata = tomllib.loads(project_path.read_text(encoding="utf-8"))
-        scripts = metadata["project"].get("scripts", {})
-        assert len(scripts) == 1, f"{project_path}: expected one top-level script"
-        projects.append((sample_dir, next(iter(scripts))))
-    return projects
+def _sample_projects() -> list[Path]:
+    samples = _ROOT / "agent-samples"
+    scripts = sorted((*samples.glob("*/main.py"), *samples.glob("*/model-servers/main.py")))
+    return [script.parent for script in scripts]
 
 
 def _select(*tags: str, withdrawn: str = "") -> str:
@@ -343,32 +329,27 @@ def test_setup_skill_routes_to_versioned_setup_docs() -> None:
     assert "STT and TTS stay local" not in skill
 
 
-def test_sample_readmes_use_sample_directory_commands() -> None:
-    for sample_dir, command in _sample_projects():
-        relative_dir = sample_dir.relative_to(_ROOT).as_posix()
+def test_sample_readmes_use_source_commands() -> None:
+    for sample_dir in _sample_projects():
+        model_launcher = sample_dir.name == "model-servers"
+        name = sample_dir.parent.name if model_launcher else sample_dir.name
         readme = _visible_markdown((sample_dir / "README.md").read_text())
         run_section = _section(readme, "Run")
         configure_section = _section(readme, "Configure")
         bash = "\n".join(_BASH_FENCE.findall(run_section))
 
-        assert f"Run all commands from `{relative_dir}/`" in run_section
-        assert "another terminal" not in readme
-        assert not re.search(r"^\s*cd\s", bash, flags=re.MULTILINE)
-        assert "uv run --directory" not in bash
-        assert f"--project {relative_dir}" not in bash
-        assert re.search(rf"^uv run {re.escape(command)}(?:\s|$)", bash, re.MULTILINE)
-        assert re.search(r"^uv run main\.py\s*$", bash, re.MULTILINE)
-        owns_yaml = (sample_dir / "yaml").is_dir()
-        assert ("yaml/" if owns_yaml else "services/") in configure_section
-        if owns_yaml:
-            assert (
-                "https://nvidia.github.io/xr-ai/latest/reference/configuration.html"
-                in configure_section
+        assert sample_dir.relative_to(_ROOT).as_posix() in run_section
+        assert re.search(r"^uv run python main\.py(?:\s|$)", bash, flags=re.MULTILINE)
+        if model_launcher:
+            assert "yaml/<gpu-profile>.yaml" in configure_section
+        else:
+            assert f"agent-samples/{name}/model-servers" in run_section
+            assert any(
+                f"/reference/{name}.html#" in link and "configuration" in link
+                for link in _MARKDOWN_LINK.findall(configure_section)
             )
-        if sample_dir.parent.name == "agent-samples":
-            assert f"uv run --project model-servers {sample_dir.name.replace('-', '_')}_model_servers" in bash
-            assert "same terminal" in run_section
-            assert "sample configuration guide" in configure_section
+        assert "yaml/" in configure_section
+        assert "https://nvidia.github.io/xr-ai/latest/reference/configuration.html" in configure_section
 
 
 def test_entry_point_relative_links_resolve_and_readme_docs_links_are_rendered() -> None:

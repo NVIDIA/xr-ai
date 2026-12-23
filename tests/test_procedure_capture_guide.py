@@ -11,13 +11,14 @@ import shutil
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import urlsplit
 
 import pytest
-from _helpers_model_servers import profile_names
+from _helpers_model_servers import inspect_model_launch, model_service_defaults, profile_names
 from PIL import Image
 from xr_ai_hub import FrameSignal, FrameUnavailable, ParticipantEvent, PixelFormat
 from xr_ai_hub._capture import CAPTURE_STT_TOPIC
@@ -29,89 +30,93 @@ from xr_ai_tools.image import ImageRegistry
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from procedure_capture_guide_worker.capture.agent import (  # noqa: E402
+from procedure_capture_guide.capture.agent import (  # noqa: E402
     CAPTURE_INPUT_TOPIC,
     CAPTURE_JOINED_TOPIC,
     CaptureAgent,
 )
-from procedure_capture_guide_worker.capture.captioning import caption_query  # noqa: E402
-from procedure_capture_guide_worker.capture.capturing import _Capture  # noqa: E402
-from procedure_capture_guide_worker.config import load_config  # noqa: E402
+from procedure_capture_guide.capture.captioning import caption_query  # noqa: E402
+from procedure_capture_guide.capture.capturing import _Capture  # noqa: E402
+from procedure_capture_guide.config import load_config  # noqa: E402
 
 _CAPTURE_WELCOME = "Say start capture to record. To finish recording, say stop capture."
 
 
-def test_worker_imports_without_sample_checkout(tmp_path, monkeypatch):
-    # The deployment installs only the worker package. Relocate it so imports
-    # cannot accidentally resolve resources relative to the source checkout.
-    shutil.copytree(_SAMPLE / "worker/procedure_capture_guide_worker", tmp_path / "installed_worker")
+def test_app_source_can_be_relocated(tmp_path, monkeypatch):
+    # A standalone sample carries its own application source.
+    shutil.copytree(_SAMPLE / "procedure_capture_guide", tmp_path / "relocated_app")
     monkeypatch.syspath_prepend(str(tmp_path))
-    app = importlib.import_module("installed_worker.app")
+    app = importlib.import_module("relocated_app.app")
     assert app.CaptureAgent and app.GuideAgent
 
 
 @pytest.mark.parametrize("session_recording", [False, True])
 @pytest.mark.parametrize("explicit_mode", [False, True])
-def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode):
-    worker = load_config(_SAMPLE / "yaml/worker.yaml")
-    assert not hasattr(worker, "media_capture_dir")
-    assert (worker.capture.capture_fps, worker.capture.caption_interval_s) == (2, 5)
-    load_models_config(worker.models_config)
-    spec = importlib.util.spec_from_file_location("sop_main", _SAMPLE / "main.py")
+async def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode):
+    default_config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
+    assert not hasattr(default_config, "media_capture_dir")
+    assert (default_config.capture.capture_fps, default_config.capture.caption_interval_s) == (2, 5)
+    load_models_config(default_config.models_config)
+    spec = importlib.util.spec_from_file_location(
+        "sop_main", _SAMPLE / "main.py",
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module._parser().parse_args([]).output_root is None
-    assert module._parser().parse_args([]).session_recording is False
+    assert module.parse_args([]).output_root is None
+    assert module.parse_args([]).session_recording is False
     with pytest.raises(SystemExit) as error:
-        module._parser().parse_args(["--capture"])
+        module.parse_args(["--capture"])
     assert error.value.code == 2
-    assert [p.name for p in module.PROCESSES] == ["hub", "worker"]
-    stack = Mock()
+    from procedure_capture_guide import app
+
+    expected = ["hub", "capture"] if session_recording else ["hub"]
+    launches = []
+
+    @asynccontextmanager
+    async def stack(processes):
+        assert [p.name for p in processes] == expected
+        launches.append(processes)
+        yield
+
+    run_app = AsyncMock()
+    monkeypatch.setattr(app, "capture_or_guide", run_app)
     monkeypatch.setattr(module, "run_stack", stack)
     args = ["--session-recording"] if session_recording else []
     if explicit_mode:
         args.extend(["--mode", "capture"])
-    expected = ["hub", "capture", "worker"] if session_recording else ["hub", "worker"]
-    module.run(args)
-    assert [p.name for p in stack.call_args.args[0]] == expected
-    worker_process = next(p for p in stack.call_args.args[0] if p.name == "worker")
-    assert worker_process.config == "yaml/worker.yaml"
-    assert worker_process.command == "procedure_capture_guide_worker"
-    recording_processes = [p for p in stack.call_args.args[0] if p.name == "capture"]
+    await module.main(args)
+    config = run_app.await_args.args[0]
+    assert config.capture.artifacts_dir == default_config.capture.artifacts_dir == _SAMPLE / "artifacts"
+    recording_processes = [p for p in launches[0] if p.name == "capture"]
 
     monkeypatch.chdir(tmp_path)
-    requests = []
-
-    def launch(processes, base, *, health_port):
-        assert health_port is None
-        assert [p.name for p in processes] == expected
-        assert [p for p in processes if p.name == "capture"] == recording_processes
-        assert base == _SAMPLE
-        request = next(p.config for p in processes if p.name == "worker")
-        assert request.is_file()
-        requests.append(request)
-        config = load_config(request)
-        assert config.capture.artifacts_dir == tmp_path / "my evidence"
-        assert config.models_config == worker.models_config
-        assert config.voice_gate_yaml == worker.voice_gate_yaml
-        assert config.capture.caption_prompt == worker.capture.caption_prompt
-        assert config.capture.capture_fps == worker.capture.capture_fps
-
-    original_yaml = (_SAMPLE / "yaml/worker.yaml").read_bytes()
+    original_yaml = (_SAMPLE / "yaml/procedure_capture_guide.yaml").read_bytes()
     original_capture_yaml = (_SAMPLE / "yaml/capture-agent-config.yaml").read_bytes()
-    monkeypatch.setattr(module, "run_stack", launch)
-    module.run([*args, "--output-root", "my evidence"])
-    module.run([*args, "--output-root", str(tmp_path / "my evidence")])
-    assert all(not path.exists() for path in requests)
-    assert (_SAMPLE / "yaml/worker.yaml").read_bytes() == original_yaml
+    for output_root in ("my evidence", str(tmp_path / "my evidence")):
+        await module.main([*args, "--output-root", output_root])
+        config = run_app.await_args.args[0]
+        assert [p for p in launches[-1] if p.name == "capture"] == recording_processes
+        assert config.capture.artifacts_dir == tmp_path / "my evidence"
+        assert config.models_config == default_config.models_config
+        assert config.voice_gate_yaml == default_config.voice_gate_yaml
+        assert config.capture.caption_prompt == default_config.capture.caption_prompt
+        assert config.capture.capture_fps == default_config.capture.capture_fps
+    assert (_SAMPLE / "yaml/procedure_capture_guide.yaml").read_bytes() == original_yaml
     assert (_SAMPLE / "yaml/capture-agent-config.yaml").read_bytes() == original_capture_yaml
+
+    custom_config = tmp_path / "app.yaml"
+    custom_config.write_text("capture_config: capture.yaml\n")
+    (tmp_path / "capture.yaml").write_text("artifacts_dir: configured-evidence\n")
+    monkeypatch.setattr(module, "_APP_CONFIG", custom_config)
+    await module.main(args)
+    assert run_app.await_args.args[0].capture.artifacts_dir == tmp_path / "configured-evidence"
 
 
 @pytest.mark.parametrize("absolute_reference", [False, True])
 def test_output_root_defaults_to_yaml_and_preserves_relative_paths(tmp_path, absolute_reference):
-    config_path = tmp_path / "settings" / "worker.yaml"
+    config_path = tmp_path / "settings" / "app.yaml"
     config_path.parent.mkdir()
     capture_path = tmp_path / "capture-settings" / "capture-agent-config.yaml"
     capture_path.parent.mkdir()
@@ -124,9 +129,7 @@ def test_output_root_defaults_to_yaml_and_preserves_relative_paths(tmp_path, abs
     assert (config.silence_duration, config.frame_timeout_s) == (0.8, 4)
     assert config.models_config == config_path.parent / "models.json"
     assert config.voice_gate_yaml == config_path.parent / "voice_gate.yaml"
-    request = tmp_path / "launch.json"
-    request.write_text(json.dumps({"worker_config": str(config_path), "output_root": str(tmp_path / "override")}))
-    overridden = load_config(request)
+    overridden = load_config(config_path, output_root=tmp_path / "override")
     assert overridden.capture.artifacts_dir == tmp_path / "override"
     assert overridden.capture.capture_fps == config.capture.capture_fps
     assert overridden.capture.caption_prompt == config.capture.caption_prompt
@@ -137,7 +140,7 @@ def test_output_root_defaults_to_yaml_and_preserves_relative_paths(tmp_path, abs
 @pytest.mark.parametrize("name", ["capture_fps", "caption_interval_s"])
 @pytest.mark.parametrize("value", ["0", "-1", ".inf", ".nan"])
 def test_capture_config_rejects_invalid_intervals(tmp_path, name, value):
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("{}\n")
     (tmp_path / "capture-agent-config.yaml").write_text(f"{name}: {value}\n")
     with pytest.raises(ValueError, match=f"{name} must be finite and positive"):
@@ -145,67 +148,36 @@ def test_capture_config_rejects_invalid_intervals(tmp_path, name, value):
 
 
 @pytest.mark.parametrize("gpu_profile", profile_names(_SAMPLE / "model-servers"))
-def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
-    from xr_ai_model_server_stack import _stack
+def test_documented_model_deployment_matches_app(gpu_profile, monkeypatch):
+    import yaml
     from xr_ai_voicegate import load_voice_gate_config
 
-    server_main = _SAMPLE / "model-servers/main.py"
-    spec = importlib.util.spec_from_file_location("procedure_capture_guide_model_servers", server_main)
-    launcher = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(launcher)
-    monkeypatch.chdir(_SAMPLE)
-    monkeypatch.setattr(sys, "argv", [str(server_main), "--gpu-profile", gpu_profile])
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_: None)
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: pytest.fail("explicit profile must bypass detection"))
     launched = []
+    service_ports = []
 
-    def launch(processes, base, *, exit_after_ready):
-        assert base == server_main.parent
-        assert exit_after_ready is True
-        assert all(Path(process.config).is_file() for process in processes)
+    def launch(processes):
         launched.extend(processes)
+        for process in processes:
+            overrides = yaml.safe_load(Path(process.config).read_text()) if process.config else {}
+            service_ports.append(overrides.get("port", model_service_defaults(process.name)["port"]))
 
-    monkeypatch.setattr(_stack, "run_stack", launch)
-    launcher.run()
-    config = load_config(_SAMPLE / "yaml/worker.yaml")
+    inspect_model_launch(_SAMPLE / "model-servers", gpu_profile, monkeypatch, launch)
+    config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     models = load_models_config(config.models_config)
     services = {process.name: process for process in launched}
-    assert tuple(services) == ("stt", "tts", "omni", "vlm")
+    assert tuple(services) == ("stt_server", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server")
     assert set(models.entries) == {"stt", "tts", "llm", "vlm"}
-    for name, model in models.entries.items():
-        service = services["omni" if name == "llm" else name]
-        assert urlsplit(model.endpoint.base_url).port == service.port
-        assert service.launch_mode == "persist"
-    assert services["omni"].command == "nemotron_omni_llm_server"
+    for role, port in zip(("stt", "tts", "llm", "vlm"), service_ports, strict=True):
+        assert urlsplit(models.entries[role].endpoint.base_url).port == port
+    assert all(process.launch_mode == "own" for process in launched)
+    assert services["nemotron_omni_llm_server"].command.name == "nemotron_omni_llm_server"
     # Match the batch protocol as well as the port; speaker-STT is not a
     # drop-in replacement and would require an enrollment conversation.
     assert models.stt("stt").kind == "openai_compat"
-    assert services["stt"].command == "stt_server"
-    assert Path(services["stt"].project) == _SAMPLE.parents[1] / "services/stt-server"
+    assert services["stt_server"].command.name == "stt_server"
     gate = load_voice_gate_config(config.voice_gate_yaml)
     assert gate._speaker is None
     assert gate._conversation is None
-
-    stopped = []
-    monkeypatch.setattr(sys, "argv", [str(server_main), "--stop", "--gpu-profile", gpu_profile])
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_: pytest.fail("stop must not need credentials"))
-    monkeypatch.setattr(_stack, "run_stack", lambda *_a, **_kw: pytest.fail("stop must not launch"))
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    launcher.run()
-    assert stopped == [(process.name, process.port) for process in launched]
-
-
-@pytest.mark.parametrize("document", [
-    _SAMPLE / "README.md",
-    _SAMPLE.parents[1] / "docs/source/reference/procedure-capture-guide.md",
-])
-def test_documented_model_commands_select_sample_deployment(document):
-    commands = [line for line in document.read_text().splitlines()
-                if line.startswith("uv run --project ") and "procedure_capture_guide_model_servers" in line]
-    assert commands == [
-        "uv run --project model-servers procedure_capture_guide_model_servers",
-        "uv run --project model-servers procedure_capture_guide_model_servers --stop",
-    ]
 
 
 @pytest.mark.parametrize("failure", [None, "one_invalid", "all_invalid", "unavailable"])
@@ -563,7 +535,7 @@ async def test_disconnect_and_old_events_cannot_stop_new_recording(demo):
 async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_closes(demo, monkeypatch, stop_command):
     from dataclasses import replace
 
-    from procedure_capture_guide_worker import app
+    from procedure_capture_guide import app
     from xr_ai_voice._session import _VoiceSession
     from xr_ai_voice._types import VoiceQuery
 
@@ -714,12 +686,12 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
                     await asyncio.sleep(0.001)
 
     monkeypatch.setattr(_VoiceSession, "run", run_session)
-    config = load_config(_SAMPLE / "yaml/worker.yaml")
+    config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     config = replace(config, capture=replace(
         config.capture, artifacts_dir=demo.root / "app-sessions",
         quality=config.capture.quality.model_copy(update={"poll_interval_s": 0.01, "repeat_interval_s": 0.05}),
     ))
-    task = asyncio.create_task(app.run_app(config))
+    task = asyncio.create_task(app.capture_or_guide(config))
     try:
         done, _ = await asyncio.wait({task}, timeout=2)
         assert task in done, "capture receiver blocked application shutdown"
@@ -936,7 +908,7 @@ async def test_only_standalone_commands_control_recording(demo, text):
 
 
 async def test_failed_narration_write_cannot_seal_a_complete_packet(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     await demo.capture.receive(joined())
     await speak(demo, "start capture")
@@ -1070,7 +1042,7 @@ async def manual_caption_demo(demo, monkeypatch):
 async def test_effective_end_preserves_frames_after_stop_utterance(manual_caption_demo, monkeypatch, boundary):
     from datetime import datetime
 
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     await speak(demo, "start capture", timestamp_us=1_000_000)
@@ -1155,7 +1127,7 @@ async def test_caption_uses_saved_image_pairs_in_order_and_resets(manual_caption
     from xr_ai_tools.vision import MultiImageQueryTool
 
     demo = manual_caption_demo
-    prompt = load_config(_SAMPLE / "yaml/worker.yaml").capture.caption_prompt
+    prompt = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml").capture.caption_prompt
     response = demo.captioner.execute.return_value.text
     vlm = Mock(ask_images=AsyncMock(return_value=SimpleNamespace(content=response)))
     demo.capture_backend._query_images = MultiImageQueryTool(
@@ -1239,7 +1211,7 @@ async def test_failed_caption_does_not_advance_pair_anchor(manual_caption_demo, 
 
 
 async def test_stop_during_caption_append_seals_consistent_hierarchy(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     entered, release = threading.Event(), threading.Event()
     original = module._append_jsonl
@@ -1281,7 +1253,7 @@ async def test_stop_during_caption_append_seals_consistent_hierarchy(demo, monke
 
 
 async def test_shutdown_drains_inflight_writes_before_final_packet(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     await demo.capture.receive(joined())
     await speak(demo, 'start capture')
@@ -1389,7 +1361,7 @@ async def test_caption_grouping_uses_labels_only_and_preserves_transitions(manua
 @pytest.mark.parametrize("stage", ["start", "stop"])
 @pytest.mark.parametrize("target", ["transcript.jsonl", "packet.json", "summary.md"])
 async def test_storage_failure_releases_packet_and_allows_fresh_start(manual_caption_demo, monkeypatch, stage, target):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     if stage == "stop":
@@ -1430,7 +1402,7 @@ async def test_storage_failure_releases_packet_and_allows_fresh_start(manual_cap
 
 @pytest.mark.parametrize("failing_file", ["index.jsonl", "captions.jsonl", "errors.jsonl"])
 async def test_background_write_failures_are_incomplete_and_loops_survive(demo, monkeypatch, failing_file):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     original = module._append_jsonl
     attempted = threading.Event()
@@ -1501,14 +1473,14 @@ async def test_departure_during_start_directory_write_drains_without_narration_e
 
 @pytest.mark.parametrize("wrapper", ["{}", "```json\n{}\n```", "```\n{}\n```"])
 def test_caption_parser_accepts_only_complete_structured_observations(wrapper):
-    from procedure_capture_guide_worker.capture.captioning import parse_caption
+    from procedure_capture_guide.capture.captioning import parse_caption
 
     value = {"activity": "Setup", "phase": "Align", "caption": "A cup", "delta": "Initial observation"}
     assert parse_caption(wrapper.format(json.dumps(value))) == value
 
 
 async def test_failed_pending_caption_write_cannot_seal_complete(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     original = module._append_jsonl
     entered, release = threading.Event(), threading.Event()
@@ -1540,7 +1512,7 @@ async def test_failed_pending_caption_write_cannot_seal_complete(demo, monkeypat
 
 
 async def test_failed_stop_does_not_clear_queued_restart(manual_caption_demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     await speak(demo, "start capture")

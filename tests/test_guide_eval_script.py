@@ -3,7 +3,7 @@
 
 """Test synthetic guide fixtures and evaluation scoring without GPU services."""
 
-import importlib.util
+import importlib
 import json
 import re
 import subprocess
@@ -23,45 +23,43 @@ _TEA_EVAL = _SAMPLE / "example-guides/tea-making/evaluation"
 
 
 @pytest.mark.parametrize("runner,other_runner", [
-    ("example-guides/tea-making/evaluation/run_scenario.py",
+    ("example-guides.tea-making.evaluation.run_scenario",
      "guide-generation-skills"),
-    ("evaluation/guide/evaluate_recorded_packet.py",
+    ("evaluation.guide.evaluate_recorded_packet",
      "example-guides/tea-making/evaluation"),
 ])
-def test_evaluation_runners_import_shared_runtime_independently(runner, other_runner, tmp_path):
-    # A fresh interpreter prevents earlier tests' sys.path additions or cached
-    # modules from hiding an accidental dependency between the two runners.
+def test_evaluation_runners_import_shared_runtime_independently(runner, other_runner):
+    # A fresh interpreter verifies the namespace packages resolve from the
+    # sample directory without relying on evaluator-local search paths.
     probe = """
-import runpy
+import importlib
 import sys
 from pathlib import Path
-sample, runner, other = map(Path, sys.argv[1:])
-sys.path[:0] = [str(sample / 'worker'), str((sample / runner).parent)]
-namespace = runpy.run_path(str(sample / runner))
-import _runtime_harness
+
+from evaluation.guide import _runtime_harness
+
+runner, other = sys.argv[1:]
+sample = Path.cwd()
+module = importlib.import_module(runner)
 assert Path(_runtime_harness.__file__).resolve() == sample / 'evaluation/guide/_runtime_harness.py'
 assert _runtime_harness._SAMPLE == sample
 assert str(sample / other) not in sys.path
-if 'runtime' in namespace:
-    assert namespace['runtime'] is _runtime_harness
+if hasattr(module, 'runtime'):
+    assert module.runtime is _runtime_harness
 else:
-    assert namespace['run_evaluation'] is _runtime_harness.run_evaluation
+    assert module.run_evaluation is _runtime_harness.run_evaluation
 """
     result = subprocess.run(
-        [sys.executable, "-I", "-c", probe, str(_SAMPLE), runner, other_runner],
-        cwd=tmp_path, text=True, capture_output=True, timeout=30,
+        [sys.executable, "-E", "-c", probe, runner, other_runner],
+        cwd=_SAMPLE, text=True, capture_output=True, timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    monkeypatch.syspath_prepend(str(_SAMPLE / "worker"))
-    monkeypatch.syspath_prepend(str(_TEA_EVAL))
-    spec = importlib.util.spec_from_file_location("visual_eval", _TEA_EVAL / "evaluate_visual_checks.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    monkeypatch.syspath_prepend(str(_SAMPLE))
+    return importlib.import_module("example-guides.tea-making.evaluation.evaluate_visual_checks")
 
 
 def test_scenes_are_reproducible_and_distinct(evaluator, tmp_path):
@@ -90,11 +88,10 @@ def test_scenes_are_reproducible_and_distinct(evaluator, tmp_path):
         evaluator.prepare(_TEA_EVAL / "fixtures/visual_expectations.yaml", tmp_path / "images")
 
 
-def test_visual_entry_point_renders_tea_manifest_without_models(tmp_path, monkeypatch):
-    monkeypatch.setenv("PYTHONPATH", str(_SAMPLE / "worker"))
+def test_visual_entry_point_renders_tea_manifest_without_models(tmp_path):
     output = tmp_path / "preview"
     result = subprocess.run(
-        [sys.executable, "example-guides/tea-making/evaluation/evaluate_visual_checks.py",
+        [sys.executable, "-E", "-m", "example-guides.tea-making.evaluation.evaluate_visual_checks",
          "--manifest", "example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml",
          "--render-only", "--output", str(output)],
         cwd=_SAMPLE, capture_output=True, text=True, timeout=30,
@@ -278,9 +275,7 @@ def test_tea_routing_probes_are_independent_and_include_non_control_requests():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", ["false", 1, None])
 async def test_manifest_rejects_non_boolean_fail_fast(evaluator, tmp_path, value):
-    spec = importlib.util.spec_from_file_location("guide_eval", _TEA_EVAL / "run_scenario.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = importlib.import_module("example-guides.tea-making.evaluation.run_scenario")
     manifest = tmp_path / "scenario.yaml"
     manifest.write_text(yaml.safe_dump({"fail_fast": value}))
     with pytest.raises(ValueError, match="fail_fast must be a boolean"):
@@ -332,9 +327,7 @@ def test_recognition_normalization_does_not_relax_evidence_gate(evaluator):
 
 @pytest.fixture
 def runtime_evaluator(evaluator, monkeypatch):
-    spec = importlib.util.spec_from_file_location("guide_eval", _TEA_EVAL / "run_scenario.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = importlib.import_module("example-guides.tea-making.evaluation.run_scenario")
 
     async def chat(messages, **kwargs):
         if messages[-1].role == "tool":

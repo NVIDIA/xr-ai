@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Capture policy; voice and frame infrastructure settings live in worker.yaml.
+# Capture policy; voice and frame infrastructure settings live in procedure_capture_guide.yaml.
 # Paths are relative to this YAML. --output-root overrides artifacts_dir.
 # Packets are written under artifacts_dir/sessions/.
 artifacts_dir: ../artifacts

@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _helpers_model_servers import profile_names
 from xr_ai_launcher import GPUInventoryError, detect_gpu_config
 
 _SPARK = "spark_128G"
@@ -164,7 +165,5 @@ def test_spark_rejects_insufficient_reported_capacity(name: str, total_mib: int)
 
 def test_auto_detected_profiles_are_available_in_each_model_launcher():
     samples = Path(__file__).resolve().parents[1] / "agent-samples"
-    for launcher in sorted(samples.glob("*/model-servers/main.py")):
-        for profile in (_SPARK, _BLACKWELL, _DUAL_ADA):
-            path = launcher.parent / "yaml" / f"{profile}.yaml"
-            assert path.is_file(), f"Auto-detection can select missing profile {path}"
+    for project in sorted(samples.glob("*/model-servers")):
+        assert {_SPARK, _BLACKWELL, _DUAL_ADA} <= set(profile_names(project)), project

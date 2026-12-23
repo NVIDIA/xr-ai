@@ -56,8 +56,8 @@ skills/          Coding-agent skills for setup, demos, development, and reviews
   gRPC, so the optional `riva` extra adds `nvidia-riva-client` behind
   `kind: riva_grpc`, with the import deferred into `make_stt`/`make_tts`;
   the base install stays httpx-only.
-- Workers never import `device_io_hub` or `xr_ai_launcher`. Use public SDK
-  packages and task-specific libraries.
+- Keep `device_io_hub` and `xr_ai_launcher` imports out of agent logic. The
+  sample entry point uses the launcher to start dependencies.
 - Tools are native, in-process `Tool` or `AsyncTool` instances from
   `xr_ai_tools`. Every execution passes through NeMo Relay. The repository does
   not ship MCP compatibility servers.
@@ -78,8 +78,10 @@ The authoritative dependency graph and enforced package limits are in
 
 ## Process and sample layout
 
-Each agent sample contains a stdlib-style orchestrator and a separately packaged
-worker. Optional application-specific capability processes sit beside them.
+Each sample's source `main.py` runs its app logic inline. Run `uv run python main.py`
+in the sample's `model-servers/` directory first. Once the models are ready,
+run the same command in the sample directory in a separate terminal.
+Each service executable prepares its own environment.
 
 ```text
 agent-samples/<kebab-name>/
@@ -87,27 +89,33 @@ agent-samples/<kebab-name>/
   pyproject.toml
   README.md
   yaml/
-  model-servers/  Convenience launcher and sample-owned GPU-profile YAML
-  worker/
+  model-servers/
+    main.py
     pyproject.toml
-    <snake_name>_worker/
-      __init__.py
-      __main__.py
+    yaml/         Sample-owned GPU-profile YAML
+  <snake_name>/
+    __init__.py
+    app.py
+    config.py
 ```
 
 The reference application workflow uses the sample layout under
 `apps/<kebab-name>/`. Repository dependency, lint, SPDX, sample catalog, and
 test discovery exclude that top-level directory.
 
-- Model-server convenience stacks start from each service's own YAML under
-  `services/` and apply sample-owned overrides under `model-servers/yaml/`. Stop the current stack before changing its settings,
-  switching samples, or updating the checkout; these launchers need no launch
-  history or cross-version reconciliation. Refer to
+- Each sample selects a compact hardware profile keyed by installed command.
+  The sample passes only each command's overrides to the corresponding service.
+  Services apply overrides to their own packaged defaults and validate them.
+  Keep profile selection and YAML handling outside the generic launcher.
+  The model launcher owns its foreground services and stops them on shutdown.
+  Stop the current stack before changing its settings, switching samples, or
+  updating the checkout. Refer to
   [Model-server workflow](docs/source/guides/customizing-model-servers.md).
 - Developer samples import public XR AI package APIs. Keep private module and
   symbol imports inside their owning packages or implementation tests.
-- Orchestrators depend on `xr-ai-launcher`, declare `PROCESSES`, and call
-  `run_stack`.
+- Open a single `async with run_stack(processes)` scope around
+  application code. Declare service commands, leaving their environments and
+  internal resources to the services. Keep checkout setup outside the SDK.
 - Stack items start in declaration order; members of a `Parallel` item start
   concurrently. The launcher waits for each item to signal ready, and fails the
   stack if any process exits.
@@ -115,10 +123,10 @@ test discovery exclude that top-level directory.
 - Raw IPC workers keep hub addresses as module constants, use async callbacks,
   cancel tasks before `ProcessorEndpoint.stop()` and `.close()`, and move
   CPU-bound work to an executor.
-- Voice workers delegate readiness, signals, pipeline cancellation, and cleanup
-  to `VoiceAgent`; its media session is private.
-- New worker code is a named package with relative internal imports and an
-  explicit `__main__.py`.
+- Applications own signals and cancellation policy. Voice apps delegate
+  readiness, pipeline cancellation and cleanup to `VoiceAgent`.
+- Keep sample logic and assets in a local package with relative internal imports.
+  Declare its dependencies in the sample project and launch it from `main.py`.
 
 When preparing a repository sample, refer to
 [Adding a sample](docs/source/guides/adding-a-sample.md) and the

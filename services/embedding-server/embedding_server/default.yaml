@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# embedding-server — vLLM configuration.
+# OpenAI-compatible embeddings API at http://localhost:8109/v1  (served-model-name: "embed")
+# Endpoint: POST /v1/embeddings  (input text → float vector)
+
+# Hugging Face embedding model ID.
+model: nvidia/Nemotron-3-Embed-1B-BF16
+
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
+host: "0.0.0.0"
+# HTTP port (1–65535).
+port: 8109
+# Optional. HF_TOKEN in the environment takes priority over this value.
+hf_token: ""
+
+# Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+# Without an override, use the checkout models/ directory or ~/.cache/xr-ai/models when installed.
+model_cache: ../../../models
+
+# Pin to a specific GPU (or comma-separated list for multi-GPU).
+# Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.
+# Example: cuda_visible_devices: "0"
+cuda_visible_devices: null
+
+# Maximum number of sequences vLLM can schedule concurrently.
+max_num_seqs:           32
+# Number of GPUs across which vLLM shards the model.
+tensor_parallel_size:   1
+# Maximum input context length in tokens. Use -1 for vLLM to select it automatically.
+max_model_len:          8192
+# Pooling models do not allocate a generation KV cache, so their deployment
+# budget remains a total-memory fraction rather than an explicit cache size.
+# Low utilization by default — the 1B model is small and leaves headroom for
+# the other vLLM servers (VLM, LLM) sharing the same GPU.  Raise to 0.30–0.40
+# if this server runs on a dedicated GPU.
+gpu_memory_utilization: 0.20
+# Set true to skip CUDA graph capture.
+enforce_eager:          true
+# Optional vLLM attention backend; omit for automatic selection.
+# The tea sample's Spark profile selects TRITON_ATTN for GB10 compatibility.
+# Example: attention_backend: TRITON_ATTN
+attention_backend: null
+
+# Docker is the default when vllm_backend is omitted, including with --config.
+#   pip     — vllm CLI from this service's Python environment
+#   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
+# Both honor the same config keys above; only the runtime hosting vllm differs.
+# docker mode requires Docker Engine + NVIDIA Container Toolkit and a
+# `docker login nvcr.io` (or NGC_API_KEY in the environment).
+vllm_backend: docker
+
+# Container image used when vllm_backend: docker.  Override to pin a different
+# tag, an internal mirror, or a custom build.
+vllm_image: nvcr.io/nvidia/vllm:26.11-py3
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# Model name exposed in /v1/models. Leave null to use embed.
+served_model_name: null
+# Set true to enable DGX Spark unified-memory startup safeguards in Docker mode.
+# Leave null to keep the safeguards disabled.
+spark_uma: null

@@ -9,7 +9,7 @@ downloads the nano_v3 reasoning-parser plugin once, and dispatches through
 ``xr_ai_vllm.serve`` to either the pip-installed ``vllm`` CLI or the NGC
 ``nvcr.io/nvidia/vllm`` docker container (per ``vllm_backend`` in YAML).
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
+Uses the packaged default.yaml with any settings specified by ``--config``.
 
 Config keys
 -----------
@@ -26,23 +26,24 @@ Config keys
     gpu_memory_utilization:  float  vLLM --gpu-memory-utilization (default: 0.85).
     enforce_eager:           bool   Skip CUDA graph capture (default: true).
     parser_url:              str    URL to fetch nano_v3_reasoning_parser.py.
-    vllm_backend:            str    "pip" (default) or "docker".
+    vllm_backend:            str    "docker" (default) or "pip".
     vllm_image:              str    NGC image when vllm_backend=docker
                                     (default: nvcr.io/nvidia/vllm:26.11-py3).
     spark_uma:               bool   Enable DGX Spark compatibility settings
                                     (docker backend only; default: auto-detect).
 """
 import os
+import sys
 import urllib.request
 from pathlib import Path
 
+from _xr_ai_service_config.vllm import parse_vllm_cli
 from loguru import logger
 from xr_ai_logging import setup_logging
 from xr_ai_vllm import (
     DEFAULT_IMAGE,
     gpu_compute_major,
     gpu_is_dgx_spark,
-    load_config,
     parse_config_bool,
     resolve_model_cache,
     serve,
@@ -78,10 +79,21 @@ def _ensure_reasoning_parser(model_cache: Path, url: str) -> Path:
     return path
 
 
-def run() -> None:
-    setup_logging("llm-nemotron3-nano")
+def _load_config() -> tuple[dict, Path, Path | None]:
+    return parse_vllm_cli(
+        __file__,
+        package_name=__package__,
+        string_keys=("model_blackwell", "model_ada", "parser_url"),
+        parse_bool=parse_config_bool,
+    )
 
-    cfg, yaml_dir, ready_file = load_config()
+
+def run() -> None:
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.stderr.reconfigure(line_buffering=True)
+
+    cfg, yaml_dir, ready_file = _load_config()
+    setup_logging("llm-nemotron3-nano")
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
     # setup_hf_env sets CUDA_VISIBLE_DEVICES before gpu_compute_major() so
@@ -100,19 +112,16 @@ def run() -> None:
     host          = cfg.get("host",                _DEFAULT_HOST)
     port          = int(cfg.get("port",            _DEFAULT_PORT))
     served_name   = cfg.get("served_model_name",   _DEFAULT_SERVED)
-    spark_uma_value = cfg["spark_uma"] if "spark_uma" in cfg else gpu_is_dgx_spark()
-    spark_uma     = parse_config_bool(spark_uma_value, "spark_uma")
-    max_seqs      = int(cfg.get(
+    spark_uma     = cfg["spark_uma"] if "spark_uma" in cfg else gpu_is_dgx_spark()
+    max_seqs      = cfg.get(
         "max_num_seqs", 4 if spark_uma else _DEFAULT_SEQS
-    ))
-    tp_size       = int(cfg.get("tensor_parallel_size", _DEFAULT_TP))
-    max_ctx       = int(cfg.get("max_model_len",   _DEFAULT_CTX))
-    gpu_mem       = float(cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM))
-    enforce_eager = parse_config_bool(
-        cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
     )
+    tp_size       = cfg.get("tensor_parallel_size", _DEFAULT_TP)
+    max_ctx       = cfg.get("max_model_len",   _DEFAULT_CTX)
+    gpu_mem       = cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM)
+    enforce_eager = cfg.get("enforce_eager", _DEFAULT_EAGER)
     parser_url    = cfg.get("parser_url",          _PARSER_URL_DEFAULT)
-    backend       = cfg.get("vllm_backend",        "pip")
+    backend       = cfg.get("vllm_backend",        "docker")
     image         = cfg.get("vllm_image",          DEFAULT_IMAGE)
 
     if backend == "pip":
@@ -146,7 +155,6 @@ def run() -> None:
 
     serve(
         backend=backend,
-        persistent=True,
         image=image,
         container_name=_CONTAINER_NAME,
         log_prefix="nemotron3_nano",

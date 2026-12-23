@@ -1,30 +1,78 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-pip-installed vLLM backend.
-
-Spawns ``vllm serve …`` from the wrapper's venv. Persistent mode puts vLLM in a
-new session group so the launcher's killpg() does not reach it; non-persistent
-mode shares the wrapper's session so SIGTERM propagates and vLLM exits with
-the wrapper.
-"""
+"""Foreground lifecycle for the pip-installed vLLM CLI."""
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import logging
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from . import _docker, _lifecycle
+from . import _lifecycle
 
 log = logging.getLogger(__name__)
 
 
+_STOP_TIMEOUT = 5.0
+
+
+@contextlib.contextmanager
+def _adopt_workers():
+    """On Linux, reap engine workers even when the CLI exits before them."""
+    if sys.platform != "linux":
+        yield
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    previous = ctypes.c_int()
+    get_subreaper, set_subreaper = 37, 36
+    if libc.prctl(get_subreaper, ctypes.byref(previous), 0, 0, 0) or libc.prctl(set_subreaper, 1, 0, 0, 0):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+    try:
+        yield
+    finally:
+        if not previous.value and libc.prctl(set_subreaper, 0, 0, 0, 0):
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+
+
+def _engine_running(proc: subprocess.Popen) -> bool:
+    if proc.poll() is None:
+        return True
+    # Only reap adopted children of this service's own vLLM group. Popen
+    # must have collected its leader first to preserve the CLI exit code.
+    while True:
+        try:
+            pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
+        except ChildProcessError:
+            return False
+        if pid == 0:
+            return True
+
+
+def _stop_child(proc: subprocess.Popen) -> None:
+    for sig, timeout in ((signal.SIGTERM, _STOP_TIMEOUT), (signal.SIGKILL, 2.0)):
+        if not _engine_running(proc):
+            return
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, sig)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not _engine_running(proc):
+                return
+            time.sleep(0.02)
+    if _engine_running(proc):
+        raise RuntimeError(f"vLLM process group {proc.pid} did not stop")
+
+
 def run(
     *,
-    persistent: bool,
     log_prefix: str,
     vllm_argv: list[str],
     host: str,
@@ -32,79 +80,52 @@ def run(
     ready_file: Path | None,
 ) -> None:
     health_url = _lifecycle.health_url(host, port)
-
-    # A profile switch can leave an xr-ai container (vLLM docker or NIM) on
-    # this port; it can answer the health probe and be silently mistaken for
-    # a reusable pip server. Evict it before the reuse check.
-    holder, checked = _docker.container_on_port_checked(
-        port, warn_on_failure=False,
-    )
-    if checked and holder:
-        print(
-            f"[{log_prefix}] port {port} is held by container {holder}; "
-            f"stopping it to make way",
-            flush=True,
-        )
-        _docker.stop_container(holder)
-        if not _docker.remove_container(holder) and _docker.container_running(holder):
-            log.error("could not evict container %s from port %d", holder, port)
-            sys.exit(1)
-
-    if persistent and _lifecycle.health_ok(health_url):
-        print(
-            f"[{log_prefix}] vLLM already running on port {port} — reusing",
-            flush=True,
-        )
-        if ready_file:
-            ready_file.touch()
-        _lifecycle.idle_until_stopped(health_url, log_prefix)
-        return
-
-    print(
-        f"[{log_prefix}] Launching vLLM (pip)  http://{host}:{port}/v1",
-        flush=True,
-    )
-    # start_new_session=True is what makes persistence work — vLLM is in its
-    # own process group so the launcher's killpg() on the wrapper does not
-    # reach it. Non-persistent wrappers stay in the wrapper's group so SIGTERM
-    # propagates and vLLM exits with the wrapper.
-    env = os.environ | {
-        "XR_AI_VLLM_MANAGED": "1",
-        "XR_AI_VLLM_PORT": str(port),
-    }
+    # Invoking this service by absolute path selects its interpreter but
+    # leaves the application's PATH in place. Use the runtime's own CLI.
+    if vllm_argv[0] == "vllm":
+        vllm_argv = [str(Path(sys.executable).with_name("vllm")), *vllm_argv[1:]]
     executable = vllm_argv[0]
-    try:
-        proc = subprocess.Popen(vllm_argv, env=env, start_new_session=persistent)
-    except OSError as exc:
-        log.error(
-            "could not start pip vLLM executable %s for %s: %s",
-            executable,
-            health_url,
-            exc,
+    with _lifecycle.shutdown_signals() as shutdown, _adopt_workers():
+        _lifecycle.require_free_port(host, port)
+        shutdown.check()
+        print(
+            f"[{log_prefix}] Launching vLLM (pip)  http://{host}:{port}/v1",
+            flush=True,
         )
-        raise
+        try:
+            proc = subprocess.Popen(vllm_argv, start_new_session=True)
+        except OSError as exc:
+            log.error(
+                "could not start pip vLLM executable %s for %s: %s",
+                executable,
+                health_url,
+                exc,
+            )
+            raise
 
-    try:
-        _lifecycle.wait_until_healthy(
-            health_url,
-            is_alive=lambda: proc.poll() is None,
-        )
-    except SystemExit:
-        log.error(
-            "pip vLLM executable %s exited before readiness at %s (rc=%s)",
-            executable,
-            health_url,
-            proc.poll(),
-        )
-        raise
+        try:
+            try:
+                _lifecycle.wait_until_healthy(
+                    health_url,
+                    is_alive=lambda: proc.poll() is None,
+                    shutdown=shutdown,
+                )
+            except _lifecycle.BackendExited:
+                log.error(
+                    "pip vLLM executable %s exited before readiness at %s (rc=%s)",
+                    executable,
+                    health_url,
+                    proc.poll(),
+                )
+                raise
 
-    log.info("Ready  →  http://localhost:%d/v1", port)
-    if ready_file:
-        ready_file.touch()
-
-    if persistent:
-        _lifecycle.idle_until_stopped(health_url, log_prefix)
-    else:
-        rc = proc.wait()
-        if rc != 0:
-            sys.exit(rc)
+            shutdown.check()
+            log.info("Ready  →  http://localhost:%d/v1", port)
+            with _lifecycle.ready_marker(ready_file):
+                while proc.poll() is None:
+                    shutdown.wait(0.2)
+                shutdown.check()
+                if proc.returncode:
+                    raise SystemExit(proc.returncode)
+        finally:
+            _stop_child(proc)

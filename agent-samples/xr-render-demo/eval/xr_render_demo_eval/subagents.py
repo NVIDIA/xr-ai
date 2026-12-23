@@ -22,16 +22,16 @@ from typing import Any
 
 from xr_ai_models import load_models_config, make_llm
 from xr_ai_tools.types import SpatialFrame, Vector3
-from xr_render_demo_worker._trace import current_participant_id, current_reference_time_us
-from xr_render_demo_worker.agents import (
+from xr_render_demo._trace import current_participant_id, current_reference_time_us
+from xr_render_demo.agents import (
     make_appearance_agent,
     make_memory_agent,
     make_object_agent,
     make_placement_agent,
     make_vision_agent,
 )
-from xr_render_demo_worker.models import SubagentResult, SubagentTask
-from xr_render_demo_worker.scene import SceneContext
+from xr_render_demo.models import SubagentResult, SubagentTask
+from xr_render_demo.scene import SceneContext
 from xr_render_scene import SceneObject
 
 from . import harness

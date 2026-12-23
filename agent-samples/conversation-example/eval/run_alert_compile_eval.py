@@ -9,22 +9,19 @@ import argparse
 import asyncio
 import hashlib
 import json
-import sys
 import time
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
+from conversation_example._alert_agent import _COMPILE_TIMEOUT_SECS
+from conversation_example._alert_compile import _MAX_TOKENS, compile_alert
+from conversation_example.app import _alert_compile_models
 from xr_ai_models import ChatResponse, LLMService, ModelsConfig, load_models_config, make_llm
 from xr_ai_routing import AgentExchange
 
 _SAMPLE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_SAMPLE / "worker"))
-
-from conversation_example_worker._alert_agent import _COMPILE_TIMEOUT_SECS  # noqa: E402
-from conversation_example_worker._alert_compile import _MAX_TOKENS, compile_alert  # noqa: E402
-from conversation_example_worker.app import _alert_compile_models  # noqa: E402
 
 
 def load_cases() -> list[dict[str, Any]]:

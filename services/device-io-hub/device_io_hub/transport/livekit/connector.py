@@ -139,32 +139,21 @@ class LiveKitConnector:
             raise
 
     async def run(self) -> None:
-        """
-        Run IPC return-traffic loop and room client concurrently.
-
-        Returns when stop() is called or either task raises an unhandled exception.
-        """
-        ipc_task  = asyncio.create_task(self._ep.run(),          name="ipc-return")
-        room_task = asyncio.create_task(self._room_client.run(), name="room-client")
+        """Supervise the owned LiveKit server alongside IPC and room traffic."""
+        tasks = [
+            asyncio.create_task(self._docker._wait_for_exit(), name="livekit-server"),
+            asyncio.create_task(self._ep.run(), name="ipc-return"),
+            asyncio.create_task(self._room_client.run(), name="room-client"),
+        ]
         try:
-            done, pending = await asyncio.wait(
-                [ipc_task, room_task],
-                return_when=asyncio.FIRST_EXCEPTION,
-            )
-        except asyncio.CancelledError:
-            ipc_task.cancel()
-            room_task.cancel()
-            await asyncio.gather(ipc_task, room_task, return_exceptions=True)
-            raise
-
-        for t in pending:
-            t.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-
-        for t in done:
-            exc = t.exception()
-            if exc:
-                logger.error("Connector task {!r} raised: {}", t.get_name(), exc)
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in tasks:
+                if task in done:
+                    task.result()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def stop(self) -> None:
         """Shut down all components, attempting every cleanup even if one fails.

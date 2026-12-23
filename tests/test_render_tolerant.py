@@ -10,7 +10,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from xr_ai_hub import FrameUnavailable
 from xr_ai_tools import Tool
-from xr_render_demo_worker._tolerant import as_unavailable, tolerant_toolset
+from xr_render_demo._tolerant import as_unavailable, tolerant_toolset
 
 
 def test_direct_transport_types_classify() -> None:

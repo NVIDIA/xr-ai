@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Nemotron-3-Nano LLM server configuration. The wrapper selects NVFP4 on
+# Blackwell and FP8 on earlier supported GPU architectures.
+# Exposes an OpenAI-compatible API at http://localhost:8107/v1 via vLLM.
+#
+# Reasoning mode: the model's chat template defaults to
+# ``enable_thinking=True``.  vLLM's ``--reasoning-parser nano_v3`` splits
+# the resulting ``<think>…</think>`` into message.reasoning_content so the
+# actual answer in message.content is never polluted — this is what keeps
+# voice TTS from reading the reasoning aloud.
+
+# The wrapper selects the checkpoint from the detected GPU compute capability.
+# Hugging Face model ID for Blackwell (NVFP4).
+model_blackwell: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4
+# Hugging Face model ID for pre-Blackwell GPUs (FP8).
+model_ada: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8
+
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
+host: "0.0.0.0"
+# HTTP port (1–65535).
+port: 8107
+# Optional. HF_TOKEN in the environment takes priority over this value.
+hf_token: ""
+
+# Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.
+# Without an override, use the checkout models/ directory or ~/.cache/xr-ai/models when installed.
+model_cache: ../../../models
+
+# Pin to a specific GPU (or comma-separated list for multi-GPU).
+# Also controls which GPU the compute-capability query targets for model selection.
+# Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.
+# Example: cuda_visible_devices: "0"
+cuda_visible_devices: null
+
+# vLLM server knobs.
+#
+# On Blackwell (B200 / RTX PRO 6000 96 GB): NVFP4 weights are ~20 GB. The
+# checked-in 0.85 value gives a dedicated server room for its KV cache; lower
+# it in a reviewed GPU profile when sharing the device with another model.
+#
+# On Ada Lovelace (RTX 6000 Ada 48 GB): FP8 weights ~30 GB; run the LLM
+# on a dedicated GPU and keep the vlm-server + stt-server on the second GPU.
+# With LLM alone on a 48 GB card, 0.85 (~41 GB) gives ~11 GB for KV cache.
+# Number of GPUs across which vLLM shards the model.
+tensor_parallel_size: 1
+# Maximum context length in tokens. Use -1 for vLLM to select it automatically.
+max_model_len:        32768
+
+# Fraction of GPU memory available to vLLM (greater than 0 and at most 1).
+gpu_memory_utilization: 0.85
+
+# Skip CUDA graph capture + FlashInfer MoE autotune at startup.  For
+# NemotronH-30B-A3B-NVFP4 those two phases are silent (no log output)
+# and take 3-8 min on first run — bad UX for a voice agent where the
+# user is waiting for the server to become healthy.  Eager mode starts
+# in ~5 s after weight load and is 10-20% slower per token, which is
+# imperceptible for this workload (<250 tokens per turn, STT+VAD+TTS
+# already dominate turn latency).  Set to ``false`` if you want
+# maximum throughput and can wait for graph capture to finish.
+enforce_eager: true
+
+# Docker is the default when vllm_backend is omitted, including with --config.
+#   pip     — vllm CLI from this service's Python environment
+#   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
+# Both honor the same config keys above; only the runtime hosting vllm differs.
+# docker mode requires Docker Engine + NVIDIA Container Toolkit and a
+# `docker login nvcr.io` (or NGC_API_KEY in the environment).
+vllm_backend: docker
+
+# Container image used when vllm_backend: docker.  Override to pin a different
+# tag, an internal mirror, or a custom build.
+vllm_image: nvcr.io/nvidia/vllm:26.11-py3
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# Maximum concurrent sequences. Leave null for 8, or 4 with Spark enabled.
+max_num_seqs: null
+# URL of the nano_v3 reasoning-parser plugin. Leave null to use the model repository.
+# The service downloads it when the plugin file is absent from model_cache.
+parser_url: null
+# Model name exposed in /v1/models. Leave null to use llm.
+served_model_name: null
+# Enable DGX Spark unified-memory startup safeguards and the Spark sequence limit.
+# Leave null to detect DGX Spark automatically.
+spark_uma: null
