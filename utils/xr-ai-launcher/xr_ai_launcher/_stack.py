@@ -215,15 +215,53 @@ def _strip_conflicting_cudnn(ld_library_path: str | None) -> tuple[str | None, l
     return (os.pathsep.join(kept) if kept else None), dropped
 
 
+class _Child:
+    def __init__(self, process: subprocess.Popen) -> None:
+        self._process = process
+        self.pid = process.pid
+        self._observed_status: int | None = None
+        self._waitable = True
+
+    @property
+    def returncode(self) -> int | None:
+        status = self._process.returncode
+        return self._observed_status if status is None else status
+
+    def poll(self) -> int | None:
+        # A waitable leader pins the PGID even after the last live member exits.
+        # Both health requests and the supervisor must observe without reaping.
+        if self._process.returncode is not None:
+            return self._process.returncode
+        try:
+            status = os.waitid(os.P_PID, self.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            # A caller that consumes SIGCHLD status can invalidate ownership.
+            self._waitable = False
+            if self._observed_status is None:
+                self._observed_status = 1
+        else:
+            if status is not None:
+                self._observed_status = status.si_status if status.si_code == os.CLD_EXITED else -status.si_status
+        return self.returncode
+
+    def owns_group(self) -> bool:
+        self.poll()
+        return self._waitable and self._process.returncode is None
+
+    def wait(self, timeout: float) -> int:
+        return self._process.wait(timeout=timeout)
+
+
 def _spawn(
     proc: Process,
     base: Path,
     ready_file: Path,
     *,
+    launched: dict[str, _Child],
     ready_process_may_exit: bool = False,
     failure_contexts: dict[str, FailureContext] | None = None,
     output_readers: dict[str, tuple[threading.Thread, ...]] | None = None,
-) -> subprocess.Popen:
+) -> _Child:
     project = (base / proc.project).resolve()
 
     if shutil.which("uv"):
@@ -286,6 +324,7 @@ def _spawn(
     except Exception as exc:
         _emit_failure_summary(failure_context, "spawn", error=exc)
         raise
+    child = launched[proc.name] = _Child(p)
     readers: list[threading.Thread] = []
     try:
         if failure_contexts is not None:
@@ -303,12 +342,11 @@ def _spawn(
         if output_readers is not None:
             output_readers[proc.name] = tuple(readers)
     except BaseException as exc:
-        _shutdown({proc.name: p})
         for stream in (p.stdout, p.stderr)[len(readers):]:
             stream.close()
         _emit_failure_summary(failure_context, "spawn", error=exc)
         raise
-    return p
+    return child
 
 
 def _drain_output_readers(
@@ -365,7 +403,7 @@ class _ReadinessFailure(SystemExit):
 
 
 def _check_startup_processes(
-    launched: dict[str, subprocess.Popen],
+    launched: dict[str, _Child],
     ready_files: dict[str, Path],
     allowed_exits: set[str],
 ) -> None:
@@ -389,11 +427,11 @@ def _check_startup_processes(
 def _wait_ready(
     name: str,
     ready_file: Path,
-    proc: subprocess.Popen,
+    proc: _Child,
     cancellation: _Cancellation | None = None,
     *,
     ready_processes_may_exit: set[str],
-    launched: dict[str, subprocess.Popen],
+    launched: dict[str, _Child],
     ready_files: dict[str, Path],
 ) -> None:
     """Wait for one child while supervising every child launched so far."""
@@ -403,7 +441,7 @@ def _wait_ready(
     )
 
 
-_ReadyEntry = tuple[str, Path, subprocess.Popen]
+_ReadyEntry = tuple[str, Path, _Child]
 
 
 def _wait_ready_parallel(
@@ -411,7 +449,7 @@ def _wait_ready_parallel(
     cancellation: _Cancellation | None = None,
     *,
     ready_processes_may_exit: set[str],
-    launched: dict[str, subprocess.Popen],
+    launched: dict[str, _Child],
     ready_files: dict[str, Path],
 ) -> None:
     """Wait for the group while supervising every process launched so far."""
@@ -441,9 +479,9 @@ def _wait_ready_parallel(
 # ── monitor + shutdown ─────────────────────────────────────────────────────────
 
 def _monitor(
-    procs: dict[str, subprocess.Popen],
+    procs: dict[str, _Child],
     cancellation: _Cancellation,
-) -> tuple[str, subprocess.Popen] | None:
+) -> tuple[str, _Child] | None:
     """Return the first exited process, or ``None`` after SIGINT / SIGTERM."""
     while cancellation.signum is None:
         for name, p in procs.items():
@@ -455,9 +493,9 @@ def _monitor(
         time.sleep(_POLL_INTERVAL)
 
 
-def _signal_group(p: subprocess.Popen, sig: int) -> bool:
-    # start_new_session made this PID the PGID. Looking up the leader's
-    # current PGID fails once it exits, even if its service is still alive.
+def _signal_group(p: _Child, sig: int) -> bool:
+    if not p.owns_group():
+        return False
     try:
         os.killpg(p.pid, sig)
     except ProcessLookupError:
@@ -492,29 +530,59 @@ def _emit_failure_summary(
             pass
 
 
+def _live_groups(groups: set[int]) -> set[int]:
+    """Find groups with live members while their leaders still pin the PGIDs."""
+    live: set[int] = set()
+    try:
+        if os.readlink("/proc/self") != str(os.getpid()):
+            return groups  # The mount belongs to a different PID namespace.
+        with os.scandir("/proc") as entries:
+            for entry in entries:
+                if not entry.name.isdecimal():
+                    continue
+                try:
+                    stat = Path(entry.path, "stat").read_bytes()
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                # The comm field can itself contain spaces and parentheses.
+                fields = stat.rsplit(b")", 1)[1].split()
+                pgid = int(fields[2])
+                if pgid in groups and (fields[0] != b"Z" or int(fields[17]) > 1):
+                    live.add(pgid)
+                    if live == groups:
+                        break
+    except OSError:
+        # Without a readable process table, allow the full grace period.
+        return groups
+    return live
+
+
 def _shutdown(
-    procs: dict[str, subprocess.Popen],
+    procs: dict[str, _Child],
     no_kill: set[str] | None = None,
 ) -> None:
     """Stop owned groups with one grace period and reap their direct children."""
-    owned = {}
-    pending_groups = {}
+    reap: dict[str, _Child] = {}
+    pending_groups: dict[str, _Child] = {}
     for name, p in procs.items():
         if no_kill and name in no_kill:
             log.info("[%s] keeping alive (launch_mode=persist)", name)
+            if p.poll() is not None:
+                reap[name] = p
             continue
-        owned[name] = p
+        reap[name] = p
         if _signal_group(p, signal.SIGTERM):
             log.info("[%s] stopping…", name)
             pending_groups[name] = p
 
     deadline = time.monotonic() + _STOP_TIMEOUT
     while pending_groups:
-        for name, p in tuple(pending_groups.items()):
-            # Reap the leader when possible, then check for remaining group members.
-            p.poll()
-            if not _signal_group(p, 0):
-                del pending_groups[name]
+        exited = {name: p.pid for name, p in pending_groups.items() if p.poll() is not None}
+        if exited:
+            live = _live_groups(set(exited.values()))
+            for name, pgid in exited.items():
+                if pgid not in live:
+                    del pending_groups[name]
         remaining = deadline - time.monotonic()
         if not pending_groups or remaining <= 0:
             break
@@ -526,7 +594,7 @@ def _shutdown(
             log.warning("[%s] force-killing", name)
 
     deadline = time.monotonic() + _KILL_TIMEOUT
-    for name, p in owned.items():
+    for name, p in reap.items():
         try:
             p.wait(timeout=max(0.0, deadline - time.monotonic()))
         except Exception as exc:
@@ -642,7 +710,7 @@ def run_stack(
     unchecked_reuse = tuple(p.name for p in declared if p.launch_mode == "reuse")
     allowed_exits = {p.name for p in declared if exit_after_ready and p.launch_mode == "persist"}
 
-    launched: dict[str, subprocess.Popen] = {}
+    launched: dict[str, _Child] = {}
     failure_contexts: dict[str, FailureContext] = {}
     output_readers: dict[str, tuple[threading.Thread, ...]] = {}
 
@@ -674,17 +742,18 @@ def run_stack(
                     for proc in to_spawn:
                         cancellation.check()
                         ready_file = ready_files[proc.name] = tmpdir / f"{len(ready_files)}.ready"
-                        launched[proc.name] = _spawn(
+                        child = _spawn(
                             proc,
                             base,
                             ready_file,
+                            launched=launched,
                             ready_process_may_exit=(
                                 exit_after_ready and proc.launch_mode == "persist"
                             ),
                             failure_contexts=failure_contexts,
                             output_readers=output_readers,
                         )
-                        group.append((proc.name, ready_file, launched[proc.name]))
+                        group.append((proc.name, ready_file, child))
                         cancellation.check()
                     print(f"  [parallel] starting: {', '.join(p.name for p in to_spawn)}",
                           flush=True)
@@ -696,10 +765,11 @@ def run_stack(
                     if item.launch_mode == "reuse":
                         continue
                     ready_file = ready_files[item.name] = tmpdir / f"{len(ready_files)}.ready"
-                    launched[item.name] = _spawn(
+                    child = _spawn(
                         item,
                         base,
                         ready_file,
+                        launched=launched,
                         ready_process_may_exit=(
                             exit_after_ready and item.launch_mode == "persist"
                         ),
@@ -707,7 +777,7 @@ def run_stack(
                         output_readers=output_readers,
                     )
                     _wait_ready(
-                        item.name, ready_file, launched[item.name], cancellation,
+                        item.name, ready_file, child, cancellation,
                         ready_processes_may_exit=allowed_exits, launched=launched, ready_files=ready_files,
                     )
 
@@ -760,12 +830,10 @@ def run_stack(
             initialized.clear()
             # Inspect readiness files even if cancellation or a parallel peer's
             # failure interrupted the wait before it observed them.
-            no_kill = _no_kill
-            if aborted:
-                no_kill = {
-                    name for name in _no_kill
-                    if name in launched and ready_files[name].is_file()
-                }
+            no_kill = {
+                name for name in _no_kill
+                if name in output_readers and (not aborted or ready_files[name].is_file())
+            }
             _shutdown(launched, no_kill=no_kill)
             if child_failure is not None:
                 name, phase, returncode = child_failure

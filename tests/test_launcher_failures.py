@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import os
+import select
+import signal
 import threading
 import time
 from pathlib import Path
@@ -183,6 +185,7 @@ def test_spawn_error_summary_preserves_original_exception(monkeypatch, tmp_path,
             _stack.Process("worker", tmp_path, "worker", config="service.yaml"),
             tmp_path,
             tmp_path / "ready",
+            launched={},
         )
 
     assert excinfo.value is original
@@ -372,7 +375,7 @@ def test_startup_supervises_predecessor_during_later_readiness(
     def spawn(proc, base, ready_file, **kwargs):
         child = Mock(returncode=None)
         child.poll.side_effect = lambda: child.returncode
-        children[proc.name] = child
+        children[proc.name] = kwargs["launched"][proc.name] = child
         ready_files[proc.name] = ready_file
         kwargs["failure_contexts"][proc.name] = _failure.FailureContext(
             proc.name, (proc.command,), base, None
@@ -468,6 +471,7 @@ def test_startup_checks_children_again_before_all_ready(monkeypatch, tmp_path):
     banner = Mock()
 
     def spawn(proc, base, ready_file, **kwargs):
+        kwargs["launched"][proc.name] = child
         kwargs["failure_contexts"][proc.name] = Mock()
         kwargs["output_readers"][proc.name] = ()
         ready_file.touch()
@@ -525,3 +529,64 @@ def test_duplicate_spawn_labels_fail_before_starting_children(monkeypatch, tmp_p
         _stack.run_stack([worker, _stack.Parallel([worker])], tmp_path)
 
     spawn.assert_not_called()
+
+
+@pytest.mark.integration
+def test_reader_start_failure_stops_all_children_with_one_grace_period(monkeypatch, tmp_path, capsys):
+    _write_module(tmp_path, "ignore_term", """
+import signal
+import sys
+from pathlib import Path
+
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+Path(sys.argv[sys.argv.index('--ready-file') + 1]).touch()
+print('handlers installed', flush=True)
+while True:
+    signal.pause()
+""")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setattr(_stack.shutil, "which", lambda _: None)
+    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
+    monkeypatch.setattr(_stack, "_STOP_TIMEOUT", 0)
+    original_thread = threading.Thread
+    original_signal_group = _stack._signal_group
+    failure = RuntimeError("could not start output reader")
+    signals = []
+
+    def thread(*, target, args, **kwargs):
+        stream, prefix = args
+        reader = original_thread(target=target, args=args, **kwargs)
+        if prefix == "[second]":
+            def fail_start():
+                # Wait until the real process can ignore TERM.
+                assert select.select([stream], [], [], 5)[0] == [stream]
+                assert stream.readline() == b"handlers installed\n"
+                raise failure
+
+            reader.start = fail_start
+        return reader
+
+    def signal_group(child, signum):
+        sent = original_signal_group(child, signum)
+        assert sent
+        signals.append((child.pid, signum))
+        return sent
+
+    monkeypatch.setattr(_stack.threading, "Thread", thread)
+    monkeypatch.setattr(_stack, "_signal_group", signal_group)
+    with pytest.raises(RuntimeError) as excinfo:
+        _stack.run_stack(
+            [_stack.Process(name, ".", "ignore_term") for name in ("first", "second")], tmp_path,
+        )
+    assert excinfo.value is failure
+    assert "Process failure: second (spawn)" in capsys.readouterr().err
+    assert len(signals) == 4
+    first_pid, second_pid = (pid for pid, _ in signals[:2])
+    assert first_pid != second_pid
+    assert signals == [
+        (first_pid, signal.SIGTERM), (second_pid, signal.SIGTERM),
+        (first_pid, signal.SIGKILL), (second_pid, signal.SIGKILL),
+    ]
+    for pid in (first_pid, second_pid):
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)

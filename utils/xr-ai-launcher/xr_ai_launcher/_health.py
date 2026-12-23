@@ -9,15 +9,19 @@ import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from subprocess import Popen
+from typing import Protocol
 from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
 
+class _Pollable(Protocol):
+    def poll(self) -> int | None: ...
+
+
 @contextmanager
 def stack_health(
-    processes: Mapping[str, Popen], port: int | None, unchecked_reuse: tuple[str, ...] = (),
+    processes: Mapping[str, _Pollable], port: int | None, unchecked_reuse: tuple[str, ...] = (),
 ) -> Iterator[threading.Event]:
     """Serve live process health during one foreground stack's lifetime."""
     initialized = threading.Event()

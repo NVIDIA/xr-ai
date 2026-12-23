@@ -4,6 +4,8 @@
 """Live process-health reporting for applications using run_stack."""
 
 import json
+import os
+import signal
 import socket
 from http.client import HTTPConnection
 from unittest.mock import Mock
@@ -71,7 +73,11 @@ def foreground(monkeypatch):
     monkeypatch.setattr(stack, "load_credentials", lambda: None)
     process = Mock()
     process.poll.return_value = None
-    spawn = Mock(return_value=process)
+    def register(proc, *_args, launched, **_kwargs):
+        launched[proc.name] = process
+        return process
+
+    spawn = Mock(side_effect=register)
     monkeypatch.setattr(stack, "_spawn", spawn)
     monkeypatch.setattr(stack, "_print_ready_banner", lambda *_args: None)
     monkeypatch.setattr(stack, "_wait_ready", Mock(side_effect=AssertionError("unexpected startup")))
@@ -230,3 +236,55 @@ def test_stack_health_is_disabled_by_default(foreground, monkeypatch, tmp_path, 
     monkeypatch.setattr(stack, "_shutdown", lambda *_args, **_kwargs: None)
     stack.run_stack([stack.Process("worker", ".", "worker")], tmp_path)
     assert listener == []
+
+
+@pytest.mark.integration
+def test_health_exit_observation_keeps_group_leader_waitable(monkeypatch, tmp_path, listener):
+    (tmp_path / "health_worker.py").write_text("""
+import signal
+import sys
+from pathlib import Path
+
+def stop(*_):
+    raise SystemExit(7)
+
+signal.signal(signal.SIGUSR1, stop)
+signal.alarm(5)
+Path(sys.argv[sys.argv.index('--ready-file') + 1]).touch()
+while True:
+    signal.pause()
+""")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setattr(stack.shutil, "which", lambda _: None)
+    monkeypatch.setattr(stack, "load_credentials", lambda: None)
+    original_health = stack.stack_health
+    monkeypatch.setattr(stack, "stack_health", lambda procs, _port, reuse: original_health(procs, 0, reuse))
+    original_monitor = stack._monitor
+    original_signal_group = stack._signal_group
+    term_targets = []
+
+    def observe_exit(procs, cancellation):
+        child = procs["worker"]
+        port = listener[0].server_address[1]
+        assert response(port)[0] == 200
+        os.kill(child.pid, signal.SIGUSR1)
+        assert os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT).si_status == 7
+        status, _, body = response(port)
+        assert status == 503
+        assert json.loads(body)["processes"] == {"worker": "exited"}
+        return original_monitor(procs, cancellation)
+
+    def signal_group(child, signum):
+        if signum == signal.SIGTERM:
+            term_targets.append(child.pid)
+            assert os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT).si_status == 7
+        return original_signal_group(child, signum)
+
+    monkeypatch.setattr(stack, "_monitor", observe_exit)
+    monkeypatch.setattr(stack, "_signal_group", signal_group)
+    with pytest.raises(SystemExit) as excinfo:
+        stack.run_stack([stack.Process("worker", ".", "health_worker")], tmp_path, health_port=8093)
+    assert excinfo.value.code == 7
+    assert len(term_targets) == 1
+    with pytest.raises(ChildProcessError):
+        os.waitid(os.P_PID, term_targets[0], os.WEXITED | os.WNOHANG | os.WNOWAIT)

@@ -8,6 +8,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -27,14 +28,17 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
 
     process = _stack.Process("tts", tmp_path, "pocket_tts_server")
     failure_contexts = {}
+    launched = {}
     result = _stack._spawn(
         process,
         tmp_path,
         tmp_path / "ready",
+        launched=launched,
         failure_contexts=failure_contexts,
     )
 
-    assert result is spawned
+    assert result is launched["tts"]
+    assert result._process is spawned
     assert failure_contexts["tts"].service == "tts"
     kwargs = popen.call_args.kwargs
     assert kwargs["start_new_session"] is True
@@ -48,6 +52,7 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
         process,
         tmp_path,
         tmp_path / "ready",
+        launched={},
         ready_process_may_exit=True,
     )
     assert (
@@ -125,10 +130,11 @@ def test_shutdown_escalates_all_groups_before_waiting_on_children(monkeypatch, r
     class Child:
         def __init__(self, name):
             self.name = name
+            self.pid = name
 
         def poll(self):
             # The second leader has exited, but its group still has members.
-            return None if self.name == "first" else 0
+            return None if self.name in ("first", "retained") else 0
 
         def wait(self, timeout):
             nonlocal now
@@ -154,6 +160,7 @@ def test_shutdown_escalates_all_groups_before_waiting_on_children(monkeypatch, r
     monkeypatch.setattr(_stack.time, "monotonic", lambda: now)
     monkeypatch.setattr(_stack.time, "sleep", advance)
     monkeypatch.setattr(_stack, "_signal_group", send_signal)
+    monkeypatch.setattr(_stack, "_live_groups", group_members.intersection)
 
     names = ("ordinary", "first", "second")
     _stack._shutdown({name: Child(name) for name in (*names, "retained")}, no_kill={"retained"})
@@ -169,6 +176,19 @@ def test_shutdown_escalates_all_groups_before_waiting_on_children(monkeypatch, r
         ("wait", "second", stop_timeout + elapsed_reaping),
     ]
     assert reap_timeouts == pytest.approx([kill_timeout, kill_timeout, kill_timeout - elapsed_reaping])
+
+
+@pytest.mark.integration
+def test_shutdown_never_signals_group_after_losing_leader(monkeypatch):
+    with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as proc:
+        child = _stack._Child(proc)
+        assert os.waitpid(proc.pid, 0) == (proc.pid, 0)
+        # The numeric PGID could now belong to a replacement group.
+        killpg = Mock()
+        monkeypatch.setattr(os, "killpg", killpg)
+        _stack._shutdown({"worker": child})
+
+    killpg.assert_not_called()
 
 
 class _FakePopen:
@@ -205,6 +225,7 @@ class TestRunStackShutdownContract:
             base,
             ready_file,
             *,
+            launched,
             ready_process_may_exit=False,
             failure_contexts=None,
             output_readers=None,
@@ -214,7 +235,8 @@ class TestRunStackShutdownContract:
                 failure_contexts[proc.name] = Mock(service=proc.name)
             if output_readers is not None:
                 output_readers[proc.name] = ()
-            return _FakePopen(proc.name)
+            child = launched[proc.name] = _FakePopen(proc.name)
+            return child
 
         monkeypatch.setattr(_stack, "_spawn", _fake_spawn)
         monkeypatch.setattr(_stack, "_print_ready_banner", lambda names: None)

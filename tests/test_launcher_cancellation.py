@@ -182,7 +182,8 @@ def test_cancellation_restores_handlers_after_cleanup(monkeypatch, tmp_path):
     child = object()
     monkeypatch.setattr(stack, "load_credentials", lambda: None)
 
-    def spawn(*_args, **_kwargs):
+    def spawn(proc, *_args, launched, **_kwargs):
+        launched[proc.name] = child
         os.kill(os.getpid(), signal.SIGTERM)
         return child
 
@@ -303,6 +304,15 @@ def request(self, signum, frame):
     received_signals.append(signum)
     original_request(self, signum, frame)
 stack._Cancellation._request = request
+original_signal_group = stack._signal_group
+wrapper_signals = []
+def signal_group(child, signum):
+    if os.environ['PHASE'] != 'shutdown' and child.returncode == 7:
+        status = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        assert status.si_status == 7, 'group leader was released before signaling'
+        wrapper_signals.append(signum)
+    return original_signal_group(child, signum)
+stack._signal_group = signal_group
 original_shutdown = stack._shutdown
 def shutdown(procs, **kwargs):
     assert signal.SIGINT not in received_signals
@@ -311,6 +321,8 @@ def shutdown(procs, **kwargs):
     assert procs['sibling'].returncode == 0
     if os.environ['PHASE'] == 'shutdown':
         assert procs['service'].returncode == -signal.SIGKILL
+    else:
+        assert wrapper_signals == [signal.SIGTERM, signal.SIGKILL]
 stack._shutdown = shutdown
 original_monitor = stack._monitor
 def monitor(*args):
