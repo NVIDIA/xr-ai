@@ -112,7 +112,7 @@ Install the `frames` extra for `CurrentFrameTool` and the `vision` extra for
 VLM query tools. The XR AI SDK packages are not published to PyPI. Declare the
 extras and their editable repository sources in the consuming project. This
 example assumes the project is an agent worker under
-`agent-samples/<sample>/worker/`; source paths are relative to that project's
+`agent-samples/<sample>/`; source paths are relative to that project's
 `pyproject.toml`:
 
 ```toml

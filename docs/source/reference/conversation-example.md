@@ -197,7 +197,7 @@ from a present observation; they do not expire or remove information.
 ## Source map
 
 The worker package is under
-`agent-samples/conversation-example/worker/conversation_example_worker/`:
+`agent-samples/conversation-example/conversation_example/`:
 
 | File | Responsibility |
 |---|---|
@@ -264,7 +264,7 @@ nonzero when fewer than 80% of turns pass. Run it from the repository root when
 the configured Clef router is available:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv --config-file uv.toml run --project agent-samples/conversation-example \
   python agent-samples/conversation-example/eval/run_decision_eval.py \
   --output /tmp/conversation-example-decision-eval.jsonl
 ```
@@ -279,7 +279,7 @@ endpoint without creating watches or acquiring camera frames. Run it from the
 repository root with the model endpoint available and other inference idle:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv --config-file uv.toml run --project agent-samples/conversation-example \
   python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
   --output /tmp/alert-compile-eval.jsonl
 ```
@@ -288,7 +288,7 @@ To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/worker \
+uv --config-file uv.toml run --project agent-samples/conversation-example \
   python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
   --case banana_presence_after_raise_refusal --repeat 10 --seed 100 \
   --thinking-budgets 256 1024 --max-tokens 1280 \
@@ -339,18 +339,18 @@ before the sample so speech requests can succeed.
 
 Run and edit the sample from `agent-samples/conversation-example/`. The
 orchestrator always passes `yaml/device_io_hub.yaml` to DeviceIOHub and
-`yaml/conversation_example_worker.yaml` to the worker. The worker resolves its
+`yaml/conversation_example.yaml` to the worker. The worker resolves its
 models and voice-gate files relative to the worker YAML, so the checked-in
 layout works without command-line configuration arguments.
 
 | File | Owns |
 |---|---|
-| `yaml/conversation_example_worker.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
+| `yaml/conversation_example.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | LLM/VLM/STT/TTS/Clef adapters, endpoints, and conversation generation defaults |
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
-| `worker/conversation_example_worker/prompts/system.txt` | Default VLM instruction |
+| `conversation_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
 `conversation_example`; configuration is loaded only at process startup. For

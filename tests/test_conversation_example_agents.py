@@ -21,13 +21,13 @@ from xr_ai_runtime import AgentRuntime
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example/worker"))
+sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example"))
 
-from conversation_example_worker._note_taking import NoteTakingAgent  # noqa: E402
-from conversation_example_worker._visual_agents import (  # noqa: E402
+from conversation_example._note_taking import NoteTakingAgent  # noqa: E402
+from conversation_example._visual_agents import (  # noqa: E402
     VisualObservationAgent,
 )
-from conversation_example_worker.app import NOTES_CONTEXT_TOPIC  # noqa: E402
+from conversation_example.app import NOTES_CONTEXT_TOPIC  # noqa: E402
 from xr_ai_conversation import (  # noqa: E402
     ContextManager,
     Conversation,

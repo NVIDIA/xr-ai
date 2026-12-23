@@ -67,9 +67,9 @@ def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -
         ),
         Process(
             "worker",
-            "worker",
+            ".",
             "conversation_example_worker",
-            config="yaml/conversation_example_worker.yaml",
+            config="yaml/conversation_example.yaml",
         ),
     ]
     if capture:

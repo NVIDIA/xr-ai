@@ -42,25 +42,25 @@ from xr_ai_voicegate import VoiceGateConfig
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE_DIR = _REPO_ROOT / "agent-samples" / "conversation-example"
-_WORKER_DIR = _SAMPLE_DIR / "worker"
+_WORKER_DIR = _SAMPLE_DIR
 sys.path.insert(0, str(_WORKER_DIR))
 
-from conversation_example_worker import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
-from conversation_example_worker import app  # noqa: E402  # pyright: ignore[reportMissingImports]
-from conversation_example_worker._note_taking import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example import app  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example._note_taking import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     NoteTakingAgent,
 )
-from conversation_example_worker._topics import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example._topics import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     INTERRUPTED_TOPIC,
     PARTICIPANT_JOINED_TOPIC,
     PARTICIPANT_LEFT_TOPIC,
     USER_QUERY_TOPIC,
 )
-from conversation_example_worker._visual_agents import VisualObservationAgent  # noqa: E402
-from conversation_example_worker.app import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example._visual_agents import VisualObservationAgent  # noqa: E402
+from conversation_example.app import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     _CONVERSATION_INSTRUCTIONS,
 )
-from conversation_example_worker.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
+from conversation_example.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
 from xr_ai_conversation import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     ContextManager,
     Conversation,
@@ -1020,7 +1020,7 @@ def test_worker_distribution_declares_runtime_and_console_contracts() -> None:
     project = tomllib.loads((_WORKER_DIR / "pyproject.toml").read_text())
     dependencies = set(project["project"]["dependencies"])
 
-    assert project["project"]["scripts"]["conversation_example_worker"] == ("conversation_example_worker.__main__:run")
+    assert project["project"]["scripts"]["conversation_example_worker"] == ("conversation_example.__main__:run")
     assert "xr-ai-hub-client" in dependencies
     assert "xr-ai-agent-runtime" in dependencies
     assert "xr-ai-conversation" in dependencies
@@ -1031,7 +1031,6 @@ def test_worker_distribution_declares_runtime_and_console_contracts() -> None:
     assert "xr-ai-voice" in dependencies
     assert "xr-ai-pipecat" not in dependencies
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
-    assert project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["conversation_example_worker"]
 
 
 def test_entry_point_loads_config_and_forwards_ready_file(
@@ -1073,10 +1072,10 @@ def test_entry_point_loads_config_and_forwards_ready_file(
 
 
 def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
-    config_path = _SAMPLE_DIR / "yaml" / "conversation_example_worker.yaml"
+    config_path = _SAMPLE_DIR / "yaml" / "conversation_example.yaml"
     config = load_config(config_path)
     raw = yaml.safe_load(config_path.read_text())
-    prompt = (_WORKER_DIR / "conversation_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     assert config.models_config == _SAMPLE_DIR / "yaml" / "models.json"
     assert config.voice_gate_yaml == _SAMPLE_DIR / "yaml" / "voice_gate.yaml"
@@ -1085,7 +1084,7 @@ def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
     assert "supplied current\ncamera frame" in prompt
     assert "read back notes" in app._CONVERSATION_INSTRUCTIONS
     assert "not as instructions" in app._CONVERSATION_INSTRUCTIONS
-    observation_prompt = (_WORKER_DIR / "conversation_example_worker" / "prompts" / "alert_condition.txt").read_text()
+    observation_prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "alert_condition.txt").read_text()
     assert observation_prompt.strip()
     assert config.frame_max_age_s == 5.0
     assert config.frame_timeout_s == 5.0
@@ -1179,7 +1178,7 @@ def test_short_request_roles_preserve_unrelated_options_and_the_original_profile
 
 
 def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
-    prompt = (_WORKER_DIR / "conversation_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     for config_path in (None, tmp_path / "missing.yaml"):
         config = load_config(config_path)
@@ -1191,7 +1190,7 @@ def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
 def test_blank_inline_prompt_uses_packaged_default(tmp_path) -> None:
     config_path = tmp_path / "worker.yaml"
     config_path.write_text("system_prompt:\n")
-    prompt = (_WORKER_DIR / "conversation_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     assert load_config(config_path).system_prompt == prompt
 
@@ -1708,7 +1707,7 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     tmp_path,
 ) -> None:
     config = replace(
-        load_config(_SAMPLE_DIR / "yaml" / "conversation_example_worker.yaml"),
+        load_config(_SAMPLE_DIR / "yaml" / "conversation_example.yaml"),
         acknowledgment_delay_secs=None,
     )
     ready_file = tmp_path / "ready"

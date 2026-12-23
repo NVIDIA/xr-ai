@@ -21,8 +21,8 @@ from pathlib import Path
 
 import yaml
 from PIL import Image, ImageDraw
-from procedure_capture_guide_worker.capture.captioning import caption_query, parse_caption
-from procedure_capture_guide_worker.config import load_config
+from procedure_capture_guide.capture.captioning import caption_query, parse_caption
+from procedure_capture_guide.config import load_config
 from xr_ai_models import load_models_config, make_vlm
 from xr_ai_tools.image import ImageRegistry
 from xr_ai_tools.vision import MultiImageQueryRequest, MultiImageQueryTool
@@ -93,6 +93,6 @@ async def evaluate(output: Path, config_path: Path) -> bool:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="New directory for evaluation evidence")
-    parser.add_argument("--config", type=Path, default=_SAMPLE / "yaml/worker.yaml")
+    parser.add_argument("--config", type=Path, default=_SAMPLE / "yaml/procedure_capture_guide.yaml")
     args = parser.parse_args()
     raise SystemExit(0 if asyncio.run(evaluate(args.output.resolve(), args.config)) else 1)

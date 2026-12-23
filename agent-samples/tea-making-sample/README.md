@@ -24,7 +24,7 @@ automatically:
 
 | File | Common changes |
 |---|---|
-| `yaml/tea_making_worker.yaml` | Selected configuration files, observation cadence, VAD, timeouts, artifacts, and event viewer |
+| `yaml/tea_making_sample.yaml` | Selected configuration files, observation cadence, VAD, timeouts, artifacts, and event viewer |
 | `yaml/workflow.yaml` | Workflow state, steps, evidence rules, tools, and messages |
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Documents, embedding role, cache, chunking, and retrieval threshold |

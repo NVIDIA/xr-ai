@@ -17,7 +17,7 @@ from xr_ai_launcher import Process, read_config_scalar, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
-_WORKER_CONFIG = _BASE / "yaml/tea_making_worker.yaml"
+_WORKER_CONFIG = _BASE / "yaml/tea_making_sample.yaml"
 
 _CAPTURE_PROCESS = Process(
     "capture",
@@ -76,7 +76,7 @@ def _build_processes(
         ),
         Process(
             "worker",
-            "worker",
+            ".",
             "tea_making_worker",
             config=worker_config,
         ),
@@ -101,7 +101,7 @@ def _write_config(
     if pending:
         raise ValueError(f"{source} has no top-level fields: {sorted(pending)}")
     target_dir = target_dir.resolve()
-    target = (target_dir / "tea_making_worker.yaml").resolve()
+    target = (target_dir / "tea_making_sample.yaml").resolve()
     if target.parent != target_dir:
         raise ValueError(f"{target} is outside {target_dir}")
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")

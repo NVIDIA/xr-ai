@@ -20,7 +20,7 @@ PROCESSES = [
     Process("hub",     "../../services/device-io-hub",  "device_io_hub"),
     Process("cloudxr", "../../services/cloudxr-runtime", "cloudxr_runtime",
             config="yaml/cloudxr_runtime.yaml"),  # ← add this
-    Process("worker",  "worker",                "my_agent_worker"),
+    Process("worker",  ".",                "my_agent_worker"),
 ]
 ```
 

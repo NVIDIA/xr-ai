@@ -16,7 +16,7 @@ from xr_ai_launcher import Process, read_config_scalar, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
-_WORKER_CONFIG = _BASE / "yaml" / "lab_instrument_monitoring_worker.yaml"
+_WORKER_CONFIG = _BASE / "yaml" / "lab_instrument_monitoring.yaml"
 
 _CAPTURE_PROCESS = Process(
     "capture",
@@ -86,7 +86,7 @@ def _materialize_worker_config(
     expose_web_events: bool = False,
 ) -> Path:
     shutil.copyfile(_BASE / "yaml" / "models.json", runtime_dir / "models.json")
-    worker_config = runtime_dir / "lab_instrument_monitoring_worker.yaml"
+    worker_config = runtime_dir / "lab_instrument_monitoring.yaml"
     _write_config(
         _WORKER_CONFIG,
         worker_config,
@@ -112,7 +112,7 @@ def _build_processes(
         ),
         Process(
             "worker",
-            "worker",
+            ".",
             "lab_instrument_monitoring_worker",
             config=worker_config,
         ),

@@ -73,9 +73,9 @@ def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -
         ),
         Process(
             "worker",
-            "worker",
+            ".",
             "simple_vlm_example_worker",
-            config="yaml/simple_vlm_example_worker.yaml",
+            config="yaml/simple_vlm_example.yaml",
         ),
     ]
     if capture:

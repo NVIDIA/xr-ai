@@ -31,7 +31,7 @@ _SCRIPTS = _SAMPLE / "evaluation/guide"
 
 @pytest.fixture
 def packets(monkeypatch):
-    monkeypatch.syspath_prepend(str(_SAMPLE / "worker"))
+    monkeypatch.syspath_prepend(str(_SAMPLE))
     monkeypatch.syspath_prepend(str(_SCRIPTS))
     spec = importlib.util.spec_from_file_location("recorded_camera_eval", _SCRIPTS / "_recorded_camera.py")
     module = importlib.util.module_from_spec(spec)
@@ -167,7 +167,7 @@ def test_packet_cli_uses_runtime_controls_and_unique_source_evidence(
 async def test_evaluation_attributes_overlapping_model_calls_to_their_origin(
     packets, runtime_models, tmp_path, monkeypatch, runner, wrong_foreground_call,
 ):
-    from procedure_capture_guide_worker.guide.agent import GuideAgent
+    from procedure_capture_guide.guide.agent import GuideAgent
     from xr_ai_models import ChatMessage, ChatResponse, ToolCall
 
     llm, _vlm = runtime_models
@@ -276,7 +276,7 @@ async def test_evaluation_attributes_overlapping_model_calls_to_their_origin(
 def test_packet_cli_rejects_announcements_that_disagree_with_progress(
     packets, runtime_models, tmp_path, monkeypatch, fault,
 ):
-    from procedure_capture_guide_worker.guide.guiding import _Guide
+    from procedure_capture_guide.guide.guiding import _Guide
 
     packet = make_packet(tmp_path)
     guide = yaml.safe_load((_TEST_DATA / "test_procedure_indicator_guide.yaml").read_text())
@@ -335,9 +335,9 @@ def test_runtime_provenance_excludes_environment_and_tracks_loaded_sdk(packets, 
     monkeypatch.syspath_prepend(str(_SAMPLE / "evaluation/guide"))
     from _runtime_harness import _runtime_hashes as runtime_hashes
     sample = tmp_path / "sample"
-    sources = ["yaml/models.json", "yaml/worker.yaml", "yaml/guide-agent-config.yaml",
-               "worker/procedure_capture_guide_worker/guide/agent.py",
-               "worker/procedure_capture_guide_worker/guide/prompts/guide_vision.txt"]
+    sources = ["yaml/models.json", "yaml/procedure_capture_guide.yaml", "yaml/guide-agent-config.yaml",
+               "procedure_capture_guide/guide/agent.py",
+               "procedure_capture_guide/guide/prompts/guide_vision.txt"]
     excluded = ["worker/.venv/lib/dependency.py", "worker/.venv/lib/prompt.txt",
                 "worker/unrelated.py", "worker/sibling_package/other.py"]
     for relative in sources + excluded:

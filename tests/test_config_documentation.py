@@ -62,7 +62,7 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
 def test_config_catalog_preserves_source_and_language() -> None:
     configs = {config.path.as_posix(): config for config in load_config_catalog(_ROOT)}
 
-    worker = configs["agent-samples/simple-vlm-example/yaml/simple_vlm_example_worker.yaml"]
+    worker = configs["agent-samples/simple-vlm-example/yaml/simple_vlm_example.yaml"]
     assert worker.language == "yaml"
     assert "# Frame freshness" in worker.content
     assert "frame_max_age_s: 5.0" in worker.content

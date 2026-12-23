@@ -47,8 +47,7 @@ from the repository root, replacing the packet and guide paths and choosing a
 new output directory:
 
 ```bash
-PYTHONPATH=agent-samples/procedure-capture-guide/worker \
-uv run --project agent-samples/procedure-capture-guide/worker python \
+uv run --project agent-samples/procedure-capture-guide python \
   agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py \
   --packet /path/to/packet.json \
   --guide "agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml" \

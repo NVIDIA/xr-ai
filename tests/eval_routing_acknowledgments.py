@@ -22,10 +22,10 @@ from xr_ai_routing._router import (
 )
 
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/conversation-example"
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from conversation_example_worker._alert_agent import _ROUTING as _ALERT_ROUTING  # noqa: E402
-from conversation_example_worker.app import CONVERSATION_SCOPE, _acknowledgment_models  # noqa: E402
+from conversation_example._alert_agent import _ROUTING as _ALERT_ROUTING  # noqa: E402
+from conversation_example.app import CONVERSATION_SCOPE, _acknowledgment_models  # noqa: E402
 
 # Review wording against each consumer's capabilities, not just the format gate.
 _CASES = (

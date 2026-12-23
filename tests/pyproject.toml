@@ -30,7 +30,7 @@ dependencies = [
     "xr-ai-voicegate",
     "xr-ai-vllm",
     "xr-render-demo-eval",
-    "xr-render-demo-worker",
+    "xr-render-demo",
     "xr-render-scene",
     "xr-video-memory-service",
     "xr-rag-service",
@@ -70,7 +70,7 @@ xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable
 xr-ai-voicegate       = { path = "../utils/xr-ai-voicegate",            editable = true }
 xr-ai-vllm            = { path = "../utils/xr-ai-vllm",                 editable = true }
 xr-render-demo-eval   = { path = "../agent-samples/xr-render-demo/eval",   editable = true }
-xr-render-demo-worker = { path = "../agent-samples/xr-render-demo/worker", editable = true }
+xr-render-demo = { path = "../agent-samples/xr-render-demo", editable = true }
 xr-render-scene       = { path = "../agent-samples/xr-render-demo/scene",  editable = true }
 xr-video-memory-service = { path = "../services/video-memory-service", editable = true }
 xr-rag-service          = { path = "../services/rag-service", editable = true }

@@ -27,18 +27,17 @@ _WORKER_DIR = (
     Path(__file__).resolve().parent.parent
     / "agent-samples"
     / "xr-render-demo"
-    / "worker"
 )
 sys.path.insert(0, str(_WORKER_DIR))
 
-from xr_render_demo_worker.agent import (  # noqa: E402
+from xr_render_demo.agent import (  # noqa: E402
     INTERRUPTED_TOPIC,
     PARTICIPANT_LEFT_TOPIC,
     USER_QUERY_TOPIC,
     RenderAgent,
 )
-from xr_render_demo_worker.models import SceneReply, SceneRequest  # noqa: E402
-from xr_render_demo_worker.xr_session import XRSessionController  # noqa: E402
+from xr_render_demo.models import SceneReply, SceneRequest  # noqa: E402
+from xr_render_demo.xr_session import XRSessionController  # noqa: E402
 
 
 class _StubSupervisor:

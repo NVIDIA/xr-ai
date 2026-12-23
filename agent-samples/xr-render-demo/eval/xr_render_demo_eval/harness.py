@@ -18,9 +18,9 @@ from xr_ai_tools.text_memory import (
     RecallConversationResult,
 )
 from xr_ai_tools.types import SpatialFrame, Vector3
-from xr_render_demo_worker.config import load_config
-from xr_render_demo_worker.models import SceneRequest
-from xr_render_demo_worker.supervisor import SceneSupervisor
+from xr_render_demo.config import load_config
+from xr_render_demo.models import SceneRequest
+from xr_render_demo.supervisor import SceneSupervisor
 from xr_render_scene import (
     AddPrimitiveRequest,
     AddPrimitiveResult,
@@ -35,7 +35,7 @@ from xr_render_scene import (
 from .cases import CASES as CORPUS_CASES
 
 _HERE = Path(__file__).resolve().parent
-_CONFIG = load_config((_HERE / "../../yaml/xr_render_demo_worker.yaml").resolve())
+_CONFIG = load_config((_HERE / "../../yaml/xr_render_demo.yaml").resolve())
 _PARTICIPANT = "eval-user"
 
 _DEFAULT_POSE = {
@@ -130,7 +130,7 @@ class _FakePhysicalColorQuery:
 
     async def execute(self, request: Any) -> Any:
         from xr_ai_tools.vision import ImageQueryResult
-        from xr_render_demo_worker.spatial_ops import _COLOR_WORDS
+        from xr_render_demo.spatial_ops import _COLOR_WORDS
         self._fake.calls.append(("resolve_physical_color", {"question": request.query}))
         if self._fake.vision_error:
             return ImageQueryResult(text=self._fake.vision_error, available=False)
@@ -174,7 +174,7 @@ def make_fake_video(fake: "FakeScene", video_error: str = ""):
 
 
 def make_fake_physical_color(fake: "FakeScene"):
-    from xr_render_demo_worker._physical_color import make_physical_color_tool
+    from xr_render_demo._physical_color import make_physical_color_tool
     return make_physical_color_tool(_FakeCurrentFrameTool(fake), _FakePhysicalColorQuery(fake))
 
 
@@ -665,14 +665,14 @@ def check_corpus(calls: list[tuple[str, dict[str, Any]]], case: dict[str, Any]) 
 
 def _make_supervisor(llm, fake_scene, fake_tracking, fake_text_memory,
                      fake_current_frame, fake_image_query) -> SceneSupervisor:
-    from xr_render_demo_worker.agents import (
+    from xr_render_demo.agents import (
         make_appearance_agent,
         make_memory_agent,
         make_object_agent,
         make_placement_agent,
         make_vision_agent,
     )
-    from xr_render_demo_worker.scene import SceneContext
+    from xr_render_demo.scene import SceneContext
     context = SceneContext(fake_scene, fake_tracking)
     physical_color = make_fake_physical_color(fake_scene._fake)
     subagent_tools = [
@@ -1274,7 +1274,7 @@ def audit_prompts() -> None:
     import re
     from pathlib import Path
 
-    worker = (Path(__file__).resolve().parent / "../../worker/xr_render_demo_worker").resolve()
+    worker = (Path(__file__).resolve().parent / "../../xr_render_demo").resolve()
     # Model-visible text lives in the prompt files and in the tool field
     # descriptions of spatial_ops.py; both shape the model's templates.
     prompts = (sorted(worker.rglob("*prompt*.txt"))

@@ -9,7 +9,7 @@ import asyncio
 from pathlib import Path
 
 import yaml
-from lab_instrument_monitoring_worker.foreground import (
+from lab_instrument_monitoring.foreground import (
     FOREGROUND_TOOL_DEFS,
     FOREGROUND_TOOL_REQUEST_MODELS,
 )
@@ -20,7 +20,7 @@ _SAMPLE = Path(__file__).resolve().parents[1]
 
 async def main() -> None:
     prompt = (
-        (_SAMPLE / "worker" / "lab_instrument_monitoring_worker" / "prompts" / "foreground_prompt.txt")
+        (_SAMPLE / "lab_instrument_monitoring" / "prompts" / "foreground_prompt.txt")
         .read_text(encoding="utf-8")
         .strip()
     )

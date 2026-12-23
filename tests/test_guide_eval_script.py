@@ -36,7 +36,7 @@ import runpy
 import sys
 from pathlib import Path
 sample, runner, other = map(Path, sys.argv[1:])
-sys.path[:0] = [str(sample / 'worker'), str((sample / runner).parent)]
+sys.path[:0] = [str(sample), str((sample / runner).parent)]
 namespace = runpy.run_path(str(sample / runner))
 import _runtime_harness
 assert Path(_runtime_harness.__file__).resolve() == sample / 'evaluation/guide/_runtime_harness.py'
@@ -56,7 +56,7 @@ else:
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    monkeypatch.syspath_prepend(str(_SAMPLE / "worker"))
+    monkeypatch.syspath_prepend(str(_SAMPLE))
     monkeypatch.syspath_prepend(str(_TEA_EVAL))
     spec = importlib.util.spec_from_file_location("visual_eval", _TEA_EVAL / "evaluate_visual_checks.py")
     module = importlib.util.module_from_spec(spec)
@@ -91,7 +91,7 @@ def test_scenes_are_reproducible_and_distinct(evaluator, tmp_path):
 
 
 def test_visual_entry_point_renders_tea_manifest_without_models(tmp_path, monkeypatch):
-    monkeypatch.setenv("PYTHONPATH", str(_SAMPLE / "worker"))
+    monkeypatch.setenv("PYTHONPATH", str(_SAMPLE))
     output = tmp_path / "preview"
     result = subprocess.run(
         [sys.executable, "example-guides/tea-making/evaluation/evaluate_visual_checks.py",
