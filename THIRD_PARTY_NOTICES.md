@@ -238,8 +238,10 @@ accompany the LGPL components with their complete corresponding source. A
 redistributor that modifies an LGPL or MPL component must also publish the
 applicable modified source under that component's license. The source links
 above identify the unmodified versions resolved for this release; artifact
-URLs and SHA-256 hashes are pinned in
-[`dependency-manifest/uv.lock`](dependency-manifest/uv.lock).
+URLs and SHA-256 hashes are pinned in the committed project locks, including
+[`services/stt-server/uv.lock`](services/stt-server/uv.lock). The historical
+[`dependency-manifest/uv.lock`](dependency-manifest/uv.lock) records the versions
+from its earlier qualification snapshot.
 
 ### Additional transitive package notices
 

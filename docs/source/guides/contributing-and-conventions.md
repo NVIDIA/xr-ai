@@ -123,8 +123,9 @@ so incompatible model stacks can select different dependencies.
 
 Run samples and tests with `uv run --locked` and install with `uv sync --locked`.
 The launcher also uses `--locked --exact` for child processes, removing
-unrecorded packages from their environments. These commands consume
-recorded versions without changing locks or admitting newly published packages.
+unrecorded packages from their environments. Each child uses its project-local
+`.venv`; inherited `UV_PROJECT_ENVIRONMENT` overrides do not redirect child
+synchronization. These commands consume recorded versions without changing locks or admitting newly published packages.
 They reject missing or stale locks. Pre-commit and CI check freshness across
 all projects before publication:
 

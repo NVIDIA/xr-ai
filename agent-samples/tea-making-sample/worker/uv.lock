@@ -2560,6 +2560,7 @@ name = "tea-making-worker"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "httpx" },
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pydantic" },
@@ -2577,6 +2578,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
     { name = "loguru", specifier = ">=0.7" },
     { name = "nemo-relay", specifier = ">=0.10.0,<0.11" },
     { name = "pydantic", specifier = ">=2.14.4" },

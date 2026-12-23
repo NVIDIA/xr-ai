@@ -19,7 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from generate_dependency_map import MANIFEST_DIRECTORY, Project, discover_projects
+from packaging.markers import Marker
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 MANIFEST_NAME = "xr-ai-dependency-manifest"
@@ -184,6 +187,62 @@ def _validate_qualification(root: Path) -> dict:
     return policy
 
 
+def _check_snapshot_metadata(manifest: dict, lock: dict) -> None:
+    # Compare the archive's declarations with recorded root metadata. Checking
+    # current editable sources would incorrectly invalidate historical snapshots.
+    project = manifest["project"]
+    name = canonicalize_name(project["name"])
+    package = next((p for p in lock["package"] if p["name"] == name and p["source"] == {"virtual": "."}), None)
+    if package is None:
+        raise ValueError("snapshot project is missing from its lock")
+    if package["version"] != project["version"] or SpecifierSet(lock["requires-python"]) != SpecifierSet(
+        project["requires-python"]
+    ):
+        raise ValueError("snapshot project identity or Python range differs from its lock")
+    uv = manifest["tool"]["uv"]
+    sources = {canonicalize_name(key): value for key, value in uv.get("sources", {}).items()}
+    requirements = []
+    groups = {None: project.get("dependencies", []), **project.get("optional-dependencies", {})}
+    for extra, dependencies in groups.items():
+        for value in dependencies:
+            requirement = Requirement(value)
+            item = {"name": canonicalize_name(requirement.name)}
+            if requirement.extras:
+                item["extras"] = sorted(canonicalize_name(value) for value in requirement.extras)
+            if requirement.specifier:
+                item["specifier"] = str(requirement.specifier)
+            if requirement.url:
+                item["url"] = requirement.url
+            marker = str(requirement.marker) if requirement.marker else ""
+            if extra is not None:
+                marker = f"({marker}) and extra == '{extra}'" if marker else f"extra == '{extra}'"
+            if marker:
+                item["marker"] = str(Marker(marker))
+            if source := sources.get(item["name"]):
+                key = "editable" if source.get("editable") else "directory"
+                item[key] = source["path"]
+            requirements.append(item)
+    metadata = package.get("metadata", {})
+    recorded = []
+    for dependency in metadata.get("requires-dist", []):
+        item = dict(dependency)
+        if "marker" in item:
+            item["marker"] = str(Marker(item["marker"]))
+        if "specifier" in item:
+            item["specifier"] = str(SpecifierSet(item["specifier"]))
+        recorded.append(item)
+
+    def sort_key(item):
+        return repr(sorted(item.items()))
+
+    if sorted(requirements, key=sort_key) != sorted(recorded, key=sort_key):
+        raise ValueError("snapshot dependencies or sources differ from its lock")
+    extras = sorted(project.get("optional-dependencies", {}))
+    conflicts = [[{"package": name, **item} for item in group] for group in uv.get("conflicts", [])]
+    if extras != sorted(metadata.get("provides-extras", [])) or conflicts != lock.get("conflicts", []):
+        raise ValueError("snapshot extras or conflicts differ from its lock")
+
+
 def _check_snapshot(root: Path) -> int:
     """Validate the archived manifest against its own lock without refreshing it."""
     policy = _validate_qualification(root)
@@ -191,6 +250,8 @@ def _check_snapshot(root: Path) -> int:
     expected = {key: policy[key] for key in ("exclude-newer", "exclude-newer-package") if key in policy}
     if lock.get("options", {}) != expected:
         raise ValueError("snapshot lock does not match its recorded qualification policy")
+    manifest = tomllib.loads((root / MANIFEST_DIRECTORY / "pyproject.toml").read_text())
+    _check_snapshot_metadata(manifest, lock)
     subprocess.run(
         ["uvx", f"uv@{UV_VERSION}", "--config-file", "dependency-manifest/qualification.toml",
          "tree", "--frozen", "--depth", "0", "--python", LOCK_PYTHON, "--project", MANIFEST_DIRECTORY],

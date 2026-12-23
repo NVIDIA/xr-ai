@@ -283,6 +283,8 @@ def _spawn(
     )
 
     env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    # Exact synchronization must only modify this child project's environment.
+    env["UV_PROJECT_ENVIRONMENT"] = str(project / ".venv")
     # The child can record this launcher's dedicated session without creating
     # a nested session that would escape _shutdown's SIGKILL escalation.
     env[_PROCESS_GROUP_OWNER_ENV] = proc.command

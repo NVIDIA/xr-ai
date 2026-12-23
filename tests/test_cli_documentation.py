@@ -79,12 +79,11 @@ def test_sample_command_catalog_matches_top_level_projects() -> None:
     ]
 
 
-def test_catalog_builds_sample_directory_invocation() -> None:
-    commands = {command.program: command for command in load_cli_catalog(_ROOT)}
-
-    assert commands["simple_vlm_example_model_servers"].invocation == (
-        "uv run simple_vlm_example_model_servers [--stop] [--gpu-profile NAME]"
-    )
+def test_catalog_builds_locked_invocations_for_every_command() -> None:
+    for command in load_cli_catalog(_ROOT):
+        expected = f"uv run --locked {command.program}"
+        usage = " ".join(argument.usage for argument in command.arguments)
+        assert command.invocation == (f"{expected} {usage}" if usage else expected)
 
 
 def test_formatter_handles_positionals_and_nargs(tmp_path: Path) -> None:

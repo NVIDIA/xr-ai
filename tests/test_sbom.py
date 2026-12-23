@@ -214,25 +214,37 @@ def test_outputs_scope_locations_and_provenance(repo, monkeypatch):
         assert hashlib.sha256((output / name).read_bytes()).hexdigest() == digest
 
 
-@pytest.mark.parametrize("change", [
-    "unstaged", "staged", "untracked", "deleted", "qualification", "project-lock", "project-metadata",
+@pytest.mark.parametrize("relative", [
+    "dependency-manifest/android/gradle.lockfile",
+    "dependency-manifest/qualification.toml",
+    "services/worker/uv.lock",
+    "services/worker/pyproject.toml",
 ])
-def test_rejects_dirty_inputs(repo, monkeypatch, change):
-    if change == "project-lock":
-        path = repo / "services/worker/uv.lock"
-    elif change == "project-metadata":
-        path = repo / "services/worker/pyproject.toml"
-    elif change == "qualification":
-        path = repo / "dependency-manifest/qualification.toml"
-    elif change == "untracked":
-        path = repo / "dependency-manifest/android/new.lockfile"
-    else:
-        path = repo / "dependency-manifest/android/gradle.lockfile"
-    if change == "deleted":
+@pytest.mark.parametrize("change", ["unstaged", "staged", "deleted", "staged-deletion", "staged-rename"])
+def test_rejects_dirty_inputs(repo, monkeypatch, relative, change):
+    path = repo / relative
+    if change in {"deleted", "staged-deletion"}:
         path.unlink()
+    elif change == "staged-rename":
+        subprocess.run(["git", "mv", relative, relative + ".old"], cwd=repo, check=True)
     else:
-        path.write_text(path.read_text() + "\n" if path.exists() else "group:new:1=runtime\n")
-    if change == "staged":
+        path.write_text(path.read_text() + "\n")
+    if change in {"staged", "staged-deletion"}:
+        subprocess.run(["git", "add", "-u"], cwd=repo, check=True)
+    _scanner(monkeypatch)
+    with pytest.raises(SystemExit, match="inputs differ from HEAD"):
+        sbom.main()
+    assert not (repo / "output").exists()
+
+
+@pytest.mark.parametrize("staged", [False, True])
+@pytest.mark.parametrize("relative", ["dependency-manifest/android/new.lockfile", "services/new-worker/uv.lock"])
+def test_rejects_added_inventory_inputs(repo, monkeypatch, relative, staged):
+    path = repo / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text((repo / "services/worker/uv.lock").read_text())
+    path.with_name("pyproject.toml").write_text('[project]\nname = "new-worker"\nversion = "0"\n')
+    if staged:
         subprocess.run(["git", "add", "."], cwd=repo, check=True)
     _scanner(monkeypatch)
     with pytest.raises(SystemExit, match="inputs differ from HEAD"):

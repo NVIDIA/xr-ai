@@ -62,12 +62,12 @@ uses a configuration path relative to the caller's working directory.
 /path/to/xr-ai/services/clef-server/bin/clef_server --config ./clef.yaml
 ```
 
-Each invocation uses the checkout's uv policy to sync the service's own
-`.venv` and keeps extra packages already installed there. The bootstrap then
-replaces itself with the installed console command. Arguments, the caller's
-working directory, and the console command's exit status are preserved. During
-dependency setup, SIGINT or SIGTERM stops the provisioning process group
-before the bootstrap exits.
+Each invocation uses the service's committed `uv.lock` to sync its own `.venv`,
+rejecting missing or stale locks and keeping extra packages already installed
+there. The bootstrap then replaces itself with the installed console command.
+Arguments, the caller's working directory, and the console command's exit
+status are preserved. During dependency setup, SIGINT or SIGTERM stops the
+provisioning process group before the bootstrap exits.
 
 (ocr-serving)=
 

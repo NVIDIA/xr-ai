@@ -27,8 +27,15 @@ MANIFEST = ROOT / "dependency-manifest"
 
 
 def _project_locks() -> list[Path]:
-    paths = subprocess.check_output(["git", "ls-files", "--", "uv.lock", "*/uv.lock"], cwd=ROOT, text=True)
-    locks = [ROOT / path for path in paths.splitlines()
+    head_paths = subprocess.check_output(
+        ["git", "ls-tree", "-r", "--name-only", "-z", "HEAD"], cwd=ROOT, text=True,
+    ).split("\0")
+    index_paths = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT, text=True,
+    ).split("\0")
+    # Keep deleted HEAD inputs in scope and reject staged additions as dirty too.
+    paths = sorted({path for path in (*head_paths, *index_paths) if Path(path).name == "uv.lock"})
+    locks = [ROOT / path for path in paths
              if Path(path).parts[0] not in {"apps", "dependency-manifest"}]
     if not locks:
         raise SystemExit("No committed project locks found")

@@ -272,16 +272,25 @@ while True:
     uv.write_text(f"#!{sys.executable}\n" + r"""
 import os
 import socket
+import argparse
 import subprocess
 import sys
 
-assert sys.argv[1:5] == ['run', '--quiet', '--project', os.getcwd()]
-name = sys.argv[5]
+parser = argparse.ArgumentParser()
+parser.add_argument('operation', choices=['run'])
+for flag in ('--quiet', '--locked', '--exact'):
+    parser.add_argument(flag, action='store_true')
+parser.add_argument('--project', required=True)
+parser.add_argument('command')
+parser.add_argument('args', nargs=argparse.REMAINDER)
+args = parser.parse_args()
+assert args.project == os.getcwd()
+name = args.command
 if name == 'sibling':
-    os.execv(sys.executable, [sys.executable, '-m', name, *sys.argv[6:]])
+    os.execv(sys.executable, [sys.executable, '-m', name, *args.args])
 if os.environ['PHASE'] == 'shutdown':
-    os.execv(sys.executable, [sys.executable, '-m', name, *sys.argv[6:]])
-subprocess.Popen([sys.executable, '-m', name, *sys.argv[6:]])
+    os.execv(sys.executable, [sys.executable, '-m', name, *args.args])
+subprocess.Popen([sys.executable, '-m', name, *args.args])
 with socket.socket(socket.AF_UNIX) as conn:
     conn.connect('control')
     conn.sendall(f'wrapper {os.getpgrp()} {os.getpid()}\n'.encode())
