@@ -21,8 +21,8 @@ from pathlib import Path
 
 from _recorded_camera import capture_frames, feed_recording
 from _runtime_harness import EvaluationContext, run_evaluation
-from procedure_capture_guide_worker.guide._workflow_spec import parse_workflow
-from procedure_capture_guide_worker.guide.guides import SelectedGuide
+from procedure_capture_guide.guide._workflow_spec import parse_workflow
+from procedure_capture_guide.guide.guides import SelectedGuide
 
 
 async def evaluate(packet: Path, guide_path: Path, output: Path, *, tail_s: float = 5) -> bool:

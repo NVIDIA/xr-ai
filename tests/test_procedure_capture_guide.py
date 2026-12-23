@@ -7,7 +7,6 @@ import asyncio
 import importlib.util
 import io
 import json
-import shutil
 import sys
 import threading
 import time
@@ -29,33 +28,24 @@ from xr_ai_tools.image import ImageRegistry
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from procedure_capture_guide_worker.capture.agent import (  # noqa: E402
+from procedure_capture_guide.capture.agent import (  # noqa: E402
     CAPTURE_INPUT_TOPIC,
     CAPTURE_JOINED_TOPIC,
     CaptureAgent,
 )
-from procedure_capture_guide_worker.capture.captioning import caption_query  # noqa: E402
-from procedure_capture_guide_worker.capture.capturing import _Capture  # noqa: E402
-from procedure_capture_guide_worker.config import load_config  # noqa: E402
+from procedure_capture_guide.capture.captioning import caption_query  # noqa: E402
+from procedure_capture_guide.capture.capturing import _Capture  # noqa: E402
+from procedure_capture_guide.config import load_config  # noqa: E402
 
 _CAPTURE_WELCOME = "Say start capture to record. To finish recording, say stop capture."
-
-
-def test_worker_imports_without_sample_checkout(tmp_path, monkeypatch):
-    # The deployment installs only the worker package. Relocate it so imports
-    # cannot accidentally resolve resources relative to the source checkout.
-    shutil.copytree(_SAMPLE / "worker/procedure_capture_guide_worker", tmp_path / "installed_worker")
-    monkeypatch.syspath_prepend(str(tmp_path))
-    app = importlib.import_module("installed_worker.app")
-    assert app.CaptureAgent and app.GuideAgent
 
 
 @pytest.mark.parametrize("session_recording", [False, True])
 @pytest.mark.parametrize("explicit_mode", [False, True])
 def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode):
-    worker = load_config(_SAMPLE / "yaml/worker.yaml")
+    worker = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     assert not hasattr(worker, "media_capture_dir")
     assert (worker.capture.capture_fps, worker.capture.caption_interval_s) == (2, 5)
     load_models_config(worker.models_config)
@@ -77,7 +67,7 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
     module.run(args)
     assert [p.name for p in stack.call_args.args[0]] == expected
     worker_process = next(p for p in stack.call_args.args[0] if p.name == "worker")
-    assert worker_process.config == "yaml/worker.yaml"
+    assert worker_process.config == "yaml/procedure_capture_guide.yaml"
     assert worker_process.command == "procedure_capture_guide_worker"
     recording_processes = [p for p in stack.call_args.args[0] if p.name == "capture"]
 
@@ -99,13 +89,13 @@ def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit_mode)
         assert config.capture.caption_prompt == worker.capture.caption_prompt
         assert config.capture.capture_fps == worker.capture.capture_fps
 
-    original_yaml = (_SAMPLE / "yaml/worker.yaml").read_bytes()
+    original_yaml = (_SAMPLE / "yaml/procedure_capture_guide.yaml").read_bytes()
     original_capture_yaml = (_SAMPLE / "yaml/capture-agent-config.yaml").read_bytes()
     monkeypatch.setattr(module, "run_stack", launch)
     module.run([*args, "--output-root", "my evidence"])
     module.run([*args, "--output-root", str(tmp_path / "my evidence")])
     assert all(not path.exists() for path in requests)
-    assert (_SAMPLE / "yaml/worker.yaml").read_bytes() == original_yaml
+    assert (_SAMPLE / "yaml/procedure_capture_guide.yaml").read_bytes() == original_yaml
     assert (_SAMPLE / "yaml/capture-agent-config.yaml").read_bytes() == original_capture_yaml
 
 
@@ -167,7 +157,7 @@ def test_documented_model_deployment_matches_worker(gpu_profile, monkeypatch):
 
     monkeypatch.setattr(_stack, "run_stack", launch)
     launcher.run()
-    config = load_config(_SAMPLE / "yaml/worker.yaml")
+    config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     models = load_models_config(config.models_config)
     services = {process.name: process for process in launched}
     assert tuple(services) == ("stt", "tts", "omni", "vlm")
@@ -563,7 +553,7 @@ async def test_disconnect_and_old_events_cannot_stop_new_recording(demo):
 async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_closes(demo, monkeypatch, stop_command):
     from dataclasses import replace
 
-    from procedure_capture_guide_worker import app
+    from procedure_capture_guide import app
     from xr_ai_voice._session import _VoiceSession
     from xr_ai_voice._types import VoiceQuery
 
@@ -714,7 +704,7 @@ async def test_app_drains_voice_transcripts_and_recordings_before_endpoint_close
                     await asyncio.sleep(0.001)
 
     monkeypatch.setattr(_VoiceSession, "run", run_session)
-    config = load_config(_SAMPLE / "yaml/worker.yaml")
+    config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     config = replace(config, capture=replace(
         config.capture, artifacts_dir=demo.root / "app-sessions",
         quality=config.capture.quality.model_copy(update={"poll_interval_s": 0.01, "repeat_interval_s": 0.05}),
@@ -936,7 +926,7 @@ async def test_only_standalone_commands_control_recording(demo, text):
 
 
 async def test_failed_narration_write_cannot_seal_a_complete_packet(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     await demo.capture.receive(joined())
     await speak(demo, "start capture")
@@ -1070,7 +1060,7 @@ async def manual_caption_demo(demo, monkeypatch):
 async def test_effective_end_preserves_frames_after_stop_utterance(manual_caption_demo, monkeypatch, boundary):
     from datetime import datetime
 
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     await speak(demo, "start capture", timestamp_us=1_000_000)
@@ -1155,7 +1145,7 @@ async def test_caption_uses_saved_image_pairs_in_order_and_resets(manual_caption
     from xr_ai_tools.vision import MultiImageQueryTool
 
     demo = manual_caption_demo
-    prompt = load_config(_SAMPLE / "yaml/worker.yaml").capture.caption_prompt
+    prompt = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml").capture.caption_prompt
     response = demo.captioner.execute.return_value.text
     vlm = Mock(ask_images=AsyncMock(return_value=SimpleNamespace(content=response)))
     demo.capture_backend._query_images = MultiImageQueryTool(
@@ -1239,7 +1229,7 @@ async def test_failed_caption_does_not_advance_pair_anchor(manual_caption_demo, 
 
 
 async def test_stop_during_caption_append_seals_consistent_hierarchy(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     entered, release = threading.Event(), threading.Event()
     original = module._append_jsonl
@@ -1281,7 +1271,7 @@ async def test_stop_during_caption_append_seals_consistent_hierarchy(demo, monke
 
 
 async def test_shutdown_drains_inflight_writes_before_final_packet(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     await demo.capture.receive(joined())
     await speak(demo, 'start capture')
@@ -1389,7 +1379,7 @@ async def test_caption_grouping_uses_labels_only_and_preserves_transitions(manua
 @pytest.mark.parametrize("stage", ["start", "stop"])
 @pytest.mark.parametrize("target", ["transcript.jsonl", "packet.json", "summary.md"])
 async def test_storage_failure_releases_packet_and_allows_fresh_start(manual_caption_demo, monkeypatch, stage, target):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     if stage == "stop":
@@ -1430,7 +1420,7 @@ async def test_storage_failure_releases_packet_and_allows_fresh_start(manual_cap
 
 @pytest.mark.parametrize("failing_file", ["index.jsonl", "captions.jsonl", "errors.jsonl"])
 async def test_background_write_failures_are_incomplete_and_loops_survive(demo, monkeypatch, failing_file):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     original = module._append_jsonl
     attempted = threading.Event()
@@ -1501,14 +1491,14 @@ async def test_departure_during_start_directory_write_drains_without_narration_e
 
 @pytest.mark.parametrize("wrapper", ["{}", "```json\n{}\n```", "```\n{}\n```"])
 def test_caption_parser_accepts_only_complete_structured_observations(wrapper):
-    from procedure_capture_guide_worker.capture.captioning import parse_caption
+    from procedure_capture_guide.capture.captioning import parse_caption
 
     value = {"activity": "Setup", "phase": "Align", "caption": "A cup", "delta": "Initial observation"}
     assert parse_caption(wrapper.format(json.dumps(value))) == value
 
 
 async def test_failed_pending_caption_write_cannot_seal_complete(demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     original = module._append_jsonl
     entered, release = threading.Event(), threading.Event()
@@ -1540,7 +1530,7 @@ async def test_failed_pending_caption_write_cannot_seal_complete(demo, monkeypat
 
 
 async def test_failed_stop_does_not_clear_queued_restart(manual_caption_demo, monkeypatch):
-    import procedure_capture_guide_worker.capture.capturing as module
+    import procedure_capture_guide.capture.capturing as module
 
     demo = manual_caption_demo
     await speak(demo, "start capture")

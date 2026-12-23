@@ -13,17 +13,17 @@ from types import SimpleNamespace
 from typing import Any
 
 import yaml
-from tea_making_worker.background_context import BackgroundContextAgent
-from tea_making_worker.change_watch import ChangeWatchAgent
-from tea_making_worker.config import load_config
-from tea_making_worker.foreground import ForegroundAgent
-from tea_making_worker.observation_decisions import _make_observation_decisions
-from tea_making_worker.spec import Workflow, load_workflow
-from tea_making_worker.transcript import TranscriptAgent
-from tea_making_worker.video_log import VideoLogAgent
-from tea_making_worker.workflow import GuidanceAgent, _state_contract, _TriggerResult
-from tea_making_worker.workflow_state import WorkflowSession
-from tea_making_worker.workflow_tools import CommitRequest
+from tea_making_sample.background_context import BackgroundContextAgent
+from tea_making_sample.change_watch import ChangeWatchAgent
+from tea_making_sample.config import load_config
+from tea_making_sample.foreground import ForegroundAgent
+from tea_making_sample.observation_decisions import _make_observation_decisions
+from tea_making_sample.spec import Workflow, load_workflow
+from tea_making_sample.transcript import TranscriptAgent
+from tea_making_sample.video_log import VideoLogAgent
+from tea_making_sample.workflow import GuidanceAgent, _state_contract, _TriggerResult
+from tea_making_sample.workflow_state import WorkflowSession
+from tea_making_sample.workflow_tools import CommitRequest
 from xr_ai_models import (
     ChatMessage,
     DecisionService,
@@ -46,7 +46,7 @@ def _build_agents(
     workflow: Workflow,
     decisions: DecisionService | None = None,
 ) -> tuple[ForegroundAgent, GuidanceAgent]:
-    config = load_config(_SAMPLE / "yaml" / "tea_making_worker.yaml")
+    config = load_config(_SAMPLE / "yaml" / "tea_making_sample.yaml")
     images = SimpleNamespace(
         images=ImageRegistry(),
         get_current_frame=SimpleNamespace(),

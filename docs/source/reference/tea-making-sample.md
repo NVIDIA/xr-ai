@@ -71,7 +71,7 @@ IPv4 interfaces instead of loopback. Refer to the generated
 {doc}`command-line <command-line>` reference for all launcher options.
 
 Speech uses the reused TTS endpoint in `yaml/models.local.json`. Voice-gate
-behavior comes from `voice_gate_yaml` in `yaml/tea_making_worker.yaml`.
+behavior comes from `voice_gate_yaml` in `yaml/tea_making_sample.yaml`.
 The default requires `Start talking to me` after connecting,
 then accepts speech without a wake phrase until `Stop talking to me`.
 Set `mode: hybrid` to also accept wake-addressed one-off questions before a
@@ -212,7 +212,7 @@ temporary worker configuration with absolute paths. Edit the files under
 
 | File | Owns |
 |---|---|
-| `yaml/tea_making_worker.yaml` | Selected subordinate configuration files, frame and model timeouts, background cadence, VAD, output directory, and event-viewer port and history |
+| `yaml/tea_making_sample.yaml` | Selected subordinate configuration files, frame and model timeouts, background cadence, VAD, output directory, and event-viewer port and history |
 | `yaml/workflow.yaml` | Typed state, steps, triggers, evidence, tool access, transitions, and user messages |
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Document path, model configuration, cache, chunking, embedding dimensions, and score threshold |
@@ -220,7 +220,7 @@ temporary worker configuration with absolute paths. Edit the files under
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 
 Set the interaction mode directly in `voice_gate.yaml`; `voice_gate_yaml` in
-`tea_making_worker.yaml` selects that file. Change observation and summary frequency in that
+`tea_making_sample.yaml` selects that file. Change observation and summary frequency in that
 worker file, retrieval behavior in `rag_service.yaml`, and the procedure itself
 in `workflow.yaml`. Relative paths declared in each configuration file resolve
 from that file's directory. Workflow state and step references are validated at
@@ -561,7 +561,7 @@ Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
-uv run --project worker python eval/eval.py
+uv run python eval/eval.py
 ```
 
 The command prints `PASS` or `MISS` for each case. It exits nonzero when the

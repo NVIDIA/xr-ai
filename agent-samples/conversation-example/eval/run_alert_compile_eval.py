@@ -20,11 +20,11 @@ from xr_ai_models import ChatResponse, LLMService, ModelsConfig, load_models_con
 from xr_ai_routing import AgentExchange
 
 _SAMPLE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from conversation_example_worker._alert_agent import _COMPILE_TIMEOUT_SECS  # noqa: E402
-from conversation_example_worker._alert_compile import _MAX_TOKENS, compile_alert  # noqa: E402
-from conversation_example_worker.app import _alert_compile_models  # noqa: E402
+from conversation_example._alert_agent import _COMPILE_TIMEOUT_SECS  # noqa: E402
+from conversation_example._alert_compile import _MAX_TOKENS, compile_alert  # noqa: E402
+from conversation_example.app import _alert_compile_models  # noqa: E402
 
 
 def load_cases() -> list[dict[str, Any]]:

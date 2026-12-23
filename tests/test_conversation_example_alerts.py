@@ -23,9 +23,9 @@ from xr_ai_routing import AgentExchange, AgentTurn
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example/worker"))
+sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example"))
 
-from conversation_example_worker._alert_agent import VisualAlertAgent  # noqa: E402
+from conversation_example._alert_agent import VisualAlertAgent  # noqa: E402
 
 
 class _Output:
@@ -709,7 +709,7 @@ async def test_cancelling_or_replacing_an_alert_withdraws_its_unspoken_updates(r
 @pytest.mark.asyncio
 @pytest.mark.parametrize("existing_alert", [False, True])
 async def test_compilation_deadline_reports_timeout_and_preserves_existing_alert(monkeypatch, existing_alert):
-    from conversation_example_worker import _alert_agent
+    from conversation_example import _alert_agent
 
     entered, cancelled = asyncio.Event(), asyncio.Event()
 

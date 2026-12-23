@@ -234,7 +234,7 @@ Disconnect and shutdown drain the monitor. A new recording gets fresh warning
 clocks and video baselines. The optional `quality.jsonl` records condition changes and submitted
 alerts. Use each event’s `timestamp_us` for chronology. During cancellation, a pending
 append can finish after the `monitor_stopped` line. Packet finalization waits for
-outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in `worker/procedure_capture_guide_worker/capture/messages.yaml`.
+outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in `procedure_capture_guide/capture/messages.yaml`.
 
 ## Recording boundaries
 
@@ -356,7 +356,7 @@ With the configured VLM running, run the synthetic visual controls from the
 sample directory. Choose a new output directory for each evaluation:
 
 ```bash
-PYTHONPATH=worker uv run --project worker python evaluation/capture/evaluate_captions.py --output artifacts/caption-eval
+uv run python evaluation/capture/evaluate_captions.py --output artifacts/caption-eval
 ```
 
 The cases exercise initial observations, chronological direction, unchanged
@@ -448,7 +448,7 @@ together when changing this workflow.
 Run the read-only validator from the repository root:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide/worker python -m procedure_capture_guide_worker._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+uv run --project agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
 ```
 
 It imports the runtime parser directly; there is no authoring-specific schema.
@@ -459,7 +459,7 @@ A schema-valid guide can still omit an action or accept an incorrect result.
 With this sample's configured model servers running, evaluate a fixed draft:
 
 ```bash
-PYTHONPATH=agent-samples/procedure-capture-guide/worker uv run --project agent-samples/procedure-capture-guide/worker python agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py --packet /path/to/packet.json --guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml --output agent-samples/procedure-capture-guide/<slug>-guide/evaluation/run-001
+uv run --project agent-samples/procedure-capture-guide python agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py --packet /path/to/packet.json --guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml --output agent-samples/procedure-capture-guide/<slug>-guide/evaluation/run-001
 ```
 
 The existing runtime evaluator supplies each captured frame once at its original
@@ -657,7 +657,7 @@ transcribed speech. Microphones, STT, network camera delivery, and audible TTS
 are not covered. The script never manages external model-server processes.
 
 Both the scenario runner and the skill's recorded-packet runner use the production frame freshness and request
-timeouts from `yaml/worker.yaml`, and the visual verification timeout from
+timeouts from `yaml/procedure_capture_guide.yaml`, and the visual verification timeout from
 `yaml/guide-agent-config.yaml` (15 seconds by default).
 Scenarios continue scoring later probes after an answer or tool-call
 mismatch unless `fail_fast: true`; a runtime exception or timeout still ends the run. Packet evaluation stops
@@ -718,11 +718,11 @@ ones and explicitly test early advance, completion, stop, and restart as needed.
 From the sample directory, with its model servers already running:
 
 ```bash
-uv run --project worker python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python example-guides/tea-making/evaluation/run_scenario.py \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-verification-eval
-uv run --project worker python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python example-guides/tea-making/evaluation/run_scenario.py \
   --manifest example-guides/tea-making/evaluation/scenarios/routing.yaml --output artifacts/tea-routing-eval
-uv run --project worker python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python example-guides/tea-making/evaluation/run_scenario.py \
   --manifest example-guides/tea-making/evaluation/scenarios/label_reading.yaml --output artifacts/tea-identification-eval
 ```
 
@@ -811,7 +811,7 @@ using the shipped guide's YES, NO, or UNKNOWN contract.
 From the sample directory, generate images for inspection without model calls:
 
 ```bash
-uv run --project worker python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
+uv run python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --render-only --output artifacts/tea-preview
 ```
@@ -820,12 +820,12 @@ With the existing model servers running, evaluate the 25 visual cases three
 times each, then run the complete conversational scenario:
 
 ```bash
-uv run --project worker python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
+uv run python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --repeats 3 --output artifacts/tea-visual
-uv run --project worker python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python example-guides/tea-making/evaluation/run_scenario.py \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-step-verification
-uv run --project worker python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python example-guides/tea-making/evaluation/run_scenario.py \
   --manifest example-guides/tea-making/evaluation/scenarios/full_run.yaml --output artifacts/tea-full-run
 ```
 
@@ -933,12 +933,12 @@ commits for timer triggers are rejected until their configured duration expires.
 
 The outer `main.py` launches the hub and worker, plus the shared recorder when
 `--session-recording` is enabled. The worker's `__main__.py`
-accepts configuration and readiness arguments; `procedure_capture_guide_worker/app.py` constructs
+accepts configuration and readiness arguments; `procedure_capture_guide/app.py` constructs
 the hub endpoint, model clients, voice runtime, and frame/image tools.
 The worker uses `VoiceAgent` for transcripts, `CurrentFrameTool` for snapshots,
 and `MultiImageQueryTool` for captions.
 
-The registered `CaptureAgent` in `procedure_capture_guide_worker/capture/agent.py` owns commands,
+The registered `CaptureAgent` in `procedure_capture_guide/capture/agent.py` owns commands,
 narration admission, participant generations, and acknowledgements. Its private
 `_Capture` helper in `capture/capturing.py` owns sampling, caption tasks,
 persistence, and finalization.
@@ -985,7 +985,7 @@ cannot cancel its own response.
 
 | Configuration | Settings |
 |---|---|
-| `yaml/worker.yaml` | Shared frame and speech detection settings; capability configuration paths |
+| `yaml/procedure_capture_guide.yaml` | Shared frame and speech detection settings; capability configuration paths |
 | `yaml/capture-agent-config.yaml` | Task output directory, sampling rate, caption interval, and media-alert policy |
 | `yaml/guide-agent-config.yaml` | Visual verification timeout |
 | `yaml/models.json` | Shared batch STT, LLM, VLM, and TTS services and endpoints |
@@ -993,7 +993,7 @@ cannot cancel its own response.
 | `yaml/voice_gate.yaml` | Shared wake-word-free speech input; each mode handles its own commands |
 | `yaml/device_io_hub.yaml` | Room and web server |
 
-`worker.yaml` selects the capture YAML through `capture_config`, resolved relative
+`procedure_capture_guide.yaml` selects the capture YAML through `capture_config`, resolved relative
 to the worker YAML. `artifacts_dir` resolves relative to the selected capture
 YAML, even when it is in another directory. Model and voice configuration remain
 beside the worker YAML. Absolute configuration and output paths are also supported.

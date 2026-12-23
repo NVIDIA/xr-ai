@@ -18,13 +18,13 @@ from typing import Any
 
 from xr_ai_models import load_models_config, make_llm
 from xr_ai_tools import Tool
-from xr_render_demo_worker.agents.appearance.agent import DESCRIPTION as appearance_description
-from xr_render_demo_worker.agents.memory.agent import DESCRIPTION as memory_description
-from xr_render_demo_worker.agents.object.agent import DESCRIPTION as object_description
-from xr_render_demo_worker.agents.placement.agent import DESCRIPTION as placement_description
-from xr_render_demo_worker.agents.vision.agent import DESCRIPTION as vision_description
-from xr_render_demo_worker.models import SceneRequest, SubagentResult, SubagentTask
-from xr_render_demo_worker.supervisor import SceneSupervisor
+from xr_render_demo.agents.appearance.agent import DESCRIPTION as appearance_description
+from xr_render_demo.agents.memory.agent import DESCRIPTION as memory_description
+from xr_render_demo.agents.object.agent import DESCRIPTION as object_description
+from xr_render_demo.agents.placement.agent import DESCRIPTION as placement_description
+from xr_render_demo.agents.vision.agent import DESCRIPTION as vision_description
+from xr_render_demo.models import SceneRequest, SubagentResult, SubagentTask
+from xr_render_demo.supervisor import SceneSupervisor
 
 from . import harness
 

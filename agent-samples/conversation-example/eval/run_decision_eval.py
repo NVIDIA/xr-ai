@@ -41,14 +41,14 @@ from xr_ai_tools.vision import ImageQueryChunk
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _SAMPLE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from conversation_example_worker import NoteTakingAgent, VisualAlertAgent, VisualObservationAgent  # noqa: E402
-from conversation_example_worker.app import CONVERSATION_SCOPE  # noqa: E402
-from conversation_example_worker.config import load_config  # noqa: E402
+from conversation_example import NoteTakingAgent, VisualAlertAgent, VisualObservationAgent  # noqa: E402
+from conversation_example.app import CONVERSATION_SCOPE  # noqa: E402
+from conversation_example.config import load_config  # noqa: E402
 
 _FLOWS = _SAMPLE / "eval/conversation-flows.yaml"
-_CONFIG = _SAMPLE / "yaml/conversation_example_worker.yaml"
+_CONFIG = _SAMPLE / "yaml/conversation_example.yaml"
 _MIN_PASS_RATE = 0.80
 # Native control decisions and the destination that owns each.
 _ACTION_OWNERS = {"note_action": "notes", "alert_action": "alerts"}

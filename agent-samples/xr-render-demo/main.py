@@ -67,7 +67,7 @@ from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
 
-_WORKER_CONFIG = "yaml/xr_render_demo_worker.yaml"
+_WORKER_CONFIG = "yaml/xr_render_demo.yaml"
 _CLOUDXR_CONFIG = "yaml/cloudxr_runtime.yaml"
 
 # Must match _config_loader.NO_WEB_CLIENT_ENV.
@@ -120,7 +120,7 @@ def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -
         Process("openxr-service", "../../services/openxr-service",  "openxr_service",
                 config="yaml/openxr_service.yaml",
                 quiet_native_output=True),
-        Process("worker",     "worker",                              "xr_render_demo_worker",
+        Process("worker",     ".",                              "xr_render_demo_worker",
                 config=_WORKER_CONFIG),
     ]
     if capture:

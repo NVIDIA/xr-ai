@@ -18,12 +18,17 @@ Application samples own their DeviceIOHub and worker processes. Model services m
 instead be declared with `launch_mode="reuse"` and started separately through the
 sample's separate `model-servers/` convenience launcher.
 
-An application sample has at least these two sub-projects:
+The sample's root `pyproject.toml` declares the dependencies for both
+`main.py` and the application package beside it. The launcher starts the
+application as a child process in the same uv environment.
 
-| Sub-project | Role | Dependencies |
-|---|---|---|
-| `<sample>/` | Orchestrator — declares owned and reused processes in code | `xr-ai-launcher`, `xr-ai-logging`, and sample-specific orchestration dependencies |
-| `<sample>/worker/` | Agent worker — connects to hub via IPC, runs agent logic | `xr-ai-hub-client`, numpy, etc. |
+Each sample keeps its existing internal `*_worker` console command in the root
+project for the current launcher. The launcher needs a command that starts only
+the application, since invoking the public sample command would start the whole
+stack again. The child command receives `--config` and `--ready-file` through the
+existing subprocess interface. The CLI reference lists the public launcher.
+The child commands and their `__main__.py` wrappers can be removed when the
+launcher runs the application inline.
 
 Samples may add capability or eval sub-projects. Each sample's `model-servers/`
 project is a separate inference convenience launcher with no worker. It combines
@@ -63,8 +68,8 @@ _BASE = Path(__file__).resolve().parent   # sample root
 PROCESSES = [
     Process("hub",    "../../services/device-io-hub", "device_io_hub",
             config="yaml/device_io_hub.yaml"),
-    Process("worker", "worker",               "my_agent_worker",
-            config="yaml/my_agent_worker.yaml"),
+    Process("worker", ".",               "my_agent_worker",
+            config="yaml/my_agent.yaml"),
     # Optional shared components — add as needed:
     # Process("cloudxr", "../../services/cloudxr-runtime", "cloudxr_runtime",
     #         config="yaml/cloudxr_runtime.yaml"),
@@ -143,7 +148,7 @@ PROCESSES = [
         Process("rag", "../../services/rag-service", "rag_service",
                 config="yaml/rag_service.yaml"),
     ]),
-    Process("worker", "worker", "my_agent_worker"),
+    Process("worker", ".", "my_agent_worker"),
 ]
 ```
 

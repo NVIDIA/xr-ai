@@ -154,7 +154,7 @@ temporary copy named in the logs.
 
 | File | Owns |
 |---|---|
-| `yaml/lab_instrument_monitoring_worker.yaml` | Monitor and snapshot cadence, lost-device threshold, image freshness, VAD, output directory, and event-viewer port and history |
+| `yaml/lab_instrument_monitoring.yaml` | Monitor and snapshot cadence, lost-device threshold, image freshness, VAD, output directory, and event-viewer port and history |
 | `yaml/device_map.yaml` | QR payloads and ArUco IDs mapped to instrument names |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
@@ -429,8 +429,8 @@ Start the sample's local model servers, then run these commands from
 `agent-samples/lab-instrument-monitoring/`:
 
 ```bash
-uv run --project worker python eval/eval.py
-uv run --project worker python eval/visual_eval.py
+uv run python eval/eval.py
+uv run python eval/visual_eval.py
 ```
 
 `eval/cases.yaml` checks the foreground model's complete first action, exact

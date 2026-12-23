@@ -23,7 +23,7 @@ for the full request, the evaluation command, and the human-review checklist.
 
 ```text
 main.py                         Sample launcher
-worker/                         Capture and guide agents
+procedure_capture_guide/        Capture and guide agents
 yaml/                           Sample configuration
 model-servers/                  Shared local model launcher
 guide-generation-skills/        Coding-agent instructions and references
@@ -122,7 +122,7 @@ uv run --project model-servers procedure_capture_guide_model_servers --stop
 
 | File | Common settings |
 |---|---|
-| `yaml/worker.yaml` | Shared frame and speech detection settings; capture configuration path |
+| `yaml/procedure_capture_guide.yaml` | Shared frame and speech detection settings; capture configuration path |
 | `yaml/capture-agent-config.yaml` | Task output directory, sampling rate, caption interval, and media-alert repeat interval |
 | `yaml/guide-agent-config.yaml` | Visual verification timeout |
 | `yaml/media_capture.yaml` | Opt-in session recording output and rendering profile |

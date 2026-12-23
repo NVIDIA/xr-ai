@@ -7,7 +7,7 @@ Capture saves evidence for creating a reusable procedure guide. Guide mode loads
 approved local guide and verifies progress while providing spoken guidance.
 
 This is the user-facing process-stack entry point. The worker's __main__ module
-runs inside its own process and launches procedure_capture_guide_worker/app.py.
+runs inside its own process and launches procedure_capture_guide/app.py.
 This launcher supervises the hub and worker; model services must already be available.
 Choose --mode capture or --mode guide. In capture mode, say "start capture"
 to begin and "stop capture" to finish; --output-root selects the packet directory.
@@ -39,12 +39,12 @@ _CAPTURE_PROCESS = Process(
 
 
 def _build_processes(
-    *, worker_config: str | Path = "yaml/worker.yaml", capture: bool = False,
+    *, worker_config: str | Path = "yaml/procedure_capture_guide.yaml", capture: bool = False,
     hub_config: Path | None = None,
 ) -> list[Process]:
     processes = [
         Process("hub", "../../services/device-io-hub", "device_io_hub", config=hub_config or "yaml/device_io_hub.yaml"),
-        Process("worker", "worker", "procedure_capture_guide_worker", config=worker_config),
+        Process("worker", ".", "procedure_capture_guide_worker", config=worker_config),
     ]
     if capture:
         processes.insert(1, _CAPTURE_PROCESS)
@@ -107,7 +107,7 @@ def run(argv: Sequence[str] | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="procedure-capture-guide-") as directory:
         request = Path(directory) / "worker.json"
         request.write_text(json.dumps({
-            "worker_config": str(_BASE / "yaml/worker.yaml"),
+            "worker_config": str(_BASE / "yaml/procedure_capture_guide.yaml"),
             "mode": args.mode,
             "guide_path": guide_path,
             "output_root": str(args.output_root.expanduser().resolve()) if args.output_root is not None else None,

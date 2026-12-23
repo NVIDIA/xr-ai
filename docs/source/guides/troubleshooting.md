@@ -391,8 +391,8 @@ with no user or bot speech.
 timeout disabled, so a quiet session stays connected indefinitely.
 
 **If you want it:** set `idle_timeout_secs: <seconds>` (e.g. `300` for 5 min)
-in the sample's worker YAML (`simple_vlm_example_worker.yaml` or
-`xr_render_demo_worker.yaml`); `0` or unset keeps it disabled. The knob is
+in the sample's worker YAML (`simple_vlm_example.yaml` or
+`xr_render_demo.yaml`); `0` or unset keeps it disabled. The knob is
 owned by `xr_ai_voice.VoiceAgent`.
 
 (web-client-empty-response)=

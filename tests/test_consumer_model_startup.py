@@ -13,17 +13,17 @@ from xr_ai_voicegate import VoiceGateConfig
 
 
 @pytest.mark.parametrize("sample, package, expected_probes", [
-    ("simple-vlm-example", "simple_vlm_example_worker", {"vlm"}),
-    ("lab-instrument-monitoring", "lab_instrument_monitoring_worker", set()),
-    ("tea-making-sample", "tea_making_worker", {"rag"}),
-    ("tea-making-sample", "tea_making_worker", {"rag", "clef"}),
-    ("xr-render-demo", "xr_render_demo_worker", {"llm"}),
+    ("simple-vlm-example", "simple_vlm_example", {"vlm"}),
+    ("lab-instrument-monitoring", "lab_instrument_monitoring", set()),
+    ("tea-making-sample", "tea_making_sample", {"rag"}),
+    ("tea-making-sample", "tea_making_sample", {"rag", "clef"}),
+    ("xr-render-demo", "xr_render_demo", {"llm"}),
 ])
 async def test_sample_does_not_register_model_health_probes(
     sample, package, expected_probes, monkeypatch, tmp_path,
 ):
     root = Path(__file__).resolve().parents[1]
-    monkeypatch.syspath_prepend(str(root / "agent-samples" / sample / "worker"))
+    monkeypatch.syspath_prepend(str(root / "agent-samples" / sample))
     monkeypatch.syspath_prepend(str(root / "agent-samples/xr-render-demo/scene"))
     app = importlib.import_module(f"{package}.app")
     service = SimpleNamespace(
@@ -110,8 +110,8 @@ async def test_tea_startup_requires_clef_for_water_and_immersion(step_id, monkey
     from xr_ai_models import load_models_config
 
     sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
-    monkeypatch.syspath_prepend(str(sample / "worker"))
-    app = importlib.import_module("tea_making_worker.app")
+    monkeypatch.syspath_prepend(str(sample))
+    app = importlib.import_module("tea_making_sample.app")
     workflow_path = sample / "yaml/workflow.yaml"
     if step_id is not None:
         recipe = yaml.safe_load(workflow_path.read_text())
@@ -132,21 +132,21 @@ async def test_tea_temperature_startup_requires_declared_vlm_schema_support(monk
     from xr_ai_models import load_models_config
 
     sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
-    monkeypatch.syspath_prepend(str(sample / "worker"))
-    app = importlib.import_module("tea_making_worker.app")
+    monkeypatch.syspath_prepend(str(sample))
+    app = importlib.import_module("tea_making_sample.app")
     models = load_models_config(sample / "yaml/models.local.json")
     models.vlm("vlm").adapter.capabilities.pop("json_schema")
     workflow = app.load_workflow(sample / "yaml/workflow.yaml")
     with pytest.raises(ValueError, match="vlm.*json_schema"):
-        await app._run_worker(None, models, workflow, None, None)
+        await app._run_agent(None, models, workflow, None, None)
 
 
 async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeypatch, tmp_path):
     from xr_ai_models import load_models_config
 
     sample = Path(__file__).resolve().parents[1] / "agent-samples/tea-making-sample"
-    monkeypatch.syspath_prepend(str(sample / "worker"))
-    app = importlib.import_module("tea_making_worker.app")
+    monkeypatch.syspath_prepend(str(sample))
+    app = importlib.import_module("tea_making_sample.app")
     recipe = yaml.safe_load((sample / "yaml/workflow.yaml").read_text())
     heat = next(step for step in recipe["steps"] if step["id"] == "heat_water")
     heat.pop("next")
@@ -163,10 +163,10 @@ async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeyp
 @pytest.mark.parametrize("sample, package, preset", [
     (sample, package, preset.name)
     for sample, package in (
-        ("simple-vlm-example", "simple_vlm_example_worker"),
-        ("lab-instrument-monitoring", "lab_instrument_monitoring_worker"),
-        ("tea-making-sample", "tea_making_worker"),
-        ("xr-render-demo", "xr_render_demo_worker"),
+        ("simple-vlm-example", "simple_vlm_example"),
+        ("lab-instrument-monitoring", "lab_instrument_monitoring"),
+        ("tea-making-sample", "tea_making_sample"),
+        ("xr-render-demo", "xr_render_demo"),
     )
     for preset in sorted(
         (Path(__file__).resolve().parents[1] / "agent-samples" / sample / "yaml").glob("voice_gate*.yaml")
@@ -180,7 +180,7 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
     from xr_ai_voice import VoiceAgent, _runtime
 
     root = Path(__file__).resolve().parents[1]
-    monkeypatch.syspath_prepend(str(root / "agent-samples" / sample / "worker"))
+    monkeypatch.syspath_prepend(str(root / "agent-samples" / sample))
     monkeypatch.syspath_prepend(str(root / "agent-samples/xr-render-demo/scene"))
     app = importlib.import_module(f"{package}.app")
     model_file = "models.local.json" if sample == "tea-making-sample" else "models.json"

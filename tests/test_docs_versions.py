@@ -47,8 +47,9 @@ def _sample_projects() -> list[tuple[Path, str]]:
             continue
         metadata = tomllib.loads(project_path.read_text(encoding="utf-8"))
         scripts = metadata["project"].get("scripts", {})
-        assert len(scripts) == 1, f"{project_path}: expected one top-level script"
-        projects.append((sample_dir, next(iter(scripts))))
+        launchers = [name for name, target in scripts.items() if target == "main:run"]
+        assert len(launchers) == 1, f"{project_path}: expected one sample launcher"
+        projects.append((sample_dir, launchers[0]))
     return projects
 
 

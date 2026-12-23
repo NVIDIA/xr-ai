@@ -138,7 +138,7 @@ Preserve the linked step chain and user-controlled advancement.
 Validate from the repository root and repair YAML yourself until it passes:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide/worker python -m procedure_capture_guide_worker._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+uv run --project agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
 ```
 
 Then compare each review-table row to the actual trigger and gate: no omitted
