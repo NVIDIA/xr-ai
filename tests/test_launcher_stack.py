@@ -8,6 +8,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -27,14 +28,17 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
 
     process = _stack.Process("tts", tmp_path, "pocket_tts_server")
     failure_contexts = {}
+    launched = {}
     result = _stack._spawn(
         process,
         tmp_path,
         tmp_path / "ready",
+        launched=launched,
         failure_contexts=failure_contexts,
     )
 
-    assert result is spawned
+    assert result is launched["tts"]
+    assert result._process is spawned
     assert failure_contexts["tts"].service == "tts"
     kwargs = popen.call_args.kwargs
     assert kwargs["start_new_session"] is True
@@ -48,6 +52,7 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
         process,
         tmp_path,
         tmp_path / "ready",
+        launched={},
         ready_process_may_exit=True,
     )
     assert (
@@ -114,73 +119,76 @@ class TestParallelDataclass:
             group.processes = ()  # type: ignore[misc]
 
 
-@pytest.mark.parametrize("reap_delay", [0.25, None])
-def test_shutdown_escalates_all_children_with_shared_budgets(monkeypatch, reap_delay):
+@pytest.mark.parametrize("reap_delay", [0.25, None], ids=["delayed", "timeout"])
+def test_shutdown_escalates_all_groups_before_waiting_on_children(monkeypatch, reap_delay):
     now = 0.0
-    signals = []
-    waits = []
     events = []
+    reap_timeouts = []
+    stubborn = {"first", "second"}
+    group_members = {"ordinary", *stubborn}
 
     class Child:
-        def __init__(self, name, exit_at=None):
+        def __init__(self, name):
             self.name = name
-            self.exit_at = exit_at
-            self.reaped = False
+            self.pid = name
 
         def poll(self):
-            if self.exit_at is not None and now >= self.exit_at:
-                self.reaped = True
-                return 0
-            return None
+            # The second leader has exited, but its group still has members.
+            return None if self.name in ("first", "retained") else 0
 
         def wait(self, timeout):
             nonlocal now
-            waits.append((self.name, now, timeout))
-            events.append(("wait", self.name))
-            if self.exit_at is not None and self.exit_at <= now + timeout:
-                now = max(now, self.exit_at)
-                self.reaped = True
-                return 0
-            now += timeout
-            raise subprocess.TimeoutExpired(self.name, timeout)
+            events.append(("wait", self.name, now))
+            reap_timeouts.append(timeout)
+            if self.name == "first":
+                if reap_delay is None:
+                    now += timeout
+                    raise subprocess.TimeoutExpired(self.name, timeout)
+                now += reap_delay
+            return 0
 
     def send_signal(child, sig):
-        signals.append((child.name, sig, now))
-        if sig == signal.SIGKILL:
-            events.append(("kill", child.name))
-            if reap_delay is not None:
-                child.exit_at = now + reap_delay
+        if sig != 0:
+            events.append((sig, child.name, now))
+        return child.name in group_members
 
-    children = {"ordinary": Child("ordinary", exit_at=1.0)}
-    children.update({name: Child(name) for name in ("first", "second", "third", "retained")})
-    children["exited"] = Child("exited", exit_at=0.0)
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+        group_members.discard("ordinary")
+
     monkeypatch.setattr(_stack.time, "monotonic", lambda: now)
-    monkeypatch.setattr(_stack, "_killpg", send_signal)
+    monkeypatch.setattr(_stack.time, "sleep", advance)
+    monkeypatch.setattr(_stack, "_signal_group", send_signal)
+    monkeypatch.setattr(_stack, "_live_groups", group_members.intersection)
 
-    _stack._shutdown(children, no_kill={"retained"})
+    names = ("ordinary", "first", "second")
+    _stack._shutdown({name: Child(name) for name in (*names, "retained")}, no_kill={"retained"})
 
-    assert signals == [
-        (name, sig, when)
-        for sig, when, names in (
-            (signal.SIGTERM, 0.0, ("ordinary", "first", "second", "third")),
-            (signal.SIGKILL, _stack._STOP_TIMEOUT, ("first", "second", "third")),
-        )
-        for name in names
+    stop_timeout = _stack._STOP_TIMEOUT
+    kill_timeout = _stack._KILL_TIMEOUT
+    elapsed_reaping = kill_timeout if reap_delay is None else reap_delay
+    assert events == [
+        *((signal.SIGTERM, name, 0.0) for name in names),
+        *((signal.SIGKILL, name, stop_timeout) for name in ("first", "second")),
+        ("wait", "ordinary", stop_timeout),
+        ("wait", "first", stop_timeout),
+        ("wait", "second", stop_timeout + elapsed_reaping),
     ]
-    assert events[:6] == [
-        ("wait", "ordinary"), ("wait", "first"),
-        ("kill", "first"), ("kill", "second"), ("kill", "third"),
-        ("wait", "first"),
-    ]
-    assert children["ordinary"].reaped
-    assert not children["retained"].reaped
-    assert not any(name == "retained" for name, _, _ in waits)
-    assert waits[:2] == [
-        ("ordinary", 0.0, _stack._STOP_TIMEOUT),
-        ("first", 1.0, _stack._STOP_TIMEOUT - 1.0),
-    ]
-    assert now == _stack._STOP_TIMEOUT + (reap_delay if reap_delay is not None else _stack._KILL_TIMEOUT)
-    assert all(children[name].reaped == (reap_delay is not None) for name in ("first", "second", "third"))
+    assert reap_timeouts == pytest.approx([kill_timeout, kill_timeout, kill_timeout - elapsed_reaping])
+
+
+@pytest.mark.integration
+def test_shutdown_never_signals_group_after_losing_leader(monkeypatch):
+    with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as proc:
+        child = _stack._Child(proc)
+        assert os.waitpid(proc.pid, 0) == (proc.pid, 0)
+        # The numeric PGID could now belong to a replacement group.
+        killpg = Mock()
+        monkeypatch.setattr(os, "killpg", killpg)
+        _stack._shutdown({"worker": child})
+
+    killpg.assert_not_called()
 
 
 class _FakePopen:
@@ -217,6 +225,7 @@ class TestRunStackShutdownContract:
             base,
             ready_file,
             *,
+            launched,
             ready_process_may_exit=False,
             failure_contexts=None,
             output_readers=None,
@@ -226,7 +235,8 @@ class TestRunStackShutdownContract:
                 failure_contexts[proc.name] = Mock(service=proc.name)
             if output_readers is not None:
                 output_readers[proc.name] = ()
-            return _FakePopen(proc.name)
+            child = launched[proc.name] = _FakePopen(proc.name)
+            return child
 
         monkeypatch.setattr(_stack, "_spawn", _fake_spawn)
         monkeypatch.setattr(_stack, "_print_ready_banner", lambda names: None)
@@ -246,7 +256,7 @@ class TestRunStackShutdownContract:
         self, stub_stack, tmp_path, monkeypatch, capsys,
     ):
         # Simulate Ctrl-C while waiting for the (persist) server to come up.
-        def _boom(name, ready_file, proc, cancellation, *, ready_processes_may_exit, launched):
+        def _boom(name, ready_file, proc, cancellation, *, ready_processes_may_exit, launched, ready_files):
             raise KeyboardInterrupt
 
         monkeypatch.setattr(_stack, "_wait_ready", _boom)
@@ -352,7 +362,7 @@ class TestRunStackShutdownContract:
     ):
         allowed_exits = []
 
-        def _wait(group, cancellation, *, ready_processes_may_exit, launched):
+        def _wait(group, cancellation, *, ready_processes_may_exit, launched, ready_files):
             allowed_exits.append(ready_processes_may_exit)
 
         monkeypatch.setattr(_stack, "_wait_ready_parallel", _wait)
@@ -446,13 +456,10 @@ class TestRunStackShutdownContract:
     def test_readiness_summary_interrupt_preserves_signal_exit(
         self, stub_stack, tmp_path, monkeypatch,
     ):
-        monkeypatch.setattr(
-            _stack,
-            "_wait_ready",
-            lambda name, rf, proc, cancellation, *, ready_processes_may_exit, launched: (_ for _ in ()).throw(
-                _stack._ReadinessFailure(name, -15)
-            ),
-        )
+        def fail(name, *_args, **_kwargs):
+            raise _stack._ReadinessFailure(name, -15)
+
+        monkeypatch.setattr(_stack, "_wait_ready", fail)
         monkeypatch.setattr(
             _stack,
             "emit_failure_summary",

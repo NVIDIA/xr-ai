@@ -1179,16 +1179,18 @@ def _port_open(port: int) -> bool:
 async def _wait_for_ready_file(
     ready_file: Path,
     *,
-    proc: subprocess.Popen,
+    proc: subprocess.Popen | launcher_stack._Child,
     timeout: float,
 ) -> None:
     deadline = asyncio.get_running_loop().time() + timeout
     while asyncio.get_running_loop().time() < deadline:
         if ready_file.exists():
             return
-        if proc.poll() is not None:
-            output = proc.stdout.read().decode("utf-8", "replace") if proc.stdout else ""
-            raise _ServerExited(proc.returncode, output)
+        status = proc.poll()
+        if status is not None:
+            stdout = proc.stdout if isinstance(proc, subprocess.Popen) else None
+            output = stdout.read().decode("utf-8", "replace") if stdout else ""
+            raise _ServerExited(status, output)
         await asyncio.sleep(0.05)
     raise TimeoutError(
         f"pocket_tts_server did not signal ready within {timeout} seconds"
@@ -1235,38 +1237,29 @@ while True:
     monkeypatch.setenv("PYTHONPATH", python_path)
 
     ready_file = tmp_path / "abort.ready"
-    process = launcher_stack._spawn(
-        launcher_stack.Process("tts", _REPO_ROOT / "tests", "pocket_tts_server"),
-        _REPO_ROOT,
-        ready_file,
-    )
-
-    child_pid: int | None = None
+    launched: dict[str, launcher_stack._Child] = {}
+    monkeypatch.setattr(launcher_stack, "_STOP_TIMEOUT", 0.1)
     try:
+        process = launcher_stack._spawn(
+            launcher_stack.Process("tts", _REPO_ROOT / "tests", "pocket_tts_server"),
+            _REPO_ROOT,
+            ready_file,
+            launched=launched,
+        )
         await _wait_for_ready_file(ready_file, proc=process, timeout=20)
         state = json.loads(ready_file.read_text())
-        child_pid = state["pid"]
         assert state["group"] == process.pid
         assert state["session"] == process.pid
-
-        monkeypatch.setattr(launcher_stack, "_STOP_TIMEOUT", 0.1)
-        launcher_stack._shutdown({"tts": process})
-
-        deadline = asyncio.get_running_loop().time() + 5
-        while (
-            xr_ai_vllm._docker.process_group_alive(process.pid)
-            and asyncio.get_running_loop().time() < deadline
-        ):
-            await asyncio.sleep(0.05)
-        assert not xr_ai_vllm._docker.process_group_alive(process.pid)
     finally:
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        if process.poll() is None:
-            process.wait(timeout=5)
-        if child_pid is not None:
-            with suppress(ProcessLookupError):
-                os.kill(child_pid, signal.SIGKILL)
+        launcher_stack._shutdown(launched)
+
+    deadline = asyncio.get_running_loop().time() + 5
+    while (
+        xr_ai_vllm._docker.process_group_alive(process.pid)
+        and asyncio.get_running_loop().time() < deadline
+    ):
+        await asyncio.sleep(0.05)
+    assert not xr_ai_vllm._docker.process_group_alive(process.pid)
 
 
 @pytest.mark.integration
