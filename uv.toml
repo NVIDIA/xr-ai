@@ -8,7 +8,8 @@ exclude-newer = "2026-10-22T21:39:43Z"
 [exclude-newer-package]
 pipecat-ai = "2026-10-24T01:24:20.438725Z"
 
-# NeMo 3.1 requires the Hydra security release with updated target policy.
+# NeMo 3.1 and its required Hydra security release.
+nemo-toolkit = "2026-12-17T19:52:43Z"
 hydra-core = "2026-10-25T13:42:22.491290Z"
 # Include every release artifact strictly before these cutoffs.
 # Retain the repository-wide qualification cutoff.

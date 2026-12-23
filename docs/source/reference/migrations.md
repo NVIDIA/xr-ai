@@ -57,6 +57,23 @@ Sample model stacks continue to apply their GPU profiles on top of the
 shipped service settings. Refer to {doc}`/guides/customizing-model-servers`
 for example commands and the configuration reference.
 
+### NeMo speech environments require Python 3.12
+
+STT and Magpie TTS now require Python 3.12 or newer for NeMo 3.1.0;
+speaker STT already requires Python 3.12. Stop the running model stack before
+updating, then refresh each affected environment from the repository root:
+
+```bash
+uv --config-file uv.toml sync --python 3.12 --project services/stt-server
+uv --config-file uv.toml sync --python 3.12 --project services/magpie-tts
+uv --config-file uv.toml sync --python 3.12 --project services/speaker-stt
+```
+
+For example, replace an STT environment using `--python 3.11` with
+`--python 3.12`. Qualify the refreshed environments on the intended Linux GPU
+before restarting the stack. Refer to
+[NeMo service qualification](../guides/testing.md#nemo-service-qualification).
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

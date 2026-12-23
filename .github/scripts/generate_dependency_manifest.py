@@ -34,8 +34,7 @@ VLLM_PROJECTS = frozenset(
         "vlm-server",
     }
 )
-# Speaker STT remains separately qualified as a Linux-only Python 3.12 service;
-# including it would narrow the aggregate inventory's Python 3.11 coverage.
+# Speaker STT remains separately qualified as a Linux-only CUDA 13 service.
 EXCLUDED_PROJECTS = frozenset({"xr-ai-speaker-stt"})
 
 # Lock output varies across uv releases, so the lock is always produced by this
@@ -44,7 +43,7 @@ UV_VERSION = "0.10.7"
 # Resolution differs by interpreter for index-routed packages even though the
 # resulting lock covers the full declared Python range. Pin the lowest supported
 # interpreter so local and CI regeneration are byte-for-byte identical.
-LOCK_PYTHON = "3.11.14"
+LOCK_PYTHON = "3.12.12"
 _PYTHON_MINORS = range(8, 20)
 REGENERATE = "  uv run --script .github/scripts/generate_dependency_manifest.py"
 

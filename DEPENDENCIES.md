@@ -21,6 +21,10 @@ derived from project metadata.
 
 ## Python version
 
+The NeMo STT, Magpie TTS, and speaker STT services require Python 3.12 or newer.
+The aggregate inventory covers Python 3.12–3.13; individual project ranges
+remain authoritative for their supported interpreters.
+
 Most repository Python projects require Python 3.11 through 3.14. CloudXR
 runtime, OpenXR service, and Magpie TTS stop at Python 3.13 because their
 native dependencies do not publish Python 3.14 wheels. The generated inventory
@@ -64,8 +68,8 @@ dependency refresh because it can change unrelated Python and web packages.
 Committed lockfiles live only under `dependency-manifest/`. The Python one is
 `dependency-manifest/uv.lock`: the manifest aggregates repository projects except
 those explicitly listed in the generator's `EXCLUDED_PROJECTS`. Speaker STT is
-excluded because its pinned NeMo Speech revision and lhotse artifact conflict
-with the other ASR services' sources; validate its local lock separately. The
+qualified separately as a Linux-only CUDA 13 environment with an explicit
+Torch index and Lhotse wheel source; validate its local lock separately. The
 committed lock records the resolved runtime dependency set at the qualification
 cutoff for dependency analysis tooling. Build-system requirements such as
 `hatchling` are not part of a uv lock. Regenerate and commit the manifest and lock
@@ -450,7 +454,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
-- Python: `>=3.11,<3.14`
+- Python: `>=3.12,<3.14`
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
@@ -464,8 +468,9 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `pytorch-lightning>=2.6.6,<2.7`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
-  - `nemo-toolkit[tts]>=3.1,<3.2` (source: `https://github.com/NVIDIA-NeMo/Speech/archive/dec3f0d39d869193c00b49a198fe13613be914dc.tar.gz`)
+  - `nemo-toolkit[tts]>=3.1,<3.2`
   - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
+  - `lhotse==2.0.0a6`
   - `soundfile>=0.12`
   - `numpy>=1.24`
   - `fastapi>=0.111`
@@ -613,7 +618,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `torch` (index: `pytorch-cu132`)
-  - `nemo-toolkit[asr,cu13]>=3.1,<3.2` (source: `https://github.com/NVIDIA-NeMo/Speech/archive/dec3f0d39d869193c00b49a198fe13613be914dc.tar.gz`)
+  - `nemo-toolkit[asr,cu13]>=3.1,<3.2`
   - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `lhotse==2.0.0a6` (source: `https://files.pythonhosted.org/packages/18/ae/8ba7ee0b1db7fadf8de8f58121723a6b1ae3d88bdb0a1ffeee165b62d4ba/lhotse-2.0.0a6-py3-none-any.whl`)
 - Optional dependency groups: none
@@ -622,7 +627,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `stt-server` — [`services/stt-server/`](services/stt-server/)
 
-- Python: `>=3.11,<3.15`
+- Python: `>=3.12,<3.15`
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
@@ -636,8 +641,9 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `pytorch-lightning>=2.6.6,<2.7`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
-  - `nemo-toolkit[asr]>=3.1,<3.2` (source: `https://github.com/NVIDIA-NeMo/Speech/archive/dec3f0d39d869193c00b49a198fe13613be914dc.tar.gz`)
+  - `nemo-toolkit[asr]>=3.1,<3.2`
   - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
+  - `lhotse==2.0.0a6`
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `python-multipart>=0.0.9`
@@ -997,7 +1003,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `xr-ai-dependency-manifest` — [`dependency-manifest/`](dependency-manifest/)
 
-- Python: `>=3.11.4,<3.14`
+- Python: `>=3.12,<3.14`
 - Build dependencies: none
 - Runtime dependencies: none
 - Optional dependency groups:

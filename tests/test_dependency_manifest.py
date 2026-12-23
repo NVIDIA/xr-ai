@@ -405,8 +405,10 @@ def test_nemo_inventory_preserves_service_source(service: str, package: str) -> 
     resolved = [item for item in lock["package"] if item["name"] == package]
     assert len(resolved) == 1
     project = tomllib.loads((_ROOT / "services" / service / "pyproject.toml").read_text())
-    source = project["tool"]["uv"]["sources"][package]
-    if "url" in source:
+    source = project["tool"]["uv"]["sources"].get(package)
+    if source is None:
+        assert resolved[0]["source"] == {"registry": "https://pypi.org/simple"}
+    elif "url" in source:
         assert resolved[0]["source"] == source
     else:
         assert resolved[0]["source"]["git"] == f"{source['git']}?rev={source['rev']}#{source['rev']}"

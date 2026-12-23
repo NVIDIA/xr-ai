@@ -92,8 +92,8 @@ workflow retains its separate dedicated-runner cleanup policy.
 
 ## NeMo service qualification
 
-The STT, Magpie TTS, and speaker STT projects use an immutable upstream NeMo
-3.1 release-branch archive with Hydra 1.3.8, Lightning 2.6.6, and fsspec
+The STT, Magpie TTS, and speaker STT projects use the published NeMo
+3.1.0 release on Python 3.12+ with Hydra 1.3.8, Lightning 2.6.6, and fsspec
 2026.7.0. The declared dependency ranges are supported upstream. Successful
 lock resolution and CPU tests do not establish compatibility with real model
 checkpoints or CUDA inference. Qualify all three services on the intended

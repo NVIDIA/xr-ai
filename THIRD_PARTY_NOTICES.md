@@ -93,7 +93,7 @@ optional execution providers require their own review.
 ### NeMo dependency security refresh
 
 The STT, Magpie TTS, and speaker STT environments use unmodified upstream NeMo
-3.1 source at `dec3f0d39d869193c00b49a198fe13613be914dc` (Apache-2.0),
+3.1.0 from PyPI (Apache-2.0),
 Hydra 1.3.8 (MIT), Lightning 2.6.6 (Apache-2.0), and fsspec 2026.7.0
 (BSD-3-Clause). NeMo supports these Hydra and Lightning versions without
 compatibility overrides. The umbrella Lightning package uses upstream commit

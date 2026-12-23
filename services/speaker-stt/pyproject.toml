@@ -36,7 +36,7 @@ speaker_stt = "speaker_stt.__main__:_run"
 [tool.uv]
 environments = ["sys_platform == 'linux'"]
 
-# Match the pinned NeMo revision's CUDA 13 installation profile.
+# Match NeMo 3.1's CUDA 13 installation profile.
 [[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
@@ -45,8 +45,6 @@ explicit = true
 [tool.uv.sources]
 xr-ai-service-config = { path = "../../utils/xr-ai-service-config", editable = true }
 torch = { index = "pytorch-cu132" }
-# Commit archives keep dependency index policy with the consuming service.
-nemo-toolkit = { url = "https://github.com/NVIDIA-NeMo/Speech/archive/dec3f0d39d869193c00b49a198fe13613be914dc.tar.gz" }
 lightning = { git = "https://github.com/Lightning-AI/pytorch-lightning", rev = "771017e4f39b314b49abd4a1d65905c74268d248" }
 # Exact runtime artifact required by the pinned Speech revision. This keeps
 # the new inference environment isolated without changing the global cutoff.
