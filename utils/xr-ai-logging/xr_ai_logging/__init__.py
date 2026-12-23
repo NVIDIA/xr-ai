@@ -60,6 +60,8 @@ _DEFAULT_LOG_ROOT = Path("/tmp")
 _NOISY_LOGGERS: tuple[tuple[str, int], ...] = (
     ("httpx",                      logging.WARNING),
     ("httpcore",                   logging.WARNING),
+    # WebSocket handshake debug records can include room tokens.
+    ("websockets",                 logging.WARNING),
     ("urllib3",                    logging.WARNING),
     ("asyncio",                    logging.WARNING),
     ("mcp.server.lowlevel.server", logging.WARNING),

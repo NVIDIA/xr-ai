@@ -173,30 +173,25 @@ setups:
   software rasterizer and the `VK_KHR_external_semaphore_fd` and
   `VK_KHR_external_fence_fd` device extensions CloudXR Runtime requires are
   unavailable. This sample needs bare-metal Linux.
-- **NAT networking (the WSL default) limits the stack to a browser on the
-  same Windows machine.** The WSL `eth0` address is on a host-internal
-  virtual subnet that other devices on the LAN cannot reach, and Windows'
-  NAT port forwarding (`netsh portproxy`) is TCP-only, so external clients
-  (headset, phone) have no WebRTC media path into a NAT-mode WSL VM.
-  Reaching them would require mirrored networking (untested with this stack,
-  and subject to the port-8000 collision below).
-- **For that same-machine browser under NAT, localhost forwarding is TCP
-  only**: signaling works via `localhost` but WebRTC media silently fails.
-  Open the web client at the WSL distribution's `eth0` address instead (note
-  it can change across reboots). Microphone capture needs a secure context.
-  Prefer the hub's default HTTPS web server (`https://<eth0-ip>:8080`): an HTTPS
-  origin is a secure context once you trust the hub's development root CA
-  (download it from `https://<eth0-ip>:8080/cert`, or copy
-  `~/.local/share/xr-ai/root-ca.crt` out of the WSL filesystem via
-  `\\wsl$\`, then install it into the Windows certificate store) or click through
-  the browser warning. On a plain-HTTP path (the legacy token server, or
-  `web_server_tls: false`), the report's verified workaround is
-  whitelisting the exact origin in
+- **WSL NAT supports browsers on the same Windows host.** The WSL `eth0` address
+  belongs to a private subnet other LAN devices cannot reach, and Windows' NAT
+  port forwarding (`netsh portproxy`) is TCP-only. A headset or phone has no
+  WebRTC media path into a NAT-mode WSL VM. Reaching those clients requires
+  mirrored networking, which has not been validated with this stack.
+- **For that same-machine browser under NAT, localhost forwarding is TCP only**:
+  signaling works via `localhost` but WebRTC media silently fails. For a browser
+  on Windows, use automatic LiveKit startup or a
+  {ref}`configured LiveKit server <configured-livekit-server>` with a token
+  issuer. Open the web client at the WSL distribution's `eth0` address, which
+  may change across reboots. Microphone capture needs a secure context. Prefer
+  the web frontend at `https://<eth0-ip>:8080`. The HTTPS origin is secure once
+  you trust the development root CA (download it from
+  `https://<eth0-ip>:8080/cert`, or copy `~/.local/share/xr-ai/root-ca.crt` out
+  of the WSL filesystem via `\\wsl$\`, then install it into the Windows
+  certificate store). For HTTP with `development_tls: false`, the report's
+  workaround is whitelisting the exact origin in
   `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; the HTTPS route
   was not exercised in the report.
-- **Mirrored networking collides with the token server**: Windows' IP Helper
-  service occupies port 8000. Refer to the `token_server_port` note in
-  `services/device-io-hub/device_io_hub.yaml`.
 
 ## Running on other GPUs
 

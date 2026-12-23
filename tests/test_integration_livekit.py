@@ -11,8 +11,8 @@ the marker entirely.
 
 The suite exercises :class:`LiveKitDocker` end-to-end, verifies that
 ``RoomClient.connect()`` reaches the ``CONN_CONNECTED`` state, and runs a
-fresh LiveKit Python process through DeviceIOHub's generated TLS chain and WSS
-proxy. That final path executes LiveKit's native Rust TLS verifier.
+fresh LiveKit Python process through the standalone service's development TLS
+chain. That final path executes LiveKit's native Rust TLS verifier.
 """
 from __future__ import annotations
 
@@ -31,12 +31,12 @@ from livekit import rtc
 
 from _helpers_subprocess import pick_free_port, pick_free_udp_port
 from device_io_hub.ipc                       import ConnectorEndpoint
-from device_io_hub.transport.livekit         import _docker as _docker_mod
-from device_io_hub.transport.livekit         import _tls as _tls_mod
-from device_io_hub.transport.livekit._docker import LiveKitDocker
+from livekit_server import _docker as _docker_mod
+from xr_ai_dev_tls import _certificates as _tls_mod
+from livekit_server._docker import LiveKitDocker, StartupError
+from livekit_server._https import LiveKitEndpoint
+from livekit_server.config import LiveKitServerConfig
 from device_io_hub.transport.livekit._room_client import RoomClient
-from device_io_hub.transport.livekit._token import make_client_token
-from device_io_hub.transport.livekit._web_server import WebServer
 from device_io_hub.transport.livekit.config       import LiveKitConnectorConfig
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
@@ -89,20 +89,26 @@ def _container_running(name: str) -> bool:
     return name in out.decode().split()
 
 
-def _build_cfg() -> LiveKitConnectorConfig:
+def _build_cfg() -> tuple[LiveKitServerConfig, LiveKitConnectorConfig]:
     """Build a config bound to free ports and a unique room name."""
     lk_ws  = pick_free_port(7880)
     lk_tcp = pick_free_port(7881)
     lk_udp = pick_free_udp_port()
-    return LiveKitConnectorConfig(
+    server = LiveKitServerConfig(
         api_key="devkey",
         api_secret="devsecret-xr-livekit-prototype-2026",
         lk_port_ws=lk_ws,
         lk_port_tcp=lk_tcp,
         lk_port_udp=lk_udp,
-        lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
+        https_port=pick_free_port(),
         room_name=f"xr-test-{uuid.uuid4().hex[:8]}",
     )
+    connector = LiveKitConnectorConfig(
+        lk_token_url=f"http://127.0.0.1:{server.https_port}/token",
+        lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
+        room_name=server.room_name,
+    )
+    return server, connector
 
 
 # ── module setup ─────────────────────────────────────────────────────────────
@@ -150,7 +156,7 @@ async def test_livekit_docker_lifecycle(monkeypatch):
     """
     name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
     monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
-    cfg = _build_cfg()
+    cfg, _ = _build_cfg()
     docker = LiveKitDocker(cfg)
 
     await docker.start()
@@ -169,34 +175,50 @@ async def test_livekit_docker_lifecycle(monkeypatch):
         f"container {name!r} still listed by docker ps after stop"
     )
 
-
-# ── room-client test (shares a docker container via fixture) ─────────────────
-
-
-@pytest.fixture(scope="module")
-async def live_docker() -> AsyncIterator[LiveKitConnectorConfig]:
-    """Module-scoped LiveKit container shared across room-client tests.
-
-    monkeypatch is function-scoped, so swap the module constant directly.
-    """
+async def test_startup_collision_leaves_running_livekit_untouched(monkeypatch):
     name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
-    cfg  = _build_cfg()
-    orig = _docker_mod._CONTAINER_NAME
-    _docker_mod._CONTAINER_NAME = name
-    docker = LiveKitDocker(cfg)
-    await docker.start()
+    monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
+    server, _ = _build_cfg()
+    running = LiveKitDocker(server)
+    await running.start()
     try:
-        yield cfg
+        for config, error in ((server, "signaling port.*in use"), (_build_cfg()[0], "failed to start")):
+            competing = LiveKitDocker(config)
+            try:
+                with pytest.raises(StartupError, match=error):
+                    await competing.start()
+            finally:
+                await competing.stop()
+            assert _container_running(name)
+            assert await _wait_port_open(server.lk_port_ws, _PORT_OPEN_WAIT)
     finally:
-        await docker.stop()
-        _docker_mod._CONTAINER_NAME = orig
+        await running.stop()
+
+
+# ── room-client tests ────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+async def live_docker(monkeypatch) -> AsyncIterator[tuple[LiveKitServerConfig, LiveKitConnectorConfig]]:
+    """Run the token issuer on the room client's event loop."""
+    name = f"xr-ai-livekit-test-{uuid.uuid4().hex[:10]}"
+    server, cfg = _build_cfg()
+    monkeypatch.setattr(_docker_mod, "_CONTAINER_NAME", name)
+    docker = LiveKitDocker(server)
+    issuer = LiveKitEndpoint(server)
+    try:
+        await docker.start()
+        await issuer.start()
+        yield server, cfg
+    finally:
+        await asyncio.gather(issuer.stop(), docker.stop())
 
 
 async def test_room_client_connect(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: tuple[LiveKitServerConfig, LiveKitConnectorConfig],
     make_connector,
 ):
-    cfg = replace(live_docker, identity=f"test-{uuid.uuid4().hex[:6]}")
+    _, cfg = live_docker
     ep: ConnectorEndpoint = make_connector()
     client = RoomClient(cfg, ep)
 
@@ -214,7 +236,7 @@ async def test_room_client_connect(
 
 
 async def test_livekit_rust_tls_accepts_generated_leaf(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: tuple[LiveKitServerConfig, LiveKitConnectorConfig],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ):
@@ -225,39 +247,39 @@ async def test_livekit_rust_tls_accepts_generated_leaf(
     monkeypatch.setattr(_tls_mod, "_CERT_FILE", tmp_path / "web-server.crt")
     monkeypatch.setattr(_tls_mod, "_KEY_FILE", tmp_path / "web-server.key")
     monkeypatch.setattr(_tls_mod, "_local_ipv4_addrs", lambda: {"127.0.0.1"})
-    port = pick_free_port(8080)
-    cfg = replace(
-        live_docker,
-        web_server_host="127.0.0.1",
-        web_server_port=port,
-        web_server_tls=True,
-    )
-    token = make_client_token(cfg, identity=f"rust-tls-{uuid.uuid4().hex[:6]}", ttl=None)
-    web_server = WebServer(cfg)
+    server, _ = live_docker
+    port = pick_free_port(7883)
+    cert, key, _ = _tls_mod.ensure_development_certificates()
+    web_server = LiveKitEndpoint(replace(
+        server,
+        https_host="127.0.0.1",
+        https_port=port,
+        cert_file=cert,
+        key_file=key,
+    ))
     await web_server.start()
     try:
         # A subprocess ensures SSL_CERT_FILE is set before the LiveKit FFI
         # initializes its rustls root store.
         script = """
 import asyncio
+import json
 import ssl
 import sys
 import urllib.request
-from pathlib import Path
 from livekit import rtc
 
 async def main():
     endpoint = sys.argv[1]
-    root_path = sys.argv[3]
+    root_path = sys.argv[2]
     context = ssl.create_default_context(cafile=root_path)
-    with urllib.request.urlopen(f"https://{endpoint}/cert", context=context) as response:
-        cert = response.read()
-    assert cert == Path(root_path).read_bytes()
-    assert cert != Path(sys.argv[4]).read_bytes()
-    assert b"PRIVATE KEY" not in cert
-
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+    )
+    with opener.open(f"https://{endpoint}/token?identity={sys.argv[3]}", timeout=5) as response:
+        token = json.load(response)["token"]
     room = rtc.Room()
-    await room.connect(f"wss://{endpoint}", sys.argv[2])
+    await room.connect(f"wss://{endpoint}", token)
     assert room.connection_state == rtc.ConnectionState.CONN_CONNECTED
     await room.disconnect()
 
@@ -272,9 +294,8 @@ asyncio.run(main())
                 "-c",
                 script,
                 f"localhost:{port}",
-                token,
                 str(_tls_mod._ROOT_CERT_FILE),
-                str(_tls_mod._CERT_FILE),
+                f"rust-tls-{uuid.uuid4().hex[:6]}",
             ],
             capture_output=True,
             text=True,

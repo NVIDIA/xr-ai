@@ -72,12 +72,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Connection settings ────────────────────────────────────────────────────
 
-    var host by mutableStateOf("192.168.1.100")
-    var port by mutableStateOf("8080")
+    var liveKitURL by mutableStateOf("wss://192.168.1.100:8080")
+    var hubURL by mutableStateOf("https://192.168.1.100:8080")
     /** Pre-signed JWT token (alternative to tokenServerURL). */
     var tokenInput by mutableStateOf("")
-    /** Token server URL. Defaults to https://<host>:<port>/token when blank. */
-    var tokenServerURL by mutableStateOf("")
+    /** Client token issuer URL. Required when no JWT is supplied. */
+    var tokenServerURL by mutableStateOf("https://192.168.1.100:8080/token")
     var identity by mutableStateOf("android-client")
 
     // ── Camera settings ────────────────────────────────────────────────────────
@@ -156,7 +156,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var syntheticJob: Job? = null
     private var imageCaptureHandler: (suspend (ImageCaptureRequest) -> CapturedImage)? = null
 
+    fun reportError(message: String) {
+        lastError = message
+    }
+
     // ── Connect / disconnect ──────────────────────────────────────────────────
+
+    internal fun connectionConfig(): LiveKitConfig = LiveKitConfig(
+        liveKitURL = liveKitURL.trim(),
+        token = tokenInput.trim().ifEmpty { null },
+        tokenURL = tokenServerURL.trim().ifEmpty { null },
+    )
 
     fun connect() {
         if (isConnecting || connectionState != ConnectionState.DISCONNECTED) return
@@ -166,21 +176,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             receivedMessages.clear()
 
             try {
-                val portNumber = port.toIntOrNull() ?: 8080
-                val trimmedToken = tokenInput.trim()
-                val resolvedTokenURL = tokenServerURL.trim().ifEmpty {
-                    "https://$host:$portNumber/token"
-                }
-
-                val lkConfig = LiveKitConfig(
-                    host = host,
-                    port = portNumber,
-                    token = trimmedToken.ifEmpty { null },
-                    tokenURL = resolvedTokenURL,
-                )
-
                 val newSession = StreamSession(
-                    BackendConfiguration.LiveKit(lkConfig),
+                    BackendConfiguration.LiveKit(connectionConfig()),
                     getApplication(),
                 )
 

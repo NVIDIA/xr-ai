@@ -15,9 +15,6 @@ dependencies = [
     "pydantic>=2.14.4",
     # CVE-2026-104874: fixed C-extension items-view reference leak.
     "multidict>=6.9.1",
-    # Security floors for LiveKit's JWT and HTTP dependencies.
-    "pyjwt>=2.15.1",
-    "urllib3>=2.8.0",
     # Agent-SDK (IPC types, codec, SHM, ProcessorEndpoint)
     "xr-ai-hub-client",
     # Shared loguru setup (setup_logging + stdlib InterceptHandler)
@@ -26,18 +23,16 @@ dependencies = [
     "pyzmq>=27.0",
     # LiveKit transport
     "livekit>=1.1.16",
-    "livekit-api>=1.0",
-    # Token server
+    # Web page and HTTPS token client
     "fastapi>=0.111",
     "uvicorn[standard]>=0.29",
     "httpx>=0.27",
-    "websockets>=12.0",
     # Media processing
     "numpy>=1.24",
     # Config file
     "pyyaml>=6.0",
     # TLS certificate generation
-    "cryptography>=42.0",
+    "xr-ai-dev-tls",
     # NVENC video recording (opt-in at runtime via video_recording.enabled in YAML)
     "PyNvVideoCodec>=2.2",
 ]
@@ -49,6 +44,7 @@ device_io_capture_render = "device_io_hub.capture._render_cli:run"
 
 [tool.uv.sources]
 xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
+xr-ai-dev-tls = { path = "../../utils/xr-ai-dev-tls", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 
 [tool.hatch.build.targets.wheel]

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Used when livekit_server runs without --config, as the stock samples do.
+# The sample launcher supplies development TLS for this loopback listener.
+# To change a setting, copy this file and set livekit.config in the sample's
+# services.toml, or pass the copy to livekit_server with --config.
+https_host: 127.0.0.1
+room_name: xr-room

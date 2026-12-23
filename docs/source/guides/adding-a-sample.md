@@ -184,14 +184,16 @@ How to run (from agent-samples/<name>/):
     uv --config-file ../../uv.toml sync
     uv --config-file ../../uv.toml run <snake_name>
 """
+import argparse
 from pathlib import Path
 
-from xr_ai_launcher import Process, run_stack
+from xr_ai_launcher import Process, configure_sample_services, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
 
 PROCESSES = [
+    Process("livekit", "../../services/livekit-server", "livekit_server"),
     Process(
         "hub",
         "../../services/device-io-hub",
@@ -204,17 +206,30 @@ PROCESSES = [
         "<snake_name>_worker",
         config="yaml/<snake_name>_worker.yaml",
     ),
+    Process("web-frontend", "../../services/web-frontend", "web_frontend"),
 ]
 
 
 def run() -> None:
+    parser = argparse.ArgumentParser()
+    parser.parse_args()
     setup_logging("orchestrator", namespace="<kebab-name>")
-    run_stack(PROCESSES, _BASE)
+    run_stack(configure_sample_services(PROCESSES, _BASE), _BASE)
 
 
 if __name__ == "__main__":
     run()
 ```
+
+The orchestrator declares LiveKit before the hub and the web frontend last. Both
+services use their defaults when their process declaration omits a YAML path.
+Keep the process names `livekit` and `web-frontend`, which name their tables in
+`services.toml`. Use {ref}`sample-service-configuration` for deployment
+overrides.
+
+Copy the hub YAML from a stock sample and keep `enable_web_server: false`. For a
+CloudXR browser sample, use frontend YAML that declares the CloudXR WebSocket
+route and browser defaults.
 
 ## Raw-IPC worker `<snake_name>_worker/__main__.py`
 

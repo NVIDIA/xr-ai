@@ -27,6 +27,7 @@ from loguru import logger
 from xr_ai_hub._image_capture import _CAPTURE_REJECTION_MIME_TYPE
 from xr_ai_hub._types import ImageCaptureData
 
+from device_io_hub._errors import StartupError
 from device_io_hub.ipc import (
     AudioChunk,
     ConnectorEndpoint,
@@ -37,7 +38,7 @@ from device_io_hub.ipc import (
 )
 
 from ._byte_stream import ByteStreamReadLimits, read_byte_stream
-from ._token import make_client_token
+from ._token import request_room_token
 from .config import (
     _DEFAULT_RETURN_AUDIO_MAX_BUFFER_S,
     LiveKitConnectorConfig,
@@ -313,6 +314,7 @@ class RoomClient:
         self._participant_sessions: dict[str, str] = {}
         self._accepting_files = False
         self._stop = asyncio.Event()
+        self._disconnect_reason: int | None = None
         # Per-participant return audio: pid → (AudioSource, LocalTrackPublication, ReturnPipe).
         # Lazy-published on first send_return_audio for a pid; subscribe permissions
         # restrict each track so only the target participant can hear it.
@@ -323,6 +325,13 @@ class RoomClient:
         self._room.register_byte_stream_handler(_FILE_STREAM_TOPIC, self._on_file_stream)
 
         # ── room event handlers ───────────────────────────────────────────────
+
+        @self._room.on("disconnected")
+        def _on_disconnected(reason: int) -> None:
+            if not self._stop.is_set():
+                self._disconnect_reason = reason
+                self._accepting_files = False
+                self._stop.set()
 
         @self._room.on("participant_connected")
         def _on_joined(participant: rtc.RemoteParticipant) -> None:
@@ -417,17 +426,21 @@ class RoomClient:
 
     async def connect(self) -> None:
         self._accepting_files = False
-        await self._room.connect(
-            self._cfg.lk_internal_url,
-            make_client_token(self._cfg, identity=self._cfg.identity),
-            options=rtc.RoomOptions(
-                auto_subscribe=True,
-                connect_timeout=15.0,
-                data_stream=rtc.DataStreamOptions(
-                    max_payload_byte_length=self._cfg.incoming_file_max_bytes,
-                ),
+        token = await request_room_token(self._cfg)
+        options = rtc.RoomOptions(
+            auto_subscribe=True,
+            connect_timeout=15.0,
+            data_stream=rtc.DataStreamOptions(
+                max_payload_byte_length=self._cfg.incoming_file_max_bytes,
             ),
         )
+        try:
+            await self._room.connect(self._cfg.lk_internal_url, token, options=options)
+        except rtc.ConnectError as exc:
+            raise StartupError(
+                f"Could not connect to LiveKit at {self._cfg.lk_internal_url} (lk_internal_url). "
+                "Check that lk_token_url issues room tokens for this LiveKit server."
+            ) from exc
         logger.info(
             "Room client connected: url={}  room={!r}  identity={!r}",
             self._cfg.lk_internal_url, self._cfg.room_name, self._cfg.identity,
@@ -448,6 +461,7 @@ class RoomClient:
             )
             for participant in participants
         ))
+        self._raise_if_disconnected()
         self._accepting_files = True
         for participant in participants:
             for pub in participant.track_publications.values():
@@ -465,9 +479,26 @@ class RoomClient:
                 track.sid, self._stream_audio(track, identity, track.sid),
             )
 
+    def _raise_if_disconnected(self) -> None:
+        reason = self._disconnect_reason
+        if reason is None:
+            return
+        if reason == rtc.DisconnectReason.DUPLICATE_IDENTITY:
+            raise StartupError(
+                f"LiveKit disconnected the hub because identity {self._cfg.identity!r} "
+                f"was replaced in room {self._cfg.room_name!r}. "
+                "Use a separate room_name for each hub on a shared LiveKit server."
+            )
+        try:
+            reason_name = rtc.DisconnectReason.Name(reason)
+        except ValueError:
+            reason_name = str(reason)
+        raise StartupError(f"LiveKit disconnected the hub from room {self._cfg.room_name!r}: {reason_name}")
+
     async def run(self) -> None:
-        """Wait until stop() is called."""
+        """Wait for shutdown or raise on a terminal LiveKit disconnect."""
         await self._stop.wait()
+        self._raise_if_disconnected()
 
     def stop(self) -> None:
         self._stop.set()
@@ -500,6 +531,7 @@ class RoomClient:
             logger.opt(exception=exc).error("spawned room-client task failed")
 
     async def disconnect(self) -> None:
+        self.stop()
         self._accepting_files = False
         self._participant_sessions.clear()
         file_tasks = list(self._file_tasks)

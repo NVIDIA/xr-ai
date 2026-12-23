@@ -155,15 +155,18 @@ the launcher:
 1. Resolves the project directory and YAML configuration from the sample root (`base`
    — all relative paths in `Process.project` and `Process.config` are resolved
    against it).
-2. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>`
-   in a new process group, so the whole group (`uv` plus its children) can be
-   torn down together rather than leaving orphans.
-3. Waits for the process to create *<f>* (the ready file), recording a DEBUG
+2. Applies `Process.environment` overrides to the spawned child's environment.
+   The launcher omits this field from the `Process` representation to keep
+   credential values out of it.
+3. Spawns `uv run --project <dir> <command> --config <yaml> --ready-file <f>` in
+   a new process group, so the whole group (`uv` plus its children) can be torn
+   down together rather than leaving orphans.
+4. Waits for the process to create *<f>* (the ready file), recording a DEBUG
    progress line every five seconds. It is visible with `XR_AI_VERBOSE` and in
-   the per-run log. Every launched child remains supervised during startup;
-   only a ready `persist` process under `exit_after_ready=True` may exit with
-   status 0. All other exits abort startup.
-4. Once all processes are ready, monitors them: any exit triggers a graceful
+   the per-run log. Every launched child remains supervised during startup; only
+   a ready `persist` process under `exit_after_ready=True` may exit with status
+   0. All other exits abort startup.
+5. Once all processes are ready, monitors them: any exit triggers a graceful
    shutdown of the rest (SIGTERM, escalating to SIGKILL after a timeout).
 
 Each spawned process is responsible for creating its own ready file at the
@@ -177,6 +180,31 @@ orchestrator (e.g. `model-servers`). For a persistent process, this also tells
 a bootstrap that reused an already-running service that it may exit after
 signaling readiness. Without `exit_after_ready=True`, the bootstrap remains
 alive so the launcher can continue monitoring it.
+
+Stock samples declare LiveKit before DeviceIOHub and the web frontend after the
+application processes. Each service reads its own YAML. With the stock LiveKit
+YAML, the launcher checks for a compatible listener on TCP 7880. If the port is
+free, it starts the declared LiveKit process at its position in the stack.
+LiveKit generates signing credentials and serves tokens and signaling on TCP
+7883. The stock sample uses development TLS on that listener.
+
+The launcher prepares shared development TLS and checks the declared frontend
+listener before starting the stack. The frontend serves browser files, the
+public CA and `/connection-config.json`. Its YAML lists HTTP and WebSocket
+routes to LiveKit and, for XR Render's WebRTC profile, CloudXR. DeviceIOHub runs
+with its web listener disabled in the stock stack. Use
+{ref}`sample-service-configuration` to configure or reuse LiveKit and the
+frontend independently.
+
+At shutdown, the launcher stops the LiveKit process it started after the other
+owned processes. A reused server stays running. It must provide signaling on TCP
+7880 and the token endpoint on TCP 7883. With development HTTPS, the launcher
+verifies the server on `127.0.0.1:7883` using the shared development CA before
+starting services. See {ref}`start-livekit-server` for setup.
+
+Only one sample can start its own LiveKit process at a time, with stock or
+custom YAML. A second launcher exits while the first owns the lock. Use
+`sudo fuser -v /tmp/xr-ai-sample-livekit.lock` to identify the holder.
 
 ### The `--ready-file` protocol
 
@@ -295,11 +323,11 @@ signatures, types, defaults, fields, and method behavior are generated in the
 {doc}`Python API reference </reference/python/index>`.
 
 **`xr-ai-launcher`** — process management for the xr-ai stack: the `Process`,
-`Parallel`, and `run_stack` API described above, plus helpers for CloudXR
-environment setup, credential loading, and GPU detection. Intentionally
-based on the standard library and the dependency-free `xr-ai-gpu` utility so
-it can be added to any sample without pulling in the dependency
-chain of the processes it manages.
+`Parallel`, and `run_stack` API described above, `configure_sample_services` for
+a sample's `services.toml`, plus helpers for CloudXR environment setup,
+credential loading, and GPU detection. The launcher depends on the standard
+library and the dependency-free `xr-ai-gpu` utility, keeping the managed
+processes' dependencies in their own environments.
 
 **`xr-ai-logging`** — shared loguru setup for the monorepo. Every process calls
 `setup_logging()` once at startup to get a unified logging stack: a stderr sink

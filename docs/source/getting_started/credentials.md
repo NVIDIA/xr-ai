@@ -13,19 +13,23 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-DeviceIOHub generates a random LiveKit API key and secret at startup when neither
-environment credential is set and both YAML values are missing or blank.
-Shipped hub YAML files leave both fields blank,
-so samples run without credential setup or a LiveKit account. The generated
-pair configures the local LiveKit server and token endpoint and changes on
-each restart. Clients use the connection token supplied by DeviceIOHub.
+A stock sample declares LiveKit as a separate process. LiveKit generates a fresh
+signing key and secret and issues room tokens to DeviceIOHub. The hub uses the
+issuer URL from its own YAML.
 
-For a fixed pair, set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the launch
-environment, or supply `api_key` and `api_secret` in a private
-`device_io_hub.yaml`. If either environment variable is set, both must contain
-non-blank values; the environment pair replaces the YAML pair together. Partial
-pairs fail at startup, and blank environment values do not trigger credential
-generation. Never commit credentials.
+To supply a stable signing pair for a separately started bundled service, set
+`credentials_file` in a private `livekit_server.yaml`. A relative path resolves
+against that YAML. Store `api_key` and `api_secret` in the credentials file. The
+file must be owned by the service user, with owner-only permissions such as
+`0600`. Use at least 32 characters for the secret and keep the file out of Git.
+
+The optional `livekit_server --dev` runs upstream LiveKit in loopback mode for
+signaling diagnostics and uses its built-in `devkey` and `secret`. This mode
+does not start the bundled token issuer. A hub using it needs a separate issuer
+configured via `lk_token_url`.
+
+Clients can fetch room tokens from the bundled issuer or use a pre-issued JWT.
+See {ref}`configured-livekit-server` for issuer settings.
 
 ## Model credentials
 

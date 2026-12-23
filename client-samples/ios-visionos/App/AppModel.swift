@@ -5,7 +5,7 @@ import AVFoundation
 import Foundation
 import Observation
 
-import StreamKit
+@_spi(Sample) import StreamKit
 
 #if os(visionOS)
 import ARKit
@@ -62,15 +62,52 @@ final class AppModel {
 
     // MARK: - Connection settings (persisted across launches via UserDefaults)
 
-    var host: String = AppModel.defaults.string(forKey: Keys.host) ?? "192.168.1.100" {
-        didSet { AppModel.defaults.set(host, forKey: Keys.host) }
+    private static var initialEndpoints: (signaling: String?, issuer: String?) {
+        LegacyHubConnection.endpoints(
+            hubURL: legacyHubURL, savedSignaling: defaults.string(forKey: Keys.liveKitURL),
+            savedIssuer: defaults.string(forKey: Keys.tokenServerURL)
+        )
     }
-    var port: String = AppModel.defaults.string(forKey: Keys.port) ?? "8080" {
-        didSet { AppModel.defaults.set(port, forKey: Keys.port) }
+
+    var liveKitURL: String = AppModel.initialEndpoints.signaling
+        ?? "wss://192.168.1.100:8080" {
+        didSet { AppModel.defaults.set(liveKitURL, forKey: Keys.liveKitURL) }
     }
+    var hubURL: String = AppModel.defaults.string(forKey: Keys.hubURL)
+        ?? AppModel.legacyHubURL?.absoluteString ?? "https://192.168.1.100:8080" {
+        didSet { AppModel.defaults.set(hubURL, forKey: Keys.hubURL) }
+    }
+
+    var hubAddress: URL? {
+        let value = hubURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = Self.parseEndpoint(value), url.scheme == "https",
+              let host = url.host, !host.contains("_"),
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              (1...65535).contains(url.port ?? 443) else { return nil }
+        return url
+    }
+    private var connectionUpgradeComplete = AppModel.defaults.bool(forKey: Keys.connectionUpgradeComplete) {
+        didSet { Self.defaults.set(connectionUpgradeComplete, forKey: Keys.connectionUpgradeComplete) }
+    }
+
+    var connectionUpgradeNotice: String? {
+        switch LegacyHubConnection.notice(
+            legacyHubURL: Self.legacyHubURL, completed: connectionUpgradeComplete,
+            signaling: liveKitURL, issuer: tokenServerURL,
+            hasJWT: !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ) {
+        case .some(.enterEndpoints):
+            return "Your Hub URL was kept. Enter the LiveKit and Token URLs for your deployment. " +
+                "Stock samples use port 8080 for both. You can also paste a JWT in place of the Token URL."
+        case nil:
+            return nil
+        }
+    }
+
     /// Bearer token bypass — intentionally not persisted.
     var token: String = ""
-    var tokenServerURL: String = AppModel.defaults.string(forKey: Keys.tokenServerURL) ?? "" {
+    var tokenServerURL: String = AppModel.initialEndpoints.issuer
+        ?? "https://192.168.1.100:8080/token" {
         didSet { AppModel.defaults.set(tokenServerURL, forKey: Keys.tokenServerURL) }
     }
     var identity: String = AppModel.defaults.string(forKey: Keys.identity) ?? "ios-client" {
@@ -102,9 +139,21 @@ final class AppModel {
 
     private static let defaults = UserDefaults.standard
 
+    private static func parseEndpoint(_ value: String) -> URL? {
+        guard value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        return URL(string: value)
+    }
+
+    private static var legacyHubURL: URL? {
+        LegacyHubConnection.hubURL(
+            host: defaults.string(forKey: "settings.host"), port: defaults.string(forKey: "settings.port")
+        )
+    }
+
     private enum Keys {
-        static let host           = "settings.host"
-        static let port           = "settings.port"
+        static let liveKitURL     = "settings.liveKitURL"
+        static let connectionUpgradeComplete = "settings.liveKitUpgradeComplete"
+        static let hubURL         = "settings.hubURL"
         static let tokenServerURL = "settings.tokenServerURL"
         static let identity       = "settings.identity"
         static let audioMode      = "settings.audioMode"
@@ -235,17 +284,21 @@ final class AppModel {
         }
         receivedMessages.removeAll()
 
-        let portNumber = Int(port) ?? 8080
+        guard let signalingURL = Self.parseEndpoint(liveKitURL.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            lastError = StreamError.invalidLiveKitURL.localizedDescription
+            return
+        }
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedTokenURL = tokenServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedTokenURL = trimmedTokenURL.isEmpty
-            ? URL(string: "https://\(host):\(portNumber)/token")
-            : URL(string: trimmedTokenURL)
+        let issuer = tokenServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let issuerURL = trimmedToken.isEmpty && !issuer.isEmpty ? Self.parseEndpoint(issuer) : nil
+        if trimmedToken.isEmpty && !issuer.isEmpty && issuerURL == nil {
+            lastError = StreamError.invalidTokenURL.localizedDescription
+            return
+        }
         let lkConfig = LiveKitConfig(
-            host: host,
-            port: portNumber,
             token: trimmedToken.isEmpty ? nil : trimmedToken,
-            tokenURL: resolvedTokenURL
+            tokenURL: issuerURL,
+            liveKitURL: signalingURL
         )
 
         let newSession = StreamSession(.liveKit(lkConfig))
@@ -341,6 +394,9 @@ final class AppModel {
 
         do {
             try await newSession.connect(config: SessionConfig(identity: identity))
+            if Self.legacyHubURL != nil, !connectionUpgradeComplete {
+                connectionUpgradeComplete = true
+            }
         } catch {
             lastError = error.localizedDescription
             // Tear down synchronously — don't rely on the delegate callback firing
@@ -689,6 +745,10 @@ final class AppModel {
         isStartingXR = true
         defer { isStartingXR = false }
 
+        guard let host = hubAddress?.host else {
+            lastError = "Enter the Hub URL to connect to CloudXR."
+            return
+        }
         var cxrConfig = CloudXRKit.Config()
         cxrConfig.connectionType = .local(ip: host)
         // Per-eye stream size; the framework default produces 4096² eyes that OOM the server compositor.

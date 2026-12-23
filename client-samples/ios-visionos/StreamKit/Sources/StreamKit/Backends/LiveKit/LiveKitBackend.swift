@@ -154,11 +154,17 @@ public final class LiveKitBackend: NSObject, StreamingBackend, FrameInjectable, 
         try await tearDown(.reconnect)
         let generation = connectionGeneration
 
-        guard !config.host.isEmpty else {
-            throw StreamError.invalidHost(config.host)
+        // Signaling requires WSS, including on loopback.
+        let url: String
+        if let endpoint = config.liveKitURL {
+            guard endpoint.scheme == "wss", let host = endpoint.host, !host.contains("_"),
+                  endpoint.user == nil, endpoint.password == nil, endpoint.query == nil, endpoint.fragment == nil,
+                  (1...65535).contains(endpoint.port ?? 443) else { throw StreamError.invalidLiveKitURL }
+            url = endpoint.absoluteString
+        } else {
+            guard !config.host.isEmpty else { throw StreamError.invalidHost(config.host) }
+            url = "wss://\(config.host):\(config.port)"
         }
-
-        let url = "wss://\(config.host):\(config.port)"
 
         let token: String
         if let t = config.token, !t.isEmpty {
@@ -1216,33 +1222,55 @@ public final class LiveKitBackend: NSObject, StreamingBackend, FrameInjectable, 
 
     // MARK: - Token fetch
 
-    private static func fetchToken(from base: URL, identity: String) async throws -> String {
-        var components = URLComponents(url: base, resolvingAgainstBaseURL: true)
-        var items = components?.queryItems ?? []
+    internal static func tokenRequestURLs(from base: URL, identity: String) throws -> (request: URL, display: URL) {
+        guard base.scheme == "https", let host = base.host, !host.contains("_"),
+              base.user == nil, base.password == nil,
+              base.fragment == nil, (1...65535).contains(base.port ?? 443) else { throw StreamError.invalidTokenURL }
+        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: true) else {
+            throw StreamError.invalidTokenURL
+        }
+        var displayComponents = components
+        displayComponents.query = nil
+        guard let displayURL = displayComponents.url else { throw StreamError.invalidTokenURL }
+
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "identity" }
         items.append(URLQueryItem(name: "identity", value: identity))
-        components?.queryItems = items
+        components.queryItems = items
+        guard let url = components.url else { throw StreamError.invalidTokenURL }
+        return (url, displayURL)
+    }
 
-        guard let url = components?.url else { throw StreamError.tokenFetchFailed(base) }
-
-        // Use a session that accepts self-signed / untrusted certificates.
-        // StreamKit is a developer tool that connects to operator-controlled LAN servers;
-        // NSAllowsArbitraryLoads in Info.plist covers the LiveKit WSS connection, while
-        // this delegate covers the token endpoint (belt-and-suspenders).
-        let session = URLSession(
-            configuration: .ephemeral,
-            delegate: TrustingSessionDelegate(),
-            delegateQueue: nil
-        )
-        let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse,
-              (200 ..< 300).contains(http.statusCode)
-        else { throw StreamError.tokenFetchFailed(url) }
+    private static func fetchToken(from base: URL, identity: String) async throws -> String {
+        let (url, displayURL) = try tokenRequestURLs(from: base, identity: identity)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(from: url)
+        } catch let error as URLError {
+            try Task.checkCancellation()
+            let trustErrors: [URLError.Code] = [
+                .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+            ]
+            let hint = trustErrors.contains(error.code) ? " Check that the issuer certificate is trusted." : ""
+            throw StreamError.tokenFetchFailed(displayURL, detail: "Network error \(error.errorCode)." + hint)
+        } catch {
+            try Task.checkCancellation()
+            throw StreamError.tokenFetchFailed(displayURL)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw StreamError.tokenFetchFailed(displayURL)
+        }
+        guard (200 ..< 300).contains(http.statusCode) else {
+            throw StreamError.tokenFetchFailed(displayURL, detail: "HTTP \(http.statusCode).")
+        }
 
         struct Envelope: Decodable { let token: String }
         if let e = try? JSONDecoder().decode(Envelope.self, from: data) { return e.token }
         if let plain = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !plain.isEmpty { return plain }
-        throw StreamError.tokenFetchFailed(url)
+        throw StreamError.tokenFetchFailed(displayURL)
     }
 }
 
@@ -1440,25 +1468,4 @@ private extension CameraConfig {
         position == .front ? .front : .back
     }
     #endif
-}
-
-// MARK: - TrustingSessionDelegate
-
-/// URLSession delegate that accepts any server certificate. Used only for
-/// the /token fetch — the LiveKit Swift SDK owns its own URLSession, so
-/// the wss handshake to a self-signed cert still requires a trusted
-/// profile on the device.
-private final class TrustingSessionDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
-    func urlSession(
-        _ session: URLSession,
-        didReceive challenge: URLAuthenticationChallenge,
-        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
-    ) {
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-           let trust = challenge.protectionSpace.serverTrust {
-            completionHandler(.useCredential, URLCredential(trust: trust))
-            return
-        }
-        completionHandler(.performDefaultHandling, nil)
-    }
 }

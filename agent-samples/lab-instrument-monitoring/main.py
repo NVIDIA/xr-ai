@@ -12,7 +12,7 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from xr_ai_launcher import Process, read_config_scalar, run_stack
+from xr_ai_launcher import Process, configure_sample_services, read_config_scalar, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
@@ -47,7 +47,7 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help="use hub YAML instead of the sample default (relative to launch directory)")
+                        help="use hub YAML (relative to launch directory)")
     parser.add_argument("--health-port", type=int, metavar="PORT",
                         help="serve stack process health on loopback PORT (1–65535; disabled by default)")
     return parser
@@ -101,7 +101,7 @@ def _materialize_worker_config(
 
 
 def _build_processes(
-    worker_config: Path = _WORKER_CONFIG, *, capture: bool = False, hub_config: Path | None = None
+    worker_config: Path = _WORKER_CONFIG, *, capture: bool = False, hub_config: Path | None = None,
 ) -> list[Process]:
     processes = [
         Process(
@@ -119,6 +119,8 @@ def _build_processes(
     ]
     if capture:
         processes.insert(1, _CAPTURE_PROCESS)
+    processes.insert(0, Process("livekit", "../../services/livekit-server", "livekit_server"))
+    processes.append(Process("web-frontend", "../../services/web-frontend", "web_frontend"))
     return processes
 
 
@@ -131,8 +133,10 @@ def run(argv: Sequence[str] | None = None) -> None:
             Path(directory),
             expose_web_events=args.expose_web_events,
         )
-        run_stack(_build_processes(worker_config, capture=args.session_recording, hub_config=hub_config), _BASE,
-                  health_port=args.health_port)
+        processes = _build_processes(
+            worker_config, capture=args.session_recording, hub_config=hub_config,
+        )
+        run_stack(configure_sample_services(processes, _BASE), _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":

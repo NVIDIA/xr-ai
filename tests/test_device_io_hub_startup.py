@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from multiprocessing.shared_memory import SharedMemory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -13,7 +14,11 @@ import device_io_hub.__main__ as hub_main
 import pytest
 from device_io_hub._errors import StartupError
 from device_io_hub.ipc._connector import _ConnectorRegistrationError
+from device_io_hub.transport.livekit import _room_client
 from device_io_hub.transport.livekit import connector as connector_module
+from device_io_hub.transport.livekit._room_client import RoomClient
+from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit import rtc
 
 
 @pytest.mark.asyncio
@@ -34,8 +39,6 @@ async def test_registration_failure_never_creates_ready_file(main_runtime):
 def livekit_connector(hub, make_connector, monkeypatch):
     connector = connector_module.LiveKitConnector.__new__(connector_module.LiveKitConnector)
     connector._cfg = SimpleNamespace(room_name="test")
-    connector._docker = SimpleNamespace(start=AsyncMock(), stop=AsyncMock())
-    connector._token = SimpleNamespace(start=AsyncMock(), stop=AsyncMock())
     connector._web = SimpleNamespace(start=AsyncMock(), stop=AsyncMock())
     connector._ep = make_connector()
     connector._room_connect_started = False
@@ -48,7 +51,134 @@ def livekit_connector(hub, make_connector, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["docker", "token", "web", "register", "connect", "cancel-connect"])
+@pytest.mark.parametrize("connect_fails", [False, True])
+async def test_connector_releases_room_and_ipc(
+    livekit_connector, monkeypatch, connect_fails,
+):
+    monkeypatch.setattr(connector_module, "ConnectorEndpoint", lambda **_: livekit_connector._ep)
+    room = livekit_connector._room_client
+    monkeypatch.setattr(connector_module, "RoomClient", lambda *_: room)
+    cfg = LiveKitConnectorConfig(
+        lk_internal_url="ws://livekit.example:7880",
+    )
+    connector = connector_module.LiveKitConnector(cfg)
+
+    if connect_fails:
+        room.connect.side_effect = RuntimeError("room connection failed")
+        with pytest.raises(RuntimeError, match="room connection failed"):
+            await connector.start()
+    else:
+        await connector.start()
+        await connector.stop()
+
+    room.connect.assert_awaited_once()
+    room.disconnect.assert_awaited_once()
+    assert connector._ep._ring is None
+
+
+async def test_connector_starts_a_single_public_listener(livekit_connector, monkeypatch):
+    from device_io_hub.transport.livekit import _web_server
+
+    monkeypatch.setattr(connector_module, "ConnectorEndpoint", lambda **_: livekit_connector._ep)
+    monkeypatch.setattr(connector_module, "RoomClient", lambda *_: livekit_connector._room_client)
+    configurations = []
+
+    class Listener:
+        def __init__(self, config):
+            configurations.append((config.host, config.port))
+            self.started = False
+            self.should_exit = False
+
+        async def serve(self):
+            self.started = True
+            while not self.should_exit:
+                await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(_web_server.uvicorn, "Server", Listener)
+    cfg = LiveKitConnectorConfig(
+        enable_web_server=True, web_server_host="127.0.0.1", web_server_port=8123, web_server_tls=False,
+    )
+    connector = connector_module.LiveKitConnector(cfg)
+    try:
+        await connector.start()
+        assert configurations == [("127.0.0.1", 8123)]
+        assert not hasattr(connector_module, "TokenServer")
+    finally:
+        await connector.stop()
+
+
+@pytest.fixture
+async def room_client(monkeypatch):
+    monkeypatch.setattr(_room_client, "request_room_token", AsyncMock(return_value="signed-token"))
+    return RoomClient(
+        LiveKitConnectorConfig(
+            room_name="team-room",
+            lk_internal_url="ws://livekit.example:7880",
+        ),
+        Mock(),
+    )
+
+
+async def test_livekit_connect_failure_explains_signaling_and_issuer(room_client, monkeypatch):
+    error = rtc.ConnectError("connection refused")
+    monkeypatch.setattr(room_client._room, "connect", AsyncMock(side_effect=error))
+    with pytest.raises(StartupError, match="livekit.example:7880.*lk_token_url") as caught:
+        await room_client.connect()
+    assert caught.value.__cause__ is error
+    _room_client.request_room_token.assert_awaited_once_with(room_client._cfg)
+
+
+async def test_disconnect_during_room_connect_aborts_startup(room_client, monkeypatch):
+    async def connect(*_args, **_kwargs):
+        room_client._room.emit("disconnected", rtc.DisconnectReason.SERVER_SHUTDOWN)
+
+    monkeypatch.setattr(room_client._room, "connect", connect)
+    with pytest.raises(StartupError, match="team-room.*SERVER_SHUTDOWN"):
+        await room_client.connect()
+
+
+async def test_room_eviction_propagates_and_stops_ipc(livekit_connector, room_client):
+    connector = livekit_connector
+    connector._room_client = room_client
+    ipc_started = asyncio.Event()
+    ipc_stopped = asyncio.Event()
+
+    async def run_ipc():
+        ipc_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ipc_stopped.set()
+
+    connector._ep = SimpleNamespace(run=run_ipc)
+    task = asyncio.create_task(connector.run())
+    try:
+        await asyncio.wait_for(ipc_started.wait(), timeout=1.0)
+        room_client._room.emit("reconnecting")
+        await asyncio.sleep(0)
+        assert not task.done()
+
+        room_client._room.emit("disconnected", rtc.DisconnectReason.DUPLICATE_IDENTITY)
+        with pytest.raises(StartupError, match="separate room_name"):
+            await asyncio.wait_for(task, timeout=1.0)
+        assert ipc_stopped.is_set()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_intentional_room_disconnect_exits_cleanly(room_client, monkeypatch):
+    async def disconnect():
+        room_client._room.emit("disconnected", rtc.DisconnectReason.CLIENT_INITIATED)
+
+    monkeypatch.setattr(room_client._room, "disconnect", disconnect)
+
+    await room_client.disconnect()
+    await asyncio.wait_for(room_client.run(), timeout=1.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["web", "register", "connect", "cancel-connect"])
 async def test_connector_start_failure_cleans_up_all_resources(livekit_connector, monkeypatch, stage):
     connector = livekit_connector
     endpoint = connector._ep
@@ -69,8 +199,6 @@ async def test_connector_start_failure_cleans_up_all_resources(livekit_connector
         assert str(caught.value).startswith("\n" + "━" * 56 + "\n")
     else:
         assert caught.value is failure
-    connector._docker.stop.assert_awaited_once()
-    connector._token.stop.assert_awaited_once()
     connector._web.stop.assert_awaited_once()
     if "connect" in stage:
         connector._room_client.disconnect.assert_awaited_once()
@@ -86,7 +214,7 @@ async def test_connector_start_failure_cleans_up_all_resources(livekit_connector
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("disconnect_error", [None, RuntimeError, asyncio.CancelledError])
-async def test_docker_shutdown_waits_for_room_disconnect(livekit_connector, disconnect_error):
+async def test_connector_disconnects_room_before_stopping_web_servers(livekit_connector, disconnect_error):
     connector = livekit_connector
     disconnect_started = asyncio.Event()
     release_disconnect = asyncio.Event()
@@ -102,18 +230,13 @@ async def test_docker_shutdown_waits_for_room_disconnect(livekit_connector, disc
 
     connector._room_client.disconnect.side_effect = disconnect
     connector._web.stop.side_effect = lambda: events.append("web-stop")
-    connector._token.stop.side_effect = lambda: events.append("token-stop")
-    connector._docker.stop.side_effect = lambda: events.append("docker-stop")
     await connector.start()
     stopping = asyncio.create_task(connector.stop())
     try:
         await asyncio.wait_for(disconnect_started.wait(), timeout=1)
-        # Let a prematurely scheduled Docker task run while disconnect is blocked.
         await asyncio.sleep(0)
         connector._room_client.stop.assert_called_once()
-        connector._docker.stop.assert_not_awaited()
         connector._web.stop.assert_not_awaited()
-        connector._token.stop.assert_not_awaited()
         release_disconnect.set()
         if disconnect_error is None:
             await asyncio.wait_for(stopping, timeout=1)
@@ -124,7 +247,7 @@ async def test_docker_shutdown_waits_for_room_disconnect(livekit_connector, disc
         release_disconnect.set()
         await asyncio.gather(stopping, return_exceptions=True)
 
-    assert events == ["disconnect-start", "disconnect-finished", "web-stop", "token-stop", "docker-stop"]
+    assert events == ["disconnect-start", "disconnect-finished", "web-stop"]
     assert not connector._room_connect_started
     assert connector._ep._push.closed and connector._ep._sub.closed
 
@@ -132,7 +255,7 @@ async def test_docker_shutdown_waits_for_room_disconnect(livekit_connector, disc
 @pytest.mark.asyncio
 @pytest.mark.parametrize("startup_fails", [True, False])
 @pytest.mark.parametrize(
-    "cleanup_step", ["disconnect", "endpoint-stop", "room-stop", "endpoint-close", "web", "token", "docker"],
+    "cleanup_step", ["disconnect", "endpoint-stop", "room-stop", "endpoint-close", "web"],
 )
 async def test_cleanup_failure_does_not_skip_later_steps(
     livekit_connector, monkeypatch, startup_fails, cleanup_step,
@@ -151,8 +274,6 @@ async def test_cleanup_failure_does_not_skip_later_steps(
         "room-stop": connector._room_client.stop,
         "endpoint-close": endpoint_close,
         "web": connector._web.stop,
-        "token": connector._token.stop,
-        "docker": connector._docker.stop,
     }[cleanup_step]
     operation.side_effect = cleanup_error
     try:
@@ -172,8 +293,6 @@ async def test_cleanup_failure_does_not_skip_later_steps(
         connector._room_client.stop.assert_called_once()
         connector._room_client.disconnect.assert_awaited_once()
         connector._web.stop.assert_awaited_once()
-        connector._token.stop.assert_awaited_once()
-        connector._docker.stop.assert_awaited_once()
         if cleanup_step != "endpoint-close":
             assert endpoint._ring is None
             assert endpoint._push.closed
@@ -217,13 +336,13 @@ def main_runtime(monkeypatch, tmp_path):
         hub_file_sub_addr="ipc://unused-file-out",
         incoming_file_ipc_hwm=2, incoming_file_max_bytes=16 * 1024 * 1024,
         video_recording={}, web_server_tls=False, enable_web_server=False,
-        lk_port_ws=7880, room_name="test",
+        room_name="test",
+        lk_internal_url="ws://livekit.example:7880",
     )
     monkeypatch.setattr(hub_main, "setup_logging", lambda _name: None)
     monkeypatch.setattr(hub_main, "load_config", lambda: config)
     monkeypatch.setattr(hub_main, "HubEndpoint", lambda **_kwargs: hub)
     monkeypatch.setattr(hub_main, "LiveKitConnector", lambda _cfg: connector)
-    monkeypatch.setattr(hub_main, "make_client_token", Mock(return_value="test-token"))
     monkeypatch.setattr(hub_main, "_recorder", None)
     return SimpleNamespace(
         hub=hub, connector=connector, config=config, hub_started=hub_started,
@@ -231,21 +350,42 @@ def main_runtime(monkeypatch, tmp_path):
     )
 
 
+def test_hub_cli_reports_invalid_livekit_issuer(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "device_io_hub.yaml").write_text("lk_token_url: http://remote.example/token\n")
+    monkeypatch.setattr(sys, "argv", ["device_io_hub"])
+    monkeypatch.setattr(hub_main, "setup_logging", Mock())
+    monkeypatch.setattr(hub_main, "acquire_instance_lock", Mock())
+    with pytest.raises(SystemExit) as caught:
+        hub_main.run()
+    assert caught.value.code == 1
+    reported = capsys.readouterr().err
+    assert "lk_token_url" in reported
+    assert "Traceback" not in reported
+
+
+def test_cli_exits_unsuccessfully_on_unexpected_connector_failure(main_runtime, monkeypatch):
+    main_runtime.connector.run.side_effect = StartupError("LiveKit disconnected the hub")
+    monkeypatch.setattr(hub_main, "acquire_instance_lock", Mock())
+
+    with pytest.raises(SystemExit) as caught:
+        hub_main.run()
+
+    assert caught.value.code == 1
+    main_runtime.connector.stop.assert_awaited_once()
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["token", "recorder"])
 @pytest.mark.parametrize("cleanup_failure", [None, "hub", "connector"])
 async def test_failure_after_connector_start_cleans_up_before_ready(
-    main_runtime, monkeypatch, stage, cleanup_failure,
+    main_runtime, cleanup_failure,
 ):
     runtime = main_runtime
     if cleanup_failure == "hub":
         runtime.hub.close.side_effect = RuntimeError("hub cleanup failed")
     elif cleanup_failure == "connector":
         runtime.connector.stop.side_effect = RuntimeError("connector cleanup failed")
-    if stage == "token":
-        monkeypatch.setattr(hub_main, "make_client_token", Mock(side_effect=ValueError("bad token")))
-    else:
-        runtime.config.video_recording = {"enabled": True, "chunk_frames": "not-an-integer"}
+    runtime.config.video_recording = {"enabled": True, "chunk_frames": "not-an-integer"}
 
     with pytest.raises(ValueError):
         await asyncio.wait_for(hub_main.main(ready_file=runtime.ready_file), timeout=1.0)
@@ -266,7 +406,8 @@ async def test_cleanup_preserves_failure_without_swallowing_process_exit(
     startup_error = ValueError("startup failed")
     cleanup_error = cleanup_error_type("cleanup interrupted")
     if owner == "main":
-        monkeypatch.setattr(hub_main, "make_client_token", Mock(side_effect=startup_error))
+        main_runtime.config.video_recording = Mock()
+        main_runtime.config.video_recording.get.side_effect = startup_error
         main_runtime.connector.stop.side_effect = cleanup_error
         operation = hub_main.main(ready_file=main_runtime.ready_file)
     else:
@@ -320,8 +461,8 @@ async def test_shutdown_signal_after_ready_exits_cleanly(main_runtime, monkeypat
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("hung_step", ["disconnect", "web", "token"])
-async def test_hung_client_cleanup_still_stops_docker(livekit_connector, monkeypatch, hung_step):
+@pytest.mark.parametrize("hung_step", ["disconnect", "web"])
+async def test_hung_client_cleanup_closes_other_resources(livekit_connector, monkeypatch, hung_step):
     connector = livekit_connector
     monkeypatch.setattr(connector_module, "_CLIENT_CLEANUP_TIMEOUT_S", 0.02)
 
@@ -331,7 +472,6 @@ async def test_hung_client_cleanup_still_stops_docker(livekit_connector, monkeyp
     operation = {
         "disconnect": connector._room_client.disconnect,
         "web": connector._web.stop,
-        "token": connector._token.stop,
     }[hung_step]
     operation.side_effect = hang
     await connector.start()
@@ -339,20 +479,4 @@ async def test_hung_client_cleanup_still_stops_docker(livekit_connector, monkeyp
         await asyncio.wait_for(connector.stop(), timeout=1)
     connector._room_client.disconnect.assert_awaited_once()
     connector._web.stop.assert_awaited_once()
-    connector._token.stop.assert_awaited_once()
-    connector._docker.stop.assert_awaited_once()
     assert connector._ep._push.closed and connector._ep._sub.closed
-
-
-@pytest.mark.asyncio
-async def test_disconnect_failure_survives_docker_failure(livekit_connector):
-    connector = livekit_connector
-    disconnect_error = RuntimeError("disconnect failed")
-    docker_error = RuntimeError("docker stop failed")
-    connector._room_client.disconnect.side_effect = disconnect_error
-    connector._docker.stop.side_effect = docker_error
-    await connector.start()
-    with pytest.raises(RuntimeError) as caught:
-        await connector.stop()
-    assert caught.value is docker_error
-    assert caught.value.__context__ is disconnect_error

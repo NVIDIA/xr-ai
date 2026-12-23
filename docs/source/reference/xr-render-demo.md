@@ -19,18 +19,20 @@ mechanics shared with other samples, refer to
 
 ## Process stack
 
-The orchestrator (`xr_render_demo`, via `xr-ai-launcher`) declares and starts
-only its application processes, serially; each process touches its ready file
-before the next starts. The worker connects to shared model endpoints configured
-in `yaml/models.json`. `run_stack` is fail-fast: any owned process exit terminates
-the application stack. The table includes both application processes and their
-shared model services.
+The orchestrator (`xr_render_demo`, via `xr-ai-launcher`) declares LiveKit,
+DeviceIOHub, the application processes, and the web frontend. Each started
+process touches its ready file before the next starts. The worker connects to
+shared model endpoints configured in `yaml/models.json`. `run_stack` is
+fail-fast: any owned process exit terminates the application stack. The table
+includes both application processes and their shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
-| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy); 7880 (plaintext LiveKit direct-debug path; firewall-restricted) |
+| web frontend | sample | `services/web-frontend/` | `web_frontend` | 8080 (CA, tokens, LiveKit signaling, and page and WebXR signaling for browser profiles) |
+| hub | sample | `services/device-io-hub/` | `device_io_hub` | local IPC |
+| LiveKit | sample or reused | `services/livekit-server/` | `livekit_server` or existing deployment | 7880 (signaling), 7881/TCP and 7882/UDP (WebRTC), 7883 (tokens and secure signaling) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
-| cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
+| cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 49100 (CloudXR Runtime signaling), 47998/UDP ([WebXR media](https://docs.nvidia.com/cloudxr-sdk/latest/requirement/network_setup.html#web-client-ports)); native profiles use the CloudXR native ports |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |
 | tts | reused | `services/pocket-tts/` | `pocket_tts_server` | 8105 |
 | omni | reused | `services/nemotron-omni-llm/` | `nemotron_omni_llm_server` | 8108 (LLM) |
@@ -43,9 +45,11 @@ shared model services.
 Before starting the stack, the orchestrator runs two setup steps:
 
 - **Web vendor bundle** — builds the CloudXR and LiveKit ESM bundle via
-  `client-samples/web-xr-build/build.sh` (skipped if already present;
-  requires `npm`). Built only for WebRTC device profiles; native profiles
-  never serve the web page, so the build (and its npm dependency) is skipped.
+  `client-samples/web-xr-build/build.sh` (skipped if already present; requires
+  `npm`). The sample builds it when it starts the web frontend on a WebRTC
+  device profile. For an independently launched frontend, run
+  `client-samples/web-xr-build/build.sh` first when DeviceIOHub or another
+  service serves the WebXR page.
 - **LOVR binary** — auto-downloads LOVR v0.18.0 AppImage to `deps/lovr/` if
   not present and sets `$LOVR_BIN`. Resolution order: `$LOVR_BIN` env var →
   `lovr_bin:` in `scene/scene_service.yaml` → cached AppImage → fresh download.
@@ -82,9 +86,11 @@ NV_DEVICE_PROFILE=auto-native uv run xr_render_demo
 The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
-static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on the
-hub, so the Apple Vision Pro app's default
-`https://<host>:8080/token` request continues to work.
+static web page and its npm build. The frontend reads
+`yaml/native_frontend.yaml` and provides `/cert` for native clients. For Apple
+Vision Pro, use `wss://<host>:8080` and `https://<host>:8080/token` with stock
+LiveKit startup. For a separate deployment, use the URLs from the
+{ref}`configured LiveKit service <configured-livekit-server>` and its issuer.
 
 ## GPU pinning for the XR side
 
@@ -123,7 +129,7 @@ restart `xr_render_demo` to apply a change.
 | `yaml/xr_render_demo_worker.yaml` | Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
-| `yaml/device_io_hub.yaml` | LiveKit, web and token servers, networking, and video recording |
+| `yaml/device_io_hub.yaml` | LiveKit, web client settings, networking, and video recording |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
 | `yaml/video_memory_service.yaml` | Recorded-query endpoint, output directory, and GPU |
 | `yaml/openxr_service.yaml` | OpenXR endpoint, CloudXR environment, and eval-only simulated pose |
@@ -435,8 +441,10 @@ the highest-leakage failure modes carry explicit contrast examples.
 
 ## XR session lifecycle
 
-CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until
-a streaming client connects. LOVR cannot start before then.
+CloudXR returns `XR_ERROR_FORM_FACTOR_UNAVAILABLE` from `xrGetSystem` until a
+streaming client connects. LOVR cannot start before then. For a client on
+another device, use automatic LiveKit startup or a
+{ref}`LiveKit setup <configured-livekit-server>` with a token issuer.
 
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions

@@ -1,37 +1,23 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Web server — serves the standalone web client and a token endpoint.
-
-Serves:
-  GET  /token           — signed LiveKit JWT; returns {token, url, room}
-  GET  /cert            — development root CA as an installable profile
-  GET  /rtc[/*]/validate — proxied to LiveKit HTTP (token pre-check)
-  WS   /rtc[/*]         — proxied to LiveKit WebSocket signaling
-  GET  /*               — static files from web_client_dir (SPA fallback)
-
-When ``web_server_tls`` is enabled the /token endpoint returns a same-origin
-``wss://<host>:<web_server_port>/rtc`` URL and the /rtc* routes proxy to the
-internal plaintext LiveKit signaling port.
-"""
+"""Serve the web sample, its connection defaults, and the public development CA."""
 from __future__ import annotations
 
 import asyncio
 import pathlib
 
-import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from xr_ai_dev_tls import (
+    ensure_development_certificates,
+    prepared_development_certificates,
+    read_public_root_ca,
+)
 
-from . import _lk_proxy
-from ._tls import _read_public_root_ca, ensure_development_certificates
-from ._token import make_client_token
-from ._token_server import _proxy_client_lifespan, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
 
 # The generated leaf is renewed 30 days before expiry. A daily check leaves
@@ -39,24 +25,62 @@ from .config import LiveKitConnectorConfig
 _DEVELOPMENT_CERTIFICATE_CHECK_INTERVAL_S = 24 * 60 * 60
 
 
+_STARTUP_TIMEOUT_S = 10.0
+
+
+async def _serve_safe(
+    server: uvicorn.Server, port: int, label: str,
+) -> BaseException | None:
+    """Run ``server.serve()``, swallowing uvicorn's bind-failure SystemExit.
+
+    uvicorn calls sys.exit(1) on bind failure; SystemExit is a BaseException
+    that ``await task`` in stop() would re-raise into the caller, aborting
+    graceful shutdown. Swallow it here and return the captured error so the
+    caller can surface the real cause (and the task's exception is retrieved).
+
+    CancelledError is intentionally NOT caught: start()'s timeout path cancels
+    this task and awaits it.
+    """
+    try:
+        await server.serve()
+    except SystemExit as exc:
+        logger.error(
+            "{} failed to start on port {} — is it already in use? (exit code {})",
+            label, port, exc.code,
+        )
+        return exc
+    except Exception as exc:
+        logger.error("{} crashed on port {}: {!r}", label, port, exc)
+        return exc
+    return None
+
+
+async def _wait_until_bound(server: uvicorn.Server, task: asyncio.Task) -> None:
+    """Poll until *server* binds or *task* dies trying.
+
+    uvicorn sets ``started`` True only after a successful bind; on bind failure
+    startup() sys.exit(1)s first, so the task finishes with ``started`` False.
+    On timeout the task is cancelled and awaited so we don't orphan it.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _STARTUP_TIMEOUT_S
+    while not server.started and not task.done():
+        if loop.time() >= deadline:
+            break
+        await asyncio.sleep(0.05)
+    if not server.started and not task.done():
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            # Expected: we just cancelled `task` ourselves and await it only to
+            # let the cancellation propagate and the server unwind cleanly.
+            pass
+
+
 def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI:
-    lk_internal_http = f"http://127.0.0.1:{cfg.lk_port_ws}"
-    lk_internal_ws   = f"ws://127.0.0.1:{cfg.lk_port_ws}"
-
-    # Shared so /rtc/validate hits don't pay TCP+TLS startup per request.
-    proxy_client = httpx.AsyncClient(timeout=5.0)
-
-    app = FastAPI(
-        title="DeviceIOHub Web Server", docs_url=None, redoc_url=None,
-        lifespan=_proxy_client_lifespan(proxy_client),
-    )
+    app = FastAPI(title="DeviceIOHub Web Server", docs_url=None, redoc_url=None)
     app.state.development_root_ca = cert_bytes
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["GET"],
-        allow_headers=["*"],
-    )
 
     @app.get("/cert")
     async def get_cert() -> Response:
@@ -70,30 +94,29 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
             headers={"Content-Disposition": 'attachment; filename="xr-ai-hub.crt"'},
         )
 
-    @app.get("/token")
-    async def get_token(request: Request, identity: str = Query(default="web-user")) -> dict:
-        # Use the request's Host header so the URL works for both localhost
-        # and remote clients without per-deployment config.
-        host = request.headers.get("host", "localhost").split(":")[0]
-        if cfg.web_server_tls:
-            lk_url = f"wss://{host}:{cfg.web_server_port}"
-        else:
-            lk_url = f"ws://{host}:{cfg.lk_port_ws}"
-        token = make_client_token(cfg, identity=identity, ttl=None)
-        return {"token": token, "room": cfg.room_name, "url": lk_url}
-
-    _lk_proxy.mount_rtc_proxy(
-        app,
-        client=proxy_client,
-        lk_internal_http=lk_internal_http,
-        lk_internal_ws=lk_internal_ws,
-    )
+    @app.get("/connection-config.json")
+    async def connection_config() -> JSONResponse:
+        defaults: dict[str, str | int | bool | None] = {
+            "liveKitURL": cfg.web_client_livekit_url,
+            "tokenURL": cfg.web_client_token_url,
+            "cloudXRPort": cfg.web_client_cloudxr_port,
+        }
+        defaults = {name: value for name, value in defaults.items() if value is not None}
+        if app.state.development_root_ca is not None:
+            defaults["developmentCA"] = True
+        return JSONResponse(
+            defaults,
+            headers={"Cache-Control": "no-store"},
+        )
 
     # StaticFiles asserts scope["type"] == "http" and crashes on WebSocket upgrades.
-    # Catch any remaining WebSocket paths and close them before the mount sees them.
+    # Accept the handshake so the browser receives the close code and reason.
     @app.websocket("/{path:path}")
     async def _close_ws(ws: WebSocket, path: str = "") -> None:
-        await ws.close(1001)
+        await ws.accept()
+        await ws.close(
+            code=1008, reason="Connect to the configured LiveKit URL.",
+        )
 
     if cfg.web_client_dir:
         app.mount("/", StaticFiles(directory=cfg.web_client_dir, html=True, follow_symlink=True), name="static")
@@ -122,12 +145,15 @@ class WebServer:
             cert = self._cfg.cert_file or None
             key  = self._cfg.key_file  or None
             if not cert or not key:
-                # Off-loop: cert generation does RSA keygen and network probes.
-                cert, key, root_ca = await asyncio.to_thread(
-                    ensure_development_certificates, self._cfg.web_server_extra_sans
-                )
+                prepared = prepared_development_certificates()
+                if prepared is None:
+                    # Off-loop: cert generation does RSA keygen and network probes.
+                    prepared = await asyncio.to_thread(
+                        ensure_development_certificates, self._cfg.web_server_extra_sans
+                    )
+                cert, key, root_ca = prepared
                 self._served_development_leaf = pathlib.Path(cert).read_bytes()
-                logger.info("TLS: using auto-generated server leaf {}", cert)
+                logger.info("TLS: using development server leaf {}", cert)
             else:
                 logger.info(
                     "TLS: using externally supplied server certificate {}; /cert is disabled "
@@ -140,12 +166,22 @@ class WebServer:
             # development root ever has to be replaced.
             if root_ca is not None:
                 try:
-                    cert_bytes = _read_public_root_ca(root_ca)
+                    cert_bytes = read_public_root_ca(root_ca)
                 except ValueError as exc:
                     logger.warning(
                         "TLS: cannot expose root CA at {} through /cert: {}", root_ca, exc
                     )
 
+        if self._cfg.web_client_dir:
+            missing_urls = [
+                name for name in ("web_client_livekit_url", "web_client_token_url")
+                if getattr(self._cfg, name) is None
+            ]
+            if missing_urls:
+                logger.warning(
+                    "Browser connection fields require manual entry unless configured: {}",
+                    ", ".join(missing_urls),
+                )
         app = _build_app(self._cfg, cert_bytes)
         self._app = app
 
@@ -162,9 +198,9 @@ class WebServer:
         self._task = asyncio.create_task(self._serve_safe(port))
 
         # A port conflict must fail fast: a "started" log on a dead web server
-        # leaves every browser client silently unable to reach the client/token
-        # endpoint. Mirror TokenServer — poll for bind, raise on failure.
-        await wait_until_bound(self._server, self._task)
+        # leaves every browser client unable to reach the page. Wait for bind
+        # and report failure before signaling readiness.
+        await _wait_until_bound(self._server, self._task)
         if not self._server.started:
             self._task = None
             self._server = None
@@ -184,7 +220,7 @@ class WebServer:
             )
 
     async def _serve_safe(self, port: int) -> None:
-        self._serve_error = await serve_safe(self._server, port, "Web server")
+        self._serve_error = await _serve_safe(self._server, port, "Web server")
 
     async def _monitor_development_certificates(self) -> None:
         while True:
@@ -203,7 +239,7 @@ class WebServer:
             ensure_development_certificates, self._cfg.web_server_extra_sans
         )
         leaf_bytes = pathlib.Path(cert).read_bytes()
-        root_bytes = _read_public_root_ca(root_ca)
+        root_bytes = read_public_root_ca(root_ca)
         if leaf_bytes != self._served_development_leaf:
             ssl_context = self._server.config.ssl if self._server is not None else None
             if ssl_context is None:

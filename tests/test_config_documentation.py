@@ -79,7 +79,7 @@ def test_config_catalog_preserves_source_and_language() -> None:
         "agent-samples/simple-vlm-example/yaml/device_io_hub.yaml",
         "agent-samples/xr-render-demo/yaml/device_io_hub.yaml",
     ):
-        assert "# Leave both blank to generate credentials for this hub run." in configs[path].content
+        assert "lk_token_url: https://127.0.0.1:7883/token" in configs[path].content
 
     for config in configs.values():
         assert config.content == (_ROOT / config.path).read_text(encoding="utf-8")

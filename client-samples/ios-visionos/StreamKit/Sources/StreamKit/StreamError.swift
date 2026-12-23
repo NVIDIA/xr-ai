@@ -8,6 +8,11 @@ public enum StreamError: Error, LocalizedError, Sendable {
 
     /// Host string could not be turned into a valid URL.
     case invalidHost(String)
+    /// The supplied LiveKit URL is not a WSS base URL.
+    case invalidLiveKitURL
+
+    /// The token endpoint is not an HTTPS URL.
+    case invalidTokenURL
 
     /// An operation that requires an active connection was called while disconnected.
     case notConnected
@@ -21,7 +26,7 @@ public enum StreamError: Error, LocalizedError, Sendable {
     case missingToken
 
     /// Token-server request failed or returned an unparseable body.
-    case tokenFetchFailed(URL)
+    case tokenFetchFailed(URL, detail: String? = nil)
 
     /// `startCamera()` was called while not connected.
     case cameraRequiresConnection
@@ -54,11 +59,14 @@ public enum StreamError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidHost(let h):         return "'\(h)' is not a valid hostname."
+        case .invalidLiveKitURL:          return "Enter a full wss:// LiveKit URL."
+        case .invalidTokenURL:            return "Enter a full HTTPS token URL."
         case .notConnected:               return "Not connected. Call connect() first."
         case .microphoneCleanupFailed(_, let cleanup):
             return "Microphone cleanup failed; capture may still be running. \(cleanup.localizedDescription)"
-        case .missingToken:               return "Provide a token or tokenURL in LiveKitConfig."
-        case .tokenFetchFailed(let url):  return "Failed to fetch token from \(url)."
+        case .missingToken:               return "Enter a Token URL or paste a JWT."
+        case .tokenFetchFailed(let url, let detail):
+            return "Failed to fetch token from \(url)." + (detail.map { " \($0)" } ?? "")
         case .cameraRequiresConnection:   return "Connect before starting the camera."
         case .invalidCameraEncoding(let reason): return "Invalid camera encoding: \(reason)"
         case .immersiveSpaceRequired:

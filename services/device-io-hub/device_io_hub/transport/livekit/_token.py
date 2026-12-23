@@ -1,39 +1,78 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Token generation helpers — used by both the room client and external callers."""
+"""Fetch LiveKit room tokens from the configured issuer."""
+
 from __future__ import annotations
 
-from datetime import timedelta
+import base64
+import json
+import re
+import ssl
 
-from livekit.api import AccessToken, VideoGrants
+import httpx
+from xr_ai_dev_tls import prepared_development_certificates
+
+from device_io_hub._errors import StartupError
 
 from .config import LiveKitConnectorConfig
 
+_MAX_TOKEN_RESPONSE_BYTES = 64 * 1024
+_PLAIN_TOKEN = re.compile(rb"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
-def make_client_token(
-    cfg: LiveKitConnectorConfig,
-    identity: str = "client",
-    ttl: int | None = 3600 * 24,   # 24 h — long enough for dev; None → SDK default
-) -> str:
-    """
-    Generate a signed LiveKit JWT for a browser or mobile client.
 
-    On a local/HTTP network pass this token directly to the livekit-client SDK
-    along with ws://<host>:<lk_port_ws> — no token server needed.
+def _token_room(token: str) -> object:
+    # Read the room to catch issuer misconfiguration. LiveKit verifies the signature at join.
+    try:
+        _, segment, _ = token.split(".")
+        padded = segment + "=" * (-len(segment) % 4)
+        claims = json.loads(base64.b64decode(padded, altchars=b"-_", validate=True))
+    except (ValueError, RecursionError):
+        return None
+    video = claims.get("video") if isinstance(claims, dict) else None
+    return video.get("room") if isinstance(video, dict) else None
 
-        token = make_client_token(cfg, identity="alice")
-        # hand token + ws://10.x.x.x:7880 to the browser client
 
-    Pass ``ttl=None`` to skip the explicit lifetime and use the LiveKit SDK's
-    default token TTL — used by short-lived per-session web tokens.
-    """
-    builder = (
-        AccessToken(cfg.api_key, cfg.api_secret)
-        .with_identity(identity)
-        .with_name(identity)
-        .with_grants(VideoGrants(room_join=True, room=cfg.room_name))
-    )
-    if ttl is not None:
-        builder = builder.with_ttl(timedelta(seconds=ttl))
-    return builder.to_jwt()
+async def request_room_token(cfg: LiveKitConnectorConfig) -> str:
+    """Request a room token for DeviceIOHub."""
+    issuer = httpx.URL(cfg.lk_token_url)
+    try:
+        tls = {}
+        if issuer.scheme == "https":
+            context = ssl.create_default_context()
+            if issuer.host in {"127.0.0.1", "localhost", "::1"}:
+                prepared = prepared_development_certificates()
+                if prepared is not None:
+                    context.load_verify_locations(cafile=prepared[2])
+            tls["verify"] = context
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False, follow_redirects=False, **tls) as client:
+            async with client.stream("GET", issuer, params={"identity": cfg.identity}) as response:
+                response.raise_for_status()
+                body = bytearray()
+                async for chunk in response.aiter_bytes(chunk_size=_MAX_TOKEN_RESPONSE_BYTES):
+                    if len(body) + len(chunk) > _MAX_TOKEN_RESPONSE_BYTES:
+                        raise StartupError(f"LiveKit token issuer at {issuer} returned an oversized response.")
+                    body.extend(chunk)
+    except httpx.HTTPStatusError as exc:
+        raise StartupError(f"LiveKit token issuer at {issuer} returned HTTP {exc.response.status_code}.") from None
+    except (httpx.RequestError, OSError) as exc:
+        raise StartupError(
+            f"Could not reach LiveKit token issuer at {issuer} (lk_token_url): {type(exc).__name__}."
+        ) from None
+
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        plain_token = body.strip()
+        token = plain_token.decode("ascii") if _PLAIN_TOKEN.fullmatch(plain_token) else None
+    else:
+        token = payload.get("token") if isinstance(payload, dict) else None
+    if not isinstance(token, str) or not token.strip():
+        raise StartupError(f"LiveKit token issuer at {issuer} returned no room token.")
+    token = token.strip()
+    room = _token_room(token)
+    if room is None:
+        raise StartupError(f"LiveKit token issuer at {issuer} returned a token without a room claim.")
+    if room != cfg.room_name:
+        raise StartupError(f"LiveKit token issuer at {issuer} returned a token for a different room.")
+    return token

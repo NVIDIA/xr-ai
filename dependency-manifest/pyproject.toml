@@ -48,20 +48,25 @@ repository = [
     "clef-server",
     "cloudxr-runtime",
     "device-io-hub",
+    "xr-ai-livekit-server",
     "magpie-tts-server",
     "xr-openxr-service",
     "pocket-tts-server",
     "xr-rag-service",
     "stt-server",
     "xr-video-memory-service",
+    "xr-ai-web-frontend",
     "xr-ai-tests",
+    "xr-ai-dev-tls",
     "xr-ai-gpu",
     "xr-ai-launcher",
+    "xr-ai-livekit-http",
     "xr-ai-logging",
     "xr-ai-model-server-stack",
     "xr-ai-vad",
     "xr-ai-vllm",
     "xr-ai-voicegate",
+    "xr-ai-web-proxy",
 ]
 vllm = [
     "embedding-server",
@@ -108,6 +113,7 @@ conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
 "cloudxr-runtime"                         = { path = "../services/cloudxr-runtime", editable = true }
 "device-io-hub"                           = { path = "../services/device-io-hub", editable = true }
 "embedding-server"                        = { path = "../services/embedding-server", editable = true }
+"xr-ai-livekit-server"                    = { path = "../services/livekit-server", editable = true }
 "magpie-tts-server"                       = { path = "../services/magpie-tts", editable = true }
 "nemotron-omni-llm-server"                = { path = "../services/nemotron-omni-llm", editable = true }
 "nemotron3-nano-llm-server"               = { path = "../services/nemotron3-nano-llm", editable = true }
@@ -117,11 +123,15 @@ conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
 "stt-server"                              = { path = "../services/stt-server", editable = true }
 "xr-video-memory-service"                 = { path = "../services/video-memory-service", editable = true }
 "vlm-server"                              = { path = "../services/vlm-server", editable = true }
+"xr-ai-web-frontend"                      = { path = "../services/web-frontend", editable = true }
 "xr-ai-tests"                             = { path = "../tests", editable = true }
+"xr-ai-dev-tls"                           = { path = "../utils/xr-ai-dev-tls", editable = true }
 "xr-ai-gpu"                               = { path = "../utils/xr-ai-gpu", editable = true }
 "xr-ai-launcher"                          = { path = "../utils/xr-ai-launcher", editable = true }
+"xr-ai-livekit-http"                      = { path = "../utils/xr-ai-livekit-http", editable = true }
 "xr-ai-logging"                           = { path = "../utils/xr-ai-logging", editable = true }
 "xr-ai-model-server-stack"                = { path = "../utils/xr-ai-model-server-stack", editable = true }
 "xr-ai-vad"                               = { path = "../utils/xr-ai-vad", editable = true }
 "xr-ai-vllm"                              = { path = "../utils/xr-ai-vllm", editable = true }
 "xr-ai-voicegate"                         = { path = "../utils/xr-ai-voicegate", editable = true }
+"xr-ai-web-proxy"                         = { path = "../utils/xr-ai-web-proxy", editable = true }

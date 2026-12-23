@@ -133,10 +133,7 @@ def test_room_client_rejects_invalid_file_headers(field, value, message) -> None
     }
     info[field] = value
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="test-secret-at-least-32-bytes-long",
-    )
+    client._cfg = LiveKitConnectorConfig()
     reader = SimpleNamespace(info=SimpleNamespace(**info))
 
     with pytest.raises(ValueError, match=message):
@@ -149,10 +146,7 @@ def test_room_client_accepts_maximum_application_attribute_count() -> None:
         **{f"k{i}": "v" for i in range(32)},
     }
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="test-secret-at-least-32-bytes-long",
-    )
+    client._cfg = LiveKitConnectorConfig()
     reader = SimpleNamespace(
         info=SimpleNamespace(
             stream_id="stream-valid",
@@ -341,7 +335,7 @@ async def test_room_client_delivers_only_a_complete_validated_file(monkeypatch) 
             return True
 
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(api_key="key", api_secret="secret")
+    client._cfg = LiveKitConnectorConfig()
     client._ep = Endpoint()
     reader = Reader()
     header = client._snapshot_file_header(reader)
@@ -402,7 +396,7 @@ async def test_room_client_rejects_declared_size_mismatch() -> None:
             return True
 
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(api_key="key", api_secret="secret")
+    client._cfg = LiveKitConnectorConfig()
     client._ep = Endpoint()
     reader = Reader()
 
@@ -429,7 +423,7 @@ async def test_room_client_rejects_topic_changed_during_transfer(monkeypatch) ->
     )
     endpoint = SimpleNamespace(push_file=AsyncMock(return_value=True))
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(api_key="key", api_secret="secret")
+    client._cfg = LiveKitConnectorConfig()
     client._ep = endpoint
     header = client._snapshot_file_header(reader)
     reader.info.attributes = {"_streamkit.topic": "other.response"}
@@ -472,7 +466,7 @@ async def test_room_client_rejects_late_reserved_metadata_and_timeouts(
     )
     endpoint = SimpleNamespace(push_file=AsyncMock(return_value=True))
     client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(api_key="key", api_secret="secret")
+    client._cfg = LiveKitConnectorConfig()
     client._ep = endpoint
     header = client._snapshot_file_header(reader)
     reader.info.attributes = final_attributes
@@ -510,8 +504,6 @@ def test_room_client_rejects_file_before_task_creation() -> None:
 
     client = RoomClient.__new__(RoomClient)
     client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="secret",
         incoming_file_max_concurrent=1,
         incoming_file_max_concurrent_per_participant=1,
     )
@@ -540,20 +532,18 @@ def test_room_client_rejects_file_before_task_creation() -> None:
     assert client._file_tasks == {}
 
 
-async def test_room_connect_assigns_all_sessions_before_join_notifications() -> None:
+async def test_room_connect_assigns_all_sessions_before_join_notifications(monkeypatch) -> None:
+    from device_io_hub.transport.livekit import _room_client
+
+    monkeypatch.setattr(_room_client, "request_room_token", AsyncMock(return_value="signed-token"))
     alice = SimpleNamespace(identity="alice", track_publications={})
     bob = SimpleNamespace(identity="bob", track_publications={})
-    client = RoomClient.__new__(RoomClient)
-    client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="test-secret-at-least-32-bytes-long",
-    )
+    cfg = LiveKitConnectorConfig()
+    client = RoomClient(cfg, Mock())
     client._room = SimpleNamespace(
         connect=AsyncMock(),
         remote_participants={"alice": alice, "bob": bob},
     )
-    client._participant_sessions = {}
-    client._maybe_start_track = lambda _track, _identity: None
     observed_sessions: list[set[str]] = []
     observed_file_admission: list[bool] = []
 
@@ -854,8 +844,6 @@ async def test_connector_reports_full_file_queue() -> None:
 def test_file_config_rejects_invalid_limits(field, value) -> None:
     with pytest.raises(ValueError, match=field):
         LiveKitConnectorConfig(
-            api_key="key",
-            api_secret="secret",
             **{field: value},
         )
 
@@ -863,15 +851,11 @@ def test_file_config_rejects_invalid_limits(field, value) -> None:
 def test_file_config_rejects_inconsistent_limits() -> None:
     with pytest.raises(ValueError, match="idle_timeout"):
         LiveKitConnectorConfig(
-            api_key="key",
-            api_secret="secret",
             incoming_file_idle_timeout_s=2,
             incoming_file_total_timeout_s=1,
         )
     with pytest.raises(ValueError, match="per_participant"):
         LiveKitConnectorConfig(
-            api_key="key",
-            api_secret="secret",
             incoming_file_max_concurrent=1,
             incoming_file_max_concurrent_per_participant=2,
         )
@@ -909,8 +893,6 @@ async def test_room_client_enforces_per_participant_admission() -> None:
 
     client = RoomClient.__new__(RoomClient)
     client._cfg = LiveKitConnectorConfig(
-        api_key="key",
-        api_secret="secret",
         incoming_file_max_concurrent_per_participant=1,
     )
     client._accepting_files = True

@@ -5,8 +5,12 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 _DEFAULT_RETURN_AUDIO_MAX_BUFFER_S = 3.0
 _DEFAULT_INCOMING_FILE_MAX_BYTES = 16 * 1024 * 1024
@@ -62,48 +66,62 @@ def _positive_float(name: str, value: object) -> float:
     return parsed
 
 
+def _validate_url(
+    url: object, name: str, schemes: tuple[str, str], *, allow_query: bool = False,
+) -> None:
+    first, second = schemes
+    excluded = "credentials or fragment" if allow_query else "credentials, query, or fragment"
+    error = f"{name} must be a {first}:// or {second}:// URL without {excluded}"
+    if not isinstance(url, str) or any(char.isspace() for char in url):
+        raise ValueError(error)
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(error) from None
+    if (
+        parsed.scheme not in schemes
+        or not parsed.hostname
+        or port == 0
+        or parsed.username is not None
+        or ("?" in url and not allow_query)
+        or "#" in url
+    ):
+        raise ValueError(error)
+    if parsed.scheme == "http" and parsed.hostname not in _LOOPBACK_HOSTS:
+        raise ValueError(f"{name} must use HTTPS for a non-loopback issuer")
+
+
+def _validate_web_client_url(value: object, name: str, schemes: tuple[str, str], *, allow_query: bool = False) -> None:
+    url = value
+    if isinstance(url, str) and ("{" in url or "}" in url):
+        scheme, separator, rest = url.partition("://")
+        if not separator or not re.match(r"^\{host\}(?=[:/?]|$)", rest):
+            raise ValueError(f"{name} permits {{host}} only as the hostname")
+        if scheme not in ("https", "wss"):
+            raise ValueError(f"{name} must use HTTPS or WSS with {{host}}")
+        url = f"{scheme}://host.invalid{rest[len('{host}'):]}"
+        if "{" in url or "}" in url:
+            raise ValueError(f"{name} permits {{host}} only as the hostname")
+    _validate_url(url, name, schemes, allow_query=allow_query)
+    if isinstance(url, str):
+        parsed = urlsplit(url)
+        if parsed.scheme == "ws" and parsed.hostname not in _LOOPBACK_HOSTS:
+            raise ValueError(f"{name} must use WSS for a non-loopback endpoint")
+
+
 @dataclass
 class LiveKitConnectorConfig:
-    # ── LiveKit server credentials ────────────────────────────────────────────
-    api_key:    str
-    api_secret: str
-    room_name:  str = "xr-room"
+    room_name: str = "xr-room"
 
-    # ── LiveKit server ports (used by docker and room client) ─────────────────
-    lk_port_ws:  int = 7880   # signaling WebSocket
-    lk_port_tcp: int = 7881   # WebRTC TCP
-    lk_port_udp: int = 7882   # WebRTC UDP
-
-    # Discover and advertise the host's public IP for clients outside a NAT.
-    lk_use_external_ip: bool = False
-    # Some cloud NATs do not support the self-ping LiveKit uses to validate the
-    # discovered IP. This setting has an effect only with external IP enabled.
-    lk_skip_external_ip_validation: bool = False
-
-    # ── Internal URL for the Python room client (direct WS, no proxy) ─────────
-    # Omit to derive from lk_port_ws; an explicit URL is preserved unchanged.
-    lk_internal_url: str | None = None
+    lk_internal_url: str = "ws://127.0.0.1:7880"
+    lk_token_url: str = "http://127.0.0.1:7883/token"
 
     # ── Identity used when the connector joins the room ────────────────────────
     identity: str = "xr-hub-connector"
 
-    # ── Token server (browser-facing HTTPS proxy) ─────────────────────────────
-    token_server_host: str = "0.0.0.0"
-    token_server_port: int = 8000
-    # URL returned in token responses so the browser knows where to connect.
-    # Omit to derive from token_server_port; an explicit URL is preserved.
-    token_server_url: str | None = None
-    # Leave empty for plain HTTP (camera blocked on remote without HTTPS).
     cert_file: str = ""
-    key_file:  str = ""
-    # Browser static files; relative paths resolve against the hub YAML.
-    # Empty = no static serving.
-    browser_dir: str = ""
-
-    # ── Token server (opt-in, only needed for HTTPS browser clients) ──────────
-    # On a local/HTTP network clients connect directly to ws://<host>:lk_port_ws
-    # using a pre-generated token — no proxy needed.
-    enable_token_server: bool = False
+    key_file: str = ""
 
     # ── IPC hub ZMQ addresses ─────────────────────────────────────────────────
     hub_push_addr: str = "ipc:///tmp/xr_hub_in"
@@ -121,21 +139,22 @@ class LiveKitConnectorConfig:
     incoming_file_total_timeout_s: float = _DEFAULT_INCOMING_FILE_TOTAL_TIMEOUT_S
     incoming_file_ipc_hwm: int = _DEFAULT_INCOMING_FILE_IPC_HWM
 
-    # ── Web server (serves a static web client + /token endpoint) ────────────
+    # ── Web server ────────────────────────────────────────────────────────────
     enable_web_server: bool = False
-    web_server_host:   str  = "0.0.0.0"
+    web_server_host:   str | None = None
     web_server_port:   int  = 8080
     # Absolute path to the web client directory. Set via device_io_hub.yaml.
     web_client_dir:    str  = ""
-    # HTTPS is on by default — required for camera access from any device that
-    # isn't localhost, and required so the same-origin /rtc proxy can carry
-    # LiveKit signaling as wss:// without browser mixed-content blocks.
+    web_client_livekit_url: str | None = None
+    web_client_token_url: str | None = None
+    web_client_cloudxr_port: int | None = None
+    # HTTPS keeps browser camera and microphone access available on the LAN.
     # A development root CA and signed server leaf are auto-generated in
     # ~/.local/share/xr-ai/ on first run. Supply cert_file/key_file to use your
     # own; /cert is disabled when DeviceIOHub does not own the root CA.
     # Set to False for the two cases where the hub should *not* terminate TLS
     # itself: (a) a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
-    # Tunnel) sits in front and speaks plain http:// + ws:// to the hub on the
+    # Tunnel) sits in front and speaks plain HTTP to the hub on the
     # loopback; (b) localhost-only dev where browsers grant camera/mic on
     # http://localhost and the cert dance adds friction with no benefit.
     web_server_tls:    bool = True
@@ -161,21 +180,19 @@ class LiveKitConnectorConfig:
     video_recording: Any = field(default=None)
 
     def __post_init__(self) -> None:
-        if self.lk_internal_url is None:
-            self.lk_internal_url = f"ws://127.0.0.1:{self.lk_port_ws}"
-        if self.token_server_url is None:
-            self.token_server_url = f"ws://localhost:{self.token_server_port}"
-        if (
-            not isinstance(self.api_key, str)
-            or not self.api_key.strip()
-            or not isinstance(self.api_secret, str)
-            or not self.api_secret.strip()
-        ):
-            raise ValueError(
-                "LiveKit credentials are required; set non-empty api_key and "
-                "api_secret values in device_io_hub.yaml, or set "
-                "LIVEKIT_API_KEY and LIVEKIT_API_SECRET"
+        _validate_url(self.lk_internal_url, "lk_internal_url", ("ws", "wss"))
+        _validate_url(self.lk_token_url, "lk_token_url", ("http", "https"))
+        if self.web_client_livekit_url is not None:
+            _validate_web_client_url(self.web_client_livekit_url, "web_client_livekit_url", ("ws", "wss"))
+        if self.web_client_token_url is not None:
+            _validate_web_client_url(
+                self.web_client_token_url, "web_client_token_url", ("http", "https"), allow_query=True,
             )
+        cloudxr_port = self.web_client_cloudxr_port
+        if cloudxr_port is not None and (type(cloudxr_port) is not int or not 1 <= cloudxr_port <= 65535):
+            raise ValueError("web_client_cloudxr_port must be an integer port from 1 to 65535")
+        if self.web_server_host is None:
+            self.web_server_host = "0.0.0.0"
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(
             self.return_audio_max_buffer_s
         )

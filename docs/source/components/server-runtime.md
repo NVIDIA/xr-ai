@@ -14,7 +14,8 @@ separate.
 
 ## Run DeviceIOHub
 
-From the repository root, run it as one process:
+{ref}`Start LiveKit <configured-livekit-server>` first. Then run DeviceIOHub
+from the repository root:
 
 ```
 uv run --project services/device-io-hub device_io_hub \
@@ -29,12 +30,11 @@ are ignored with warnings naming the source file, section, unknown keys,
 and accepted keys. The top-level configuration and a non-null
 `video_recording` section must be YAML mappings.
 
-The loader generates a fresh LiveKit key and secret when both are missing or
-blank. `LIVEKIT_API_KEY` and
-`LIVEKIT_API_SECRET` override YAML values when a fixed pair is needed.
+Configure LiveKit signaling in `lk_internal_url` and the token issuer in
+`lk_token_url`. DeviceIOHub requests signed room tokens from the issuer.
 `services/device-io-hub/device_io_hub.yaml` is the reference copy documenting
 every field; each sample ships its own copy under its `yaml/` directory.
-Relative paths inside the YAML (such as `web_client_dir`) resolve against the
+Relative paths inside the YAML (such as `web_client_dir` ) resolve against the
 YAML file's own directory, not the working directory.
 
 For where the hub sits in the wider system, refer to
@@ -42,22 +42,21 @@ For where the hub sits in the wider system, refer to
 
 ## DeviceIOHub
 
-The `services/device-io-hub/` package uses LiveKit internally, with shared-memory
-and ZMQ IPC to agents and a same-origin `wss://` proxy for LiveKit signaling.
+The `services/device-io-hub/` package joins LiveKit as a room participant and
+connects to agents through shared memory and ZMQ IPC.
 
 The hub is one hub, many clients, many agents. A single instance fans the
 inbound media stream out to every connected agent and routes any return
 traffic back to the originating client only.
 
-Only one hub runs on a machine. Every hub uses the same LiveKit container
-name, and by default the same IPC socket paths and LiveKit ports, and
-claiming them replaces whatever holds them, so before claiming anything the
+Only one hub runs on a machine. By default, hubs use the same IPC socket paths,
+and claiming them replaces whatever holds them, so before claiming anything the
 hub takes an exclusive lock on `/tmp/xr_hub.lock`. A second hub, for example
-from starting another sample by mistake, finds the lock held and exits,
-leaving the running sample untouched; `fuser -v /tmp/xr_hub.lock` shows the
-hub that holds it. The operating system releases the lock when the hub exits
-for any reason, so a crashed hub never blocks the next start. The lock covers
-hubs that share the host's `/tmp`.
+from starting another sample by mistake, finds the lock held and exits, leaving
+the running sample untouched; `fuser -v /tmp/xr_hub.lock` shows the hub that
+holds it. The operating system releases the lock when the hub exits for any
+reason, so a crashed hub never blocks the next start. The lock covers hubs that
+share the host's `/tmp`.
 
 On startup, `__main__.py` loads the configuration, constructs a `HubEndpoint`
 (the IPC server), registers hub-local callbacks (`on_frame`, `on_audio`,
@@ -115,16 +114,11 @@ which transport carries the media.
 
 `LiveKitConnector` (`transport/livekit/`) owns the transport lifecycle:
 
-1. Starts the LiveKit server in a host-networked Docker container (plaintext
-   signaling on port 7880, plus WebRTC TCP/UDP media ports 7881/7882). The
-   generated configuration does not restrict the signaling listener to
-   loopback, so deployment firewalls must control direct access.
-2. Optionally starts the browser-facing web server and/or token server.
-3. Creates its shared-memory ring and registers itself as a `ConnectorEndpoint`
+1. Starts the browser-facing web server when configured.
+2. Creates its shared-memory ring and registers itself as a `ConnectorEndpoint`
    with the IPC layer, waiting for the hub acknowledgement before proceeding.
-4. Connects a Python `RoomClient` to the LiveKit room. The room client is
-   subscribe-only — it never publishes media of its own except per-participant
-   return-audio tracks.
+3. Connects a Python `RoomClient` to the independently running LiveKit server.
+   The room client subscribes to media and publishes per-client return audio.
 
 The connector translates LiveKit room events into IPC messages: it pushes
 decoded frames, audio chunks, and data into the hub, and emits participant
@@ -397,43 +391,32 @@ so the echo tells a processor that its pending SUBSCRIBEs are live — that is
 what keeps a client from being told `ready` before its traffic can reach the
 agent.
 
-## Same-origin wss proxy
+(same-origin-wss-proxy)=
+## LiveKit signaling and web assets
 
-The LiveKit server runs plaintext `ws://` on port 7880. Its host-networked
-container and generated configuration do not limit the listener to loopback,
-so it can be reachable through host interfaces unless a firewall blocks it.
-Browser, web-xr, Android, iOS, and visionOS clients connect through the
-same-origin `wss://` URL exposed by the hub's web server. The native C++ client
-may connect directly to port 7880 only as a local or source-restricted trusted
-network debugging path. Refer to {doc}`/getting_started/networking`.
+The bundled `livekit_server` listens on port 7880 for LiveKit signaling. With
+`--dev`, it binds to loopback. The standard Docker launch uses host networking.
+Restrict plaintext signaling to trusted networks. See the
+{doc}`network configuration </getting_started/networking>` for port details.
 
-When `web_server_tls` is enabled (the default), the web server
-(`_web_server.py`) terminates TLS on `web_server_port` (8080 by default) and
-mounts a `/rtc` route that proxies LiveKit signaling bidirectionally to the
-internal `ws://127.0.0.1:7880` (`_lk_proxy.py`). A stable development root CA
-and a signed `CA:FALSE` server leaf are auto-generated on first run (SAN
-coverage and rotation: [Networking](../getting_started/networking.md)); supply
-`cert_file` and `key_file` to use your own.
-The proxy forwards end-to-end headers so SDK authentication (such as the LiveKit
-Swift SDK's `Authorization: Bearer`) reaches the server, and handles both the
-versioned (`/rtc/v1`) and legacy (`/rtc`) signaling paths.
+The standalone service serves tokens and signaling on one listener outside
+`--dev`. That listener uses TCP 7883 by default. With a certificate this
+listener serves HTTPS and WSS. Without a certificate it listens on loopback
+HTTP. DeviceIOHub uses `lk_internal_url` for signaling and sends the same token
+GET request as clients to `lk_token_url`.
 
-The web server's `/token` endpoint returns a signed LiveKit JWT together with
-the client connection URL. With TLS on, that URL is the same-origin
-`wss://<host>:<web_server_port>` — so the client SDK never needs a
-per-deployment toggle. A `/cert` endpoint serves only the auto-generated public
-root CA as an installable client profile; neither private key is exposed.
+The web frontend (`web_frontend`) serves the web page, public CA at `/cert` and
+browser settings at `/connection-config.json`. Its YAML owns the public listener
+and the HTTP and WebSocket routes to configured upstreams. Stock samples start
+it on TCP 8080 and prepare a shared development CA and server leaf before
+starting LiveKit. DeviceIOHub connects to the token issuer and signaling service
+directly.
 
-Set `web_server_tls: false` for the two cases where the hub does not
-terminate TLS itself: a TLS-terminating reverse proxy (nginx, Caddy,
-Cloudflare Tunnel) sits in front and speaks plain `http://` + `ws://` to the
-hub, or localhost-only development where browsers already grant camera and
-microphone access on `http://localhost`. Bind the hub to loopback with
-`web_server_host: 127.0.0.1`, or source-restrict it with a firewall, when a
-reverse proxy is the public entry point. In this mode `/token` returns the
-direct `ws://<request-host>:<lk_port_ws>` URL, not the hub's `/rtc` proxy.
-Custom clients behind the TLS terminator must use the external same-origin
-`wss://` proxy URL and must not expose port 7880 publicly.
+Deployments can run the frontend independently with their own assets,
+certificate, browser defaults and upstream routes. A custom DeviceIOHub
+configuration can also serve browser files directly using its own
+`web_client_dir`, `web_client_livekit_url` and `web_client_token_url` settings.
+Omitted browser fields are left blank.
 
 For runtime symptoms and fixes, refer to
 {doc}`Troubleshooting </guides/troubleshooting>`.

@@ -18,7 +18,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from xr_ai_launcher import Process, run_stack
+from xr_ai_launcher import Process, configure_sample_services, run_stack
 from xr_ai_logging import setup_logging
 
 _BASE = Path(__file__).resolve().parent
@@ -42,7 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--hub-config", type=Path, metavar="PATH",
-        help="use hub YAML instead of the sample default (relative to launch directory)",
+        help="use hub YAML (relative to launch directory)",
     )
     parser.add_argument(
         "--health-port", type=int, metavar="PORT",
@@ -55,7 +55,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return _parser().parse_args(sys.argv[1:] if argv is None else argv)
 
 
-def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -> list[Process]:
+def _build_processes(
+    *, capture: bool = False, hub_config: Path | None = None,
+) -> list[Process]:
     """Build the hub, worker, and explicitly requested capture process."""
 
     processes = [
@@ -74,6 +76,8 @@ def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -
     ]
     if capture:
         processes.insert(1, _CAPTURE_PROCESS)
+    processes.insert(0, Process("livekit", "../../services/livekit-server", "livekit_server"))
+    processes.append(Process("web-frontend", "../../services/web-frontend", "web_frontend"))
     return processes
 
 
@@ -84,10 +88,10 @@ def run(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     setup_logging("orchestrator", namespace="conversation-example")
-    run_stack(
-        _build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-        health_port=args.health_port,
+    processes = _build_processes(
+        capture=args.session_recording, hub_config=hub_config,
     )
+    run_stack(configure_sample_services(processes, _BASE), _BASE, health_port=args.health_port)
 
 
 if __name__ == "__main__":
