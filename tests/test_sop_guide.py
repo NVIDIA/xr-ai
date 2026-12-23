@@ -34,21 +34,21 @@ from xr_ai_voice._processors.io import _VoiceIOProcessor
 _SAMPLE = Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"
 _TEST_DATA = Path(__file__).resolve().parent
 _TEA_EVAL = _SAMPLE / "example-guides/tea-making/evaluation"
-sys.path.insert(0, str(_SAMPLE / "worker"))
+sys.path.insert(0, str(_SAMPLE))
 
-from procedure_capture_guide_worker.config import WorkerConfig, load_config  # noqa: E402
-from procedure_capture_guide_worker.guide._workflow_spec import parse_workflow  # noqa: E402
-from procedure_capture_guide_worker.guide.agent import (  # noqa: E402
+from procedure_capture_guide.config import AppConfig, load_config  # noqa: E402
+from procedure_capture_guide.guide._workflow_spec import parse_workflow  # noqa: E402
+from procedure_capture_guide.guide.agent import (  # noqa: E402
     GuideAgent,
 )
-from procedure_capture_guide_worker.guide.config import GuideConfig  # noqa: E402
-from procedure_capture_guide_worker.guide.events import (  # noqa: E402
+from procedure_capture_guide.guide.config import GuideConfig  # noqa: E402
+from procedure_capture_guide.guide.events import (  # noqa: E402
     PARTICIPANT_JOINED_TOPIC,
     PARTICIPANT_LEFT_TOPIC,
     USER_QUERY_TOPIC,
 )
-from procedure_capture_guide_worker.guide.guides import SelectedGuide, load_guide  # noqa: E402
-from procedure_capture_guide_worker.guide.guiding import (  # noqa: E402
+from procedure_capture_guide.guide.guides import SelectedGuide, load_guide  # noqa: E402
+from procedure_capture_guide.guide.guiding import (  # noqa: E402
     _AdvanceGuideRequest,
     _CommitRequest,
     _CurrentViewRequest,
@@ -198,7 +198,7 @@ def test_tea_identification_eval_uses_the_shipped_guide():
 
 
 async def test_shipped_tea_guide_verification_and_runtime_timer(engine, monkeypatch):
-    from procedure_capture_guide_worker.guide import guiding
+    from procedure_capture_guide.guide import guiding
 
     now = 1000.0
     monkeypatch.setattr(guiding, "time", SimpleNamespace(monotonic=lambda: now))
@@ -582,7 +582,7 @@ async def test_connected_timer_does_not_start_until_start_guide(connected_engine
     await connected_engine.participant_joined(None, context())
     session = backend._sessions["alice"]
     assert not session.active and session.timer is None
-    monkeypatch.setattr("procedure_capture_guide_worker.guide.guiding.time", SimpleNamespace(monotonic=lambda: 500))
+    monkeypatch.setattr("procedure_capture_guide.guide.guiding.time", SimpleNamespace(monotonic=lambda: 500))
     await control(backend, "restart")
     assert session.active and session.timer.started == 500
     assert session.timer.read().remaining_s == 60
@@ -668,7 +668,7 @@ async def test_departure_while_input_cleanup_awaits_does_not_restart_turn(engine
 
 async def test_timer_cannot_complete_early_and_does_not_use_camera(engine, document, monkeypatch):
     now = 100.0
-    monkeypatch.setattr("procedure_capture_guide_worker.guide.guiding.time.monotonic", lambda: now)
+    monkeypatch.setattr("procedure_capture_guide.guide.guiding.time.monotonic", lambda: now)
     step = document["steps"][0]
     step["trigger"] = {"function": "clock__timer", "interval_s": 1, "result_field": "expired",
                        "arguments": {"duration_s": 10}}
@@ -690,7 +690,7 @@ async def test_timer_cannot_complete_early_and_does_not_use_camera(engine, docum
 
 
 async def test_model_written_timestamp_cannot_backdate_runtime_timer(engine, document, monkeypatch):
-    from procedure_capture_guide_worker.guide import guiding
+    from procedure_capture_guide.guide import guiding
 
     now = 100.0
     monkeypatch.setattr(guiding, "time", SimpleNamespace(monotonic=lambda: now, time_ns=lambda: 10**20))
@@ -743,7 +743,7 @@ async def test_model_written_timestamp_cannot_backdate_runtime_timer(engine, doc
 
 
 async def test_active_timer_duration_cannot_be_rewritten(engine, document, monkeypatch):
-    from procedure_capture_guide_worker.guide import guiding
+    from procedure_capture_guide.guide import guiding
 
     now = 10.0
     monkeypatch.setattr(guiding, "time", SimpleNamespace(monotonic=lambda: now))
@@ -766,7 +766,7 @@ async def test_active_timer_duration_cannot_be_rewritten(engine, document, monke
 
 
 async def test_timer_advance_checks_runtime_even_with_preexisting_completion(engine, document, monkeypatch):
-    from procedure_capture_guide_worker.guide import guiding
+    from procedure_capture_guide.guide import guiding
 
     now = 100.0
     monkeypatch.setattr(guiding, "time", SimpleNamespace(monotonic=lambda: now))
@@ -1029,7 +1029,7 @@ async def test_timer_question_uses_configured_arguments(
 ):
     now = 100.0
     arguments = {"duration_s": 25}
-    monkeypatch.setattr("procedure_capture_guide_worker.guide.guiding.time.monotonic", lambda: now)
+    monkeypatch.setattr("procedure_capture_guide.guide.guiding.time.monotonic", lambda: now)
     step = document["steps"][0]
     step["trigger"] = {"function": "clock__timer", "interval_s": 1, "result_field": "expired",
                        "arguments": dict(arguments)}
@@ -1190,7 +1190,7 @@ async def test_stop_cancels_verification_and_restart_begins_fresh(engine):
 
 
 async def test_stopping_discards_timer_and_restart_starts_new_wait(engine, document, monkeypatch):
-    from procedure_capture_guide_worker.guide import guiding
+    from procedure_capture_guide.guide import guiding
 
     now = 100.0
     monkeypatch.setattr(guiding, "time", SimpleNamespace(monotonic=lambda: now))
@@ -1567,7 +1567,7 @@ def test_cli_selects_guide_with_independent_session_recording(
 
     monkeypatch.setattr(main, "run_stack", launch)
     main.run(["--mode", "guide", selected, *extra])
-    assert requests == [{"worker_config": str(_SAMPLE / "yaml/worker.yaml"), "mode": "guide",
+    assert requests == [{"worker_config": str(_SAMPLE / "yaml/procedure_capture_guide.yaml"), "mode": "guide",
                          "guide_path": str(configured_path), "output_root": None}]
     for arguments in (["--mode", "guide"], ["--mode", "guide", " "],
                       ["--mode", "replay", "Align Parts"],
@@ -1595,7 +1595,7 @@ def test_launcher_expands_home_guide_paths(monkeypatch, tmp_path, selection):
 
 
 def test_guide_config_accepts_paths_without_sample_tree_resolution(tmp_path, monkeypatch):
-    from procedure_capture_guide_worker.guide import config
+    from procedure_capture_guide.guide import config
 
     settings = tmp_path / "guide.yaml"
     settings.write_text("vision_timeout_s: 7\n")
@@ -1608,14 +1608,14 @@ def test_guide_config_accepts_paths_without_sample_tree_resolution(tmp_path, mon
 
 
 async def test_unapproved_selection_fails_before_model_construction(tmp_path, document, monkeypatch):
-    from procedure_capture_guide_worker import app
+    from procedure_capture_guide import app
 
     document["task"]["status"] = "draft"
     write_guide(tmp_path, document)
     models = Mock()
     monkeypatch.setattr(app, "load_models_config", models)
     with pytest.raises(ValueError, match="draft"):
-        await app.run_app(WorkerConfig(
+        await app.run_app(AppConfig(
             mode="guide", models_config=_SAMPLE / "yaml/models.json",
             voice_gate_yaml=_SAMPLE / "yaml/voice_gate.yaml",
             guide=GuideConfig(tmp_path / "test.guide.yaml"),
@@ -1624,11 +1624,11 @@ async def test_unapproved_selection_fails_before_model_construction(tmp_path, do
 
 
 def test_mode_configuration_is_isolated_and_models_are_shared(tmp_path):
-    capture = load_config(_SAMPLE / "yaml/worker.yaml")
+    capture = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     assert capture.mode == "capture" and capture.guide is None
     request = tmp_path / "request.json"
     request.write_text(json.dumps({
-        "worker_config": str(_SAMPLE / "yaml/worker.yaml"), "mode": "guide",
+        "worker_config": str(_SAMPLE / "yaml/procedure_capture_guide.yaml"), "mode": "guide",
         "guide_path": str(_SAMPLE / "example-guides/tea-making/guide.yaml"),
     }))
     guide = load_config(request)
@@ -1657,9 +1657,9 @@ def test_config_does_not_load_inactive_capability(tmp_path, mode):
 async def test_capture_composition_does_not_construct_guide_or_llm(tmp_path, monkeypatch):
     from dataclasses import replace
 
-    from procedure_capture_guide_worker import app
+    from procedure_capture_guide import app
 
-    config = load_config(_SAMPLE / "yaml/worker.yaml")
+    config = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
     config = replace(config, capture=replace(config.capture, artifacts_dir=tmp_path))
     model = Mock(health=AsyncMock(return_value=True), close=AsyncMock())
     for name in ("make_vlm", "make_stt", "make_tts"):
@@ -1702,7 +1702,7 @@ async def test_skip_to_end_resets_without_claiming_verified_success(engine):
 
 
 def test_hash_and_approval_use_same_snapshot_during_edit(tmp_path, document, monkeypatch):
-    import procedure_capture_guide_worker.guide.guides as guides
+    import procedure_capture_guide.guide.guides as guides
 
     path = write_guide(tmp_path, document)
     approved = path.read_bytes()
@@ -1722,10 +1722,10 @@ def test_hash_and_approval_use_same_snapshot_during_edit(tmp_path, document, mon
 
 
 async def test_guide_app_composition_starts_and_cleans_up(tmp_path, document, monkeypatch):
-    from procedure_capture_guide_worker import app
+    from procedure_capture_guide import app
 
     write_guide(tmp_path, document)
-    config = WorkerConfig(
+    config = AppConfig(
         mode="guide", models_config=_SAMPLE / "yaml/models.json",
         voice_gate_yaml=_SAMPLE / "yaml/voice_gate.yaml", guide=GuideConfig(tmp_path / "test.guide.yaml"),
     )

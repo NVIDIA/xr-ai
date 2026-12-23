@@ -201,6 +201,9 @@ def load_cli_catalog(repository_root: Path) -> tuple[CliCommand, ...]:
             if not isinstance(target, str) or ":" not in target:
                 raise ValueError(f"{project_path}: script {program!r} has an invalid target")
             module_name, _callable = target.split(":", maxsplit=1)
+            if program.endswith("_worker") and module_name.endswith(".__main__"):
+                # TODO: Remove this filter with the child commands when samples run inline.
+                continue
             module_path = project_path.parent.joinpath(*module_name.split(".")).with_suffix(".py")
             tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
             module_doc = ast.get_docstring(tree, clean=True) or ""

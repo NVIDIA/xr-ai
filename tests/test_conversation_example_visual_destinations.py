@@ -20,10 +20,10 @@ from xr_ai_tools.vision import ImageQueryRequest
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _ROOT = Path(__file__).resolve().parents[1]
-_WORKER = _ROOT / "agent-samples" / "conversation-example" / "worker"
+_WORKER = _ROOT / "agent-samples" / "conversation-example"
 sys.path.insert(0, str(_WORKER))
 
-from conversation_example_worker._visual_agents import (  # noqa: E402
+from conversation_example._visual_agents import (  # noqa: E402
     VisualObservationAgent,
 )
 

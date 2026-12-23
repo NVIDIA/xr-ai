@@ -17,9 +17,9 @@ from test_procedure_capture_guide import announcements, demo, joined, speak  # n
 from test_procedure_capture_quality import Scene, install_quality
 from xr_ai_voice import VoiceAudioUtterance, VoiceAudioWindow
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide/worker"))
-from procedure_capture_guide_worker.capture.audio_quality import AudioQuality  # noqa: E402
-from procedure_capture_guide_worker.capture.quality import QualityConfig, QualityFeedback  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-samples/procedure-capture-guide"))
+from procedure_capture_guide.capture.audio_quality import AudioQuality  # noqa: E402
+from procedure_capture_guide.capture.quality import QualityConfig, QualityFeedback  # noqa: E402
 
 
 class AudioScene:

@@ -22,7 +22,7 @@ automatically:
 
 | File | Common changes |
 |---|---|
-| `yaml/lab_instrument_monitoring_worker.yaml` | Monitor cadence, lost-device timeout, frame freshness, VAD, artifacts, and event-viewer port and history |
+| `yaml/lab_instrument_monitoring.yaml` | Monitor cadence, lost-device timeout, frame freshness, VAD, artifacts, and event-viewer port and history |
 | `yaml/device_map.yaml` | QR or ArUco identifiers and their instrument names |
 | `yaml/voice_gate.yaml` | Wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Reused model adapters and endpoint addresses |

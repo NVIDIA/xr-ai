@@ -9,12 +9,12 @@ from types import SimpleNamespace
 import pytest
 from xr_ai_hub import FrameUnavailable
 from xr_ai_tools.image import ImageReference
-from xr_render_demo_worker._physical_color import (
+from xr_render_demo._physical_color import (
     ResolvePhysicalColorRequest,
     make_physical_color_tool,
     parse_color_answer,
 )
-from xr_render_demo_worker._trace import current_participant_id, current_trace_id
+from xr_render_demo._trace import current_participant_id, current_trace_id
 
 
 def test_parse_accepts_only_the_closed_grammar() -> None:

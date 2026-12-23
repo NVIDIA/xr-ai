@@ -31,17 +31,17 @@ from xr_ai_voicegate import VoiceGateConfig
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE_DIR = _REPO_ROOT / "agent-samples" / "simple-vlm-example"
-_WORKER_DIR = _SAMPLE_DIR / "worker"
+_WORKER_DIR = _SAMPLE_DIR
 sys.path.insert(0, str(_WORKER_DIR))
 
-from simple_vlm_example_worker import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
-from simple_vlm_example_worker import app  # noqa: E402  # pyright: ignore[reportMissingImports]
-from simple_vlm_example_worker.agent import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+from simple_vlm_example import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
+from simple_vlm_example import app  # noqa: E402  # pyright: ignore[reportMissingImports]
+from simple_vlm_example.agent import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     INTERRUPTED_TOPIC,
     USER_QUERY_TOPIC,
     SimpleVlmAgent,
 )
-from simple_vlm_example_worker.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
+from simple_vlm_example.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
 from xr_ai_tools import Tool  # noqa: E402
 from xr_ai_tools import current_frame as current_frame_module  # noqa: E402
 from xr_ai_tools.current_frame import (  # noqa: E402
@@ -236,23 +236,22 @@ class _StreamingVlm:
             yield token
 
 
-def test_worker_is_a_package_with_module_and_console_entry_points() -> None:
+def test_sample_declares_runtime_and_child_command() -> None:
     project = tomllib.loads((_WORKER_DIR / "pyproject.toml").read_text())
-    package = _WORKER_DIR / "simple_vlm_example_worker"
     dependencies = set(project["project"]["dependencies"])
 
-    assert project["project"]["scripts"]["simple_vlm_example_worker"] == ("simple_vlm_example_worker.__main__:run")
+    assert project["project"]["scripts"]["simple_vlm_example_worker"] == ("simple_vlm_example.__main__:run")
     assert "xr-ai-hub-client" in dependencies
     assert "xr-ai-agent-runtime" in dependencies
     assert project["tool"]["uv"]["sources"]["xr-ai-agent-runtime"]["path"] == (
-        "../../../agent-sdk/xr-ai-runtime"
+        "../../agent-sdk/xr-ai-runtime"
     )
     assert (
         _WORKER_DIR
         / project["tool"]["uv"]["sources"]["xr-ai-agent-runtime"]["path"]
     ).resolve().is_dir()
     assert project["tool"]["uv"]["sources"]["xr-ai-hub-client"]["path"] == (
-        "../../../agent-sdk/xr-ai-hub"
+        "../../agent-sdk/xr-ai-hub"
     )
     assert (
         _WORKER_DIR / project["tool"]["uv"]["sources"]["xr-ai-hub-client"]["path"]
@@ -262,17 +261,6 @@ def test_worker_is_a_package_with_module_and_console_entry_points() -> None:
     assert "xr-ai-voice" in dependencies
     assert "xr-ai-pipecat" not in dependencies
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
-    assert project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["simple_vlm_example_worker"]
-    assert {
-        "__init__.py",
-        "__main__.py",
-        "agent.py",
-        "app.py",
-        "config.py",
-        "prompts/system.txt",
-    } <= {str(path.relative_to(package)) for path in package.rglob("*") if path.is_file()}
-    assert not (_WORKER_DIR / "agent.py").exists()
-    assert not (_WORKER_DIR / "simple_vlm_example_worker.py").exists()
 
 
 def test_entry_point_loads_config_and_forwards_ready_file(
@@ -314,10 +302,10 @@ def test_entry_point_loads_config_and_forwards_ready_file(
 
 
 def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
-    config_path = _SAMPLE_DIR / "yaml" / "simple_vlm_example_worker.yaml"
+    config_path = _SAMPLE_DIR / "yaml" / "simple_vlm_example.yaml"
     config = load_config(config_path)
     raw = yaml.safe_load(config_path.read_text())
-    prompt = (_WORKER_DIR / "simple_vlm_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     assert config.models_config == _SAMPLE_DIR / "yaml" / "models.json"
     assert config.voice_gate_yaml == _SAMPLE_DIR / "yaml" / "voice_gate.yaml"
@@ -333,7 +321,7 @@ def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
 
 
 def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
-    prompt = (_WORKER_DIR / "simple_vlm_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     for config_path in (None, tmp_path / "missing.yaml"):
         config = load_config(config_path)
@@ -345,7 +333,7 @@ def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
 def test_blank_inline_prompt_uses_packaged_default(tmp_path) -> None:
     config_path = tmp_path / "worker.yaml"
     config_path.write_text("system_prompt:\n")
-    prompt = (_WORKER_DIR / "simple_vlm_example_worker" / "prompts" / "system.txt").read_text()
+    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     assert load_config(config_path).system_prompt == prompt
 
@@ -570,7 +558,7 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     monkeypatch,
     tmp_path,
 ) -> None:
-    config = load_config(_SAMPLE_DIR / "yaml" / "simple_vlm_example_worker.yaml")
+    config = load_config(_SAMPLE_DIR / "yaml" / "simple_vlm_example.yaml")
     ready_file = tmp_path / "ready"
     stt = _Service()
     vlm = _Service()

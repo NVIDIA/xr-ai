@@ -111,8 +111,8 @@ an HTTP or agent framework.
 Install the `frames` extra for `CurrentFrameTool` and the `vision` extra for
 VLM query tools. The XR AI SDK packages are not published to PyPI. Declare the
 extras and their editable repository sources in the consuming project. This
-example assumes the project is an agent worker under
-`agent-samples/<sample>/worker/`; source paths are relative to that project's
+example uses a sample project under
+`agent-samples/<sample>/`; source paths are relative to that project's
 `pyproject.toml`:
 
 ```toml
@@ -124,13 +124,13 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-xr-ai-hub-client = { path = "../../../agent-sdk/xr-ai-hub", editable = true }
-xr-ai-models = { path = "../../../agent-sdk/xr-ai-models", editable = true }
-xr-ai-tools = { path = "../../../agent-sdk/xr-ai-tools", editable = true }
+xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
+xr-ai-models = { path = "../../agent-sdk/xr-ai-models", editable = true }
+xr-ai-tools = { path = "../../agent-sdk/xr-ai-tools", editable = true }
 ```
 
 Run `uv sync` from the consuming project after updating its metadata. The
-checked-in `simple-vlm-example` worker contains the same source mapping.
+checked-in `simple-vlm-example/pyproject.toml` contains the same source mapping.
 
 Selection and inference are separate contracts:
 

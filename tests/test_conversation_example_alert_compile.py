@@ -16,10 +16,10 @@ from xr_ai_models import Capabilities, ChatResponse, load_models_config, make_ll
 from xr_ai_routing import AgentExchange
 
 _ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example/worker"))
+sys.path.insert(0, str(_ROOT / "agent-samples/conversation-example"))
 
-from conversation_example_worker._alert_compile import CompiledAlert, compile_alert  # noqa: E402
-from conversation_example_worker.app import _alert_compile_models  # noqa: E402
+from conversation_example._alert_compile import CompiledAlert, compile_alert  # noqa: E402
+from conversation_example.app import _alert_compile_models  # noqa: E402
 
 _READY = {"status": "ready", "condition": " the lamp is blue ", "relevance": " the lamp "}
 _EVAL_CASES = yaml.safe_load(

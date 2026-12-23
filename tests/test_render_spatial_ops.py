@@ -11,7 +11,7 @@ directly.
 import pytest
 from xr_ai_tools import Tool
 from xr_ai_tools.types import EmptyRequest, SpatialFrame, Vector3
-from xr_render_demo_worker.spatial_ops import CreationLedger, TurnGuard, _Leaves
+from xr_render_demo.spatial_ops import CreationLedger, TurnGuard, _Leaves
 from xr_render_scene import (
     AddPrimitiveRequest,
     AddPrimitiveResult,
@@ -229,13 +229,13 @@ async def test_ledger_dedupes_identical_creates():
 
 class _FakePhysicalColor:
     def __init__(self, color=(0.1, 0.2, 0.3)):
-        from xr_render_demo_worker._physical_color import ResolvePhysicalColorRequest
+        from xr_render_demo._physical_color import ResolvePhysicalColorRequest
         self.request_model = ResolvePhysicalColorRequest
         self.calls = []
         self._color = color
 
     async def execute(self, req):
-        from xr_render_demo_worker._physical_color import ResolvedColor
+        from xr_render_demo._physical_color import ResolvedColor
         self.calls.append(req.source_words)
         r, g, b = self._color
         return ResolvedColor(r=r, g=g, b=b)
@@ -324,8 +324,8 @@ async def test_empty_value_required_for_non_literal_kinds():
 
 
 async def test_recolor_records_applied_and_satisfied_evidence():
-    from xr_render_demo_worker._trace import MutationEvidence, current_mutation_evidence
-    from xr_render_demo_worker.spatial_ops import _RecolorRequest, make_appearance_tools
+    from xr_render_demo._trace import MutationEvidence, current_mutation_evidence
+    from xr_render_demo.spatial_ops import _RecolorRequest, make_appearance_tools
 
     fake = _FakeScene([_obj("cone-0", "cone", (0, 0.8, 0))])
     tools = {tool.name: tool for tool in make_appearance_tools(_FakeSceneTools(fake))}

@@ -78,8 +78,8 @@ The authoritative dependency graph and enforced package limits are in
 
 ## Process and sample layout
 
-Each agent sample contains a stdlib-style orchestrator and a separately packaged
-worker. Optional application-specific capability processes sit beside them.
+Each agent sample contains a stdlib-style orchestrator and a sample-named
+Python package in the same uv project. Optional application-specific capability processes sit beside them.
 
 ```text
 agent-samples/<kebab-name>/
@@ -88,11 +88,11 @@ agent-samples/<kebab-name>/
   README.md
   yaml/
   model-servers/  Convenience launcher and sample-owned GPU-profile YAML
-  worker/
-    pyproject.toml
-    <snake_name>_worker/
-      __init__.py
-      __main__.py
+  <snake_name>/
+    __init__.py
+    __main__.py
+    app.py
+    config.py
 ```
 
 The reference application workflow uses the sample layout under
@@ -117,8 +117,8 @@ test discovery exclude that top-level directory.
   CPU-bound work to an executor.
 - Voice workers delegate readiness, signals, pipeline cancellation, and cleanup
   to `VoiceAgent`; its media session is private.
-- New worker code is a named package with relative internal imports and an
-  explicit `__main__.py`.
+- Keep application code in the sample package with relative internal imports
+  and an explicit `__main__.py` for the child process.
 
 When preparing a repository sample, refer to
 [Adding a sample](docs/source/guides/adding-a-sample.md) and the

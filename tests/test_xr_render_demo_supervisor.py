@@ -15,10 +15,10 @@ from xr_ai_tools.text_memory import (
     RecallConversationRequest,
     RecallConversationResult,
 )
+from xr_render_demo.agent import RenderAgent
+from xr_render_demo.models import SceneRequest
+from xr_render_demo.supervisor import SceneSupervisor
 from xr_render_demo_eval import harness
-from xr_render_demo_worker.agent import RenderAgent
-from xr_render_demo_worker.models import SceneRequest
-from xr_render_demo_worker.supervisor import SceneSupervisor
 
 
 class _RecordingMemory:
@@ -76,7 +76,7 @@ async def test_scene_mutations_serialize_across_participants(monkeypatch) -> Non
         active -= 1
         return SimpleNamespace(content="All set?", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     replies = await asyncio.gather(
         supervisor.handle(SceneRequest(transcript="Make it bigger.", participant_id="alice")),
@@ -96,7 +96,7 @@ async def test_every_transcript_reaches_the_supervisor_loop(monkeypatch) -> None
         seen_user_messages.extend(m.content for m in messages if m.role == "user")
         return SimpleNamespace(content="Placed it?", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     transcripts = (
         "Hey Assistant, what am I looking at?",
@@ -127,7 +127,7 @@ async def test_mixed_vision_and_mutation_request_still_verifies(monkeypatch) -> 
             tool_calls=(SimpleNamespace(call=SimpleNamespace(name="vision_agent")),),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Look at the room and create a sphere.", participant_id="alice"))
@@ -152,7 +152,7 @@ async def test_verification_never_offers_repeat_when_mutation_undelegated(monkey
             tool_calls=(),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Make the sphere the same color as the wall.", participant_id="alice"))
@@ -178,7 +178,7 @@ async def test_gate_keeps_claim_free_explanations(monkeypatch) -> None:
             tool_calls=(),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Make the box the color of my shirt.", participant_id="alice"))
@@ -187,7 +187,7 @@ async def test_gate_keeps_claim_free_explanations(monkeypatch) -> None:
 
 
 def test_status_questions_are_not_mutation_intent() -> None:
-    from xr_render_demo_worker.supervisor import _wants_mutation
+    from xr_render_demo.supervisor import _wants_mutation
 
     assert not _wants_mutation("Did you move the cube?")
     assert not _wants_mutation("Have you added the sphere yet?")
@@ -199,7 +199,7 @@ def test_status_questions_are_not_mutation_intent() -> None:
 async def test_already_satisfied_reply_stands_on_evidence(monkeypatch) -> None:
     """A recolor that found the requested state already holding records
     satisfied evidence; the model's reply stands despite no scene diff."""
-    from xr_render_demo_worker._trace import current_mutation_evidence
+    from xr_render_demo._trace import current_mutation_evidence
 
     supervisor, _fake = _make_supervisor()
 
@@ -211,7 +211,7 @@ async def test_already_satisfied_reply_stands_on_evidence(monkeypatch) -> None:
             tool_calls=(SimpleNamespace(call=SimpleNamespace(name="appearance_agent")),),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Make the sphere green.", participant_id="alice"))
@@ -230,7 +230,7 @@ async def test_rejected_mutation_without_evidence_gets_honest_reply(monkeypatch)
             tool_calls=(SimpleNamespace(call=SimpleNamespace(name="appearance_agent")),),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Make the box the color of my shirt.", participant_id="alice"))
@@ -249,7 +249,7 @@ async def test_verification_preserves_clarifying_questions(monkeypatch) -> None:
             tool_calls=(),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     reply = await supervisor.handle(SceneRequest(
         transcript="Make the sphere the same color as the wall.", participant_id="alice"))
@@ -270,7 +270,7 @@ async def test_verification_offers_repeat_after_mutating_delegation(monkeypatch)
             tool_calls=(SimpleNamespace(call=SimpleNamespace(name="appearance_agent")),),
         )
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     await supervisor.handle(SceneRequest(
         transcript="Paint the sphere crimson.", participant_id="alice"))
@@ -282,7 +282,7 @@ async def test_turn_tasks_run_in_forked_relay_context(monkeypatch) -> None:
     """Detached turn tasks must not inherit the subscriber's live Relay scope
     stack; each turn gets a forked context."""
     import nemo_relay
-    from xr_render_demo_worker import agent as agent_module
+    from xr_render_demo import agent as agent_module
 
     forks = 0
     real_fork = nemo_relay.fork_asyncio_context
@@ -321,8 +321,8 @@ async def test_turn_tasks_run_in_forked_relay_context(monkeypatch) -> None:
 async def test_supervisor_eval_fails_on_exception_after_delegation(monkeypatch) -> None:
     """The routing tier must FAIL a case whose workflow raises even when the
     expected agent was already delegated before the exception."""
+    from xr_render_demo.models import SubagentTask
     from xr_render_demo_eval import supervisor as eval_supervisor
-    from xr_render_demo_worker.models import SubagentTask
 
     case = next(c for c in eval_supervisor.CASES if c.expect_agent)
 
@@ -331,7 +331,7 @@ async def test_supervisor_eval_fails_on_exception_after_delegation(monkeypatch) 
         await tool.execute(SubagentTask(instruction="do the thing"))
         raise RuntimeError("boom after delegation")
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
     assert await eval_supervisor.run_case(case) is False
 
 
@@ -383,7 +383,7 @@ async def test_stale_recalled_turns_stay_out_of_recent_conversation(monkeypatch)
         seen_user_messages.extend(m.content for m in messages if m.role == "user")
         return SimpleNamespace(content="Okay.", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     await supervisor.handle(SceneRequest(
         transcript="What am I holding?", participant_id="alice",
@@ -396,7 +396,7 @@ async def test_stale_recalled_turns_stay_out_of_recent_conversation(monkeypatch)
 async def test_recency_window_boundary_is_inclusive(monkeypatch) -> None:
     """A turn exactly at the cutoff enters [Recent conversation]; one
     microsecond older does not."""
-    from xr_render_demo_worker.supervisor import _RECENT_WINDOW_US
+    from xr_render_demo.supervisor import _RECENT_WINDOW_US
 
     memory = _RecordingMemory()
     _seed_turn(memory, "alice", "Older question?", "Older answer.",
@@ -410,7 +410,7 @@ async def test_recency_window_boundary_is_inclusive(monkeypatch) -> None:
         seen_user_messages.extend(m.content for m in messages if m.role == "user")
         return SimpleNamespace(content="Okay.", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     await supervisor.handle(SceneRequest(
         transcript="What did I just say?", participant_id="alice", timestamp_us=_REF_US))
@@ -433,7 +433,7 @@ async def test_unset_timestamp_still_excludes_stale_turns(monkeypatch) -> None:
         seen_user_messages.extend(m.content for m in messages if m.role == "user")
         return SimpleNamespace(content="Okay.", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     await supervisor.handle(SceneRequest(transcript="What am I holding?", participant_id="alice"))
     assert seen_user_messages
@@ -456,7 +456,7 @@ async def test_departure_ends_the_session_for_recall(monkeypatch) -> None:
         seen_user_messages.extend(m.content for m in messages if m.role == "user")
         return SimpleNamespace(content="Okay.", messages=list(messages), tool_calls=())
 
-    monkeypatch.setattr("xr_render_demo_worker.supervisor.run_tool_loop", fake_loop)
+    monkeypatch.setattr("xr_render_demo.supervisor.run_tool_loop", fake_loop)
 
     await supervisor.handle(SceneRequest(
         transcript="Hello again.", participant_id="alice", timestamp_us=now_us))
