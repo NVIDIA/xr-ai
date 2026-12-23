@@ -688,6 +688,15 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Commands:
   - `vlm_server` → `vlm_server.__main__:run`
 
+#### `xr-ai-services` — [`services/xr-ai-services/`](services/xr-ai-services/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies: none
+- Optional dependency groups: none
+- Commands: none
+
 ### Agent samples
 
 #### `conversation-example` — [`agent-samples/conversation-example/`](agent-samples/conversation-example/)
@@ -962,6 +971,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
+  - `xr-ai-services` → [`xr-ai-services`](services/xr-ai-services/) (local, editable)
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)

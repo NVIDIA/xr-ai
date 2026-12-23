@@ -23,6 +23,7 @@ dependencies = [
     "xr-ai-web-events",
     "device-io-hub",
     "xr-ai-launcher",
+    "xr-ai-services",
     "xr-ai-gpu",
     "xr-ai-model-server-stack",
     "xr-ai-logging",
@@ -65,6 +66,7 @@ xr-ai-tools           = { path = "../agent-sdk/xr-ai-tools",            editable
 xr-ai-voice           = { path = "../agent-sdk/xr-ai-voice",            editable = true }
 xr-ai-web-events      = { path = "../agent-sdk/xr-ai-web-events",       editable = true }
 device-io-hub          = { path = "../services/device-io-hub",             editable = true }
+xr-ai-services        = { path = "../services/xr-ai-services", editable = true }
 xr-ai-launcher        = { path = "../utils/xr-ai-launcher",             editable = true }
 xr-ai-logging         = { path = "../utils/xr-ai-logging",              editable = true }
 xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable = true }
@@ -109,6 +111,7 @@ source_pkgs = [
     "xr_ai_conversation",
     "xr_ai_hub",
     "xr_ai_launcher",
+    "xr_ai_services",
     "xr_ai_gpu",
     "xr_ai_logging",
     "xr_ai_model_server_stack",
