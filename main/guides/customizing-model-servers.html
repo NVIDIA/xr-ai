@@ -638,7 +638,7 @@ utility; sample code imports only public XR AI APIs.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Service defaults</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;entry&gt;.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code></p></td>
 <td><p>Models, images, ports, cache paths, and common runtime settings</p></td>
 </tr>
 <tr class="row-odd"><td><p>Sample GPU profile</p></td>
@@ -711,16 +711,24 @@ launcher list and its GPU-profile entries to match. Refer to
 </section>
 <section id="launch-a-service-individually">
 <h2>Launch a service individually<a class="headerlink" href="#launch-a-service-individually" title="Link to this heading">#</a></h2>
-<p>Service projects already expose commands accepting complete YAML via <code class="docutils literal notranslate"><span class="pre">--config</span></code>.
-For example, from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/vlm-server<span class="w"> </span>vlm_server<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--config<span class="w"> </span>services/vlm-server/vlm_server.yaml
+<p>Each model service command loads its packaged defaults. For example, from the
+repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/vlm-server<span class="w"> </span>vlm_server
 </pre></div>
 </div>
-<p>Standalone YAML under <code class="docutils literal notranslate"><span class="pre">services/</span></code> is intended for individual launch and can
-use more memory than a multi-model sample stack. A sample override file is
-partial and cannot be passed directly to a service command. For a manually
-assembled stack, provide complete service YAML and tune the aggregate GPU use.
+<p>Pass <code class="docutils literal notranslate"><span class="pre">--config</span> <span class="pre">PATH</span></code> to override top-level settings with a service YAML mapping.
+Each service’s packaged <code class="docutils literal notranslate"><span class="pre">default.yaml</span></code> lists its accepted keys. Optional settings
+shown as <code class="docutils literal notranslate"><span class="pre">null</span></code> stay unset unless you supply a value. Unknown keys cause the
+command to exit before startup.</p>
+<p>A relative cache path in the supplied YAML is resolved from that file’s directory.
+Clef follows a symlink to the configuration file before resolving a relative
+cache path. Without <code class="docutils literal notranslate"><span class="pre">--config</span></code>, the service uses the shared <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory
+in a checkout or <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in an installed wheel.</p>
+<p>The packaged vLLM defaults select Docker. An explicit vLLM config that omits
+<code class="docutils literal notranslate"><span class="pre">vllm_backend</span></code> retains the pip fallback. GPU selection belongs in service YAML
+and sample profiles. A GPU profile maps service names to overrides, so pass the
+profile to the model stack command. For a manually assembled stack, tune the
+aggregate GPU use across the individual service configs.
 Refer to <a class="reference internal" href="../components/ai-services.html"><span class="doc">AI inference servers</span></a> for the service entry points and lifecycle.</p>
 </section>
 <section id="rag-embedding-health">

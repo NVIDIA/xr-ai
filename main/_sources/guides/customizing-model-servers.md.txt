@@ -156,7 +156,7 @@ utility; sample code imports only public XR AI APIs.
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Service defaults | `services/<service>/<entry>.yaml` | Models, images, ports, cache paths, and common runtime settings |
+| Service defaults | `services/<service>/<package>/default.yaml` | Models, images, ports, cache paths, and common runtime settings |
 | Sample GPU profile | `agent-samples/<sample>/model-servers/yaml/<gpu-profile>.yaml` | Placement, memory budgets, concurrency, and workload overrides for that sample |
 | Model selection | `agent-samples/<sample>/model-servers/main.py` | Explicit list of required local servers |
 | Consumer profile | `agent-samples/<sample>/yaml/models*.json` | Client adapters and endpoints used by workers and capability services |
@@ -222,18 +222,28 @@ launcher list and its GPU-profile entries to match. Refer to
 
 ## Launch a service individually
 
-Service projects already expose commands accepting complete YAML via `--config`.
-For example, from the repository root:
+Each model service command loads its packaged defaults. For example, from the
+repository root:
 
 ```bash
-uv run --project services/vlm-server vlm_server \
-  --config services/vlm-server/vlm_server.yaml
+uv run --project services/vlm-server vlm_server
 ```
 
-Standalone YAML under `services/` is intended for individual launch and can
-use more memory than a multi-model sample stack. A sample override file is
-partial and cannot be passed directly to a service command. For a manually
-assembled stack, provide complete service YAML and tune the aggregate GPU use.
+Pass `--config PATH` to override top-level settings with a service YAML mapping.
+Each service's packaged `default.yaml` lists its accepted keys. Optional settings
+shown as `null` stay unset unless you supply a value. Unknown keys cause the
+command to exit before startup.
+
+A relative cache path in the supplied YAML is resolved from that file's directory.
+Clef follows a symlink to the configuration file before resolving a relative
+cache path. Without `--config`, the service uses the shared `models/` directory
+in a checkout or `~/.cache/xr-ai/models` in an installed wheel.
+
+The packaged vLLM defaults select Docker. An explicit vLLM config that omits
+`vllm_backend` retains the pip fallback. GPU selection belongs in service YAML
+and sample profiles. A GPU profile maps service names to overrides, so pass the
+profile to the model stack command. For a manually assembled stack, tune the
+aggregate GPU use across the individual service configs.
 Refer to {doc}`/components/ai-services` for the service entry points and lifecycle.
 
 (rag-embedding-health)=

@@ -44,6 +44,19 @@ directory. The configuration keys and values remain the same.
 | `worker.yaml` (Procedure Capture Guide) | `procedure_capture_guide.yaml` |
 | `xr_render_demo_worker.yaml` | `xr_render_demo.yaml` |
 
+### Packaged model service defaults
+
+The nine local model services now ship their default YAML inside their Python
+packages. To start a service with its shipped settings, remove the
+`--config services/<service>/<command>.yaml` argument from saved commands.
+You can also pass the packaged checkout file explicitly at
+`services/<service>/<package>/default.yaml`. Keep passing `--config` for your
+own service YAML files.
+
+Sample model stacks continue to apply their GPU profiles on top of the
+shipped service settings. Refer to {doc}`/guides/customizing-model-servers`
+for example commands and the configuration reference.
+
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously

@@ -506,11 +506,11 @@ same provenance fields.</p>
 <h2>Launching<a class="headerlink" href="#launching" title="Link to this heading">#</a></h2>
 <p>Select <code class="docutils literal notranslate"><span class="pre">clef</span></code> in a sample’s model-server stack, or start the service from the
 repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--config<span class="w"> </span>services/clef-server/clef_server.yaml
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server
 </pre></div>
 </div>
-<p>The service listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8120</span></code>. Its <code class="docutils literal notranslate"><span class="pre">services/clef-server/clef_server.yaml</span></code> pins model revision
+<p>The service listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8120</span></code>.
+Its <code class="docutils literal notranslate"><span class="pre">services/clef-server/clef_server/default.yaml</span></code> pins model revision
 <code class="docutils literal notranslate"><span class="pre">17f0b0ad64efb65d273590632833508766b2aae6</span></code> from the
 <code class="docutils literal notranslate"><span class="pre">Cloudflare/clef-flash</span></code> model repository. The service resolves the configured
 pinned snapshot from the repository’s ignored <code class="docutils literal notranslate"><span class="pre">models/</span></code> cache first and passes

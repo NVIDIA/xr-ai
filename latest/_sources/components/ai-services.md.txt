@@ -297,7 +297,7 @@ preserves the previous overload behavior. Restart worker and service after
 updating to enable enrollment-preserving overload recovery on both sides.
 
 Configure model IDs, device, precision, host, port and session capacity
-in `services/speaker-stt/speaker_stt.yaml`. The default HTTP base URL is
+in `services/speaker-stt/speaker_stt/default.yaml`. The default HTTP base URL is
 `http://127.0.0.1:8102`. Keep the unauthenticated private streaming endpoint on
 a loopback or trusted interface. Hardware profiles or `CUDA_VISIBLE_DEVICES`
 select a GPU; the generic configuration uses the first visible GPU. From the
@@ -470,8 +470,8 @@ start successfully without network access. Recreate project environments with
 ## Connecting a sample to shared model services
 
 Each sample's `model-servers/` project conveniently starts its required local
-inference services. Shared defaults live under `utils/xr-ai-model-server-stack/`;
-sample GPU profiles contain only placement and workload overrides. Workers
+inference services. Each service ships its defaults in `services/<service>/<package>/default.yaml`.
+Sample GPU profiles contain placement and workload overrides. Workers
 consume endpoints from their models JSON and can also use services started
 individually or independently operated endpoints. Refer to
 {doc}`/guides/customizing-model-servers` for configuration and the stop/start flow.
@@ -652,7 +652,7 @@ All four vLLM-backed servers (`vlm_server`,
 `nemotron3_nano_llm_server`, `nemotron_omni_llm_server`, `embedding_server`) accept a
 `vllm_backend:` key in their YAML to pick how vLLM is hosted:
 
-| `vllm_backend` | Runtime | Code fallback | Shipped standalone YAMLs | Use when |
+| `vllm_backend` | Runtime | Explicit YAML omits the key | Packaged defaults | Use when |
 |---|---|---|---|---|
 | `pip` | `vllm serve` from the wrapper's venv | yes | no | Developing the wrapper in its local environment or using a custom pip installation. |
 | `docker` | `docker run <vllm_image> vllm serve …` | no | yes | Running the configured vLLM container used by the checked-in configurations. |
@@ -785,6 +785,10 @@ manually once; subsequent launches include the markers and support managed
 cleanup.
 
 ## Per-server notes
+
+Find each model service's supported options, defaults, and field guidance under
+**Model-server defaults** in the {doc}`configuration reference </reference/configuration>`.
+The catalog is generated from the packaged YAML.
 
 - **vlm-server** defaults to the Cosmos3 Nano Reasoner. Hugging Face publishes
   Reasoner and Generator weights in the unified `nvidia/Cosmos3-Nano`

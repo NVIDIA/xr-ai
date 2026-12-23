@@ -800,7 +800,7 @@ Skip support does not change the protocol number because that failure path
 preserves the previous overload behavior. Restart worker and service after
 updating to enable enrollment-preserving overload recovery on both sides.</p>
 <p>Configure model IDs, device, precision, host, port and session capacity
-in <code class="docutils literal notranslate"><span class="pre">services/speaker-stt/speaker_stt.yaml</span></code>. The default HTTP base URL is
+in <code class="docutils literal notranslate"><span class="pre">services/speaker-stt/speaker_stt/default.yaml</span></code>. The default HTTP base URL is
 <code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:8102</span></code>. Keep the unauthenticated private streaming endpoint on
 a loopback or trusted interface. Hardware profiles or <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code>
 select a GPU; the generic configuration uses the first visible GPU. From the
@@ -982,8 +982,8 @@ start successfully without network access. Recreate project environments with
 <section id="connecting-a-sample-to-shared-model-services">
 <span id="adding-a-server-to-a-sample"></span><h2>Connecting a sample to shared model services<a class="headerlink" href="#connecting-a-sample-to-shared-model-services" title="Link to this heading">#</a></h2>
 <p>Each sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> project conveniently starts its required local
-inference services. Shared defaults live under <code class="docutils literal notranslate"><span class="pre">utils/xr-ai-model-server-stack/</span></code>;
-sample GPU profiles contain only placement and workload overrides. Workers
+inference services. Each service ships its defaults in <code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code>.
+Sample GPU profiles contain placement and workload overrides. Workers
 consume endpoints from their models JSON and can also use services started
 individually or independently operated endpoints. Refer to
 <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for configuration and the stop/start flow.</p>
@@ -1151,8 +1151,8 @@ recognized service used by another sample or manual invocation. Refer to
 <thead>
 <tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">vllm_backend</span></code></p></th>
 <th class="head"><p>Runtime</p></th>
-<th class="head"><p>Code fallback</p></th>
-<th class="head"><p>Shipped standalone YAMLs</p></th>
+<th class="head"><p>Explicit YAML omits the key</p></th>
+<th class="head"><p>Packaged defaults</p></th>
 <th class="head"><p>Use when</p></th>
 </tr>
 </thead>
@@ -1305,6 +1305,9 @@ cleanup.</p>
 </section>
 <section id="per-server-notes">
 <h2>Per-server notes<a class="headerlink" href="#per-server-notes" title="Link to this heading">#</a></h2>
+<p>Find each model service’s supported options, defaults, and field guidance under
+<strong>Model-server defaults</strong> in the <a class="reference internal" href="../reference/configuration.html"><span class="doc">configuration reference</span></a>.
+The catalog is generated from the packaged YAML.</p>
 <ul>
 <li><p><strong>vlm-server</strong> defaults to the Cosmos3 Nano Reasoner. Hugging Face publishes
 Reasoner and Generator weights in the unified <code class="docutils literal notranslate"><span class="pre">nvidia/Cosmos3-Nano</span></code>

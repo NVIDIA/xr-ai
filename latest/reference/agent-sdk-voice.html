@@ -979,7 +979,7 @@ ignored diagnostic sends are awaited inline. A saturated local hub can therefore
 delay input completion or later frames. No display-dropping policy is introduced.</p>
 <p>Start the inference process separately from the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/speaker-stt<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>speaker_stt<span class="w"> </span>--config<span class="w"> </span>services/speaker-stt/speaker_stt.yaml
+<span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>speaker_stt
 </pre></div>
 </div>
 <p>Each conversation sample’s local model stack starts speaker ASR. The
@@ -992,7 +992,7 @@ From the repository root:</p>
 </pre></div>
 </div>
 <p>The conversation-example launcher composes the
-<code class="docutils literal notranslate"><span class="pre">services/speaker-stt/speaker_stt.yaml</span></code> defaults with that sample’s
+<code class="docutils literal notranslate"><span class="pre">services/speaker-stt/speaker_stt/default.yaml</span></code> defaults with that sample’s
 <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code> placement
 and capacity overrides, waits for decoder warmup, and reuses matching warm
 instances. The sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> includes the speaker

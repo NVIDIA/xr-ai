@@ -480,11 +480,13 @@ apply changes.</p>
 <p>This reference is generated directly from configuration files under each
 top-level sample’s <code class="docutils literal notranslate"><span class="pre">yaml/</span></code> and <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/</span></code> directories in
 <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code>, and from configuration files beside a direct capability
-subproject. Adding a file in these locations enrolls it automatically. The
-catalog also includes service YAML files under <code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/</span></code> that
-declare <code class="docutils literal notranslate"><span class="pre">model_cache</span></code>; these supply the shared model-server defaults. Values are sample- and hardware-specific examples, not
-universal defaults. Keep field guidance beside the value as a source comment;
-the generated page preserves those comments verbatim.</p>
+subproject. Adding a file in these locations enrolls it automatically.</p>
+<p>Under <strong>Model-server defaults</strong>, each service’s packaged
+<code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code> lists the keys accepted by
+<code class="docutils literal notranslate"><span class="pre">--config</span></code> and the values the service starts with. A <code class="docutils literal notranslate"><span class="pre">null</span></code> value marks an
+optional key that the service leaves unset by default. Keep field guidance
+beside the value as a YAML comment. The generated catalog shows the complete
+file, including its comments, on every documentation build.</p>
 <p>Refer to the generated
 <a class="reference internal" href="python/xr_ai_models/index.html"><span class="doc">Python API reference</span></a> for public typed model
 configuration fields. Operational choices, credentials, and deployment
@@ -2257,30 +2259,37 @@ workflow.</p></li>
 </section>
 <section id="config-model-server-defaults">
 <h3>Model-server defaults<a class="headerlink" href="#config-model-server-defaults" title="Link to this heading">#</a></h3>
-<section id="config-model-server-defaults-clef-server-yaml">
-<h4>clef_server.yaml<a class="headerlink" href="#config-model-server-defaults-clef-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-clef-server-default-yaml">
+<h4>clef_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-clef-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># The pinned snapshot downloads into model_cache on first launch and is reused.</span>
+<span class="c1"># Hugging Face model repository. The pinned snapshot is cached at first launch.</span>
 <span class="nt">model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Cloudflare/clef-flash</span>
+<span class="c1"># Hugging Face revision to load from that repository.</span>
 <span class="nt">model_revision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">17f0b0ad64efb65d273590632833508766b2aae6</span>
+<span class="c1"># Model snapshot cache. Resolve an explicit relative path from its YAML file.</span>
 <span class="c1"># Hugging Face kernels download to model_cache/kernels unless KERNELS_CACHE is set.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 
+<span class="c1"># HTTP bind address. 127.0.0.1 limits access to this machine.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
-<span class="c1"># Clef uses 8120, separate from the local model servers' 810x ports.</span>
+<span class="c1"># HTTP port (1–65535). Clef uses 8120, outside the other model services' 810x ports.</span>
 <span class="c1"># Port inventory: docs/source/components/ai-services.md.</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8120</span>
+<span class="c1"># PyTorch device for inference, for example cuda:0.</span>
 <span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cuda:0</span>
+<span class="c1"># Model dtype. Accepted values are bfloat16, float16, and float32.</span>
 <span class="nt">dtype</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bfloat16</span>
+<span class="c1"># Maximum model input length in tokens (256–32768).</span>
 <span class="nt">max_length</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4096</span>
+<span class="c1"># Maximum HTTP request body size in bytes (1024–16777216).</span>
 <span class="nt">max_body_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1048576</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-embedding-server-yaml">
-<h4>embedding_server.yaml<a class="headerlink" href="#config-model-server-defaults-embedding-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-embedding-server-default-yaml">
+<h4>embedding_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-embedding-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -2288,23 +2297,30 @@ workflow.</p></li>
 <span class="c1"># OpenAI-compatible embeddings API at http://localhost:8109/v1  (served-model-name: "embed")</span>
 <span class="c1"># Endpoint: POST /v1/embeddings  (input text → float vector)</span>
 
+<span class="c1"># Hugging Face embedding model ID.</span>
 <span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Nemotron-3-Embed-1B-BF16</span>
 
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8109</span>
 <span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
-<span class="c1"># Shared weight cache — resolves relative to this YAML.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
-<span class="c1"># Unset to use all GPUs visible to the process.</span>
-<span class="c1"># cuda_visible_devices: "0"</span>
+<span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
+<span class="c1"># Example: cuda_visible_devices: "0"</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
-<span class="c1"># vLLM knobs.</span>
+<span class="c1"># Maximum number of sequences vLLM can schedule concurrently.</span>
 <span class="nt">max_num_seqs</span><span class="p">:</span><span class="w">           </span><span class="l l-Scalar l-Scalar-Plain">32</span>
+<span class="c1"># Number of GPUs across which vLLM shards the model.</span>
 <span class="nt">tensor_parallel_size</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="c1"># Maximum input context length in tokens. Use -1 for vLLM to select it automatically.</span>
 <span class="nt">max_model_len</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">8192</span>
 <span class="c1"># Pooling models do not allocate a generation KV cache, so their deployment</span>
 <span class="c1"># budget remains a total-memory fraction rather than an explicit cache size.</span>
@@ -2312,14 +2328,16 @@ workflow.</p></li>
 <span class="c1"># the other vLLM servers (VLM, LLM) sharing the same GPU.  Raise to 0.30–0.40</span>
 <span class="c1"># if this server runs on a dedicated GPU.</span>
 <span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.20</span>
+<span class="c1"># Set true to skip CUDA graph capture.</span>
 <span class="nt">enforce_eager</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="c1"># Optional vLLM attention backend; omit for automatic selection.</span>
 <span class="c1"># The tea sample's Spark profile selects TRITON_ATTN for GB10 compatibility.</span>
-<span class="c1"># attention_backend: TRITON_ATTN</span>
+<span class="c1"># Example: attention_backend: TRITON_ATTN</span>
+<span class="nt">attention_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
-<span class="c1"># vLLM runtime. If this key is omitted, the wrapper falls back to pip;</span>
-<span class="c1"># the checked-in configuration below selects the NGC Docker container.</span>
-<span class="c1">#   pip     — vllm CLI from this wrapper's venv (today's behavior)</span>
+<span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
+<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
 <span class="c1"># docker mode requires Docker Engine + NVIDIA Container Toolkit and a</span>
@@ -2329,16 +2347,22 @@ workflow.</p></li>
 <span class="c1"># Container image used when vllm_backend: docker.  Override to pin a different</span>
 <span class="c1"># tag, an internal mirror, or a custom build.</span>
 <span class="nt">vllm_image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
+
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># Model name exposed in /v1/models. Leave null to use embed.</span>
+<span class="nt">served_model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Set true to enable DGX Spark unified-memory startup safeguards in Docker mode.</span>
+<span class="c1"># Leave null to keep the safeguards disabled.</span>
+<span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-magpie-tts-server-yaml">
-<h4>magpie_tts_server.yaml<a class="headerlink" href="#config-model-server-defaults-magpie-tts-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-magpie-tts-server-default-yaml">
+<h4>magpie_tts_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-magpie-tts-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># TTS server configuration — nvidia/magpie_tts_multilingual_357m.</span>
-<span class="c1"># Auto-discovered by xr-ai-launcher and passed as --config to tts_server.</span>
 <span class="c1"># OpenAI-compatible API at http://localhost:8104/v1</span>
 
 <span class="c1"># NeMo TTS model name.</span>
@@ -2350,25 +2374,27 @@ workflow.</p></li>
 <span class="c1"># validated against the NeMo version in pyproject.toml.  The 2025-07 HEAD added</span>
 <span class="c1"># a pt-BR tokenizer that requires newer NeMo API (locale_specific_punct kwarg).</span>
 <span class="c1"># Remove this pin after upgrading nemo_toolkit to a version that supports the</span>
-<span class="c1"># new model config.</span>
+<span class="c1"># new model config. A different model requires its own compatible revision.</span>
 <span class="nt">model_revision</span><span class="p">:</span><span class="w"> </span><span class="s">"34d7e40da85cabc97f92198889b65cea27bc7fd1"</span>
 
 <span class="c1"># Inference device: "cuda", "cpu", or "auto" (CUDA if available, else CPU).</span>
 <span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">auto</span>
 
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8104</span>
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 
-<span class="c1"># NeMo FastPitch/VITS native output sample rate.</span>
+<span class="c1"># Native model output sample rate in Hz.</span>
 <span class="nt">sample_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">22050</span>
 
-<span class="c1"># NeMo + HuggingFace weight cache — resolved relative to this YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-nemotron-omni-llm-server-yaml">
-<h4>nemotron_omni_llm_server.yaml<a class="headerlink" href="#config-model-server-defaults-nemotron-omni-llm-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-nemotron-omni-llm-server-default-yaml">
+<h4>nemotron_omni_llm_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-nemotron-omni-llm-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -2381,34 +2407,43 @@ workflow.</p></li>
 <span class="c1">#   Ada, Hopper, Ampere → model_ada        (FP8,   --kv-cache-dtype fp8)</span>
 <span class="c1">#   use_bf16: true     → model_bf16       (BF16,  no kv-cache quantisation)</span>
 
+<span class="c1"># Hugging Face model ID for Blackwell (NVFP4).</span>
 <span class="nt">model_blackwell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4</span>
+<span class="c1"># Hugging Face model ID for pre-Blackwell GPUs (FP8).</span>
 <span class="nt">model_ada</span><span class="p">:</span><span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8</span>
+<span class="c1"># Hugging Face model ID used when use_bf16 is true.</span>
 <span class="nt">model_bf16</span><span class="p">:</span><span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16</span>
 
 <span class="c1"># Set to true to force BF16 regardless of GPU (highest quality, most VRAM).</span>
 <span class="nt">use_bf16</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8108</span>
 <span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
-<span class="c1"># Weight cache — resolves relative to this YAML.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
-<span class="c1"># Unset to use all GPUs visible to the process.</span>
-<span class="c1"># cuda_visible_devices: "0"</span>
+<span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
+<span class="c1"># Example: cuda_visible_devices: "0"</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
-<span class="c1"># vLLM knobs.</span>
-<span class="c1"># The launcher defaults to 384 sequences, or 4 for the NVFP4 model when</span>
-<span class="c1"># spark_uma is enabled. Set max_num_seqs to override that hardware-aware default.</span>
+<span class="c1"># Number of GPUs across which vLLM shards the model.</span>
 <span class="nt">tensor_parallel_size</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="c1"># Maximum context length in tokens. Use -1 for vLLM to select it automatically.</span>
 <span class="nt">max_model_len</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">32768</span>
+<span class="c1"># Fraction of GPU memory available to vLLM (greater than 0 and at most 1).</span>
 <span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.85</span>
 <span class="c1"># Optional fixed KV-cache size in bytes per GPU. When this is set, vLLM still</span>
 <span class="c1"># uses gpu_memory_utilization for its initial free-memory admission check.</span>
-<span class="c1"># kv_cache_memory_bytes: 2147483648</span>
+<span class="c1"># Example: kv_cache_memory_bytes: 2147483648</span>
+<span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Set true to skip CUDA graph capture.</span>
 <span class="nt">enforce_eager</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 
 <span class="c1"># Video input — controls how video frames are sampled and pruned.</span>
@@ -2416,9 +2451,9 @@ workflow.</p></li>
 <span class="nt">video_fps</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w">     </span><span class="c1"># FPS for video sampling</span>
 <span class="nt">video_num_frames</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">64</span><span class="w">    </span><span class="c1"># max frames per video clip</span>
 
-<span class="c1"># vLLM runtime. If this key is omitted, the wrapper falls back to pip;</span>
-<span class="c1"># the checked-in configuration below selects the NGC Docker container.</span>
-<span class="c1">#   pip     — vllm CLI from this wrapper's venv (today's behavior)</span>
+<span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
+<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
 <span class="c1"># docker mode requires Docker Engine + NVIDIA Container Toolkit and a</span>
@@ -2429,20 +2464,28 @@ workflow.</p></li>
 <span class="c1"># tag, an internal mirror, or a custom build.</span>
 <span class="nt">vllm_image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
 
-<span class="c1"># DGX Spark is detected automatically to select the documented four-sequence</span>
-<span class="c1"># limit and unified-memory cold-start safeguards. Set spark_uma to override.</span>
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># List of additional pip requirements to install inside the Docker container.</span>
+<span class="nt">extra_pip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Maximum concurrent sequences. Leave null for 384, or 4 for NVFP4 with Spark enabled.</span>
+<span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># vLLM mixture-of-experts backend. Leave null to let vLLM choose.</span>
+<span class="nt">moe_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Model name exposed in /v1/models. Leave null to use llm.</span>
+<span class="nt">served_model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Enable DGX Spark unified-memory startup safeguards and the Spark sequence limit.</span>
+<span class="c1"># Leave null to detect DGX Spark automatically.</span>
+<span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-nemotron3-nano-llm-server-yaml">
-<h4>nemotron3_nano_llm_server.yaml<a class="headerlink" href="#config-model-server-defaults-nemotron3-nano-llm-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-nemotron3-nano-llm-server-default-yaml">
+<h4>nemotron3_nano_llm_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-nemotron3-nano-llm-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># Nemotron-3-Nano LLM server configuration. The wrapper selects NVFP4 on</span>
 <span class="c1"># Blackwell and FP8 on earlier supported GPU architectures.</span>
-<span class="c1"># Auto-discovered by xr-ai-launcher (filename matches the</span>
-<span class="c1"># 'nemotron3_nano_llm_server' process command) and passed as --config.</span>
 <span class="c1"># Exposes an OpenAI-compatible API at http://localhost:8107/v1 via vLLM.</span>
 <span class="c1">#</span>
 <span class="c1"># Reasoning mode: the model's chat template defaults to</span>
@@ -2452,23 +2495,27 @@ workflow.</p></li>
 <span class="c1"># voice TTS from reading the reasoning aloud.</span>
 
 <span class="c1"># The wrapper selects the checkpoint from the detected GPU compute capability.</span>
+<span class="c1"># Hugging Face model ID for Blackwell (NVFP4).</span>
 <span class="nt">model_blackwell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4</span>
+<span class="c1"># Hugging Face model ID for pre-Blackwell GPUs (FP8).</span>
 <span class="nt">model_ada</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8</span>
 
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8107</span>
 <span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
-<span class="c1"># Shared weight + reasoning-parser cache.  Resolves relative to this YAML;</span>
-<span class="c1"># ../../models lands in the repo-root models/ directory shared by the other</span>
-<span class="c1"># model services.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
 <span class="c1"># Also controls which GPU the compute-capability query targets for model selection.</span>
-<span class="c1"># Unset to use all GPUs visible to the process.</span>
-<span class="c1"># cuda_visible_devices: "0"</span>
+<span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
+<span class="c1"># Example: cuda_visible_devices: "0"</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
 <span class="c1"># vLLM server knobs.</span>
 <span class="c1">#</span>
@@ -2479,11 +2526,12 @@ workflow.</p></li>
 <span class="c1"># On Ada Lovelace (RTX 6000 Ada 48 GB): FP8 weights ~30 GB; run the LLM</span>
 <span class="c1"># on a dedicated GPU and keep the vlm-server + stt-server on the second GPU.</span>
 <span class="c1"># With LLM alone on a 48 GB card, 0.85 (~41 GB) gives ~11 GB for KV cache.</span>
-<span class="c1"># The launcher defaults to 8 sequences, or 4 when spark_uma is enabled for</span>
-<span class="c1"># DGX Spark. Set max_num_seqs to override that hardware-aware default.</span>
+<span class="c1"># Number of GPUs across which vLLM shards the model.</span>
 <span class="nt">tensor_parallel_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="c1"># Maximum context length in tokens. Use -1 for vLLM to select it automatically.</span>
 <span class="nt">max_model_len</span><span class="p">:</span><span class="w">        </span><span class="l l-Scalar l-Scalar-Plain">32768</span>
 
+<span class="c1"># Fraction of GPU memory available to vLLM (greater than 0 and at most 1).</span>
 <span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.85</span>
 
 <span class="c1"># Skip CUDA graph capture + FlashInfer MoE autotune at startup.  For</span>
@@ -2496,9 +2544,9 @@ workflow.</p></li>
 <span class="c1"># maximum throughput and can wait for graph capture to finish.</span>
 <span class="nt">enforce_eager</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
-<span class="c1"># vLLM runtime. If this key is omitted, the wrapper falls back to pip;</span>
-<span class="c1"># the checked-in configuration below selects the NGC Docker container.</span>
-<span class="c1">#   pip     — vllm CLI from this wrapper's venv (today's behavior)</span>
+<span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
+<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
 <span class="c1"># docker mode requires Docker Engine + NVIDIA Container Toolkit and a</span>
@@ -2509,58 +2557,83 @@ workflow.</p></li>
 <span class="c1"># tag, an internal mirror, or a custom build.</span>
 <span class="nt">vllm_image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
 
-<span class="c1"># DGX Spark is detected automatically to cap max_num_seqs at 4 and enable the</span>
-<span class="c1"># unified-memory cold-start safeguards. Set spark_uma explicitly to override.</span>
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># Maximum concurrent sequences. Leave null for 8, or 4 with Spark enabled.</span>
+<span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># URL of the nano_v3 reasoning-parser plugin. Leave null to use the model repository.</span>
+<span class="c1"># The service downloads it when the plugin file is absent from model_cache.</span>
+<span class="nt">parser_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Model name exposed in /v1/models. Leave null to use llm.</span>
+<span class="nt">served_model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Enable DGX Spark unified-memory startup safeguards and the Spark sequence limit.</span>
+<span class="c1"># Leave null to detect DGX Spark automatically.</span>
+<span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-pocket-tts-server-yaml">
-<h4>pocket_tts_server.yaml<a class="headerlink" href="#config-model-server-defaults-pocket-tts-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-pocket-tts-server-default-yaml">
+<h4>pocket_tts_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-pocket-tts-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># Pocket TTS server reference configuration.</span>
-<span class="c1"># Copy to your agent sample root as pocket_tts_server.yaml and edit as needed.</span>
-<span class="c1">#</span>
-<span class="c1"># This release accepts only bill_boerst. Its source Voice-Zero recording is CC0.</span>
-
+<span class="c1"># Voice preset. This release accepts only bill_boerst, whose source recording is CC0.</span>
 <span class="nt">voice</span><span class="p">:</span><span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">bill_boerst</span>
+<span class="c1"># Pocket TTS language/model variant, such as english.</span>
 <span class="nt">language</span><span class="p">:</span><span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">english</span>
 <span class="c1"># cuda, cpu, or auto (cuda when available, otherwise cpu).</span>
 <span class="nt">device</span><span class="p">:</span><span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">cuda</span>
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w">        </span><span class="l l-Scalar l-Scalar-Plain">8105</span>
+<span class="c1"># Maximum time in seconds to wait for the model to become ready. Use a positive finite number.</span>
 <span class="nt">startup_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># Pocket TTS weight, tokenizer, and voice artifact cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># HTTP bind address. Leave null to listen on all IPv4 interfaces (0.0.0.0).</span>
+<span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-speaker-stt-yaml">
-<h4>speaker_stt.yaml<a class="headerlink" href="#config-model-server-defaults-speaker-stt-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-speaker-stt-default-yaml">
+<h4>speaker_stt/default.yaml<a class="headerlink" href="#config-model-server-defaults-speaker-stt-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># Loopback HTTP serves health/model identity; a private WebSocket carries PCM.</span>
+<span class="c1"># HTTP and WebSocket bind address. 127.0.0.1 limits access to this machine.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
+<span class="c1"># HTTP and WebSocket port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8102</span>
+<span class="c1"># Hugging Face ID of the speaker-conditioned streaming ASR model.</span>
 <span class="nt">asr_model</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/multitalker-parakeet-streaming-0.6b-v1</span>
+<span class="c1"># Hugging Face ID of the streaming speaker diarization model.</span>
 <span class="nt">diar_model</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Nemotron-3-Diarization</span>
+<span class="c1"># PyTorch inference device, for example cuda or cuda:0.</span>
 <span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cuda</span>
+<span class="c1"># Inference precision. Accepted values are bf16 and float32.</span>
 <span class="nt">precision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bf16</span>
-<span class="c1"># Hardware profiles or CUDA_VISIBLE_DEVICES own GPU placement.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="c1"># Maximum number of simultaneous streaming sessions.</span>
 <span class="c1"># Each session holds one diarization cache and up to eight candidate ASR caches.</span>
 <span class="c1"># After enrollment, diagnostics add temporary ASR caches for non-owner speakers.</span>
 <span class="nt">max_sessions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
+
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-stt-server-yaml">
-<h4>stt_server.yaml<a class="headerlink" href="#config-model-server-defaults-stt-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-stt-server-default-yaml">
+<h4>stt_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-stt-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># STT server configuration — nvidia/parakeet-tdt-0.6b-v3.</span>
-<span class="c1"># Auto-discovered by xr-ai-launcher and passed as --config to stt_server.</span>
 <span class="c1"># OpenAI-compatible API at http://localhost:8103/v1</span>
 
 <span class="c1"># NeMo model name.</span>
@@ -2571,7 +2644,9 @@ workflow.</p></li>
 <span class="c1"># Inference device: "cuda", "cpu", or "auto" (CUDA if available, else CPU).</span>
 <span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">auto</span>
 
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8103</span>
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 
 <span class="c1"># A cold start imports NeMo, downloads weights when absent, initializes CUDA,</span>
@@ -2579,13 +2654,17 @@ workflow.</p></li>
 <span class="c1"># increase it on slow links.</span>
 <span class="nt">startup_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
 
-<span class="c1"># NeMo + HuggingFace weight cache — resolved relative to this YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
-<section id="config-model-server-defaults-vlm-server-yaml">
-<h4>vlm_server.yaml<a class="headerlink" href="#config-model-server-defaults-vlm-server-yaml" title="Link to this heading">#</a></h4>
+<section id="config-model-server-defaults-vlm-server-default-yaml">
+<h4>vlm_server/default.yaml<a class="headerlink" href="#config-model-server-defaults-vlm-server-default-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -2596,36 +2675,48 @@ workflow.</p></li>
 <span class="c1"># The architecture override selects the Reasoner runtime; rationale and loader</span>
 <span class="c1"># details: docs/source/components/ai-services.md#per-server-notes.</span>
 
+<span class="c1"># Hugging Face multimodal model ID.</span>
 <span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvidia/Cosmos3-Nano</span>
+<span class="c1"># Hugging Face configuration overrides. Keep this architecture for the Cosmos3 Reasoner.</span>
 <span class="nt">hf_overrides</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">architectures</span><span class="p">:</span>
 <span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Cosmos3ForConditionalGeneration</span>
 
+<span class="c1"># HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
+<span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8100</span>
 <span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value. Only</span>
 <span class="c1"># needed for gated models or to lift HF download rate limits. See</span>
 <span class="c1"># docs/source/getting_started/credentials.md.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
-<span class="c1"># Shared weight cache — resolves relative to this YAML.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../models</span>
+<span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
+<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
-<span class="c1"># Unset to use all GPUs visible to the process.</span>
-<span class="c1"># cuda_visible_devices: "0"</span>
+<span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
+<span class="c1"># Example: cuda_visible_devices: "0"</span>
+<span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
-<span class="c1"># vLLM knobs — VLMs are more memory-intensive than text-only LLMs.</span>
+<span class="c1"># Maximum number of sequences vLLM can schedule concurrently.</span>
 <span class="nt">max_num_seqs</span><span class="p">:</span><span class="w">           </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="c1"># Number of GPUs across which vLLM shards the model.</span>
 <span class="nt">tensor_parallel_size</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="c1"># Maximum context length in tokens. Use -1 for vLLM to select it automatically.</span>
 <span class="nt">max_model_len</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">8192</span>
+<span class="c1"># Fraction of GPU memory available to vLLM (greater than 0 and at most 1).</span>
 <span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.85</span>
 <span class="c1"># Optional fixed KV-cache size in bytes per GPU. When this is set, vLLM still</span>
 <span class="c1"># uses gpu_memory_utilization for its initial free-memory admission check.</span>
-<span class="c1"># kv_cache_memory_bytes: 1610612736</span>
+<span class="c1"># Example: kv_cache_memory_bytes: 1610612736</span>
+<span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Set true to skip CUDA graph capture.</span>
 <span class="nt">enforce_eager</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="c1"># Recommended by NVIDIA for the Cosmos3 Reasoner vLLM path.</span>
+<span class="c1"># Enable vLLM asynchronous scheduling, as recommended for the Cosmos3 Reasoner.</span>
 <span class="nt">async_scheduling</span><span class="p">:</span><span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="c1"># Multimodal encoder tensor-parallel mode. data uses data parallelism.</span>
 <span class="nt">mm_encoder_tp_mode</span><span class="p">:</span><span class="w">     </span><span class="l l-Scalar l-Scalar-Plain">data</span>
 
 <span class="c1"># Optional attention overrides. When omitted, Cosmos3 on SM12 GPUs (RTX</span>
@@ -2633,8 +2724,10 @@ workflow.</p></li>
 <span class="c1"># decoder and vision attention to reduce cold-start latency. Other GPUs,</span>
 <span class="c1"># custom images, and pip mode retain vLLM defaults.</span>
 <span class="c1"># Set either to auto to opt back into vLLM's selection for that component.</span>
-<span class="c1"># attention_backend: TRITON_ATTN</span>
-<span class="c1"># mm_encoder_attn_backend: TRITON_ATTN</span>
+<span class="c1"># Decoder attention backend, for example TRITON_ATTN.</span>
+<span class="nt">attention_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Vision encoder attention backend, for example TRITON_ATTN.</span>
+<span class="nt">mm_encoder_attn_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
 <span class="c1"># Max images accepted per request.</span>
 <span class="c1"># Raise max_model_len as needed for larger multi-image prompts.</span>
@@ -2645,9 +2738,9 @@ workflow.</p></li>
 <span class="c1"># feature size. Leave at 0 unless your worker sends video_url content blocks.</span>
 <span class="nt">max_videos_per_prompt</span><span class="p">:</span><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 
-<span class="c1"># vLLM runtime. If this key is omitted, the wrapper falls back to pip;</span>
-<span class="c1"># the checked-in configuration below selects the NGC Docker container.</span>
-<span class="c1">#   pip     — vllm CLI from this wrapper's venv (today's behavior)</span>
+<span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
+<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
 <span class="c1"># docker mode requires Docker Engine + NVIDIA Container Toolkit. NVIDIA's</span>
@@ -2658,6 +2751,13 @@ workflow.</p></li>
 <span class="c1"># Container image used when vllm_backend: docker.  Override to pin a different</span>
 <span class="c1"># tag, an internal mirror, or a custom build.</span>
 <span class="nt">vllm_image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
+
+<span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
+<span class="c1"># Model name exposed in /v1/models. Leave null to use vlm.</span>
+<span class="nt">served_model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="c1"># Set true to enable DGX Spark unified-memory startup safeguards in Docker mode.</span>
+<span class="c1"># Leave null to keep the safeguards disabled.</span>
+<span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </pre></div>
 </div>
 </section>
@@ -2792,15 +2892,15 @@ workflow.</p></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults">Model-server defaults</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-clef-server-yaml">clef_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-embedding-server-yaml">embedding_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-magpie-tts-server-yaml">magpie_tts_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-nemotron-omni-llm-server-yaml">nemotron_omni_llm_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-nemotron3-nano-llm-server-yaml">nemotron3_nano_llm_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-pocket-tts-server-yaml">pocket_tts_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-speaker-stt-yaml">speaker_stt.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-stt-server-yaml">stt_server.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-vlm-server-yaml">vlm_server.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-clef-server-default-yaml">clef_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-embedding-server-default-yaml">embedding_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-magpie-tts-server-default-yaml">magpie_tts_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-nemotron-omni-llm-server-default-yaml">nemotron_omni_llm_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-nemotron3-nano-llm-server-default-yaml">nemotron3_nano_llm_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-pocket-tts-server-default-yaml">pocket_tts_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-speaker-stt-default-yaml">speaker_stt/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-stt-server-default-yaml">stt_server/default.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults-vlm-server-default-yaml">vlm_server/default.yaml</a></li>
 </ul>
 </li>
 </ul>
