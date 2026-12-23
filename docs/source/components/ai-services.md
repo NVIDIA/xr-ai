@@ -47,8 +47,9 @@ the exact layout per launch style is below.
 ## Launch a service from a checkout
 
 On Linux, run `services/<project>/bin/<command>` with `python3` and `uv` on
-your `PATH`. Use the service directory and command from the table above for
-inference and typed capability services. DeviceIOHub also provides
+your `PATH`. For table entries with a console command, use the listed
+service directory and command. For OCR, follow the container instructions
+in {ref}`ocr-serving`. DeviceIOHub also provides
 `services/device-io-hub/bin/device_io_hub` and
 `services/device-io-hub/bin/device_io_capture`. The XR runtime commands are
 `services/cloudxr-runtime/bin/cloudxr_runtime` and
@@ -62,10 +63,11 @@ uses a configuration path relative to the caller's working directory.
 ```
 
 Each invocation uses the checkout's uv policy to sync the service's own
-`.venv`, then replaces the bootstrap process with the installed console
-command. Arguments, the caller's working directory, and the console
-command's exit status are preserved. During dependency setup, SIGINT or
-SIGTERM stops the provisioning process group before the bootstrap exits.
+`.venv` and keeps extra packages already installed there. The bootstrap then
+replaces itself with the installed console command. Arguments, the caller's
+working directory, and the console command's exit status are preserved. During
+dependency setup, SIGINT or SIGTERM stops the provisioning process group
+before the bootstrap exits.
 
 (ocr-serving)=
 

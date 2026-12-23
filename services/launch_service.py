@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -71,30 +72,41 @@ class _Runtime:
 
     def sync(self, project: Path) -> Path:
         self._check()
+        uv = shutil.which("uv", path=self.env.get("PATH", os.defpath))
+        if uv is None:
+            raise FileNotFoundError("uv was not found on PATH")
         venv = project / ".venv"
         label = project.relative_to(_ROOT)
         action = "Checking" if (venv / "bin/python").exists() else "Preparing"
         print(f"{action} checkout environment for {label} with uv", file=sys.stderr, flush=True)
         _set_child_subreaper(True)
         child = subprocess.Popen(
-            ["uv", "--config-file", str(_ROOT / "uv.toml"), "sync", "--project", str(project)],
+            [
+                os.path.abspath(uv), "--config-file", str(_ROOT / "uv.toml"),
+                "sync", "--inexact", "--project", str(project),
+            ],
             cwd=project,
             env=self.env | {"UV_PROJECT_ENVIRONMENT": str(venv)},
             start_new_session=True,
         )
         try:
             while self.signum is None:
-                if os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None:
+                status = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                if status is not None:
+                    # Reap immediately only on success. Failed builds can
+                    # leave workers in the group after uv has exited.
+                    if status.si_code == os.CLD_EXITED and status.si_status == 0 and self.signum is None:
+                        child.wait()
                     break
                 time.sleep(0.05)
             if self.signum is not None:
                 print(f"Stopping uv sync for {label}", file=sys.stderr, flush=True)
                 self._check()
-            result = child.wait()
         finally:
             if child.returncode is None:
                 _stop_sync(child)
         self._check()
+        result = child.returncode
         if result:
             print(f"uv sync failed for {label} (exit {result})", file=sys.stderr)
             raise SystemExit(result if result > 0 else 128 - result)

@@ -53,6 +53,8 @@ def run():
         signal.pause()
     return 7
 """
+
+
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
     repo = tmp_path / "checkout with spaces"
@@ -82,17 +84,21 @@ def _offline_project(project: Path) -> None:
         f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         f"{dist_info}/entry_points.txt": "[console_scripts]\nstt_server = checkout_model:run\n",
     }
-    record = f"{dist_info}/RECORD"
     wheel = project / "checkout_model-1.0-py3-none-any.whl"
-    with ZipFile(wheel, "w") as archive:
-        for path, contents in files.items():
-            archive.writestr(path, contents)
-        archive.writestr(record, "".join(f"{path},,\n" for path in (*files, record)))
+    _write_wheel(wheel, dist_info, files)
     (project / "pyproject.toml").write_text(
         '[project]\nname = "service-fixture"\nversion = "1.0"\n'
         'requires-python = ">=3.11"\ndependencies = ["checkout-model"]\n'
         f'[tool.uv.sources]\ncheckout-model = {{ path = "{wheel.name}" }}\n'
     )
+
+
+def _write_wheel(wheel: Path, dist_info: str, files: dict[str, str]) -> None:
+    record = f"{dist_info}/RECORD"
+    with ZipFile(wheel, "w") as archive:
+        for path, contents in files.items():
+            archive.writestr(path, contents)
+        archive.writestr(record, "".join(f"{path},,\n" for path in (*files, record)))
 
 
 def _until_exists(path: Path, process: subprocess.Popen) -> None:
@@ -111,7 +117,7 @@ def _write_executable(path: Path, contents: str) -> None:
 def _fake_uv(tmp_path: Path, monkeypatch, body: str) -> None:
     command = tmp_path / "tools/uv"
     _write_executable(command, "#!/usr/bin/env -S python3 -I\n" + body)
-    monkeypatch.setenv("PATH", os.pathsep.join([str(command.parent), os.environ["PATH"]]))
+    monkeypatch.setenv("PATH", os.pathsep.join(["tools", os.environ["PATH"]]))
 
 
 def _service_wrappers() -> list[Path]:
@@ -164,7 +170,9 @@ import os
 import sys
 assert os.getcwd() == {str(project)!r}
 assert os.environ["UV_PROJECT_ENVIRONMENT"] == {str(project / ".venv")!r}
-assert sys.argv[1:] == ["--config-file", {str(repo / "uv.toml")!r}, "sync", "--project", {str(project)!r}]
+assert sys.argv[1:] == [
+    "--config-file", {str(repo / "uv.toml")!r}, "sync", "--inexact", "--project", {str(project)!r},
+]
 """)
     args = ["--label", "spaces; ${LITERAL}", "--empty", "", "--ready-file", "one marker"]
     result = subprocess.run([wrapper, *args], cwd=tmp_path, capture_output=True, text=True, timeout=10)
@@ -213,11 +221,28 @@ def test_checkout_service_fresh_uv_env_and_exec(checkout, tmp_path, monkeypatch,
     assert not (tmp_path / "foreign").exists()
     assert not (repo / ".venv").exists()
 
+    local_wheel = tmp_path / "local_addition-1.0-py3-none-any.whl"
+    dist_info = "local_addition-1.0.dist-info"
+    _write_wheel(local_wheel, dist_info, {
+        "local_addition.py": "NAME = 'local addition'\n",
+        f"{dist_info}/METADATA": "Metadata-Version: 2.1\nName: local-addition\nVersion: 1.0\n",
+        f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    })
+    install = subprocess.run(
+        ["uv", "--directory", cwd, "pip", "install", "--python", venv / "bin/python", local_wheel],
+        cwd=cwd, capture_output=True, text=True, timeout=30,
+    )
+    assert install.returncode == 0, install.stderr
+
     before = (venv / "pyvenv.cfg").stat().st_mtime_ns
     help_result = subprocess.run([wrapper, "--help"], cwd=cwd, capture_output=True, text=True, timeout=30)
     assert help_result.returncode == 0, help_result.stderr
     assert "usage: stt_server" in help_result.stdout
     assert (venv / "pyvenv.cfg").stat().st_mtime_ns == before
+    subprocess.run(
+        [venv / "bin/python", "-I", "-c", "import local_addition"],
+        cwd=cwd, check=True, timeout=10,
+    )
 
     bad = subprocess.run(
         [wrapper, "--wrong-flag", "--ready-file", "bad-ready"], cwd=cwd, capture_output=True, text=True, timeout=30,
@@ -247,7 +272,9 @@ import os
 import sys
 assert os.getenv("VIRTUAL_ENV") is None
 assert os.environ["UV_PROJECT_ENVIRONMENT"] == {str(project / ".venv")!r}
-assert sys.argv[1:] == ["--config-file", {str(repo / "uv.toml")!r}, "sync", "--project", {str(project)!r}]
+assert sys.argv[1:] == [
+    "--config-file", {str(repo / "uv.toml")!r}, "sync", "--inexact", "--project", {str(project)!r},
+]
 sys.exit(19)
 """)
     result = subprocess.run([wrapper], cwd=tmp_path, capture_output=True, text=True, timeout=10)
@@ -256,8 +283,8 @@ sys.exit(19)
     assert "services/stt-server" in result.stderr and "19" in result.stderr
 
 
-@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
-def test_interrupted_sync_reaps_uv_and_build_children(checkout, tmp_path, offline_uv, signum):
+@pytest.mark.parametrize("signum", [None, signal.SIGINT, signal.SIGTERM], ids=["failed-build", "SIGINT", "SIGTERM"])
+def test_unsuccessful_sync_reaps_uv_and_build_children(checkout, tmp_path, offline_uv, signum):
     _, wrapper = checkout
     project = wrapper.parent.parent
     (project / "pyproject.toml").write_text(
@@ -265,6 +292,8 @@ def test_interrupted_sync_reaps_uv_and_build_children(checkout, tmp_path, offlin
         '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n'
     )
     started = tmp_path / "build-started"
+    finish = 'raise RuntimeError("intentional build failure")' if signum is None else "signal.pause()"
+    worker = "import signal; signal.alarm(15); print('ready', flush=True); signal.pause()"
     (project / "backend.py").write_text(f"""
 import os
 import signal
@@ -275,15 +304,14 @@ from pathlib import Path
 def get_requires_for_build_editable(config_settings=None):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     child = subprocess.Popen(
-        [sys.executable, "-c", "import signal; print('ready', flush=True); signal.pause()"],
-        stdout=subprocess.PIPE,
+        [sys.executable, "-c", {worker!r}], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     assert child.stdout.readline() == b"ready\\n"
     started = Path({str(started)!r})
     pending = started.with_suffix(".pending")
     pending.write_text(f"{{os.getpgrp()}} {{os.getpid()}} {{child.pid}}")
     pending.replace(started)
-    signal.pause()
+    {finish}
 """)
     assert not (project / ".venv").exists()
     with subprocess.Popen(
@@ -292,14 +320,17 @@ def get_requires_for_build_editable(config_settings=None):
         try:
             _until_exists(started, process)
             owned_pids = [int(pid) for pid in started.read_text().split()]
-            process.send_signal(signum)
+            if signum is not None:
+                process.send_signal(signum)
             stdout, stderr = process.communicate(timeout=10)
         finally:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
 
-    assert process.returncode == 128 + signum, stderr
+    if signum is None:
+        assert "intentional build failure" in stderr
+    assert process.returncode == (1 if signum is None else 128 + signum), stderr
     assert not stdout
     for pid in owned_pids:
         with pytest.raises(ProcessLookupError):
