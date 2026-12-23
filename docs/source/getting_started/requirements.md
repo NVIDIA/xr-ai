@@ -148,13 +148,13 @@ runtime, refer to {doc}`/guides/troubleshooting`.
 
 ## GPU-profile prerequisites
 
-On DGX Spark, run `sudo apt install python3-dev` before `uv sync`.
+On DGX Spark, run `sudo apt install python3-dev` before `uv sync --locked`.
 
 All GPU profiles default to `vllm_backend: docker`, so the vLLM container ships
 nvcc + FlashInfer. If you switch a profile to `vllm_backend: pip`, refer to the
 troubleshooting guide for the host CUDA toolchain prerequisite.
 
-If `uv sync` or the VLM fails on first run, refer to the troubleshooting guide.
+If `uv sync --locked` or the VLM fails on first run, refer to the troubleshooting guide.
 
 ## Windows (WSL2)
 
@@ -237,7 +237,7 @@ and adjust those knobs to your hardware:
 Then select the reviewed profile explicitly:
 
 ```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers \
+uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers \
   --gpu-profile <profile-name>
 ```
 

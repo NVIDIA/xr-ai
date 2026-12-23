@@ -3,17 +3,9 @@
 
 name: lock-check
 
-# Runs `uv lock` on every repository-owned pyproject.toml outside `apps/` to
-# prove that each project's declared dependency constraints resolve across the
-# full `requires-python` range stated in that pyproject. uv resolves universally
-# across the range, so a single `uv lock` checks constraint consistency without
-# installing an artifact for every interpreter and platform.
-#
-# The root uv.toml limits package-index candidates to the last repository-wide
-# qualification point. This is the repo-wide check on Python-version +
-# dependency consistency: a project bumping `requires-python`, advancing that
-# cutoff, or pinning a dependency that drops a Python version only passes if
-# the constraints stay jointly satisfiable.
+# Validate each committed project lock against its own dependency declarations
+# and Python/platform range. Runtime launches consume these locks without resolving.
+# The aggregate dependency-manifest remains checked by its separate workflow.
 
 on:
   push:
@@ -23,9 +15,6 @@ on:
 concurrency:
   group: lock-check-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  UV_CONFIG_FILE: ${{ github.workspace }}/uv.toml
 
 jobs:
   dependency-map:
@@ -39,12 +28,14 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
+        with:
+          version: "0.12.3"
 
       - name: Check generated dependency map
         run: uv run --script .github/scripts/generate_dependency_map.py --check
 
   uv-lock:
-    name: uv lock (every project)
+    name: committed project locks
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -52,57 +43,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate dependency cutoff
-        run: |
-          cutoff=$(sed -nE 's/^exclude-newer = "([^"]+)"$/\1/p' uv.toml)
-          if [[ -z "$cutoff" ]] || ! cutoff_epoch=$(date -u -d "$cutoff" +%s); then
-            echo "::error file=uv.toml::exclude-newer must be a valid timestamp"
-            exit 1
-          fi
-          if (( cutoff_epoch > $(date -u +%s) )); then
-            echo "::error file=uv.toml::exclude-newer is in the future: $cutoff"
-            exit 1
-          fi
-
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
         with:
+          version: "0.12.3"
           enable-cache: true
-          # Per-project lockfiles are gitignored, so the default `**/uv.lock`
-          # cache-dependency-glob would miss them. Key the cache off every
-          # committed pyproject.toml and the shared resolution policy.
+          # Include local package metadata and each independent environment lock.
           cache-dependency-glob: |
             **/pyproject.toml
-            uv.toml
+            **/uv.lock
+            dependency-manifest/qualification.toml
 
-      - name: Resolve every pyproject.toml
-        run: |
-          set -uo pipefail
-          failed=()
-          while IFS= read -r -d '' pp; do
-            dir=$(dirname "$pp")
-            echo ""
-            echo "::group::uv lock -- $dir"
-            if uv lock --project "$dir"; then
-              echo "ok"
-            else
-              echo "::error file=$pp::uv lock failed in $dir"
-              failed+=("$dir")
-            fi
-            echo "::endgroup::"
-          done < <(find . -name pyproject.toml \
-                          -not -path './.venv/*' \
-                          -not -path '*/.venv/*' \
-                          -not -path '*/node_modules/*' \
-                          -not -path '*/.git/*' \
-                          -not -path './apps/*' \
-                          -not -path './dependency-manifest/*' \
-                          -print0)
-          if [ "${#failed[@]}" -gt 0 ]; then
-            echo ""
-            echo "::error::uv lock failed in ${#failed[@]} project(s):"
-            for d in "${failed[@]}"; do
-              echo "  - $d"
-            done
-            exit 1
-          fi
+      - name: Check every committed project lock
+        run: uv run --script .github/scripts/check_project_locks.py

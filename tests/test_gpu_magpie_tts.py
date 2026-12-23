@@ -107,7 +107,7 @@ async def test_magpie_tts_smoke(tmp_path: Path) -> None:
         pytest.skip("uv not on PATH")
     if not _MAGPIE_BIN.exists():
         subprocess.run(
-            ["uv", "sync", "--directory", str(_MAGPIE_PROJECT)],
+            ["uv", "sync", "--locked", "--directory", str(_MAGPIE_PROJECT)],
             check=True,
         )
         if not _MAGPIE_BIN.exists():

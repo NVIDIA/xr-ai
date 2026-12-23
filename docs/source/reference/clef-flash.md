@@ -43,7 +43,7 @@ Select `clef` in a sample's model-server stack, or start the service from the
 repository root:
 
 ```bash
-uv --config-file uv.toml run --project services/clef-server clef_server
+uv run --locked --project services/clef-server clef_server
 ```
 
 The service listens on `127.0.0.1:8120`.

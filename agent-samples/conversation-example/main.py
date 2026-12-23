@@ -8,7 +8,7 @@ and the shared model clients. Its separately managed local model stack lives in
 ``model-servers/``. Optional session recording runs as a separate capture
 process owned by DeviceIOHub.
 
-Run from ``agent-samples/conversation-example/`` with ``uv run conversation_example``.
+Run from ``agent-samples/conversation-example/`` with ``uv run --locked conversation_example``.
 """
 
 from __future__ import annotations

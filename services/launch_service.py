@@ -82,8 +82,7 @@ class _Runtime:
         _set_child_subreaper(True)
         child = subprocess.Popen(
             [
-                os.path.abspath(uv), "--config-file", str(_ROOT / "uv.toml"),
-                "sync", "--inexact", "--project", str(project),
+                os.path.abspath(uv), "sync", "--locked", "--inexact", "--project", str(project),
             ],
             cwd=project,
             env=self.env | {"UV_PROJECT_ENVIRONMENT": str(venv)},

@@ -10,10 +10,77 @@ import socket
 import subprocess
 import sys
 from unittest.mock import Mock
+from zipfile import ZipFile
 
 import pytest
 
 import xr_ai_launcher._stack as _stack
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(30)
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+@pytest.mark.parametrize("override", ["absolute", "relative"])
+def test_exact_child_sync_preserves_other_running_project(tmp_path, monkeypatch, override):
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("UV_PYTHON", sys.executable)
+    monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
+    monkeypatch.delenv("UV_CONFIG_FILE", raising=False)
+    shared = str(tmp_path / "shared") if override == "absolute" else "../shared"
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", shared)
+    children = {}
+    readers = {}
+    ready_files = {}
+    try:
+        for name in ("first", "second"):
+            project = tmp_path / name
+            project.mkdir()
+            module = f"fixture_{name}"
+            info = f"{module}-1.0.dist-info"
+            wheel = project / f"{module}-1.0-py3-none-any.whl"
+            files = {
+                f"{module}.py": (
+                    "import argparse, signal, sys\nfrom pathlib import Path\n"
+                    "def run():\n"
+                    "    parser = argparse.ArgumentParser()\n"
+                    "    parser.add_argument('--ready-file', type=Path)\n"
+                    "    parser.parse_args().ready_file.write_text(sys.prefix)\n"
+                    "    signal.pause()\n"
+                ),
+                f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {module}\nVersion: 1.0\n",
+                f"{info}/WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+                f"{info}/entry_points.txt": f"[console_scripts]\nworker = {module}:run\n",
+            }
+            with ZipFile(wheel, "w") as archive:
+                for path, contents in files.items():
+                    archive.writestr(path, contents)
+                archive.writestr(f"{info}/RECORD", "".join(f"{path},,\n" for path in (*files, f"{info}/RECORD")))
+            (project / "pyproject.toml").write_text(
+                f'[project]\nname = "{name}"\nversion = "1.0"\nrequires-python = ">=3.11"\n'
+                f'dependencies = ["{module}"]\n[tool.uv.sources]\n{module} = {{path = "{wheel.name}"}}\n'
+            )
+            subprocess.run(["uv", "lock", "--project", project], check=True, capture_output=True)
+            ready = ready_files[name] = tmp_path / f"{name}.ready"
+            child = _stack._spawn(
+                _stack.Process(name, project, "worker"), tmp_path, ready,
+                launched=children, output_readers=readers,
+            )
+            _stack._wait_ready(
+                name, ready, child, ready_processes_may_exit=set(), launched=children, ready_files=ready_files,
+            )
+            assert ready.read_text() == str(project / ".venv")
+        # Both processes remain live while the first environment is read again.
+        assert all(child.poll() is None for child in children.values())
+        subprocess.run(
+            [tmp_path / "first/.venv/bin/python", "-I", "-c", "import fixture_first"],
+            check=True, capture_output=True,
+        )
+        assert not (tmp_path / "shared").exists()
+    finally:
+        _stack._shutdown(children)
+        for threads in readers.values():
+            _stack._drain_output_readers(threads)
 
 
 def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
@@ -39,6 +106,7 @@ def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
 
     assert result is launched["tts"]
     assert result._process is spawned
+    assert popen.call_args.args[0][:5] == ["uv", "run", "--locked", "--exact", "--quiet"]
     assert failure_contexts["tts"].service == "tts"
     kwargs = popen.call_args.kwargs
     assert kwargs["start_new_session"] is True

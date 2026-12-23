@@ -62,28 +62,28 @@ Run all commands from `agent-samples/xr-render-demo/`. Start the local models
 first:
 
 ```bash
-uv run --project model-servers xr_render_demo_model_servers
+uv run --locked --project model-servers xr_render_demo_model_servers
 ```
 
 Wait for the launcher to report that all processes are ready and return. Then
 start the sample from the same terminal:
 
 ```bash
-uv sync
-uv run xr_render_demo
+uv sync --locked
+uv run --locked xr_render_demo
 ```
 
 Alternatively, run the source file directly after synchronization:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run xr_render_demo --session-recording
+uv run --locked xr_render_demo --session-recording
 ```
 
 Open the authenticated client URL printed by DeviceIOHub and connect. Press
@@ -95,7 +95,7 @@ shutdown finalizes active raw bundles without starting new renders. The normal
 command writes no session recording.
 
 The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers xr_render_demo_model_servers --stop`.
+stop them with `uv run --locked --project model-servers xr_render_demo_model_servers --stop`.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="file-map"></a><a id="composition-chain"></a><a id="how-to-extend"></a>

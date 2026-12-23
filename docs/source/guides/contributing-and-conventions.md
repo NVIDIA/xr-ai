@@ -29,8 +29,8 @@ for the package dependency map.
 For a Python change:
 
 ```bash
-uv --config-file uv.toml sync --project <affected-project>
-uv --config-file uv.toml run --project tests pytest <affected-test-files>
+uv sync --locked --project <affected-project>
+uv run --locked --project tests pytest <affected-test-files>
 uv tool run ruff check <changed-python-files>
 ```
 
@@ -109,39 +109,64 @@ run
 `uv run --script .github/scripts/generate_dependency_map.py`. The pre-commit hook
 normally regenerates the Python inventory in `DEPENDENCIES.md` automatically,
 and CI rejects drift. Do not edit that generated section by hand. Regenerate the
-affected project's gitignored `uv.lock` locally. New source files outside
+affected project's committed `uv.lock` and include it in the change. New source files outside
 `apps/` require an SPDX header; refer to {doc}`SPDX headers <spdx-headers>`.
 
 (dependency-qualification)=
 ## Dependency qualification
 
-The root `uv.toml` records the repository's dependency qualification cutoff.
-Repository CI passes it explicitly to uv, so fresh resolutions ignore
-package-index artifacts uploaded after that timestamp while normal
-compatibility ranges stay in package metadata. Standalone nested projects do
-not always inherit the root file: uv stops upward config discovery at a nearer
-`[tool.uv]` table, and most projects define `[tool.uv.sources]`. Run uv from the
-repository root with `--config-file uv.toml` as shown above. To qualify newer
-dependencies, advance the cutoff in a dedicated change, resolve every project
-with `uv --config-file uv.toml lock --upgrade --project <directory>`, and run
-the full test suite. The generated per-project lockfiles are validation
-artifacts and remain gitignored. The same change regenerates the committed
-locks under `dependency-manifest/`; the pre-commit hook does the Python one when
-`uv.toml` is staged. Ordinary dependency or project changes remain deferred to
-the next qualification or targeted security refresh, even when a new project
-is missing from the manifest: it records qualified dependencies, not each PR's
-current resolution. The generator explicitly excludes Speaker STT because its
-NeMo Speech sources conflict with the other ASR services; validate its local
-lock separately.
+Every repository-owned Python project commits its own `uv.lock`, including SDK
+libraries, services, sample orchestrators and workers, and tests. Library
+`pyproject.toml` declarations retain compatibility ranges for consumers; their
+locks select development environments. Each process has an independent lock,
+so incompatible model stacks can select different dependencies.
 
-For a targeted security refresh, add an `exclude-newer-package` timestamp in
-`uv.toml` for each fixed package and add its minimum safe version to the
-projects whose locks actually resolve it. This qualifies the fix without
-advancing the global cutoff. Resolve each affected project with the root config
-explicitly supplied, validate the affected behavior, and regenerate the
-dependency manifest with
-`uv run --script .github/scripts/generate_dependency_manifest.py`.
-Commit the generated manifest changes alongside the dependency declarations.
+Run samples and tests with `uv run --locked` and install with `uv sync --locked`.
+The launcher also uses `--locked --exact` for child processes, removing
+unrecorded packages from their environments. Each child uses its project-local
+`.venv`; inherited `UV_PROJECT_ENVIRONMENT` overrides do not redirect child
+synchronization. These commands consume recorded versions without changing locks or admitting newly published packages.
+They reject missing or stale locks. Pre-commit and CI check freshness across
+all projects before publication:
+
+```bash
+uv run --script .github/scripts/check_project_locks.py
+```
+
+Repository projects pin Hatchling 1.32.4 as their build backend because runtime
+locks do not constrain isolated build dependencies. Change and qualify those
+build declarations explicitly when upgrading the backend.
+
+Use uv 0.12.3 to generate and check project locks; CI pins that version. For
+example, `uvx uv==0.12.3 lock --project <directory>` selects the recorded tool
+without changing your global installation.
+
+After changing dependencies, refresh each affected project lock and commit it
+with the declaration changes:
+
+```bash
+uv lock --project <directory>
+uv sync --locked --project <directory>
+```
+
+uv preserves compatible locked versions by default. Use `uv lock --project
+<directory> --upgrade-package <package>` for a targeted update, or `--upgrade`
+for an intentional refresh of the entire environment. Review the resolved
+changes and validate the affected behavior. When changing a shared library's
+dependencies, refresh the locks of its consuming projects as reported by the
+freshness check. Do not narrow Python or platform declarations merely to produce
+a lock: uv locks cover the project's full supported range.
+
+The historical inventory's cutoff and exceptions live in
+`dependency-manifest/qualification.toml`, outside uv's automatic configuration
+discovery. Normal lock generation and launches do not inherit a cutoff. The
+inventory generator passes that file explicitly when refreshing the historical
+qualification snapshot. It is independent of the committed project environments.
+
+Regenerate the aggregate manifest only for a repository qualification refresh or
+a targeted security refresh, as described in `DEPENDENCIES.md`. Ordinary project
+lock updates do not regenerate that snapshot. Application projects under `apps/`
+manage and commit their own locks in their application repositories.
 
 (dependency-api-compatibility)=
 ## Dependency API compatibility

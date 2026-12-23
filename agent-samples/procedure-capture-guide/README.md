@@ -46,21 +46,21 @@ Run all commands from `agent-samples/procedure-capture-guide/`. Start the sample
 servers and wait for them to report ready:
 
 ```bash
-uv run --project model-servers procedure_capture_guide_model_servers
+uv run --locked --project model-servers procedure_capture_guide_model_servers
 ```
 
 Then start the sample from the same terminal:
 
 ```bash
-uv sync
-uv run main.py
+uv sync --locked
+uv run --locked main.py
 ```
 
 Capture is the default mode; `--mode capture` selects it explicitly.
 Alternatively, use the installed entry point:
 
 ```bash
-uv run procedure_capture_guide --mode capture
+uv run --locked procedure_capture_guide --mode capture
 ```
 
 Open the authenticated web-client URL printed by the hub and connect. Enable
@@ -78,12 +78,12 @@ Other speech while idle does not trigger a reply.
 Recorded procedures are saved under
 `artifacts/sessions/<session-id>/` (frames, captions,
 transcript, and summary). To choose another location, launch with
-`uv run main.py --mode capture --output-root PATH`.
+`uv run --locked main.py --mode capture --output-root PATH`.
 
 To test guide mode with the included chamomile tea example:
 
 ```bash
-uv run main.py --mode guide example-guides/tea-making/guide.yaml
+uv run --locked main.py --mode guide example-guides/tea-making/guide.yaml
 ```
 
 Use tea labeled chamomile, boiling water, a five-minute steep, and a kettle
@@ -104,8 +104,8 @@ To also record the whole participant session in either mode, independently of
 spoken capture or guide commands, use:
 
 ```bash
-uv run main.py --mode capture --session-recording
-uv run main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
+uv run --locked main.py --mode capture --session-recording
+uv run --locked main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
 ```
 
 In capture mode, this flag can also be combined with `--output-root PATH`. Refer to the
@@ -115,7 +115,7 @@ for output locations and encoding requirements.
 Stop the sample with Ctrl+C. The shared models remain running; stop them with:
 
 ```bash
-uv run --project model-servers procedure_capture_guide_model_servers --stop
+uv run --locked --project model-servers procedure_capture_guide_model_servers --stop
 ```
 
 ## Configure

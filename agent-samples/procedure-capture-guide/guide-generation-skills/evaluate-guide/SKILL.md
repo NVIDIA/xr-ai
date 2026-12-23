@@ -47,7 +47,7 @@ from the repository root, replacing the packet and guide paths and choosing a
 new output directory:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide python \
+uv run --locked --project agent-samples/procedure-capture-guide python \
   agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py \
   --packet /path/to/packet.json \
   --guide "agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml" \
@@ -182,7 +182,7 @@ from the repository root. These are not prerequisites for evaluating an
 individual guide:
 
 ```bash
-uv run --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
+uv run --locked --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
 ```
 
 These tests validate the examples with the runtime parser and invoke the entire

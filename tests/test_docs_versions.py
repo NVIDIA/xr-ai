@@ -357,8 +357,8 @@ def test_sample_readmes_use_sample_directory_commands() -> None:
         assert not re.search(r"^\s*cd\s", bash, flags=re.MULTILINE)
         assert "uv run --directory" not in bash
         assert f"--project {relative_dir}" not in bash
-        assert re.search(rf"^uv run {re.escape(command)}(?:\s|$)", bash, re.MULTILINE)
-        assert re.search(r"^uv run main\.py\s*$", bash, re.MULTILINE)
+        assert re.search(rf"^uv run --locked {re.escape(command)}(?:\s|$)", bash, re.MULTILINE)
+        assert re.search(r"^uv run --locked main\.py\s*$", bash, re.MULTILINE)
         owns_yaml = (sample_dir / "yaml").is_dir()
         assert ("yaml/" if owns_yaml else "services/") in configure_section
         if owns_yaml:
@@ -367,7 +367,7 @@ def test_sample_readmes_use_sample_directory_commands() -> None:
                 in configure_section
             )
         if sample_dir.parent.name == "agent-samples":
-            assert f"uv run --project model-servers {sample_dir.name.replace('-', '_')}_model_servers" in bash
+            assert f"uv run --locked --project model-servers {sample_dir.name.replace('-', '_')}_model_servers" in bash
             assert "same terminal" in run_section
             assert "sample configuration guide" in configure_section
 
@@ -664,3 +664,18 @@ def test_reworded_headings_keep_compatibility_anchors() -> None:
             assert f"({legacy})=" not in page
     assert '<a id="remote--hosted-nim-endpoints"></a>' in models
     assert "(worker-configuration)=" in xr_render
+
+
+def test_current_startup_guidance_uses_committed_locks() -> None:
+    paths = [*(_ROOT / "docs/source").rglob("*.md"), *(_ROOT / "agent-samples").rglob("README.md")]
+    paths += [_ROOT / "CONTRIBUTING.md", _ROOT / "THIRD_PARTY_NOTICES.md"]
+    violations = []
+    for path in paths:
+        if "migration-history" in path.parts or ".venv" in path.parts:
+            continue
+        for line_number, line in enumerate(path.read_text().splitlines(), 1):
+            if re.search(r"uv --config-file (?:\.\./)*uv\.toml (?:run|sync)", line):
+                violations.append(f"{path}:{line_number}: implicit qualification override")
+            if re.search(r"\buv (?:run|sync)(?! --(?:locked|script|no-project))\b", line):
+                violations.append(f"{path}:{line_number}: unlocked startup command")
+    assert not violations, "\n".join(violations)

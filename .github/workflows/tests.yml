@@ -3,9 +3,6 @@
 
 name: tests
 
-env:
-  UV_CONFIG_FILE: ${{ github.workspace }}/uv.toml
-
 # Runs the IPC + multi-client / multi-agent suite under tests/.
 # The suite is hub-on-loopback only — it does not need Docker, LiveKit,
 # or NVENC, so it runs cleanly on a stock ubuntu-latest runner.
@@ -52,9 +49,10 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39  # v3
         with:
+          version: "0.12.3"
           enable-cache: true
           cache-dependency-glob: |
-            uv.toml
+            **/uv.lock
             tests/pyproject.toml
             agent-sdk/xr-ai-hub/pyproject.toml
             services/device-io-hub/pyproject.toml
@@ -71,14 +69,14 @@ jobs:
         working-directory: tests
         env:
           UV_PROJECT_ENVIRONMENT: ../.venv
-        run: uv sync --python ${{ matrix.python-version }}
+        run: uv sync --locked --python ${{ matrix.python-version }}
 
       - name: Run tests
         if: matrix.python-version != '3.12'
         working-directory: tests
         env:
           UV_PROJECT_ENVIRONMENT: ../.venv
-        run: uv run pytest -v --tb=short --color=yes -m "not gpu"
+        run: uv run --locked pytest -v --tb=short --color=yes -m "not gpu"
 
       # Coverage is measured on one interpreter only; it is informational and
       # does not gate the build. The [tool.coverage] tables in tests/pyproject.toml
@@ -88,7 +86,7 @@ jobs:
         working-directory: tests
         env:
           UV_PROJECT_ENVIRONMENT: ../.venv
-        run: uv run coverage run -m pytest -v --tb=short --color=yes -m "not gpu"
+        run: uv run --locked coverage run -m pytest -v --tb=short --color=yes -m "not gpu"
 
       - name: Summarize coverage
         if: ${{ !cancelled() && matrix.python-version == '3.12' }}
@@ -96,8 +94,8 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ../.venv
         run: |
-          uv run coverage json
-          uv run coverage xml
+          uv run --locked coverage json
+          uv run --locked coverage xml
           python3 ../.github/scripts/coverage_summary.py coverage.json
 
       - name: Upload coverage reports

@@ -27,18 +27,18 @@ for checked-in settings.
 Run all commands from `agent-samples/lab-instrument-monitoring/model-servers/`:
 
 ```bash
-uv sync
-uv run lab_instrument_monitoring_model_servers
+uv sync --locked
+uv run --locked lab_instrument_monitoring_model_servers
 ```
 
 After synchronization, the source entry point also works:
 
 ```bash
-uv run main.py
+uv run --locked main.py
 ```
 
 Stop the configured servers before switching samples or editing server settings:
 
 ```bash
-uv run lab_instrument_monitoring_model_servers --stop
+uv run --locked lab_instrument_monitoring_model_servers --stop
 ```

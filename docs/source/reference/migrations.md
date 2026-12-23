@@ -17,6 +17,19 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Commit process dependency locks
+
+The launcher now starts Python projects with `uv run --locked`. Each launched
+project needs a current `uv.lock`; startup fails if it is missing or stale.
+Repository projects include their locks. For a downstream application, run
+`uv lock --project <directory>` for its orchestrator, worker, and any private
+service projects, and commit those files in the application repository.
+
+Use `uv sync --locked` and `uv run --locked` for normal operation. After editing
+dependency declarations, refresh affected locks with `uv lock --project
+<directory>`, validate the change, and commit the updated locks. Refer to the
+[dependency workflow](../guides/contributing-and-conventions.md#dependency-qualification).
+
 ### Agent sample projects and configuration paths
 
 The six agent samples now keep application code and dependencies in the sample
@@ -25,7 +38,7 @@ root project. In saved evaluator commands, change
 `--project agent-samples/<sample>`. For example:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example \
+uv run --locked --project agent-samples/conversation-example \
   python agent-samples/conversation-example/eval/run_decision_eval.py
 ```
 
@@ -116,7 +129,7 @@ and the GPU profile used to start it. For example, from
 `agent-samples/conversation-example/`:
 
 ```bash
-uv run --project model-servers conversation_example_model_servers --stop
+uv run --locked --project model-servers conversation_example_model_servers --stop
 ```
 
 For a standalone deployment, stop Pocket TTS through the supervisor that

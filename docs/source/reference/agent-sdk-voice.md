@@ -476,7 +476,7 @@ delay input completion or later frames. No display-dropping policy is introduced
 Start the inference process separately from the repository root:
 
 ```bash
-uv --config-file uv.toml run --project services/speaker-stt \
+uv run --locked --project services/speaker-stt \
   python -m speaker_stt
 ```
 
@@ -487,7 +487,7 @@ hardware configuration; their configuration fingerprints can differ.
 From the repository root:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/model-servers \
+uv run --locked --project agent-samples/conversation-example/model-servers \
   conversation_example_model_servers
 ```
 

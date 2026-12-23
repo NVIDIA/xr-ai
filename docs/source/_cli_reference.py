@@ -100,7 +100,7 @@ class CliCommand:
     def invocation(self) -> str:
         """Return the canonical invocation from the sample directory."""
 
-        base = f"uv run {self.program}"
+        base = f"uv run --locked {self.program}"
         usage = " ".join(argument.usage for argument in self.arguments)
         return f"{base} {usage}" if usage else base
 

@@ -256,7 +256,7 @@ def test_manifest_lock_pins_uv_and_python(
             "uvx",
             f"uv@{dependency_manifest.UV_VERSION}",
             "--config-file",
-            "uv.toml",
+            "dependency-manifest/qualification.toml",
             "lock",
             "--upgrade",
             "--python",
@@ -395,3 +395,80 @@ def test_manifest_excludes_only_explicit_incompatible_project(tmp_path: Path) ->
     assert "xr-ai-speaker-stt" not in manifest["tool"]["uv"]["sources"]
     assert "clef-server" in manifest["tool"]["uv"]["sources"].keys()
     assert manifest["project"]["requires-python"] == ">=3.11,<3.13"
+
+
+@pytest.fixture
+def archived_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("UV_PYTHON", sys.executable)
+    monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
+    monkeypatch.delenv("UV_CONFIG_FILE", raising=False)
+    manifest = _write_repo(tmp_path)
+    for path in tmp_path.rglob("pyproject.toml"):
+        path.write_text(path.read_text().replace("<3.13", "<3.15"))
+    (manifest / "qualification.toml").write_text('exclude-newer = "2026-01-01T00:00:00Z"\n')
+    # Use uv's real metadata representation; no hand-written lock can prove
+    # agreement between the archive's declarations and the resolver.
+    (manifest / "uv.lock").unlink()
+    subprocess.run(
+        ["uv", "--config-file", str(manifest / "qualification.toml"), "lock", "--project", str(manifest)],
+        check=True, capture_output=True,
+    )
+    run = subprocess.run
+
+    def run_snapshot_tool(args, **kwargs):
+        # Exercise real uv validation without downloading a historical binary
+        # or a different interpreter for these synthetic offline snapshots.
+        if args[:2] == ["uvx", f"uv@{dependency_manifest.UV_VERSION}"]:
+            args = ["uv", *args[2:]]
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(dependency_manifest, "LOCK_PYTHON", sys.executable)
+    monkeypatch.setattr(dependency_manifest.subprocess, "run", run_snapshot_tool)
+    return tmp_path, manifest
+
+
+def test_archived_metadata_is_independent_of_current_sources(archived_snapshot):
+    root, manifest = archived_snapshot
+    project = root / "agent-sdk/library/pyproject.toml"
+    project.write_text(project.read_text().replace("version = '0.1.0'", "version = '0.2.0'"))
+    before = {p.name: p.read_bytes() for p in manifest.iterdir()}
+    assert dependency_manifest.main(["--check-snapshot"], root=root) == 0
+    assert {p.name: p.read_bytes() for p in manifest.iterdir()} == before
+
+
+@pytest.mark.parametrize("change", ["dependency", "extra", "source", "python", "version", "conflicts"])
+def test_archived_metadata_drift_is_rejected(archived_snapshot, change, capsys):
+    root, directory = archived_snapshot
+    path = directory / "pyproject.toml"
+    original = path.read_text()
+    manifest = tomllib.loads(original)
+    if change == "dependency":
+        dependency = manifest["project"]["optional-dependencies"]["repository"][0]
+        changed = original.replace(f'"{dependency}",', f'"{dependency}==0.0.1",', 1)
+    elif change == "extra":
+        changed = original.replace("[tool.uv]", 'new = []\n\n[tool.uv]')
+    elif change == "source":
+        source = manifest["tool"]["uv"]["sources"]["library"]["path"]
+        changed = original.replace(source, "../different-library")
+    elif change == "python":
+        changed = original.replace(manifest["project"]["requires-python"], ">=3.12,<3.13")
+    elif change == "version":
+        changed = original.replace('version = "0.0.0"', 'version = "0.0.1"')
+    else:
+        changed = "\n".join(line for line in original.splitlines() if not line.startswith("conflicts ="))
+    path.write_text(changed)
+    assert dependency_manifest.main(["--check-snapshot"], root=root) == 1
+    assert "differ" in capsys.readouterr().out
+    assert path.read_text() == changed
+
+
+@pytest.mark.parametrize("cutoff", ["invalid", "2099-01-01T00:00:00Z", "2026-01-01T00:00:00"])
+def test_archived_snapshot_rejects_invalid_qualification(tmp_path, monkeypatch, cutoff):
+    manifest = _write_repo(tmp_path)
+    (manifest / "qualification.toml").write_text(f'exclude-newer = "{cutoff}"\n')
+    calls = []
+    monkeypatch.setattr(dependency_manifest.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert dependency_manifest.main(["--check-snapshot"], root=tmp_path) == 1
+    assert calls == []

@@ -128,9 +128,7 @@ ipython_config.py
 #   install all needed dependencies.
 #Pipfile.lock
 
-# UV
-uv.lock
-!dependency-manifest/uv.lock
+# Repository-owned Python projects commit their uv.lock files.
 
 # poetry
 #   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.
