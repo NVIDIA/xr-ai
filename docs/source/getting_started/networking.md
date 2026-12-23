@@ -37,12 +37,13 @@ a persistent local device identifier, whose hashed value is sent with telemetry.
 Other platforms and custom builds require separate verification.
 
 If outbound ONNX Runtime telemetry is unwanted, set `ORT_DISABLE_TELEMETRY=1`
-in the launch environment **before starting the process**. From the repository
-root, for example:
+in the launch environment **before starting the process**. For example, from
+the repository root:
 
 ```bash
 export ORT_DISABLE_TELEMETRY=1
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
+cd agent-samples/simple-vlm-example
+uv run python main.py
 ```
 
 The sample launcher passes the exported setting to its child processes. For
@@ -125,10 +126,11 @@ and model-client settings. The sample's checked-in hub YAML remains a standalone
 convenience default.
 
 Each shipped agent sample accepts `--hub-config PATH`. For example, from
-`agent-samples/simple-vlm-example/`, after starting its required model services:
+the repository root, after starting the sample’s required model services:
 
 ```bash
-uv run simple_vlm_example --hub-config /srv/xr-ai/hub.yaml
+cd agent-samples/simple-vlm-example
+uv run python main.py --hub-config /srv/xr-ai/hub.yaml
 ```
 
 The sample passes this file through `Process(config=...)` to DeviceIOHub's

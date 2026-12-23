@@ -5,14 +5,12 @@
 
 Stdlib-only by contract (see package docstring). ``yaml`` is imported
 function-locally in :func:`load_config` so ``import xr_ai_vllm`` stays
-dependency-free for the orchestrator ``--stop`` path, which declares no
-pyyaml.
+dependency-free until a service loads YAML.
 """
 from __future__ import annotations
 
 import argparse
 import logging
-import math
 import os
 import subprocess
 import sys
@@ -38,48 +36,6 @@ def parse_config_bool(value: object, key: str) -> bool:
     raise ValueError(
         f"{key} must be a boolean or one of {accepted} (got {value!r})"
     )
-
-
-def _overlay(defaults: dict, overrides: dict) -> dict:
-    # An explicit vLLM config has historically selected pip if it omitted this key.
-    return defaults | {"vllm_backend": "pip"} | overrides
-
-
-def _validate_backend(backend: str) -> None:
-    if backend not in ("pip", "docker"):
-        raise ValueError(
-            f"unknown vllm_backend: {backend!r} (expected 'pip' or 'docker')"
-        )
-
-
-def _positive_int(value: object, key: str, *, minimum: int = 1) -> int:
-    if isinstance(value, str) and value.isascii() and value.isdecimal():
-        value = int(value)
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{key} must be an integer of at least {minimum}")
-    return value
-
-
-def _model_length(value: object) -> int:
-    # vLLM accepts -1 to choose the maximum length automatically.
-    if isinstance(value, str):
-        value = value.strip()
-    if value == "-1" or (type(value) is int and value == -1):
-        return -1
-    return _positive_int(value, "max_model_len")
-
-
-def _bounded_float(value: object, key: str, *, allow_zero: bool = False) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{key} must be a number between 0 and 1") from None
-    if isinstance(value, bool) or not math.isfinite(number) or not 0 <= number <= 1 or (
-        number == 0 and not allow_zero
-    ):
-        interval = "[0, 1]" if allow_zero else "(0, 1]"
-        raise ValueError(f"{key} must be in {interval}")
-    return number
 
 
 def resolve_model_cache(cfg: dict, yaml_dir: Path, *, default: str) -> Path:

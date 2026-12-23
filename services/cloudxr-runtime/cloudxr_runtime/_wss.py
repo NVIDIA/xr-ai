@@ -23,6 +23,7 @@ import os
 import shutil
 import ssl
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import websockets
@@ -168,6 +169,7 @@ async def run(
     *,
     port: int | None = None,
     backend_uri: str = BACKEND_URI,
+    ready: Callable[[], None] | None = None,
 ) -> None:
     """Serve the proxy on *port*, forwarding to *backend_uri*, until *stop* completes."""
     if port is None:
@@ -195,6 +197,8 @@ async def run(
         )
         async with server:
             logger.info("WSS proxy listening on port {}", port)
+            if ready is not None and not stop.done():
+                ready()
             await stop
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:

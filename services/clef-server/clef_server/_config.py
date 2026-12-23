@@ -59,7 +59,7 @@ def identity(config: ServerConfig) -> dict[str, str]:
 
 def load_config(path: Path | None = None) -> ServerConfig:
     """Apply user settings to the packaged Clef configuration."""
-    raw, base = load_overlay(__package__, path)
+    raw, base = load_overlay(__file__, path, package_name=__package__)
     if path is not None:
         base = path.resolve().parent
 

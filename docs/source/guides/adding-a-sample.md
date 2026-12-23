@@ -25,61 +25,65 @@ Derive all other names from it mechanically:
 | Thing | Convention | Example |
 |---|---|---|
 | Sample directory | `agent-samples/<kebab-name>/` | `simple-vlm-example/` |
-| Orchestrator module | `main.py` | `main.py` |
-| Orchestrator entry point | `<snake_name>` | `simple_vlm_example` |
-| Application package | `<snake_name>/` | `simple_vlm_example/` |
-| Worker entry point | `<snake_name>_worker` | `simple_vlm_example_worker` |
+| Application script | `main.py` | `simple-vlm-example/main.py` |
+| Model launcher script | `model-servers/main.py` | `simple-vlm-example/model-servers/main.py` |
+| Application code | `<snake_name>/` | `simple_vlm_example/` |
+| Application settings | `yaml/<snake_name>.yaml` | `yaml/simple_vlm_example.yaml` |
 | Agent class | `<CamelName>Agent` | `SimpleVlmAgent` |
-| Logger name | `"<snake_name>"` | `"simple_vlm_example"` |
-| Distribution name | `"<kebab-name>"` | `"simple-vlm-example"` |
+| Log file | `app.log` | `app.log` |
+| pyproject name (app) | `"<kebab-name>"` | `"simple-vlm-example"` |
 
 ## Directory layout
 
-Workers use a named Python package. This keeps imports unambiguous, includes
-package resources in built wheels, and gives each worker an explicit module
-entry point.
+Keep the inline application in a named Python package beside `main.py`.
+Run the entry point directly from source with the sample's uv environment.
 
 ```
 agent-samples/<name>/
-├── pyproject.toml                  ← sample project
-├── main.py                         ← orchestrator (declare PROCESSES, call run_stack)
+├── pyproject.toml                  ← application dependencies
+├── main.py                         ← manage dependencies and run the app
+├── model-servers/
+│   ├── pyproject.toml              ← model launcher development dependencies
+│   ├── main.py                     ← select a hardware profile and start installed commands
+│   └── yaml/<profile>.yaml         ← hardware overrides keyed by model command
 ├── yaml/                           ← all YAML configs for this sample
 │   ├── device_io_hub.yaml
+│   ├── <snake_name>.yaml           ← application settings
 │   ├── <command>.yaml              ← one per launchable process
 │   ├── models.json                 ← adapter and endpoint specs; optional deployment metadata
 │   └── …
 └── <snake_name>/
     ├── __init__.py                 ← package marker
-    ├── __main__.py                 ← child entry point
-    └── …                           ← cohesive workflow, transport, and config modules
+    ├── app.py                      ← application coroutine
+    ├── config.py                   ← AppConfig and configuration loading
+    └── …                           ← workflow modules and prompts
 ```
 
-`yaml/models.json` names the logical models the worker needs (`llm`,
+`yaml/models.json` names the logical models the application needs (`llm`,
 `vlm`, `stt`, `tts`, or any sample-specific name). Each role composes an
 adapter and endpoint spec, with optional deployment metadata. Consumer samples
 omit `deployment` and connect to configured endpoints. A sample-local
 `model-servers/` convenience launcher declares the required local servers
-separately and owns small GPU-profile overrides. Each service ships a
-`default.yaml` inside its Python package under `services/`. For startup probes, refer to
+separately. The sample selects a hardware profile, then passes each command
+its own overrides. A built-in model service applies those overrides to
+`services/<service>/<package>/default.yaml`. For startup probes, refer to
 {py:class}`~xr_ai_voice.VoiceAgent` and {ref}`consumer-model-readiness`.
-Worker-only profiles may remain in the legacy flat JSON or YAML shape; a profile
-read through the generic launcher deployment loaders requires the
-wrapped nested JSON shape including deployment metadata. The worker passes either form to
-`load_models_config(...)` and constructs services with `make_llm`, `make_vlm`,
+Application-only profiles may remain in the legacy flat JSON or YAML shape.
+A profile read through the generic launcher deployment loaders requires
+the wrapped nested JSON shape including deployment metadata. The application
+passes either form to `load_models_config(...)` and constructs services with `make_llm`, `make_vlm`,
 `make_stt`, or `make_tts` from `xr_ai_models`. Schema, preset
 table, compatibility formats, and the profile contract are in
 {doc}`/reference/agent-sdk-models`. To reuse a customized local stack, follow
 {doc}`Customizing model servers <customizing-model-servers>`.
 
-When the worker is small, keep its implementation in the package's
-`__main__.py`. Split it once argument parsing, lifecycle, configuration, and
-workflow composition become distinct responsibilities.
-
-Suggested split (the `simple-vlm-example` worker is a legacy illustration):
+Put the application coroutine in `app.py` so the source entry point can
+import it. Name the coroutine for the work it does, such as
+`monitor_instruments` in the lab sample. Keep argument parsing in `main.py`.
 
 | File | Responsibility |
 |---|---|
-| `__main__.py` | Argument parsing and delegation to the application lifecycle |
+| `main.py` | Argument parsing and delegation to the application lifecycle |
 | `app.py` | Dependency construction and native function and runtime composition |
 | `config.py` | Typed configuration loading and path resolution |
 | `prompts/` | Package-owned prompt resources |
@@ -89,8 +93,7 @@ Suggested split (the `simple-vlm-example` worker is a legacy illustration):
 Give the sample README enough information for a first successful local edit:
 
 - describe what the sample does and which processes or shared models it uses;
-- state `agent-samples/<name>/` as the working directory and write every run
-  command relative to it;
+- show how to run `uv run python main.py` in the model and app directories;
 - add a compact **Configure** section that maps the sample-owned YAML and JSON
   files to their common settings and shows one representative YAML change;
 - link to the sample's canonical guide and generated configuration reference.
@@ -98,19 +101,19 @@ Give the sample README enough information for a first successful local edit:
 Keep the corresponding `docs/source/` guide complete. The guide explains how
 the launcher selects the files, path and environment precedence, restart
 behavior, the responsibility of each configuration file, and the boundary
-between a sample endpoint change and a persistent model-server change. Exact
+between a sample endpoint change and a model-server configuration change. Exact
 field values and field-level guidance stay beside the checked-in YAML or JSON.
 Refer to {doc}`/reference/configuration` for the rendered reference.
 
-## Sample `pyproject.toml`
+## Application `pyproject.toml`
+
+Declare the SDK libraries and sample helpers the app imports in the sample's
+`pyproject.toml`. Keep the application and model launcher as source scripts.
+Checkout service commands prepare their own environments.
 
 ```text
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
 
 [project]
 name = "<kebab-name>"
@@ -118,92 +121,122 @@ version = "0.1.0"
 description = "<One-line description of the sample experience>"
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    "xr-ai-hub-client",
     "xr-ai-launcher",
+    "xr-ai-services",
     "xr-ai-logging",
+    "xr-ai-hub-client",
+    "xr-ai-sample-helpers",
 ]
 
 [tool.uv.sources]
-xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
 xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
+xr-ai-services = { path = "../../services/xr-ai-services", editable = true }
 xr-ai-logging  = { path = "../../utils/xr-ai-logging", editable = true }
-
-[project.scripts]
-<snake_name> = "main:run"
-<snake_name>_worker = "<snake_name>.__main__:run"
-
-[tool.hatch.build.targets.wheel]
-only-include = ["main.py", "<snake_name>"]
+xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
+xr-ai-sample-helpers = { path = "../sample-helpers", editable = true }
 ```
 
-## Orchestrator `main.py`
+## Shared sample helpers
 
-Exact boilerplate — do not add logic here:
+`agent-samples/sample-helpers/pyproject.toml` defines the private
+`xr-ai-sample-helpers` distribution. The application uses the editable
+path `../sample-helpers`. In the model launcher's `model-servers/pyproject.toml`,
+include `xr-ai-sample-helpers[profiles]` in `dependencies` to get YAML profile
+support, and declare the helper source.
+
+```toml
+[tool.uv.sources]
+xr-ai-sample-helpers = { path = "../../sample-helpers", editable = true }
+```
+
+Model launchers import `temporary_service_configs` from
+`xr_ai_sample_helpers.service_config_overrides` and `run_with_signal_shutdown` from
+`xr_ai_sample_helpers.shutdown`. Keep the CLI options first in `parse_args`. In
+`run_model_servers`, select the hardware profile and declare the processes
+beside the temporary overrides and `run_stack` scope. Have `main` parse the
+arguments, await `run_model_servers` and report invalid profiles.
+The helpers stay with the sample source.
+Refer to {doc}`building-your-app` for carrying them into a standalone sample
+that installs the SDK from wheels.
+
+## Application `main.py`
+
+Put the source entry point beside the sample's `yaml/` directory. Show CLI
+options first in `parse_args`. Keep service declarations and the inline
+application call together in `run_sample`. Use `main` for parsing, validation,
+logging and readiness setup.
+
+This example uses the Simple VLM application package. Adapt its configuration and
+coroutine to the work your sample performs.
 
 ```python
-# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
-
-"""
-<Name> agent orchestrator.  Runs the process stack for this sample.
-
-How to run (from agent-samples/<name>/):
-    uv --config-file ../../uv.toml sync
-    uv --config-file ../../uv.toml run <snake_name>
-"""
+import argparse
 from pathlib import Path
 
+import xr_ai_services
 from xr_ai_launcher import Process, run_stack
 from xr_ai_logging import setup_logging
+from xr_ai_sample_helpers.readiness import serve_readiness
+from xr_ai_sample_helpers.shutdown import run_with_signal_shutdown
 
 _BASE = Path(__file__).resolve().parent
 
-PROCESSES = [
-    Process(
-        "hub",
-        "../../services/device-io-hub",
-        "device_io_hub",
-        config="yaml/device_io_hub.yaml",
-    ),
-    Process(
-        "worker",
-        ".",
-        "<snake_name>_worker",
-        config="yaml/<snake_name>.yaml",
-    ),
-]
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--health-port", type=int)
+    parser.add_argument("--session-recording", action="store_true")
+    return parser.parse_args(argv)
 
 
-def run() -> None:
-    setup_logging("orchestrator", namespace="<kebab-name>")
-    run_stack(PROCESSES, _BASE)
+async def run_sample(args, log_file, app_ready):
+    hub_config = _BASE / "yaml/device_io_hub.yaml"
+    processes = [Process("hub", xr_ai_services.device_io_hub(), config=hub_config)]
+    if args.session_recording:
+        processes.append(Process("capture", xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml"))
+    async with run_stack(processes), app_ready() as ready_file:
+        from simple_vlm_example.app import answer_visual_questions
+        from simple_vlm_example.config import load_config
+
+        config = load_config(_BASE / "yaml/simple_vlm_example.yaml")
+        await answer_visual_questions(config, ready_file=ready_file, _log_file=log_file)
+
+
+async def main(argv=None):
+    args = parse_args(argv)
+    log_file = setup_logging("app", namespace="simple-vlm-example")
+    with serve_readiness(args.health_port) as app_ready:
+        await run_sample(args, log_file, app_ready)
 
 
 if __name__ == "__main__":
-    run()
+    run_with_signal_shutdown(main())
 ```
 
-## Raw-IPC application `<snake_name>/__main__.py`
+Both sample apps and model launchers use `run_with_signal_shutdown(main())`.
+Ctrl+C and SIGTERM request shutdown once, allowing cleanup to finish even if
+another signal arrives. Enter the app readiness scope after `run_stack` so it
+clears readiness before the launcher stops the services. Refer to
+{ref}`foreground-stack-health` for the sample's HTTP contract.
 
-Use this template when the worker talks directly to `ProcessorEndpoint`. Native
-voice workers keep argument parsing in `__main__.py` and delegate composition
-to sibling `app.py` and `config.py` modules. For current voice-and-vision
-composition, refer to {doc}`conversation-example </reference/conversation-example>`;
-the following linked worker is the deprecated Simple VLM implementation. Refer to
-[`simple-vlm-example`](https://github.com/NVIDIA/xr-ai/tree/main/agent-samples/simple-vlm-example/simple_vlm_example/)
-for that shape. Fill in the sections marked `# ← FILL IN`.
+## Raw-IPC app `<snake_name>/app.py`
+
+Use this template when the application talks directly to `ProcessorEndpoint`. Native
+voice apps compose their runtime in `app.py` and load app settings through
+`config.py`. For current voice-and-vision composition, refer to
+{doc}`conversation-example </reference/conversation-example>`. Fill in the
+sections marked `# ← FILL IN`.
 
 ```text
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 """
-<Name> agent worker — <one-line description>.
+<Name> application — <one-line description>.
 
-Launched as a subprocess by ``uv run <snake_name>`` (the orchestrator).
-Do not run this directly.
+Imported by the sample entry point.
 
-Protocol                            # ← include only if the worker sends or receives data messages
+Protocol                            # ← include only if the application sends or receives data messages
 --------
 Client → agent  (topic "<in.topic>"):
     <description>
@@ -217,18 +250,14 @@ Environment                         # ← include only if env vars are read
 """
 from __future__ import annotations
 
-import argparse
 import asyncio
 import logging
-import signal
 from pathlib import Path
 
 from xr_ai_hub import (          # ← import only what you use
     AudioChunk, DataMessage, FrameSignal, ParticipantEvent, ProcessorEndpoint,
     Subscribe,                     # ← only needed when scoping subscriptions
 )
-from xr_ai_logging import setup_logging
-
 log = logging.getLogger("<snake_name>")
 
 _HUB_PUB  = "ipc:///tmp/xr_hub_pub"
@@ -280,29 +309,8 @@ class <CamelName>Agent:            # ← FILL IN agent logic
             self._ep_task.cancel()
 
 
-async def main(ready_file: Path | None = None) -> None:
-    setup_logging("worker")
-
+async def monitor_instruments(*, ready_file: Path | None = None) -> None:
     agent = <CamelName>Agent()
-
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, agent.shutdown)
-
     log.info("<snake_name> connecting  sub=%s  push=%s", _HUB_PUB, _HUB_PUSH)
-    try:
-        await agent.run(ready_file=ready_file)
-    finally:
-        agent.shutdown()
-
-
-def run() -> None:
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
-    asyncio.run(main(ready_file=ns.ready_file))
-
-
-if __name__ == "__main__":
-    run()
+    await agent.run(ready_file=ready_file)
 ```

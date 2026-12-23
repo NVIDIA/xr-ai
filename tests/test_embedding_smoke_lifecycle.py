@@ -4,6 +4,7 @@
 """CPU-only regression tests for the embedding smoke test's launch and cleanup."""
 
 import asyncio
+import signal
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ async def test_embedding_smoke_skips_unsupported_inventory(monkeypatch, tmp_path
 
 @pytest.mark.parametrize("failure", ["exit", "timeout"])
 @pytest.mark.parametrize("hf_home", [None, "/data/huggingface", "~/model-cache"])
-async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tmp_path, failure, hf_home):
+async def test_embedding_smoke_stops_its_wrapper_before_readiness(monkeypatch, tmp_path, failure, hf_home):
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     if hf_home is None:
@@ -42,9 +43,10 @@ async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tm
 
         def terminate(self):
             events.append("terminate")
-            self.returncode = -15
+            self.returncode = 128 + signal.SIGTERM
 
         async def wait(self):
+            events.append("wait")
             return self.returncode
 
     async def launch(*args):
@@ -55,21 +57,15 @@ async def test_embedding_smoke_cleans_up_docker_before_readiness(monkeypatch, tm
     async def timeout(_seconds):
         raise TimeoutError("startup timed out")
 
-    def stop(services):
-        events.append(services)
-        return True
-
     monkeypatch.setattr(smoke.shutil, "which", lambda _name: "/usr/bin/docker")
     monkeypatch.setattr(smoke, "detect_gpu_config", lambda: "custom")
     monkeypatch.setattr(smoke, "_embedding_config", lambda _profile: {"gpu_memory_utilization": 0.11})
     monkeypatch.setattr(smoke.asyncio, "create_subprocess_exec", launch)
     monkeypatch.setattr(smoke.asyncio, "sleep", timeout)
-    monkeypatch.setattr(smoke, "stop_persistent_servers", stop)
     with pytest.raises(AssertionError if failure == "exit" else asyncio.TimeoutError):
         await smoke.test_tea_embedding_startup_and_retrieval(tmp_path)
     assert launched["vllm_backend"] == "docker"
     assert launched["gpu_memory_utilization"] == 0.11
     assert launched["model_cache"] == str(expected_cache)
     assert not expected_cache.is_relative_to(smoke.ROOT)
-    assert events[-1] == [("embedding", launched["port"])]
-    assert ("terminate" in events) is (failure == "timeout")
+    assert events == (["terminate", "wait"] if failure == "timeout" else [])

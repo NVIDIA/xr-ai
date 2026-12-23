@@ -18,22 +18,31 @@ example of procedural guidance, refer to the separate {doc}`tea-making-sample`.
 
 ## Run a demonstration
 
-Run commands from `agent-samples/procedure-capture-guide/`:
+Install the application dependencies and services as described in the
+{doc}`quickstart </getting_started/quickstart>`. From the repository root, start the model launcher.
 
 ```bash
-uv run --project model-servers procedure_capture_guide_model_servers
-uv run main.py --mode capture
+cd agent-samples/procedure-capture-guide/model-servers
+uv run python main.py
+```
+
+Wait for model readiness. In a second terminal at the repository root, start
+the capture application.
+
+```bash
+cd agent-samples/procedure-capture-guide
+uv run python main.py --mode capture
 ```
 
 The sample's `model-servers` launcher starts batch Parakeet STT on port 8103,
 Pocket TTS on 8105, Nemotron Omni LLM on 8108, and Cosmos VLM on 8100.
-Batch STT accepts narration without speaker enrollment. The capture worker uses
+Batch STT accepts narration without speaker enrollment. The capture app uses
 STT, TTS, and Cosmos; the LLM is available but does not participate in capture
 or generate guides automatically. Guide mode uses Omni for guide questions and
 model-driven observations, alongside the same STT, TTS, and Cosmos services.
-The launcher combines shared server defaults with
-`model-servers/yaml/<gpu-profile>.yaml`; use `--gpu-profile NAME` to select a
-profile explicitly. The worker's `yaml/models.json` configures its client
+The sample passes each service its command section from
+`model-servers/yaml/<gpu-profile>.yaml`.
+Use `--gpu-profile NAME` to select a profile explicitly. The app's `yaml/models.json` configures its client
 adapters and endpoints, not server deployment. Keep those endpoints aligned
 with server ports when changing configuration. Refer to
 {doc}`/guides/customizing-model-servers` for the shared launch workflow.
@@ -42,10 +51,10 @@ Wait for the shared models to be ready before starting the sample. Open the
 authenticated web-client URL printed by DeviceIOHub, enable the microphone,
 and connect. Say **start capture**, demonstrate and narrate, then say
 **stop capture**. Say **start capture** again for another task packet without
-reconnecting. The worker logs each finalized packet's path and status.
+reconnecting. The app logs each finalized packet's path and status.
 
 Use live video or on-demand image capture. Speak commands directly, without a
-wake phrase. After **start capture**, the worker says "Capture started."
+wake phrase. After **start capture**, the app says "Capture started."
 and speaks media-quality notifications during recording when needed. After **stop capture**, it says
 "Capture stopped." The evidence packet, transcript, and summary then finish
 saving silently; processing errors are logged. Disconnecting finalizes the packet
@@ -55,33 +64,27 @@ On connection, capture mode offers **check setup**, **start capture**, and
 **stop capture**. This welcome is only sent on connection. Other speech while idle does not trigger a reply,
 and the welcome is not repeated after "Capture stopped."
 
-To stop the sample, press Ctrl+C. The shared model servers remain running.
-To stop the services selected by this sample's deployment:
-
-```bash
-uv run --project model-servers procedure_capture_guide_model_servers --stop
-```
-
-Stop the model stack before changing server settings, switching samples, or
-updating the checkout. If you changed ports in a GPU profile, pass the same
-`--gpu-profile NAME` on stop.
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
+Stop both before changing server settings, switching samples, or updating
+the checkout.
 
 ## Output destination
 
-Recorded procedures are saved under
-`agent-samples/procedure-capture-guide/artifacts/sessions/<session-id>/` (frames, captions,
+The capture YAML’s `artifacts_dir` defaults to `../artifacts` relative to that file.
+The sample saves procedures under `artifacts/sessions/<session-id>/` (frames, captions,
 transcript, and summary).
 
 Choose an output root at launch without editing configuration:
 
 ```bash
-uv run main.py --mode capture --output-root /path/to/task-evidence
+cd agent-samples/procedure-capture-guide
+uv run python main.py --mode capture --output-root /path/to/task-evidence
 ```
 
-Packets are saved under `PATH/sessions/<session-id>/`. Relative command-line
-paths resolve against the launch directory; `~` is expanded. Without this option,
-`artifacts_dir` from `yaml/capture-agent-config.yaml` is used, relative to that YAML. The override
-does not relocate model or voice configuration and does not edit the YAML.
+Packets are saved under `PATH/sessions/<session-id>/`. `--output-root` expands `~`
+and resolves relative paths against the launch directory. The override
+changes the output destination for that run.
 
 The sample saves JPEG snapshots and text evidence. Audio is transcribed by STT;
 captions use the configured VLM, and recording acknowledgements use TTS. Refer to
@@ -94,8 +97,9 @@ feature described below.
 To record the whole participant connection in either mode, run:
 
 ```bash
-uv run main.py --mode capture --session-recording
-uv run main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
+cd agent-samples/procedure-capture-guide
+uv run python main.py --mode capture --session-recording
+uv run python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
 ```
 
 The shared recorder starts immediately after DeviceIOHub and records participant
@@ -110,8 +114,8 @@ and then starts rendering while the recorder remains running.
 
 `yaml/media_capture.yaml` selects `session_mode: participant` and the `demo`
 profile. It saves recordings under
-`~/.local/share/xr-ai/captures/procedure-capture-guide/` (not the capture
-packets in `artifacts/sessions/`), retaining raw media and
+`~/.local/share/xr-ai/captures/procedure-capture-guide/` for participant media,
+retaining raw media and
 rendering a captioned MP4 after disconnect. This option requires an NVIDIA GPU with NVENC support
 and `ffmpeg` on `PATH`. Refer to {doc}`../components/server-runtime` for the shared
 recorder's output and encoding contract.
@@ -138,7 +142,7 @@ through `out_dir` in `yaml/media_capture.yaml`.
 
 ## Optional setup check and recording alerts
 
-Before **start capture**, optionally say **check setup**. The worker reports the
+Before **start capture**, optionally say **check setup**. The app reports the
 latest received video frame rate, image resolution and estimated audio SNR as soon as earlier commands
 are processed. For example, "Received video is 30.0 frames per second. Image
 resolution is 1280 by 720 pixels. Estimated audio signal-to-noise ratio is 20 decibels."
@@ -173,7 +177,7 @@ while recording. These checks measure video delivery; they do not diagnose a
 network condition.
 
 Audio SNR uses the existing batch-STT Silero VAD windows, without additional
-inference or a LiveKit status message. The worker keeps bounded power summaries,
+inference or a LiveKit status message. The app keeps bounded power summaries,
 not raw audio. Estimates finalize at the voice pipeline's actual utterance boundary,
 including its length limit, and use the resulting transcript timestamp for matching.
 If several utterances share a packet timestamp, their SNR is unavailable for setup
@@ -238,7 +242,7 @@ outstanding writes. If the diagnostic file cannot be written, recording and spok
 
 ## Recording boundaries
 
-- After connecting, the worker waits for **start capture** to open a packet.
+- After connecting, the app waits for **start capture** to open a packet.
   **stop capture** finalizes it. Repeat the pair to record another demonstration
   on the same connection; duplicate starts during recording are ignored.
 - Say each command as a standalone utterance. Matching ignores case, surrounding
@@ -246,11 +250,11 @@ outstanding writes. If the diagnostic file cannot be written, recording and spok
   narration while recording, including phrases such as “stop” or “stop recording.”
   The two control commands are excluded from narration.
 - Recording and narration continue while the camera is off or images are
-  unavailable. When a fresh live frame is unavailable, the worker requests a
+  unavailable. When a fresh live frame is unavailable, the app requests a
   still from clients supporting on-demand capture; this can briefly activate
   the camera. Captioning resumes when a distinct image is saved.
 - Disconnect or graceful shutdown finalizes the active packet. Reconnecting
-  returns the worker to waiting for **start capture**.
+  returns the app to waiting for **start capture**.
 
 Commands take effect after speech recognition finishes. Keep the microphone
 enabled and pause after the final narration before saying **stop capture** or
@@ -263,7 +267,8 @@ gap are not buffered.
 
 ## Outputs
 
-Generated data remains local and Git-ignored. Defaults are relative to the sample:
+The paths below are relative to the selected output root, which defaults to
+`artifacts/` in the sample directory.
 
 Frame, caption, and transcript logs append during recording. Packet counts and
 the summary are sealed at stop after pending writes drain; they are not live
@@ -271,13 +276,13 @@ progress indicators.
 
 | Location | Contents |
 |---|---|
-| `artifacts/sessions/<session-id>/packet.json` | Recording status, participant, timestamps, counts, and activity hierarchy |
-| `artifacts/sessions/<session-id>/frames/` | JPEG samples targeting 2 fps and timestamped `index.jsonl` |
-| `artifacts/sessions/<session-id>/captions.jsonl` | Timestamped captions, activities, phases, and visible changes |
-| `artifacts/sessions/<session-id>/transcript.jsonl` | Final user transcripts inside the task recording boundary |
-| `artifacts/sessions/<session-id>/summary.md` | Human-readable activity and phase summary, plus a combined timeline of narration (**Heard**) and captions (**Saw**) in time order |
-| `artifacts/sessions/<session-id>/quality.jsonl` | Media monitor conditions, metrics, and audio-notification submissions |
-| `artifacts/sessions/<session-id>/errors.jsonl` | Frame, caption, or persistence errors, when present |
+| `sessions/<session-id>/packet.json` | Recording status, participant, timestamps, counts, and activity hierarchy |
+| `sessions/<session-id>/frames/` | JPEG samples targeting 2 fps and timestamped `index.jsonl` |
+| `sessions/<session-id>/captions.jsonl` | Timestamped captions, activities, phases, and visible changes |
+| `sessions/<session-id>/transcript.jsonl` | Final user transcripts inside the task recording boundary |
+| `sessions/<session-id>/summary.md` | Human-readable activity and phase summary, plus a combined timeline of narration (**Heard**) and captions (**Saw**) in time order |
+| `sessions/<session-id>/quality.jsonl` | Media monitor conditions, metrics, and audio-notification submissions |
+| `sessions/<session-id>/errors.jsonl` | Frame, caption, or persistence errors, when present |
 
 ### Evidence-packet contract
 
@@ -356,7 +361,7 @@ With the configured VLM running, run the synthetic visual controls from the
 sample directory. Choose a new output directory for each evaluation:
 
 ```bash
-uv run python evaluation/capture/evaluate_captions.py --output artifacts/caption-eval
+uv run python -m evaluation.capture.evaluate_captions --output artifacts/caption-eval
 ```
 
 The cases exercise initial observations, chronological direction, unchanged
@@ -383,7 +388,7 @@ to the generation workflow. No separate sample regression suite is needed.
 
 The authoring model observes runtime results and edits the
 guide. It does not replace the runtime VLM, invent tool answers, compile a plan
-into YAML, or approve the result. The capture worker does not invoke the skills.
+into YAML, or approve the result. The capture app does not invoke the skills.
 
 Start from `summary.md`: its combined timeline places narration and captions side
 by side and deliberately does not reconcile them. Where they disagree (for example,
@@ -445,10 +450,10 @@ together when changing this workflow.
 
 ### Validate and refine
 
-Run the read-only validator from the repository root:
+Run the read-only validator from the sample directory.
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+uv run python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
 ```
 
 It imports the runtime parser directly; there is no authoring-specific schema.
@@ -459,7 +464,10 @@ A schema-valid guide can still omit an action or accept an incorrect result.
 With this sample's configured model servers running, evaluate a fixed draft:
 
 ```bash
-uv run --project agent-samples/procedure-capture-guide python agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py --packet /path/to/packet.json --guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml --output agent-samples/procedure-capture-guide/<slug>-guide/evaluation/run-001
+uv run python -m evaluation.guide.evaluate_recorded_packet \
+  --packet /path/to/packet.json \
+  --guide "<slug>-guide/guide.yaml" \
+  --output "<slug>-guide/evaluation/run-001"
 ```
 
 The existing runtime evaluator supplies each captured frame once at its original
@@ -477,7 +485,7 @@ final revision. Report actual rounds, not retries or formatting-only edits.
 Missing models or evidence are blocked tests, never a pass. A fixed recording
 cannot react to guidance, so distinguish timing gaps from guide defects.
 Missing visual evidence in the recording does not by itself invalidate an
-appropriate completion check for a future worker. Preserve that requirement
+appropriate completion check for a future app. Preserve that requirement
 and disclose the coverage gap rather than weakening the SOP to make the test pass.
 
 The timer example verifies a visual setup, then starts the timer on entry to
@@ -488,8 +496,8 @@ Retain unsupported requirements as review blockers rather than weakening them.
 
 Review the YAML and evidence notes before manually setting `task.status` to
 `approved`. Resolve every blocker, including any never-matching draft gate.
-Switch to `agent-samples/procedure-capture-guide/` and run an approved guide with
-`uv run main.py --mode guide my-procedure-guide/guide.yaml`, then say "start guide".
+Run an approved guide with
+`uv run python main.py --mode guide my-procedure-guide/guide.yaml` from `agent-samples/procedure-capture-guide/`, then say "start guide".
 
 ### Check generation changes
 
@@ -518,15 +526,15 @@ local, Git-ignored `<name>-guide/` directories; maintained examples live under
 `approved` only after reviewing the instructions, completion checks, timers,
 and safety constraints. A directory must contain exactly one top-level `.yaml`
 or `.yml` file; otherwise, provide a specific file path.
-The worker loads the selected file and rejects
+The app loads the selected file and rejects
 missing, draft, or invalid guides. It does not search by `task.name` or `task.id`.
-The launcher resolves relative paths from `agent-samples/procedure-capture-guide/`
-and passes an absolute path to the worker. Symbolic links are supported. Quote paths
-containing spaces. Run from the sample directory:
+Relative guide paths resolve against the sample directory.
+Quote paths containing spaces. Choose one of the examples after changing directories.
 
 ```bash
-uv run main.py --mode guide my-procedure-guide/guide.yaml
-uv run main.py --mode guide example-guides/tea-making
+cd agent-samples/procedure-capture-guide
+uv run python main.py --mode guide my-procedure-guide/guide.yaml
+uv run python main.py --mode guide example-guides/tea-making
 ```
 
 Start the shared models first, as for capture. Guide mode uses the LLM, VLM, STT,
@@ -573,7 +581,7 @@ verified-completion claim. While inactive, status and start guide remain
 available, but there is no active step or timer. Recording commands and
 selecting another guide are not supported inside guide mode.
 
-The worker pins the validated guide and SHA-256 from the same captured bytes at
+The app pins the validated guide and SHA-256 from the same captured bytes at
 startup. File edits do not change a running guide; restart the sample to use a
 new version or revoke approval. Approval is a local review convention, not a
 cryptographic signature. Model-based visual checks can be wrong; reviewers must
@@ -590,7 +598,8 @@ water, and start the steeping timer. It is not generated from a user recording.
 Start the sample's shared models, then run:
 
 ```bash
-uv run main.py --mode guide example-guides/tea-making/guide.yaml
+cd agent-samples/procedure-capture-guide
+uv run python main.py --mode guide example-guides/tea-making/guide.yaml
 ```
 
 Connect and say **start guide**. Say **next** after each verified visual step
@@ -718,11 +727,11 @@ ones and explicitly test early advance, completion, stop, and restart as needed.
 From the sample directory, with its model servers already running:
 
 ```bash
-uv run python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-verification-eval
-uv run python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/routing.yaml --output artifacts/tea-routing-eval
-uv run python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/label_reading.yaml --output artifacts/tea-identification-eval
 ```
 
@@ -811,7 +820,7 @@ using the shipped guide's YES, NO, or UNKNOWN contract.
 From the sample directory, generate images for inspection without model calls:
 
 ```bash
-uv run python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
+uv run python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --render-only --output artifacts/tea-preview
 ```
@@ -820,12 +829,12 @@ With the existing model servers running, evaluate the 25 visual cases three
 times each, then run the complete conversational scenario:
 
 ```bash
-uv run python example-guides/tea-making/evaluation/evaluate_visual_checks.py \
+uv run python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --repeats 3 --output artifacts/tea-visual
-uv run python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-step-verification
-uv run python example-guides/tea-making/evaluation/run_scenario.py \
+uv run python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/full_run.yaml --output artifacts/tea-full-run
 ```
 
@@ -931,11 +940,11 @@ commits for timer triggers are rejected until their configured duration expires.
 
 ## Composition and configuration
 
-The outer `main.py` launches the hub and worker, plus the shared recorder when
-`--session-recording` is enabled. The worker's `__main__.py`
-accepts configuration and readiness arguments; `procedure_capture_guide/app.py` constructs
-the hub endpoint, model clients, voice runtime, and frame/image tools.
-The worker uses `VoiceAgent` for transcripts, `CurrentFrameTool` for snapshots,
+`main.py` launches the hub and, with `--session-recording`, starts the shared
+recorder. It loads the selected mode and options in memory, then runs
+`procedure_capture_guide/app.py` in the same event loop. That module
+constructs the hub endpoint, model clients, voice runtime, and frame/image tools.
+The app uses `VoiceAgent` for transcripts, `CurrentFrameTool` for snapshots,
 and `MultiImageQueryTool` for captions.
 
 The registered `CaptureAgent` in `procedure_capture_guide/capture/agent.py` owns commands,
@@ -946,7 +955,7 @@ persistence, and finalization.
 recording and evaluation. Application cleanup explicitly drains capture work
 before closing its frame endpoint and VLM client.
 
-The worker keeps shared model, voice, image, and lifecycle wiring in `app.py`
+The app keeps shared model, voice, image, and lifecycle wiring in `app.py`
 and shared settings in `config.py`. The sibling `capture/` and `guide/` packages
 own their capability-specific agents, settings, and helpers. Only the selected
 agent is registered. With no mode flag, capture remains the default.
@@ -976,7 +985,7 @@ do not authorize them. This is model policy, not a deterministic intent guarante
 State-changing tools independently check session freshness and completion.
 Guide loading and validation live in `guide/guides.py`
 and `guide/_workflow_spec.py`. Guide mode never constructs the capture backend or
-writes demonstration packets. Both modes start the same hub and worker processes
+writes demonstration packets. Both modes start the same hub and run their application code inline
 and use the same separately launched model stack and `yaml/models.json`.
 
 The always-on voice gate passes commands and narration through the same accepted
@@ -986,7 +995,7 @@ cannot cancel its own response.
 | Configuration | Settings |
 |---|---|
 | `yaml/procedure_capture_guide.yaml` | Shared frame and speech detection settings; capability configuration paths |
-| `yaml/capture-agent-config.yaml` | Task output directory, sampling rate, caption interval, and media-alert policy |
+| `yaml/capture-agent-config.yaml` | Sampling rate, caption interval, and media-alert policy |
 | `yaml/guide-agent-config.yaml` | Visual verification timeout |
 | `yaml/models.json` | Shared batch STT, LLM, VLM, and TTS services and endpoints |
 | `yaml/media_capture.yaml` | Opt-in session recording output, profile, and participant lifetime |
@@ -994,15 +1003,16 @@ cannot cancel its own response.
 | `yaml/device_io_hub.yaml` | Room and web server |
 
 `procedure_capture_guide.yaml` selects the capture YAML through `capture_config`, resolved relative
-to the worker YAML. `artifacts_dir` resolves relative to the selected capture
-YAML, even when it is in another directory. Model and voice configuration remain
-beside the worker YAML. Absolute configuration and output paths are also supported.
-The application loads shared settings into `AppConfig` and capture-specific settings
+to the app YAML. `artifacts_dir` resolves relative to the selected capture YAML,
+even when it is in another directory. Model and voice configuration remain beside
+the app YAML. Absolute configuration and output paths are also supported.
+Use `--output-root` to override the capture output directory.
+The app loads shared settings into `AppConfig` and capture-specific settings
 into `CaptureConfig` under `capture/config.py`; `app.py` supplies each to its
 owning component. Guide mode selects its YAML through `guide_config` and loads
 `GuideConfig` from `guide/config.py`. The required positional `GUIDE_PATH` selects
-a guide file or a directory containing exactly one top-level YAML file. The
-launcher resolves sample-relative paths and passes an absolute path to the worker.
+a guide file or a directory containing exactly one top-level YAML file.
+Relative guide paths resolve from the sample directory.
 `task.name` and `task.id` remain guide metadata, not CLI selectors.
 `--output-root` applies only to capture. Restart after configuration edits.
 Refer to {doc}`configuration` and {doc}`command-line` for fields and CLI options.

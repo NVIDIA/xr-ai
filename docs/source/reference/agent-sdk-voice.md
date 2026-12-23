@@ -48,10 +48,12 @@ async with runtime:
     await voice.run(runtime)
 ```
 
-`VoiceAgent` marks its worker ready after its configured dependency checks pass
-and the voice transport starts; DeviceIOHub owns aggregated client readiness.
+`VoiceAgent` creates an app-supplied `ready_file` after its configured
+dependency checks pass and the voice transport starts. The samples supply a
+file when their optional readiness endpoint is enabled. DeviceIOHub owns
+aggregated client readiness.
 `VoiceAgent` also owns hub transport, VAD and STT, voice gating, typed text
-ingress, TTS, signals, pipeline cancellation, and cleanup. Its media session
+ingress, TTS, pipeline cancellation, and cleanup. Its media session
 remains private. Applications that need a shared public `HubVoiceTransport`
 construct and inject one explicitly.
 
@@ -473,30 +475,27 @@ delivery start concurrently within one owned input task and both are awaited;
 ignored diagnostic sends are awaited inline. A saturated local hub can therefore
 delay input completion or later frames. No display-dropping policy is introduced.
 
-Start the inference process separately from the repository root:
+Start the installed inference process separately.
 
 ```bash
-uv --config-file uv.toml run --project services/speaker-stt \
-  python -m speaker_stt
+speaker_stt
 ```
 
 Each conversation sample's local model stack starts speaker ASR. The
 `procedure-capture-guide` model stack uses batch STT instead. Stop a standalone
-speaker ASR instance before switching to a conversation sample stack's
-hardware configuration; their configuration fingerprints can differ.
-From the repository root:
+speaker ASR instance before starting a sample model stack that uses the same
+port. For example, from the repository root:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example/model-servers \
-  conversation_example_model_servers
+cd agent-samples/conversation-example/model-servers
+uv run python main.py
 ```
 
-The conversation-example launcher composes the
-`services/speaker-stt/speaker_stt/default.yaml` defaults with that sample's
-`model-servers/yaml/<gpu-profile>.yaml` placement
-and capacity overrides, waits for decoder warmup, and reuses matching warm
-instances. The sample's model command with `--stop` includes the speaker
-service. Stop the stack
+The Conversation sample passes the `speaker_stt` section from
+`model-servers/yaml/<gpu-profile>.yaml`
+to the speaker service, which applies its own defaults.
+It waits for decoder warmup and keeps the speaker
+service running until the model launcher stops. Stop the model launcher
 before changing its speaker-service YAML. Native NIM deployment configures the
 worker's ordinary speech adapters for independently deployed Riva endpoints;
 disable `speaker.enabled` when choosing that speech path. Refer to

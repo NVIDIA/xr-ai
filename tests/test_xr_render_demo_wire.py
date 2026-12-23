@@ -3,7 +3,7 @@
 
 """Wire-trace golden tests for the xr-render-demo model-service contracts.
 
-Exercises the worker's direct model calls against ``StubOpenAI`` without a
+Exercises the app's direct model calls against ``StubOpenAI`` without a
 real server or GPU. Asserts that the JSON bodies sent over the wire retain the
 required fields and that ``ChatResponse`` fields are correctly extracted.
 
@@ -26,17 +26,16 @@ from xr_ai_models import (
 from xr_render_demo.config import load_config
 from xr_render_demo.models import SceneReply, SceneRequest, SubagentResult, SubagentTask
 
-# Add the worker directory to sys.path so we can import its modules.
-_WORKER_DIR = (
+_SAMPLE_DIR = (
     Path(__file__).resolve().parent.parent
     / "agent-samples" / "xr-render-demo"
 )
-sys.path.insert(0, str(_WORKER_DIR))
+sys.path.insert(0, str(_SAMPLE_DIR))
 
 from _stub_openai import StubOpenAI  # noqa: E402
 
 _SAMPLE = Path(__file__).resolve().parent.parent / "agent-samples" / "xr-render-demo"
-_PACKAGE = _WORKER_DIR / "xr_render_demo"
+_PACKAGE = _SAMPLE_DIR / "xr_render_demo"
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -73,7 +72,7 @@ def _make_spec_llm(stub: StubOpenAI, name: str) -> OpenAICompatLLM:
     )
 
 
-def test_worker_config_loads_sample_yaml() -> None:
+def test_app_config_loads_sample_yaml() -> None:
     config = load_config(_SAMPLE / "yaml/xr_render_demo.yaml")
     assert config.models_config == _SAMPLE / "yaml/models.json"
     assert config.voice_gate_yaml.exists()
@@ -161,20 +160,20 @@ def test_models_config_loads() -> None:
     assert vlm_spec.capabilities["vision"] is True
 
 
-def test_worker_config_idle_timeout_disabled_by_default() -> None:
-    """The shipped worker YAML ships idle_timeout_secs: 0, which the loader
+def test_app_config_idle_timeout_disabled_by_default() -> None:
+    """The shipped sample YAML ships idle_timeout_secs: 0, which the loader
     maps to None (disabled) so a quiet session is never auto-cancelled."""
     from xr_render_demo.config import load_config
 
-    worker_yaml = (
+    app_yaml = (
         Path(__file__).resolve().parent.parent
         / "agent-samples" / "xr-render-demo" / "yaml" / "xr_render_demo.yaml"
     )
-    cfg = load_config(worker_yaml)
+    cfg = load_config(app_yaml)
     assert cfg.idle_timeout_secs is None
 
 
-def test_worker_config_idle_timeout_opt_in(tmp_path) -> None:
+def test_app_config_idle_timeout_opt_in(tmp_path) -> None:
     """A positive idle_timeout_secs in the YAML is parsed to a float."""
     from xr_render_demo.config import load_config
 
@@ -192,15 +191,15 @@ def test_worker_config_idle_timeout_opt_in(tmp_path) -> None:
         ("video_history_enabled: false\n", False),
     ],
 )
-def test_worker_config_video_history_default_and_overrides(
+def test_app_config_video_history_default_and_overrides(
     tmp_path: Path, yaml_content: str, expected: bool,
 ) -> None:
-    worker_yaml = tmp_path / "w.yaml"
-    worker_yaml.write_text(yaml_content, encoding="utf-8")
-    assert load_config(worker_yaml).video_history_enabled is expected
+    app_yaml = tmp_path / "w.yaml"
+    app_yaml.write_text(yaml_content, encoding="utf-8")
+    assert load_config(app_yaml).video_history_enabled is expected
 
 
-def test_worker_config_video_history_requires_yaml_boolean(tmp_path) -> None:
+def test_app_config_video_history_requires_yaml_boolean(tmp_path) -> None:
     from xr_render_demo.config import load_config
 
     y = tmp_path / "w.yaml"

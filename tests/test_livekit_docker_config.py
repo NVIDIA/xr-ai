@@ -8,7 +8,10 @@ import asyncio
 import re
 import socket
 import stat
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import yaml
@@ -22,6 +25,8 @@ from device_io_hub.transport.livekit._docker import (
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 
 import _helpers_subprocess
+
+_OWNED_ID = "a3" * 32
 
 
 def _render_config(cfg: LiveKitConnectorConfig) -> dict:
@@ -122,3 +127,134 @@ def test_docker_run_uses_pinned_image(monkeypatch: pytest.MonkeyPatch) -> None:
     # Everything after the image is passed to the container, not to docker.
     assert argv[image_at + 1] == "--config"
     assert not any(arg.endswith(":latest") for arg in argv)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_container_spawn_retains_process_until_cleanup(monkeypatch):
+    spawning = asyncio.Event()
+    release = asyncio.Event()
+    process = SimpleNamespace(pid=37, returncode=None, stdout=None, wait=AsyncMock(return_value=0))
+
+    async def spawn(*args, **_kwargs):
+        spawning.set()
+        await release.wait()
+        Path(args[args.index("--cidfile") + 1]).write_text(_OWNED_ID)
+        return process
+
+    docker_command = Mock()
+    monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
+    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    owner = asyncio.create_task(docker.start())
+    try:
+        await asyncio.wait_for(spawning.wait(), timeout=1)
+        owner.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(owner, timeout=1)
+        assert docker._proc is process
+        await docker.stop()
+    finally:
+        owner.cancel()
+        await asyncio.gather(owner, return_exceptions=True)
+    assert docker._tmpdir is None
+    assert docker._proc is None
+    assert docker_command.call_args.args[0][-1] == _OWNED_ID
+    assert docker_command.call_args.args[0][:2] == ["docker", "stop"]
+    process.wait.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_conflicting_container_name_reports_error_without_touching_that_container(monkeypatch):
+    conflict = f'container name "/{_docker_mod._CONTAINER_NAME}" is already in use'
+    stdout = asyncio.StreamReader()
+    stdout.feed_data(b"image pull progress\n" * 300)
+    stdout.feed_data(conflict.encode() + b"\n")
+    stdout.feed_eof()
+    process = SimpleNamespace(pid=37, returncode=125, stdout=stdout, wait=AsyncMock(return_value=125))
+
+    async def spawn(*args, **_kwargs):
+        cidfile = Path(args[args.index("--cidfile") + 1])
+        assert not cidfile.exists()
+        assert stat.S_IMODE(cidfile.parent.stat().st_mode) == 0o700
+        return process
+
+    docker_command = Mock()
+    monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
+    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    try:
+        with pytest.raises(StartupError, match=conflict):
+            await docker.start()
+        docker._atexit_kill()
+    finally:
+        await docker.stop()
+    docker_command.assert_not_called()
+    process.wait.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stop_fails", [False, True])
+async def test_livekit_cleanup_only_targets_the_id_recorded_by_docker(monkeypatch, stop_fails):
+    process = SimpleNamespace(pid=37, returncode=None, stdout=None, wait=AsyncMock(return_value=0), kill=Mock())
+
+    async def spawn(*args, **_kwargs):
+        Path(args[args.index("--cidfile") + 1]).write_text(_OWNED_ID)
+        return process
+
+    def docker_command(argv, **kwargs):
+        assert argv[-1] == _OWNED_ID
+        commands.append(argv[1])
+        if stop_fails and argv[1] == "stop" and kwargs.get("check"):
+            raise subprocess.CalledProcessError(1, argv)
+
+    commands = []
+    monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
+    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    monkeypatch.setattr(docker, "_wait_ready", AsyncMock())
+    await docker.start()
+    try:
+        docker._atexit_kill()
+    finally:
+        await docker.stop()
+    assert commands == (["stop", "stop", "rm"] if stop_fails else ["stop", "stop"])
+    assert process.kill.call_count == int(stop_fails)
+    process.wait.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", ["transient", "persistent", "No such container"])
+async def test_livekit_cleanup_retries_failed_removal_without_forgetting_owned_id(monkeypatch, error):
+    process = SimpleNamespace(pid=37, returncode=2, stdout=None, wait=AsyncMock(return_value=2))
+
+    async def spawn(*args, **_kwargs):
+        Path(args[args.index("--cidfile") + 1]).write_text(_OWNED_ID)
+        return process
+
+    attempts = []
+
+    def remove(argv, **kwargs):
+        assert argv == ["docker", "rm", "-f", _OWNED_ID]
+        assert kwargs["check"]
+        attempts.append(argv)
+        if len(attempts) == 1 or error == "persistent":
+            raise subprocess.CalledProcessError(1, argv, stderr=error)
+
+    monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(_docker_mod.subprocess, "run", remove)
+    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    monkeypatch.setattr(docker, "_wait_ready", AsyncMock())
+    await docker.start()
+    try:
+        if error == "persistent":
+            with pytest.raises(RuntimeError, match=_OWNED_ID):
+                await docker.stop()
+            assert docker._owned_id() == _OWNED_ID
+        else:
+            await docker.stop()
+        assert len(attempts) == (1 if error == "No such container" else 2)
+    finally:
+        monkeypatch.setattr(_docker_mod.subprocess, "run", Mock())
+        await docker.stop()
+    assert docker._owned_id() is None

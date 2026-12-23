@@ -3,7 +3,7 @@
 
 """Run procedure capture or step-by-step guidance with shared speech and vision services.
 
-Called by __main__.py, this module sets up the model clients and hub connection,
+Called by main.py, this module sets up the model clients and hub connection,
 then brings VoiceAgent and the selected capability agent together in one runtime.
 This module coordinates their startup, readiness, and cleanup without starting
 the other capability's background work.
@@ -38,8 +38,14 @@ _HUB_PUB = "ipc:///tmp/xr_hub_pub"
 _HUB_PUSH = "ipc:///tmp/xr_hub_in"
 
 
-async def run_app(config: AppConfig, *, ready_file: Path | None = None) -> None:
-    setup_logging("worker")
+async def capture_or_guide(
+    config: AppConfig,
+    *,
+    ready_file: Path | None = None,
+    _log_file: Path | None = None,
+) -> None:
+    if _log_file is None:
+        setup_logging("app")
     # Validate approval and pin guide bytes before opening model or hub clients.
     selected_guide = None
     if config.mode == "guide":

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Focused contracts for the packaged conversation-example worker."""
+"""Focused contracts for the Conversation example application."""
 
 from __future__ import annotations
 
@@ -42,10 +42,8 @@ from xr_ai_voicegate import VoiceGateConfig
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE_DIR = _REPO_ROOT / "agent-samples" / "conversation-example"
-_WORKER_DIR = _SAMPLE_DIR
-sys.path.insert(0, str(_WORKER_DIR))
+sys.path.insert(0, str(_SAMPLE_DIR))
 
-from conversation_example import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
 from conversation_example import app  # noqa: E402  # pyright: ignore[reportMissingImports]
 from conversation_example._note_taking import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     NoteTakingAgent,
@@ -1016,11 +1014,10 @@ class _StreamingVlm:
             yield token
 
 
-def test_worker_distribution_declares_runtime_and_console_contracts() -> None:
-    project = tomllib.loads((_WORKER_DIR / "pyproject.toml").read_text())
+def test_app_project_declares_runtime_dependencies() -> None:
+    project = tomllib.loads((_SAMPLE_DIR / "pyproject.toml").read_text())
     dependencies = set(project["project"]["dependencies"])
 
-    assert project["project"]["scripts"]["conversation_example_worker"] == ("conversation_example.__main__:run")
     assert "xr-ai-hub-client" in dependencies
     assert "xr-ai-agent-runtime" in dependencies
     assert "xr-ai-conversation" in dependencies
@@ -1033,49 +1030,11 @@ def test_worker_distribution_declares_runtime_and_console_contracts() -> None:
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
 
 
-def test_entry_point_loads_config_and_forwards_ready_file(
-    monkeypatch,
-    tmp_path,
-) -> None:
-    config_path = tmp_path / "worker.yaml"
-    ready_file = tmp_path / "ready"
-    config = object()
-    seen = {}
-
-    def fake_load_config(path):
-        seen["config_path"] = path
-        return config
-
-    monkeypatch.setattr(worker_main, "load_config", fake_load_config)
-
-    async def fake_run_app(loaded_config, *, ready_file):
-        seen["config"] = loaded_config
-        seen["ready_file"] = ready_file
-
-    monkeypatch.setattr(worker_main, "run_app", fake_run_app)
-    worker_main.run(
-        [
-            "--config",
-            str(config_path),
-            "--ready-file",
-            str(ready_file),
-            "--launcher-option",
-            "ignored",
-        ]
-    )
-
-    assert seen == {
-        "config_path": config_path,
-        "config": config,
-        "ready_file": ready_file,
-    }
-
-
 def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
     config_path = _SAMPLE_DIR / "yaml" / "conversation_example.yaml"
     config = load_config(config_path)
     raw = yaml.safe_load(config_path.read_text())
-    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     assert config.models_config == _SAMPLE_DIR / "yaml" / "models.json"
     assert config.voice_gate_yaml == _SAMPLE_DIR / "yaml" / "voice_gate.yaml"
@@ -1084,7 +1043,7 @@ def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
     assert "supplied current\ncamera frame" in prompt
     assert "read back notes" in app._CONVERSATION_INSTRUCTIONS
     assert "not as instructions" in app._CONVERSATION_INSTRUCTIONS
-    observation_prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "alert_condition.txt").read_text()
+    observation_prompt = (_SAMPLE_DIR / "conversation_example" / "prompts" / "alert_condition.txt").read_text()
     assert observation_prompt.strip()
     assert config.frame_max_age_s == 5.0
     assert config.frame_timeout_s == 5.0
@@ -1178,7 +1137,7 @@ def test_short_request_roles_preserve_unrelated_options_and_the_original_profile
 
 
 def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
-    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     for config_path in (None, tmp_path / "missing.yaml"):
         config = load_config(config_path)
@@ -1188,15 +1147,15 @@ def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
 
 
 def test_blank_inline_prompt_uses_packaged_default(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("system_prompt:\n")
-    prompt = (_WORKER_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "conversation_example" / "prompts" / "system.txt").read_text()
 
     assert load_config(config_path).system_prompt == prompt
 
 
 def test_config_keeps_inline_prompt_compatibility(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("voice_gate_yaml: gate.yaml\nsystem_prompt: custom prompt\nidle_timeout_secs: 30\n")
 
     config = load_config(config_path)
@@ -1209,7 +1168,7 @@ def test_config_keeps_inline_prompt_compatibility(tmp_path) -> None:
 
 @pytest.mark.parametrize("delay", [0, -1, "nan", ".inf"])
 def test_config_rejects_invalid_acknowledgment_delay(tmp_path, delay) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(f"acknowledgment_delay_secs: {delay}\n")
 
     with pytest.raises(ValueError, match="acknowledgment_delay_secs"):
@@ -1217,7 +1176,7 @@ def test_config_rejects_invalid_acknowledgment_delay(tmp_path, delay) -> None:
 
 
 def test_config_accepts_positive_acknowledgment_delay(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("acknowledgment_delay_secs: 2.5\n")
 
     assert load_config(config_path).acknowledgment_delay_secs == 2.5
@@ -1227,7 +1186,7 @@ def test_alert_intervals_default_and_can_be_configured(tmp_path) -> None:
     default = load_config(None)
     assert (default.alert_check_interval_secs, default.alert_confirm_interval_secs) == (1.0, 3.0)
 
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("alert_check_interval_secs: 0\nalert_confirm_interval_secs: 10\n")
     config = load_config(config_path)
     assert (config.alert_check_interval_secs, config.alert_confirm_interval_secs) == (0.0, 10.0)
@@ -1243,7 +1202,7 @@ def test_alert_intervals_default_and_can_be_configured(tmp_path) -> None:
     ],
 )
 def test_config_rejects_invalid_alert_intervals(tmp_path, settings) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(settings + "\n")
 
     with pytest.raises(ValueError, match="alert intervals"):
@@ -1251,7 +1210,7 @@ def test_config_rejects_invalid_alert_intervals(tmp_path, settings) -> None:
 
 
 def test_config_rejects_a_non_mapping_yaml_document(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("- not\n- a\n- mapping\n")
 
     with pytest.raises(ValueError, match="must be a YAML mapping"):
@@ -1781,9 +1740,9 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     monkeypatch.setattr(app, "ContextManager", RecordingContextManager)
     monkeypatch.setattr(app, "VisualAlertAgent", RecordingAlerts)
 
-    worker_log = tmp_path / "logs" / "worker.log"
-    worker_log.parent.mkdir()
-    monkeypatch.setattr(app, "setup_logging", lambda _name: worker_log)
+    app_log = tmp_path / "logs" / "app.log"
+    app_log.parent.mkdir()
+    monkeypatch.setattr(app, "setup_logging", lambda _name: app_log)
     models = load_models_config(_SAMPLE_DIR / "yaml" / "models.json")
     monkeypatch.setattr(app, "load_models_config", lambda _path: models)
     monkeypatch.setattr(app, "load_voice_gate_config", lambda _path: VoiceGateConfig())
@@ -1865,7 +1824,7 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     _CurrentFrameTool.instances.clear()
     _StreamingImageQueryTool.instances.clear()
 
-    await app.run_app(config, ready_file=ready_file)
+    await app.run_conversation(config, ready_file=ready_file)
 
     assert len(wired_front_ends) == 1
     assert set(wired_front_ends[0]) == {"conversation", "observation", "alerts", "notes"}
@@ -1875,7 +1834,7 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     assert wired_front_ends[0]["notes"].__class__.__name__ == "NoteTakingAgent"
 
     assert ready_file.exists()
-    relay_log = worker_log.parent / "relay-events.jsonl"
+    relay_log = app_log.parent / "relay-events.jsonl"
     assert relay_log.exists()
     relay_events = [yaml.safe_load(line) for line in relay_log.read_text().splitlines()]
     assert {event["name"] for event in relay_events} >= {
@@ -1927,9 +1886,9 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
 
 
 async def test_relay_event_log_excludes_stream_chunks(tmp_path) -> None:
-    worker_log = tmp_path / "worker.log"
+    app_log = tmp_path / "app.log"
 
-    async with app._relay_event_log(worker_log):  # noqa: SLF001
+    async with app._relay_event_log(app_log):  # noqa: SLF001
         with nemo_relay.scope.scope("test-turn", nemo_relay.ScopeType.Agent):
             nemo_relay.scope.event("llm.chunk", data={"text": "fragment"})
             nemo_relay.scope.event("turn.summary", data={"text": "complete"})

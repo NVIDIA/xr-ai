@@ -137,6 +137,9 @@ async def test_voice_session_owns_readiness_ready_file_and_cleanup(
             runner_finished.set()
 
     class _Runner:
+        def __init__(self, *, handle_sigint, handle_sigterm):
+            assert not handle_sigint and not handle_sigterm
+
         async def run(self, _worker) -> None:
             runner_started.set()
             await runner_finished.wait()
@@ -195,6 +198,9 @@ async def test_voice_session_reannounces_current_status(monkeypatch) -> None:
     runner_finished = asyncio.Event()
 
     class _Runner:
+        def __init__(self, *, handle_sigint, handle_sigterm):
+            assert not handle_sigint and not handle_sigterm
+
         async def run(self, _worker) -> None:
             runner_started.set()
             await runner_finished.wait()
@@ -236,6 +242,9 @@ async def test_voice_session_reannounces_current_status(monkeypatch) -> None:
 
 async def test_voice_session_allows_early_clean_pipeline_exit(monkeypatch) -> None:
     class _Runner:
+        def __init__(self, *, handle_sigint, handle_sigterm):
+            assert not handle_sigint and not handle_sigterm
+
         async def run(self, _worker) -> None:
             return
 
@@ -266,6 +275,9 @@ async def test_voice_session_allows_early_clean_pipeline_exit(monkeypatch) -> No
 
 async def test_voice_session_propagates_pipeline_runner_error(monkeypatch) -> None:
     class _Runner:
+        def __init__(self, *, handle_sigint, handle_sigterm):
+            assert not handle_sigint and not handle_sigterm
+
         async def run(self, _worker) -> None:
             raise ValueError("runner failure")
 
@@ -300,6 +312,9 @@ async def test_voice_session_cancels_pipeline_when_ready_file_touch_fails(
     runner_finished = asyncio.Event()
 
     class _Runner:
+        def __init__(self, *, handle_sigint, handle_sigterm):
+            assert not handle_sigint and not handle_sigterm
+
         async def run(self, _worker) -> None:
             runner_started.set()
             await runner_finished.wait()

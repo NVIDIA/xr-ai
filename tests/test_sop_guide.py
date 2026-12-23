@@ -10,6 +10,7 @@ import importlib.util
 import json
 import re
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -1444,7 +1445,6 @@ def test_tea_temperature_accepts_formatting_not_different_measurements(text, acc
     ("observe", True),
 ])
 def test_scenario_cli_reports_failures_and_continues_independent_probes(tmp_path, monkeypatch, failed_probe, fail_fast):
-    monkeypatch.syspath_prepend(str(_TEA_EVAL))
 
     import io
     import runpy
@@ -1502,8 +1502,10 @@ def test_scenario_cli_reports_failures_and_continues_independent_probes(tmp_path
     monkeypatch.setattr(xr_ai_models, "make_vlm", lambda *_args: vlm)
     output = tmp_path / "results"
     monkeypatch.setattr(sys, "argv", ["guide.py", "--manifest", str(manifest_path), "--output", str(output)])
+    cli_module = "example-guides.tea-making.evaluation.run_scenario"
+    monkeypatch.delitem(sys.modules, cli_module, raising=False)
     with pytest.raises(SystemExit) as result:
-        runpy.run_path(str(_TEA_EVAL / "run_scenario.py"), run_name="__main__")
+        runpy.run_module(cli_module, run_name="__main__")
     assert result.value.code == (0 if failed_probe is None else 1)
     report = json.loads((output / "result.json").read_text())
     assert report["passed"] is (failed_probe is None)
@@ -1530,68 +1532,78 @@ def test_scenario_cli_reports_failures_and_continues_independent_probes(tmp_path
 @pytest.mark.parametrize("session_recording", [False, True])
 @pytest.mark.parametrize("external", [False, True])
 @pytest.mark.parametrize("directory", [False, True])
-def test_cli_selects_guide_with_independent_session_recording(
+async def test_cli_selects_guide_with_independent_session_recording(
     monkeypatch, tmp_path, document, session_recording, external, directory,
 ):
-    spec = importlib.util.spec_from_file_location("sop_guide_main", _SAMPLE / "main.py")
+    spec = importlib.util.spec_from_file_location(
+        "sop_guide_main", _SAMPLE / "main.py",
+    )
     main = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(main)
-    requests = []
+    from procedure_capture_guide import app
+
+    run_app = AsyncMock()
+    monkeypatch.setattr(app, "capture_or_guide", run_app)
     extra = ["--session-recording"] if session_recording else []
-    expected = ["hub", "capture", "worker"] if session_recording else ["hub", "worker"]
-    selected = (str(write_guide(tmp_path, document, "external guide.yaml")) if external
-                else "example-guides/tea-making/guide.yaml")
-    expected_path = Path(selected) if external else _SAMPLE / selected
+    expected = ["hub", "capture"] if session_recording else ["hub"]
+    if external:
+        expected_path = write_guide(tmp_path, document, "external guide.yaml")
+        selected = str(expected_path)
+    else:
+        selected = "example-guides/tea-making/guide.yaml"
+        expected_path = _SAMPLE / selected
     if directory:
         selected = str(Path(selected).parent)
     configured_path = expected_path.parent if directory else expected_path
     monkeypatch.chdir(tmp_path)
 
-    def launch(processes, base, *, health_port):
-        assert health_port is None
+    @asynccontextmanager
+    async def launch(processes):
         assert [p.name for p in processes] == expected
-        assert processes[-1].command == "procedure_capture_guide_worker"
-        requests.append(json.loads(processes[-1].config.read_text()))
-        config = load_config(processes[-1].config)
-        assert config.mode == "guide" and config.capture is None
-        assert config.guide.guide_path == configured_path
-        assert load_guide(config.guide.guide_path).path == expected_path
-        assert config.voice_gate_yaml == _SAMPLE / "yaml/voice_gate.yaml"
         if session_recording:
             recorder = processes[1]
-            assert recorder.command == "device_io_capture"
+            assert recorder.command.name == "device_io_capture"
             settings = yaml.safe_load((_SAMPLE / recorder.config).read_text())
             assert settings["session_mode"] == "participant"
             assert settings["out_dir"] == "~/.local/share/xr-ai/captures/procedure-capture-guide"
-        assert base == _SAMPLE
+
+        yield
 
     monkeypatch.setattr(main, "run_stack", launch)
-    main.run(["--mode", "guide", selected, *extra])
-    assert requests == [{"worker_config": str(_SAMPLE / "yaml/procedure_capture_guide.yaml"), "mode": "guide",
-                         "guide_path": str(configured_path), "output_root": None}]
+    await main.main(["--mode", "guide", selected, *extra])
+    config = run_app.await_args.args[0]
+    assert config.mode == "guide" and config.capture is None
+    assert config.guide.guide_path == configured_path
+    assert load_guide(config.guide.guide_path).path == expected_path
+    assert config.voice_gate_yaml == _SAMPLE / "yaml/voice_gate.yaml"
     for arguments in (["--mode", "guide"], ["--mode", "guide", " "],
                       ["--mode", "replay", "Align Parts"],
                       ["--mode", "capture", "Align Parts"], ["--mode", "unknown"],
                       ["--mode", "guide", "Align Parts", "--output-root", "output"]):
         with pytest.raises(SystemExit):
-            main.run([*arguments, *extra])
-    assert len(requests) == 1
+            await main.main([*arguments, *extra])
+    run_app.assert_awaited_once()
 
 
 @pytest.mark.parametrize("selection", ["~/procedures/tea.yaml", "~/procedures/tea"])
-def test_launcher_expands_home_guide_paths(monkeypatch, tmp_path, selection):
-    spec = importlib.util.spec_from_file_location("guide_path_main", _SAMPLE / "main.py")
+async def test_launcher_expands_home_guide_paths(monkeypatch, tmp_path, selection):
+    spec = importlib.util.spec_from_file_location(
+        "guide_path_main", _SAMPLE / "main.py",
+    )
     main = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(main)
     monkeypatch.chdir(tmp_path)
-    requests = []
+    from procedure_capture_guide import app
 
-    def launch(processes, _base, **_kwargs):
-        requests.append(json.loads(processes[-1].config.read_text()))
+    @asynccontextmanager
+    async def launch(processes, **_kwargs):
+        yield
 
+    run_app = AsyncMock()
+    monkeypatch.setattr(app, "capture_or_guide", run_app)
     monkeypatch.setattr(main, "run_stack", launch)
-    main.run(["--mode", "guide", selection])
-    assert requests[0]["guide_path"] == str(Path(selection).expanduser().resolve())
+    await main.main(["--mode", "guide", selection])
+    assert run_app.await_args.args[0].guide.guide_path == Path(selection).expanduser().resolve()
 
 
 def test_guide_config_accepts_paths_without_sample_tree_resolution(tmp_path, monkeypatch):
@@ -1615,7 +1627,7 @@ async def test_unapproved_selection_fails_before_model_construction(tmp_path, do
     models = Mock()
     monkeypatch.setattr(app, "load_models_config", models)
     with pytest.raises(ValueError, match="draft"):
-        await app.run_app(AppConfig(
+        await app.capture_or_guide(AppConfig(
             mode="guide", models_config=_SAMPLE / "yaml/models.json",
             voice_gate_yaml=_SAMPLE / "yaml/voice_gate.yaml",
             guide=GuideConfig(tmp_path / "test.guide.yaml"),
@@ -1623,15 +1635,13 @@ async def test_unapproved_selection_fails_before_model_construction(tmp_path, do
     models.assert_not_called()
 
 
-def test_mode_configuration_is_isolated_and_models_are_shared(tmp_path):
-    capture = load_config(_SAMPLE / "yaml/procedure_capture_guide.yaml")
+def test_mode_configuration_is_isolated_and_models_are_shared():
+    settings = _SAMPLE / "yaml/procedure_capture_guide.yaml"
+    capture = load_config(settings)
     assert capture.mode == "capture" and capture.guide is None
-    request = tmp_path / "request.json"
-    request.write_text(json.dumps({
-        "worker_config": str(_SAMPLE / "yaml/procedure_capture_guide.yaml"), "mode": "guide",
-        "guide_path": str(_SAMPLE / "example-guides/tea-making/guide.yaml"),
-    }))
-    guide = load_config(request)
+    guide = load_config(
+        settings, mode="guide", guide_path=str(_SAMPLE / "example-guides/tea-making/guide.yaml"),
+    )
     assert guide.mode == "guide" and guide.capture is None
     assert guide.models_config == capture.models_config
     assert guide.guide.guide_path == _SAMPLE / "example-guides/tea-making/guide.yaml"
@@ -1640,16 +1650,11 @@ def test_mode_configuration_is_isolated_and_models_are_shared(tmp_path):
 
 @pytest.mark.parametrize("mode", ["capture", "guide"])
 def test_config_does_not_load_inactive_capability(tmp_path, mode):
-    settings = tmp_path / "worker.yaml"
+    settings = tmp_path / "app.yaml"
     settings.write_text("capture_config: capture.yaml\nguide_config: guide.yaml\n")
     # Only the selected capability's file exists.
     (tmp_path / f"{mode}.yaml").write_text("{}")
-    request = tmp_path / "request.json"
-    request.write_text(json.dumps({
-        "worker_config": str(settings), "mode": mode,
-        "guide_path": "guides/parts.yaml" if mode == "guide" else None,
-    }))
-    config = load_config(request)
+    config = load_config(settings, mode=mode, guide_path="guides/parts.yaml" if mode == "guide" else None)
     assert (config.capture is not None) == (mode == "capture")
     assert (config.guide is not None) == (mode == "guide")
 
@@ -1686,7 +1691,7 @@ async def test_capture_composition_does_not_construct_guide_or_llm(tmp_path, mon
             pass
 
     monkeypatch.setattr(app, "VoiceAgent", Voice)
-    await app.run_app(config)
+    await app.capture_or_guide(config)
     forbidden.assert_not_called()
     handlers = [call.args[0] for call in endpoint.on_participant.call_args_list]
     assert any(isinstance(handler.__self__, app.CaptureAgent) for handler in handlers)
@@ -1761,7 +1766,7 @@ async def test_guide_app_composition_starts_and_cleans_up(tmp_path, document, mo
 
     monkeypatch.setattr(app, "GuideAgent", guide)
     monkeypatch.setattr(app, "VoiceAgent", Voice)
-    await app.run_app(config)
+    await app.capture_or_guide(config)
     assert not agents[0]._backend._sessions and not agents[0]._connected
     capture.assert_not_called()
     endpoint.close.assert_called_once()

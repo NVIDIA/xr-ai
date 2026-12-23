@@ -258,6 +258,8 @@ class CaptureService:
         # connected while the subscription was settling.
         await asyncio.sleep(0.1)
         await self._endpoint.request_roster()
+        if self._failure.done():
+            self._failure.result()
         logger.info("media capture ready out_dir={}", self._config.out_dir)
 
     async def run(self) -> None:

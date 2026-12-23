@@ -21,8 +21,9 @@ dependencies = [
     # CVE-2026-58659: restrict pytorch-lightning checkpoint instantiators.
     # NeMo also loads the separately pinned lightning 2.4.0, which remains unpatched.
     "pytorch-lightning>=2.6.6",
-    "fastapi>=0.115.0", "uvicorn[standard]>=0.34.0", "anyio>=4.8.0", "numpy>=1.24", "xr-ai-service-config",
-    "xr-ai-voicegate", "xr-ai-logging", "xr-ai-launcher",
+    "fastapi>=0.115.0", "uvicorn[standard]>=0.34.0", "anyio>=4.8.0", "numpy>=1.24",
+    "xr-ai-service-config",
+    "xr-ai-voicegate", "xr-ai-logging",
     # NeMo's CUDA extra selects the Torch version; the source below selects its wheel index.
     "torch",
     "nemo-toolkit[asr,cu13]", "lightning>2.2.1,<=2.4.0", "lhotse==2.0.0a6",
@@ -50,7 +51,6 @@ lightning = { git = "https://github.com/Lightning-AI/pytorch-lightning", tag = "
 lhotse = { url = "https://files.pythonhosted.org/packages/18/ae/8ba7ee0b1db7fadf8de8f58121723a6b1ae3d88bdb0a1ffeee165b62d4ba/lhotse-2.0.0a6-py3-none-any.whl" }
 xr-ai-voicegate = { path = "../../utils/xr-ai-voicegate", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
-xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["speaker_stt"]

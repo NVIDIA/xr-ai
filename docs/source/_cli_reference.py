@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import ast
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -89,7 +88,7 @@ class CliArgument:
 
 @dataclass(frozen=True)
 class CliCommand:
-    """An installed top-level sample command and its static argument metadata."""
+    """A sample source entry point and its static argument metadata."""
 
     program: str
     project_dir: Path
@@ -98,9 +97,9 @@ class CliCommand:
 
     @property
     def invocation(self) -> str:
-        """Return the canonical invocation from the sample directory."""
+        """Return the source invocation from the project directory."""
 
-        base = f"uv run {self.program}"
+        base = "uv run python main.py"
         usage = " ".join(argument.usage for argument in self.arguments)
         return f"{base} {usage}" if usage else base
 
@@ -188,34 +187,19 @@ def load_cli_catalog(repository_root: Path) -> tuple[CliCommand, ...]:
     """Discover sample commands, including nested model-server launchers, without imports."""
 
     commands: list[CliCommand] = []
-    project_paths = sorted(
-        path
-        for category in ("agent-samples", "model-server-samples")
-        for pattern in ("*/pyproject.toml", "*/model-servers/pyproject.toml")
-        for path in (repository_root / category).glob(pattern)
-    )
-    for project_path in project_paths:
-        project = tomllib.loads(project_path.read_text(encoding="utf-8"))
-        scripts = project.get("project", {}).get("scripts", {})
-        for program, target in sorted(scripts.items()):
-            if not isinstance(target, str) or ":" not in target:
-                raise ValueError(f"{project_path}: script {program!r} has an invalid target")
-            module_name, _callable = target.split(":", maxsplit=1)
-            if program.endswith("_worker") and module_name.endswith(".__main__"):
-                # TODO: Remove this filter with the child commands when samples run inline.
-                continue
-            module_path = project_path.parent.joinpath(*module_name.split(".")).with_suffix(".py")
-            tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
-            module_doc = ast.get_docstring(tree, clean=True) or ""
-            description = module_doc.splitlines()[0] if module_doc else program
-            commands.append(
-                CliCommand(
-                    program=program,
-                    project_dir=project_path.parent.relative_to(repository_root),
-                    description=description,
-                    arguments=_extract_arguments(module_path),
-                )
+    samples = repository_root / "agent-samples"
+    for module_path in sorted((*samples.glob("*/main.py"), *samples.glob("*/model-servers/main.py"))):
+        tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
+        module_doc = ast.get_docstring(tree, clean=True) or ""
+        program = module_path.parent.relative_to(samples).as_posix()
+        commands.append(
+            CliCommand(
+                program=program,
+                project_dir=module_path.parent.relative_to(repository_root),
+                description=module_doc.splitlines()[0] if module_doc else program,
+                arguments=_extract_arguments(module_path),
             )
+        )
     return tuple(commands)
 
 
@@ -236,7 +220,7 @@ def _directive_type():
                 location = nodes.paragraph()
                 location += nodes.Text("Run from ")
                 location += nodes.literal(text=f"{command.project_dir.as_posix()}/")
-                location += nodes.Text(":")
+                location += nodes.Text(".")
                 section += location
                 invocation = f"$ {command.invocation}"
                 literal = nodes.literal_block(invocation, invocation)

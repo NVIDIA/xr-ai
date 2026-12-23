@@ -22,15 +22,18 @@ Refer to the {doc}`quickstart </getting_started/quickstart>` to run the demo.
 
 Responses stream to Pocket TTS and the `vlm.response` data topic.
 
-The orchestrator starts DeviceIOHub and the worker. Passing `--session-recording` also
+The application starts DeviceIOHub, then runs its agent inline. Passing `--session-recording` also
 starts passive session capture; capture is disabled by default. The
 `yaml/models.json` profile configures the Cosmos3 Nano and Pocket TTS client
 adapters and endpoints. `yaml/voice_gate.yaml` configures the speaker-ASR
 endpoint. Start those endpoints together with
-the sample's model-server stack.
+the sample's foreground model-server stack. The sample sends each command its
+overrides from `model-servers/yaml/<gpu-profile>.yaml`.
+Use `--gpu-profile NAME` to override automatic GPU selection.
 
-`VoiceAgent` owns worker readiness, hub transport, voice gating, TTS, signals,
-and cleanup. It publishes accepted speech and typed text as a participant-scoped
+`VoiceAgent` owns hub transport, voice gating, TTS, and voice cleanup. It
+marks the sample ready after voice initialization when the optional endpoint
+is enabled. It publishes accepted speech and typed text as a participant-scoped
 `UserQuery`. `SimpleVlmAgent` always invokes `CurrentFrameTool`. The tool uses
 the hub's fresh frame when DeviceIOHub is already observing video for that
 participant. When video is off, the same tool asks StreamKit to capture one
@@ -70,20 +73,20 @@ accepted queries without speaker diagnostics.
 
 ## Source map
 
-The worker package is under
-`agent-samples/simple-vlm-example/simple_vlm_example/`:
+The entry point is `agent-samples/simple-vlm-example/main.py`. It starts the
+services and runs the application from
+`agent-samples/simple-vlm-example/simple_vlm_example/`.
 
 | File | Responsibility |
 |---|---|
-| `__main__.py` | Parses launcher arguments and starts the worker |
 | `app.py` | Composes `VoiceAgent`, `SimpleVlmAgent`, services, and readiness |
 | `agent.py` | Owns participant-scoped vision turns, cancellation, and cleanup |
-| `config.py` | Resolves worker, model, voice-gate, and prompt settings |
+| `config.py` | Resolves app, model, voice-gate, and prompt settings |
 | `prompts/system.txt` | Defines the default VLM instruction |
 
 ## Readiness and warmup
 
-Before announcing readiness, the worker performs a streaming VLM request with
+Before announcing readiness, the app performs a streaming VLM request with
 a 1280×720 JPEG and consumes the response. This exercises the production
 multimodal path so the first user query does not pay its initialization cost.
 The warmup retries failed inference requests until one succeeds. It does not
@@ -94,10 +97,10 @@ sample so speech requests can succeed.
 
 ## Configuration
 
-Run and edit the sample from `agent-samples/simple-vlm-example/`. The
-orchestrator always passes `yaml/device_io_hub.yaml` to DeviceIOHub and
-`yaml/simple_vlm_example.yaml` to the worker. The worker resolves its
-models and voice-gate files relative to the worker YAML, so the checked-in
+The sample ships the configuration from `agent-samples/simple-vlm-example/`.
+By default, the orchestrator passes `yaml/device_io_hub.yaml` to DeviceIOHub and
+`yaml/simple_vlm_example.yaml` to the app. The app resolves its
+models and voice-gate files relative to the app YAML, so the checked-in
 layout works without command-line configuration arguments.
 
 | File | Owns |
@@ -110,21 +113,21 @@ layout works without command-line configuration arguments.
 | `simple_vlm_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
-`simple_vlm_example`; configuration is loaded only at process startup. For
-example, lower `silero_threshold` in the worker YAML if quieter speech is being
+`uv run python main.py` from `agent-samples/simple-vlm-example/`; configuration is loaded only at process startup. For
+example, lower `silero_threshold` in the app YAML if quieter speech is being
 missed, or change `conversation.start_phrase` and `conversation.stop_phrase`
 in the voice-gate YAML. Set `conversation.require_wake_phrase: true` to require
 its configured `magic_phrases` during an active conversation. Set `mode: hybrid`
 to also accept wake-addressed one-off questions while closed, or `mode: wake_only`
 to use wake-addressed turns without a persistent conversation. Refer to
-{ref}`voice-conversation-controls`. Relative paths in the worker YAML are resolved from `yaml/`, not
+{ref}`voice-conversation-controls`. Relative paths in the app YAML are resolved from `yaml/`, not
 from the shell's current directory.
 
 Changing an entry in `models.json` changes only the client adapter or endpoint
 that this sample uses. It does not reconfigure or restart the shared server.
 For a checkpoint, port, GPU, or model-runtime change, refer to
-{doc}`/guides/customizing-model-servers`, update the sample model stack, stop that
-persistent stack, and start it again before restarting this sample.
+{doc}`/guides/customizing-model-servers`. Stop the model launcher, apply the
+change, and start the model stack again before restarting this sample.
 
 Refer to the generated {doc}`configuration <configuration>` reference for exact
 fields, checked-in values, and adjacent YAML comments.
@@ -136,7 +139,7 @@ controls work with the sample's existing STT endpoint, including NIM. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run simple_vlm_example --session-recording` to
+Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/simple-vlm-example/` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under
@@ -152,7 +155,7 @@ participant-lifetime bundle closes.
 
 Encoding and file writes run in the separate capture process behind bounded
 queues. If recording falls behind, it drops pending capture frames rather than
-backpressuring the hub or worker. MP4 finalization requires `ffmpeg` on `PATH`.
+backpressuring the hub or app. MP4 finalization requires `ffmpeg` on `PATH`.
 Omit `--session-recording` when a deployment must not retain device media.
 
 
@@ -168,7 +171,7 @@ before that boundary and the phrase itself are discarded before dispatch.
 
 ## Relay output
 
-The worker writes `relay-events.jsonl` beside `worker.log` in the per-run log
+The app writes `relay-events.jsonl` beside `app.log` in the per-run log
 directory printed at startup. It records runtime publications, receiving-agent
 callbacks, the complete `simple-vlm.turn` lifetime, and nested vision and model
 calls. Per-token model marks, incremental voice fragments, and empty stream

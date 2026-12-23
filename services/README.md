@@ -35,9 +35,44 @@ while speech NIMs use Riva gRPC. Workers consume both through `xr-ai-models`.
 XR capability services expose typed RPC and are consumed by native tools in
 `xr-ai-tools`.
 
-Sample-specific orchestrators and workers remain together under
-`agent-samples/`; they are application processes rather than reusable
-services.
+## Service commands
+
+The [xr-ai-services](xr-ai-services/xr_ai_services/__init__.py) package
+provides an absolute path for each built-in executable. For example,
+`xr_ai_services.device_io_hub()` locates the Hub in the checkout or the
+installed bundle. It raises an error if that bundle lacks the executable.
+The path functions depend only on Python's standard library and start no
+processes. Apps pass their results to `Process` alongside the absolute
+paths of any separately installed commands.
+
+Run a checkout command directly from the repository root, for example
+`services/device-io-hub/bin/device_io_hub --help`. Each `bin/<command>`
+entry names its project and console script. It forwards arguments literally
+to [launch_service.py](launch_service.py), a single Python standard-library
+helper shared by the service projects. The helper syncs only that project's
+environment with `uv` and replaces itself with its installed command.
+An interrupted setup stops and reaps the provisioner.
+
+## Repository dependencies
+
+The [generated dependency map](../DEPENDENCIES.md) lists the exact Python
+dependencies and extras for each service. Each project installs the subset
+it declares. The table groups direct local dependencies by consumer.
+
+| Local dependency | Service projects |
+|---|---|
+| `xr-ai-logging` | All 14 Python service projects |
+| `xr-ai-service-config` | Clef, embedding, Magpie, Nemotron Omni, Nemotron Nano, Pocket TTS, speaker STT, batch STT and VLM |
+| `xr-ai-vllm` | Embedding, Nemotron Omni, Nemotron Nano and VLM |
+| `xr-ai-tools` | OpenXR, RAG and video memory |
+| `xr-ai-launcher` | CloudXR and OpenXR |
+| `xr-ai-gpu` | CloudXR |
+| `xr-ai-hub-client` | DeviceIOHub and capture share this project |
+| `xr-ai-models` | RAG |
+| `xr-ai-voicegate` | Speaker STT |
+
+The OCR container is operator-managed. Sample app code lives in
+`agent-samples/`.
 
 Refer to [AI inference servers](https://nvidia.github.io/xr-ai/latest/components/ai-services.html) for model
-deployment, persistence, NIM, caches, and per-service operational guidance.
+deployment, lifecycle, NIM, caches, and per-service operational guidance.

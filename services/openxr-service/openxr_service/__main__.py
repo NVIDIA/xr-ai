@@ -5,6 +5,7 @@
 
 import argparse
 import asyncio
+import signal
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,17 +67,42 @@ async def _serve(config: Config, ready_file: Path | None) -> None:
         await asyncio.to_thread(source.close)
 
 
+async def _run(config: Config, ready_file: Path | None) -> None:
+    loop = asyncio.get_running_loop()
+    main_task = asyncio.current_task()
+    stopping = False
+    installed_signals = []
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            main_task.cancel()
+
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop)
+            installed_signals.append(sig)
+        await _serve(config, ready_file)
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
+    finally:
+        for sig in installed_signals:
+            loop.remove_signal_handler(sig)
+
+
 def run() -> None:
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = argparse.ArgumentParser(description="Run the OpenXR tracking RPC service", allow_abbrev=False)
     parser.add_argument("--config", type=Path, default=None)
     parser.add_argument("--ready-file", type=Path, default=None)
-    args, _ = parser.parse_known_args()
+    args = parser.parse_args()
 
     setup_logging("openxr-service")
     config_path = args.config or _DEFAULT_CONFIG
     if not config_path.exists():
         sys.exit(f"openxr-service: config file not found: {config_path}")
-    asyncio.run(_serve(_load_config(config_path), args.ready_file))
+    asyncio.run(_run(_load_config(config_path), args.ready_file))
 
 
 if __name__ == "__main__":
