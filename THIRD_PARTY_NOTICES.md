@@ -104,6 +104,12 @@ License texts and source provenance are recorded in
 [`hydra-core-1.3.8`](third_party_licenses/hydra-core-1.3.8/),
 [`lightning-2.6.6`](third_party_licenses/lightning-2.6.6/), and
 [`fsspec-2026.7.0`](third_party_licenses/fsspec-2026.7.0/).
+The qualified speech stack also records
+[PEFT 0.21.2](third_party_licenses/peft-0.21.2/) (Apache-2.0),
+[Lhotse 2.0.0a6](third_party_licenses/lhotse-2.0.0a6/) (Apache-2.0), and
+[OmegaConf 2.3.1](third_party_licenses/omegaconf-2.3.1/) (BSD-3-Clause).
+The [Lhotse notice](third_party_licenses/lhotse-2.0.0a6/NOTICE) provides its
+upstream attribution.
 
 NeMo retains OneLogger 2.3.1 as a transitive dependency but disables its default
 callback registration. The services no longer use the patched OneLogger source.
@@ -498,6 +504,9 @@ refer to the component disclosures above for applicable license elections.
 | `lightning-2.6.6` | [`LICENSE`](third_party_licenses/lightning-2.6.6/LICENSE) |
 | `fsspec-2026.7.0` | [`LICENSE`](third_party_licenses/fsspec-2026.7.0/LICENSE) |
 | `nemo-toolkit-3.1.0` | [`LICENSE`](third_party_licenses/nemo-toolkit-3.1.0/LICENSE) |
+| `peft-0.21.2` | [`LICENSE`](third_party_licenses/peft-0.21.2/LICENSE) |
+| `lhotse-2.0.0a6` | [`LICENSE`](third_party_licenses/lhotse-2.0.0a6/LICENSE) |
+| `omegaconf-2.3.1` | [`LICENSE`](third_party_licenses/omegaconf-2.3.1/LICENSE) |
 | `nv-one-logger-pytorch-lightning-integration-2.3.1` | [`LICENSE`](third_party_licenses/nv-one-logger-pytorch-lightning-integration-2.3.1/LICENSE) |
 | `protobuf-7.36.1` | [`LICENSE`](third_party_licenses/protobuf-7.36.1/LICENSE) |
 | `nccl-extensions-0.1.0` | [`LICENSE.txt`](third_party_licenses/nccl-extensions-0.1.0/LICENSE.txt) |

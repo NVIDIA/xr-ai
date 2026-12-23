@@ -181,7 +181,8 @@ def test_voice_image_refresh_has_current_license_record(package: str) -> None:
 @pytest.mark.parametrize(
     ("package", "version"),
     [("hydra-core", "1.3.8"), ("lightning", "2.6.6"), ("fsspec", "2026.7.0"),
-     ("nemo-toolkit", "3.1.0")],
+     ("nemo-toolkit", "3.1.0"), ("peft", "0.21.2"), ("lhotse", "2.0.0a6"),
+     ("omegaconf", "2.3.1")],
 )
 def test_nemo_refresh_has_current_license_record(package: str, version: str) -> None:
     assert version in _LOCK_VERSIONS[package]

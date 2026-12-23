@@ -35,9 +35,9 @@ def test_nemo_inference_dependencies_import(service: str, imports: str) -> None:
     if shutil.which("uv") is None:
         pytest.skip("uv not on PATH")
     project = _ROOT / "services" / service
+    uv = ["uv", "--config-file", str(_ROOT / "uv.toml")]
     subprocess.run(
-        ["uv", "--config-file", str(_ROOT / "uv.toml"), "sync",
-         "--project", str(project)],
+        [*uv, "sync", "--project", str(project)],
         check=True,
         timeout=1200,
     )
@@ -56,7 +56,7 @@ def test_nemo_inference_dependencies_import(service: str, imports: str) -> None:
         + f"runpy.run_path({str(_ROOT / 'tests/_probe_lightning_checkpoint.py')!r}, run_name='__main__')\n"
     )
     result = subprocess.run(
-        [str(project / ".venv/bin/python"), "-c", probe],
+        [*uv, "run", "--no-sync", "--project", str(project), "--", "python", "-c", probe],
         capture_output=True,
         text=True,
         timeout=240,
