@@ -563,7 +563,7 @@ shared model services.</p>
 </tr>
 <tr class="row-even"><td><p>worker</p></td>
 <td><p>sample</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/worker/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker</span></code></p></td>
 <td><p>—</p></td>
 </tr>
@@ -583,7 +583,7 @@ not present and sets <code class="docutils literal notranslate"><span class="pre
 </section>
 <section id="source-map-and-extension-points">
 <h2>Source map and extension points<a class="headerlink" href="#source-map-and-extension-points" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">main.py</span></code> is the orchestrator. <code class="docutils literal notranslate"><span class="pre">worker/xr_render_demo_worker/app.py</span></code> composes
+<p><code class="docutils literal notranslate"><span class="pre">main.py</span></code> is the orchestrator. <code class="docutils literal notranslate"><span class="pre">xr_render_demo/app.py</span></code> composes
 the SDK tools and <code class="docutils literal notranslate"><span class="pre">RenderAgent</span></code>; <code class="docutils literal notranslate"><span class="pre">agent.py</span></code> receives participant turns;
 <code class="docutils literal notranslate"><span class="pre">supervisor.py</span></code> owns the top-level tool loop; and <code class="docutils literal notranslate"><span class="pre">scene.py</span></code> owns snapshots,
 diffs, and move history. The <code class="docutils literal notranslate"><span class="pre">agents/</span></code> packages contain placement, appearance,
@@ -649,7 +649,7 @@ restart <code class="docutils literal notranslate"><span class="pre">xr_render_d
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/cloudxr_runtime.yaml</span></code></p></td>
 <td><p>CloudXR install state, EULA acceptance, client profile, compositor GPU, and environment overrides</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/xr_render_demo_worker.yaml</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/xr_render_demo.yaml</span></code></p></td>
 <td><p>Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/voice_gate.yaml</span></code></p></td>
@@ -784,7 +784,7 @@ Recorded-frame timestamps are estimates interpolated from chunk metadata.</p>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">recordings_dir</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/video_memory_service.yaml</span></code> to the hub’s
 effective <code class="docutils literal notranslate"><span class="pre">video_recording.out_dir</span></code>. When <code class="docutils literal notranslate"><span class="pre">out_dir</span></code> is omitted, the hub uses
 <code class="docutils literal notranslate"><span class="pre">/dev/shm/xr-ai/recordings</span></code>.</p></li>
-<li><p>Enable <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/xr_render_demo_worker.yaml</span></code>.</p></li>
+<li><p>Enable <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/xr_render_demo.yaml</span></code>.</p></li>
 </ul>
 <p>Omitting <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> enables history. The checked-in worker YAML
 sets it to <code class="docutils literal notranslate"><span class="pre">false</span></code> because the sample hub disables recording. With history
@@ -941,7 +941,7 @@ its new id), <code class="docutils literal notranslate"><span class="pre">resize
 <section id="prompt-structure">
 <h2>Prompt structure<a class="headerlink" href="#prompt-structure" title="Link to this heading">#</a></h2>
 <p>Each agent has its own prompt file under
-<code class="docutils literal notranslate"><span class="pre">worker/xr_render_demo_worker/</span></code> (supervisor plus five subagents, six files total).
+<code class="docutils literal notranslate"><span class="pre">xr_render_demo/</span></code> (supervisor plus five subagents, six files total).
 The supervisor prompt carries only cross-cutting turn discipline; the
 routing rules and ownership boundaries live in each subagent’s tool
 <code class="docutils literal notranslate"><span class="pre">DESCRIPTION</span></code> constant (<code class="docutils literal notranslate"><span class="pre">agents/&lt;name&gt;/agent.py</span></code>), the surface the
@@ -1167,23 +1167,23 @@ unavailable (e.g. in offline eval). Key log landmarks:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Turn received</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.supervisor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.supervisor</span></code></p></td>
 <td><p>DEBUG</p></td>
 </tr>
 <tr class="row-odd"><td><p>Subagent delegated</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.agents.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.agents.*</span></code></p></td>
 <td><p>DEBUG</p></td>
 </tr>
 <tr class="row-even"><td><p>Tool loop error</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.supervisor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.supervisor</span></code></p></td>
 <td><p>WARNING (ToolLoopError)</p></td>
 </tr>
 <tr class="row-odd"><td><p>Subagent tool loop error</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.agents.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.agents.*</span></code></p></td>
 <td><p>WARNING (ToolLoopError)</p></td>
 </tr>
 <tr class="row-even"><td><p>Turn failed</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.agent</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.agent</span></code></p></td>
 <td><p>ERROR with traceback</p></td>
 </tr>
 </tbody>

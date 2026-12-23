@@ -71,7 +71,7 @@ accepted queries without speaker diagnostics.
 ## Source map
 
 The worker package is under
-`agent-samples/simple-vlm-example/worker/simple_vlm_example_worker/`:
+`agent-samples/simple-vlm-example/simple_vlm_example/`:
 
 | File | Responsibility |
 |---|---|
@@ -96,18 +96,18 @@ sample so speech requests can succeed.
 
 Run and edit the sample from `agent-samples/simple-vlm-example/`. The
 orchestrator always passes `yaml/device_io_hub.yaml` to DeviceIOHub and
-`yaml/simple_vlm_example_worker.yaml` to the worker. The worker resolves its
+`yaml/simple_vlm_example.yaml` to the worker. The worker resolves its
 models and voice-gate files relative to the worker YAML, so the checked-in
 layout works without command-line configuration arguments.
 
 | File | Owns |
 |---|---|
-| `yaml/simple_vlm_example_worker.yaml` | Frame freshness and wait limits, VAD, idle timeout, and optional prompt overrides |
+| `yaml/simple_vlm_example.yaml` | Frame freshness and wait limits, VAD, idle timeout, and optional prompt overrides |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
 | `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
-| `worker/simple_vlm_example_worker/prompts/system.txt` | Default VLM instruction |
+| `simple_vlm_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
 `simple_vlm_example`; configuration is loaded only at process startup. For

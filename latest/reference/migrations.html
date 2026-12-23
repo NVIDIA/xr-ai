@@ -483,6 +483,49 @@ usage, configuration, clients, and services.</p>
 <p>If upgrading from an older release, first apply
 <a class="reference internal" href="migration-history/v0.3.0-beta-to-v0.4.0-beta.html"><span class="doc">Migration from v0.3.0-beta to v0.4.0-beta</span></a>. Refer to
 <a class="reference internal" href="migration-history.html"><span class="doc">Migration history</span></a> for earlier guides and apply them in release order.</p>
+<section id="agent-sample-projects-and-configuration-paths">
+<h3>Agent sample projects and configuration paths<a class="headerlink" href="#agent-sample-projects-and-configuration-paths" title="Link to this heading">#</a></h3>
+<p>The six agent samples now keep application code and dependencies in the sample
+root project. In saved evaluator commands, change
+<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">agent-samples/&lt;sample&gt;/worker</span></code> to
+<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">agent-samples/&lt;sample&gt;</span></code>. For example:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>agent-samples/conversation-example/eval/run_decision_eval.py
+</pre></div>
+</div>
+<p>For Procedure Capture Guide, invoke the validator with
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">procedure_capture_guide._validate_guide</span></code> in the sample project.</p>
+<p>Update saved references to these YAML files under each sample’s <code class="docutils literal notranslate"><span class="pre">yaml/</span></code>
+directory. The configuration keys and values remain the same.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Old filename</p></th>
+<th class="head"><p>New filename</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">conversation_example_worker.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">conversation_example.yaml</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">simple_vlm_example_worker.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">simple_vlm_example.yaml</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lab_instrument_monitoring_worker.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lab_instrument_monitoring.yaml</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tea_making_worker.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tea_making_sample.yaml</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">worker.yaml</span></code> (Procedure Capture Guide)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">procedure_capture_guide.yaml</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker.yaml</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo.yaml</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 <section id="gpu-profile-names">
 <h3>GPU profile names<a class="headerlink" href="#gpu-profile-names" title="Link to this heading">#</a></h3>
 <p>The bundled DGX Spark model-server profile is now <code class="docutils literal notranslate"><span class="pre">spark_128G</span></code> (previously
@@ -654,6 +697,7 @@ and <a class="reference internal" href="agent-sdk-conversation.html"><span class
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-since-v0-4-0-beta">Changes since v0.4.0-beta</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#agent-sample-projects-and-configuration-paths">Agent sample projects and configuration paths</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-profile-names">GPU profile names</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#nvidia-vllm-container">NVIDIA vLLM container</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#llm-request-defaults">LLM request defaults</a></li>

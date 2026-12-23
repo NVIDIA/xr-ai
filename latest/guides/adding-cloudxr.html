@@ -485,7 +485,7 @@ rendering connection alongside the hub’s camera, audio, and data connection.</
     <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span>     <span class="s2">"../../services/device-io-hub"</span><span class="p">,</span>  <span class="s2">"device_io_hub"</span><span class="p">),</span>
     <span class="n">Process</span><span class="p">(</span><span class="s2">"cloudxr"</span><span class="p">,</span> <span class="s2">"../../services/cloudxr-runtime"</span><span class="p">,</span> <span class="s2">"cloudxr_runtime"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/cloudxr_runtime.yaml"</span><span class="p">),</span>  <span class="c1"># ← add this</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span>  <span class="s2">"worker"</span><span class="p">,</span>                <span class="s2">"my_agent_worker"</span><span class="p">),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span>  <span class="s2">"."</span><span class="p">,</span>                <span class="s2">"my_agent_worker"</span><span class="p">),</span>
 <span class="p">]</span>
 </pre></div>
 </div>

@@ -682,7 +682,7 @@ Disconnect and shutdown drain the monitor. A new recording gets fresh warning
 clocks and video baselines. The optional <code class="docutils literal notranslate"><span class="pre">quality.jsonl</span></code> records condition changes and submitted
 alerts. Use each event’s <code class="docutils literal notranslate"><span class="pre">timestamp_us</span></code> for chronology. During cancellation, a pending
 append can finish after the <code class="docutils literal notranslate"><span class="pre">monitor_stopped</span></code> line. Packet finalization waits for
-outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in <code class="docutils literal notranslate"><span class="pre">worker/procedure_capture_guide_worker/capture/messages.yaml</span></code>.</p>
+outstanding writes. If the diagnostic file cannot be written, recording and spoken alerts continue. Wording lives in <code class="docutils literal notranslate"><span class="pre">procedure_capture_guide/capture/messages.yaml</span></code>.</p>
 </section>
 <section id="recording-boundaries">
 <h2>Recording boundaries<a class="headerlink" href="#recording-boundaries" title="Link to this heading">#</a></h2>
@@ -814,7 +814,7 @@ Procedure packets are retained until manually removed, so monitor disk usage.</p
 <h2>Caption evaluation<a class="headerlink" href="#caption-evaluation" title="Link to this heading">#</a></h2>
 <p>With the configured VLM running, run the synthetic visual controls from the
 sample directory. Choose a new output directory for each evaluation:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">PYTHONPATH</span><span class="o">=</span>worker<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>evaluation/capture/evaluate_captions.py<span class="w"> </span>--output<span class="w"> </span>artifacts/caption-eval
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>evaluation/capture/evaluate_captions.py<span class="w"> </span>--output<span class="w"> </span>artifacts/caption-eval
 </pre></div>
 </div>
 <p>The cases exercise initial observations, chronological direction, unchanged
@@ -897,7 +897,7 @@ together when changing this workflow.</p>
 <section id="validate-and-refine">
 <h3>Validate and refine<a class="headerlink" href="#validate-and-refine" title="Link to this heading">#</a></h3>
 <p>Run the read-only validator from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/procedure-capture-guide/worker<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>procedure_capture_guide_worker._validate_guide<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/guide.yaml
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/procedure-capture-guide<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>procedure_capture_guide._validate_guide<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/guide.yaml
 </pre></div>
 </div>
 <p>It imports the runtime parser directly; there is no authoring-specific schema.
@@ -905,7 +905,7 @@ It checks state and completion rules, step links, trigger arguments, permitted
 tools, strings and duplicate keys. It neither rewrites nor approves a guide.
 A schema-valid guide can still omit an action or accept an incorrect result.</p>
 <p>With this sample’s configured model servers running, evaluate a fixed draft:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">PYTHONPATH</span><span class="o">=</span>agent-samples/procedure-capture-guide/worker<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/procedure-capture-guide/worker<span class="w"> </span>python<span class="w"> </span>agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py<span class="w"> </span>--packet<span class="w"> </span>/path/to/packet.json<span class="w"> </span>--guide<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/guide.yaml<span class="w"> </span>--output<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/evaluation/run-001
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/procedure-capture-guide<span class="w"> </span>python<span class="w"> </span>agent-samples/procedure-capture-guide/evaluation/guide/evaluate_recorded_packet.py<span class="w"> </span>--packet<span class="w"> </span>/path/to/packet.json<span class="w"> </span>--guide<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/guide.yaml<span class="w"> </span>--output<span class="w"> </span>agent-samples/procedure-capture-guide/&lt;slug&gt;-guide/evaluation/run-001
 </pre></div>
 </div>
 <p>The existing runtime evaluator supplies each captured frame once at its original
@@ -1113,7 +1113,7 @@ hub camera endpoint, and typed requests enter the same runtime topic as
 transcribed speech. Microphones, STT, network camera delivery, and audible TTS
 are not covered. The script never manages external model-server processes.</p>
 <p>Both the scenario runner and the skill’s recorded-packet runner use the production frame freshness and request
-timeouts from <code class="docutils literal notranslate"><span class="pre">yaml/worker.yaml</span></code>, and the visual verification timeout from
+timeouts from <code class="docutils literal notranslate"><span class="pre">yaml/procedure_capture_guide.yaml</span></code>, and the visual verification timeout from
 <code class="docutils literal notranslate"><span class="pre">yaml/guide-agent-config.yaml</span></code> (15 seconds by default).
 Scenarios continue scoring later probes after an answer or tool-call
 mismatch unless <code class="docutils literal notranslate"><span class="pre">fail_fast:</span> <span class="pre">true</span></code>; a runtime exception or timeout still ends the run. Packet evaluation stops
@@ -1167,11 +1167,11 @@ nonnegative. Timeouts and silence durations must be finite and positive.</p>
 Timers use real elapsed time. Include negative observations before positive
 ones and explicitly test early advance, completion, stop, and restart as needed.</p>
 <p>From the sample directory, with its model servers already running:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/step_verification.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-verification-eval
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/routing.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-routing-eval
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/label_reading.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-identification-eval
 </pre></div>
 </div>
@@ -1289,19 +1289,19 @@ using the shipped guide’s YES, NO, or UNKNOWN contract.</p>
 </table>
 </div>
 <p>From the sample directory, generate images for inspection without model calls:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/evaluate_visual_checks.py<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/evaluate_visual_checks.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--render-only<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-preview
 </pre></div>
 </div>
 <p>With the existing model servers running, evaluate the 25 visual cases three
 times each, then run the complete conversational scenario:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/evaluate_visual_checks.py<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/evaluate_visual_checks.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--repeats<span class="w"> </span><span class="m">3</span><span class="w"> </span>--output<span class="w"> </span>artifacts/tea-visual
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/step_verification.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-step-verification
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>example-guides/tea-making/evaluation/run_scenario.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/full_run.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-full-run
 </pre></div>
 </div>
@@ -1408,11 +1408,11 @@ commits for timer triggers are rejected until their configured duration expires.
 <h2>Composition and configuration<a class="headerlink" href="#composition-and-configuration" title="Link to this heading">#</a></h2>
 <p>The outer <code class="docutils literal notranslate"><span class="pre">main.py</span></code> launches the hub and worker, plus the shared recorder when
 <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> is enabled. The worker’s <code class="docutils literal notranslate"><span class="pre">__main__.py</span></code>
-accepts configuration and readiness arguments; <code class="docutils literal notranslate"><span class="pre">procedure_capture_guide_worker/app.py</span></code> constructs
+accepts configuration and readiness arguments; <code class="docutils literal notranslate"><span class="pre">procedure_capture_guide/app.py</span></code> constructs
 the hub endpoint, model clients, voice runtime, and frame/image tools.
 The worker uses <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> for transcripts, <code class="docutils literal notranslate"><span class="pre">CurrentFrameTool</span></code> for snapshots,
 and <code class="docutils literal notranslate"><span class="pre">MultiImageQueryTool</span></code> for captions.</p>
-<p>The registered <code class="docutils literal notranslate"><span class="pre">CaptureAgent</span></code> in <code class="docutils literal notranslate"><span class="pre">procedure_capture_guide_worker/capture/agent.py</span></code> owns commands,
+<p>The registered <code class="docutils literal notranslate"><span class="pre">CaptureAgent</span></code> in <code class="docutils literal notranslate"><span class="pre">procedure_capture_guide/capture/agent.py</span></code> owns commands,
 narration admission, participant generations, and acknowledgements. Its private
 <code class="docutils literal notranslate"><span class="pre">_Capture</span></code> helper in <code class="docutils literal notranslate"><span class="pre">capture/capturing.py</span></code> owns sampling, caption tasks,
 persistence, and finalization.
@@ -1460,7 +1460,7 @@ cannot cancel its own response.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/worker.yaml</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/procedure_capture_guide.yaml</span></code></p></td>
 <td><p>Shared frame and speech detection settings; capability configuration paths</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/capture-agent-config.yaml</span></code></p></td>
@@ -1484,11 +1484,11 @@ cannot cancel its own response.</p>
 </tbody>
 </table>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">worker.yaml</span></code> selects the capture YAML through <code class="docutils literal notranslate"><span class="pre">capture_config</span></code>, resolved relative
+<p><code class="docutils literal notranslate"><span class="pre">procedure_capture_guide.yaml</span></code> selects the capture YAML through <code class="docutils literal notranslate"><span class="pre">capture_config</span></code>, resolved relative
 to the worker YAML. <code class="docutils literal notranslate"><span class="pre">artifacts_dir</span></code> resolves relative to the selected capture
 YAML, even when it is in another directory. Model and voice configuration remain
 beside the worker YAML. Absolute configuration and output paths are also supported.
-The worker loads shared settings into <code class="docutils literal notranslate"><span class="pre">WorkerConfig</span></code> and capture-specific settings
+The application loads shared settings into <code class="docutils literal notranslate"><span class="pre">AppConfig</span></code> and capture-specific settings
 into <code class="docutils literal notranslate"><span class="pre">CaptureConfig</span></code> under <code class="docutils literal notranslate"><span class="pre">capture/config.py</span></code>; <code class="docutils literal notranslate"><span class="pre">app.py</span></code> supplies each to its
 owning component. Guide mode selects its YAML through <code class="docutils literal notranslate"><span class="pre">guide_config</span></code> and loads
 <code class="docutils literal notranslate"><span class="pre">GuideConfig</span></code> from <code class="docutils literal notranslate"><span class="pre">guide/config.py</span></code>. The required positional <code class="docutils literal notranslate"><span class="pre">GUIDE_PATH</span></code> selects

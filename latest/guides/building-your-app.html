@@ -607,8 +607,8 @@ the browser demo and existing integrations.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>apps/my-app
 git<span class="w"> </span>archive<span class="w"> </span>HEAD<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="p">|</span>
 <span class="w">  </span>tar<span class="w"> </span>-x<span class="w"> </span>--strip-components<span class="o">=</span><span class="m">2</span><span class="w"> </span>-C<span class="w"> </span>apps/my-app
-mv<span class="w"> </span>apps/my-app/worker/conversation_example_worker<span class="w"> </span>apps/my-app/worker/my_app_worker
-mv<span class="w"> </span>apps/my-app/yaml/conversation_example_worker.yaml<span class="w"> </span>apps/my-app/yaml/my_app_worker.yaml
+mv<span class="w"> </span>apps/my-app/conversation_example<span class="w"> </span>apps/my-app/my_app
+mv<span class="w"> </span>apps/my-app/yaml/conversation_example.yaml<span class="w"> </span>apps/my-app/yaml/my_app.yaml
 </pre></div>
 </div>
 <p>Replace the sample names consistently:</p>
@@ -663,19 +663,19 @@ repository source mapping.</p>
 <td><p>Keep the typed DeviceIOHub configuration shape.</p></td>
 <td><p>Set the room, ports, web client, and network behavior. Refer to the <a class="reference external" href="https://github.com/NVIDIA/xr-ai/blob/main/services/device-io-hub/device_io_hub.yaml">DeviceIOHub reference YAML</a> for coupled port and URL changes.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">worker/pyproject.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">__main__.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/__init__.py</span></code> and <code class="docutils literal notranslate"><span class="pre">my_app/__main__.py</span></code></p></td>
 <td><p>Keep the named-package layout, console entry point, argument parsing, and delegation to <code class="docutils literal notranslate"><span class="pre">run_app()</span></code>.</p></td>
 <td><p>Rename the distribution, package, and entry point. Remove dependencies only after their imports and features are gone.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">worker/.../config.py</span></code> and <code class="docutils literal notranslate"><span class="pre">yaml/*_worker.yaml</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/config.py</span></code> and <code class="docutils literal notranslate"><span class="pre">yaml/my_app.yaml</span></code></p></td>
 <td><p>Keep typed loading and paths resolved relative to the YAML file.</p></td>
 <td><p>Replace the prompt, frame, model, voice, and application-specific settings with the fields the application consumes.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">worker/.../app.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/app.py</span></code></p></td>
 <td><p>Keep the <code class="docutils literal notranslate"><span class="pre">AgentRuntime</span></code>, <code class="docutils literal notranslate"><span class="pre">AgentRouter</span></code>, and <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> composition and lifecycle for the capabilities retained.</p></td>
 <td><p>Adapt registered destinations, model roles, health probes, output topics, and context subscriptions together. Keep the router decision service while using routing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">worker/.../_visual_agents.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_agent.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_checks.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_compile.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_note_taking.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">prompts/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/_visual_agents.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_agent.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_checks.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_compile.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_note_taking.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">prompts/</span></code></p></td>
 <td><p>Keep participant-scoped ownership and cancellation patterns. Refer to <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">Conversation example</span></a> for their boundaries.</p></td>
 <td><p>Adapt or remove the current-view, alert, and note-taking destinations and their prompts, tools, and subscriptions. Do not leave removed destinations registered.</p></td>
 </tr>
@@ -714,9 +714,8 @@ live-frame selection from <code class="docutils literal notranslate"><span class
 </section>
 <section id="resolve-and-run-the-application">
 <h2>Resolve and run the application<a class="headerlink" href="#resolve-and-run-the-application" title="Link to this heading">#</a></h2>
-<p>From <code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code>, resolve both projects before starting the stack:</p>
+<p>From <code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code>, resolve the application project before starting the stack:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>../../uv.toml<span class="w"> </span>sync
-uv<span class="w"> </span>--config-file<span class="w"> </span>../../uv.toml<span class="w"> </span>sync<span class="w"> </span>--project<span class="w"> </span>worker
 </pre></div>
 </div>
 <section id="local-model-services">
@@ -784,12 +783,12 @@ request, and the recovery behavior for unavailable inputs. Keep these checks in
 <p>From the repository root, load the worker configuration before starting
 services. This check imports the renamed package, reads the application YAML,
 and resolves packaged prompt files:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>apps/my-app/worker<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>apps/my-app<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PY'</span>
 <span class="s">from pathlib import Path</span>
-<span class="s">from my_app_worker.config import load_config</span>
+<span class="s">from my_app.config import load_config</span>
 
-<span class="s">load_config(Path("apps/my-app/yaml/my_app_worker.yaml"))</span>
+<span class="s">load_config(Path("apps/my-app/yaml/my_app.yaml"))</span>
 <span class="s">PY</span>
 </pre></div>
 </div>
@@ -814,7 +813,7 @@ application needs.</p>
 <p>Add the application’s pytest settings to <code class="docutils literal notranslate"><span class="pre">apps/my-app/pyproject.toml</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[tool.pytest.ini_options]</span>
 <span class="n">asyncio_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
-<span class="n">pythonpath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"worker"</span><span class="p">]</span>
+<span class="n">pythonpath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"."</span><span class="p">]</span>
 <span class="n">markers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
 <span class="w">  </span><span class="s2">"gpu: requires local GPU, Docker, or NVENC"</span><span class="p">,</span>
 <span class="w">  </span><span class="s2">"integration: starts a real service process"</span><span class="p">,</span>

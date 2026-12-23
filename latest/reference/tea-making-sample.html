@@ -529,7 +529,7 @@ Start recording the transcript.
 IPv4 interfaces instead of loopback. Refer to the generated
 <a class="reference internal" href="command-line.html"><span class="doc">command-line</span></a> reference for all launcher options.</p>
 <p>Speech uses the reused TTS endpoint in <code class="docutils literal notranslate"><span class="pre">yaml/models.local.json</span></code>. Voice-gate
-behavior comes from <code class="docutils literal notranslate"><span class="pre">voice_gate_yaml</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/tea_making_worker.yaml</span></code>.
+behavior comes from <code class="docutils literal notranslate"><span class="pre">voice_gate_yaml</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/tea_making_sample.yaml</span></code>.
 The default requires <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">talking</span> <span class="pre">to</span> <span class="pre">me</span></code> after connecting,
 then accepts speech without a wake phrase until <code class="docutils literal notranslate"><span class="pre">Stop</span> <span class="pre">talking</span> <span class="pre">to</span> <span class="pre">me</span></code>.
 Set <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">hybrid</span></code> to also accept wake-addressed one-off questions before a
@@ -771,7 +771,7 @@ temporary worker configuration with absolute paths. Edit the files under
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/tea_making_worker.yaml</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/tea_making_sample.yaml</span></code></p></td>
 <td><p>Selected subordinate configuration files, frame and model timeouts, background cadence, VAD, output directory, and event-viewer port and history</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/workflow.yaml</span></code></p></td>
@@ -793,7 +793,7 @@ temporary worker configuration with absolute paths. Edit the files under
 </table>
 </div>
 <p>Set the interaction mode directly in <code class="docutils literal notranslate"><span class="pre">voice_gate.yaml</span></code>; <code class="docutils literal notranslate"><span class="pre">voice_gate_yaml</span></code> in
-<code class="docutils literal notranslate"><span class="pre">tea_making_worker.yaml</span></code> selects that file. Change observation and summary frequency in that
+<code class="docutils literal notranslate"><span class="pre">tea_making_sample.yaml</span></code> selects that file. Change observation and summary frequency in that
 worker file, retrieval behavior in <code class="docutils literal notranslate"><span class="pre">rag_service.yaml</span></code>, and the procedure itself
 in <code class="docutils literal notranslate"><span class="pre">workflow.yaml</span></code>. Relative paths declared in each configuration file resolve
 from that file’s directory. Workflow state and step references are validated at
@@ -1115,7 +1115,7 @@ expected valid commit and check the effects declared for the case.</p>
 variation remains visible without making the evaluation unusable.
 Start <code class="docutils literal notranslate"><span class="pre">model-servers</span></code> so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>eval/eval.py
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>eval/eval.py
 </pre></div>
 </div>
 <p>The command prints <code class="docutils literal notranslate"><span class="pre">PASS</span></code> or <code class="docutils literal notranslate"><span class="pre">MISS</span></code> for each case. It exits nonzero when the

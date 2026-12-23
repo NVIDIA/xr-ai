@@ -579,8 +579,8 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
-<section id="config-conversation-example-yaml-conversation-example-worker-yaml">
-<h4>yaml/conversation_example_worker.yaml<a class="headerlink" href="#config-conversation-example-yaml-conversation-example-worker-yaml" title="Link to this heading">#</a></h4>
+<section id="config-conversation-example-yaml-conversation-example-yaml">
+<h4>yaml/conversation_example.yaml<a class="headerlink" href="#config-conversation-example-yaml-conversation-example-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -898,8 +898,8 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
-<section id="config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-worker-yaml">
-<h4>yaml/lab_instrument_monitoring_worker.yaml<a class="headerlink" href="#config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-worker-yaml" title="Link to this heading">#</a></h4>
+<section id="config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-yaml">
+<h4>yaml/lab_instrument_monitoring.yaml<a class="headerlink" href="#config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -1062,7 +1062,7 @@ workflow.</p></li>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># Capture policy; voice and frame infrastructure settings live in worker.yaml.</span>
+<span class="c1"># Capture policy; voice and frame infrastructure settings live in procedure_capture_guide.yaml.</span>
 <span class="c1"># Paths are relative to this YAML. --output-root overrides artifacts_dir.</span>
 <span class="c1"># Packets are written under artifacts_dir/sessions/.</span>
 <span class="nt">artifacts_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../artifacts</span>
@@ -1176,6 +1176,22 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
+<section id="config-procedure-capture-guide-yaml-procedure-capture-guide-yaml">
+<h4>yaml/procedure_capture_guide.yaml<a class="headerlink" href="#config-procedure-capture-guide-yaml-procedure-capture-guide-yaml" title="Link to this heading">#</a></h4>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
+<span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
+
+<span class="c1"># Shared frame and voice settings. Configuration paths are relative to this YAML.</span>
+<span class="nt">capture_config</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">capture-agent-config.yaml</span>
+<span class="nt">guide_config</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">guide-agent-config.yaml</span>
+<span class="nt">frame_max_age_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
+<span class="nt">frame_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3.0</span>
+<span class="nt">silence_duration</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.6</span>
+<span class="nt">min_speech</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.15</span>
+<span class="nt">silero_threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.4</span>
+</pre></div>
+</div>
+</section>
 <section id="config-procedure-capture-guide-yaml-voice-gate-yaml">
 <h4>yaml/voice_gate.yaml<a class="headerlink" href="#config-procedure-capture-guide-yaml-voice-gate-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
@@ -1188,22 +1204,6 @@ workflow.</p></li>
 <span class="nt">listening_chime</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="nt">stop_commands_enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="nt">followup_grace_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
-</pre></div>
-</div>
-</section>
-<section id="config-procedure-capture-guide-yaml-worker-yaml">
-<h4>yaml/worker.yaml<a class="headerlink" href="#config-procedure-capture-guide-yaml-worker-yaml" title="Link to this heading">#</a></h4>
-<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
-<span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
-
-<span class="c1"># Shared frame and voice settings. Configuration paths are relative to this YAML.</span>
-<span class="nt">capture_config</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">capture-agent-config.yaml</span>
-<span class="nt">guide_config</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">guide-agent-config.yaml</span>
-<span class="nt">frame_max_age_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
-<span class="nt">frame_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3.0</span>
-<span class="nt">silence_duration</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.6</span>
-<span class="nt">min_speech</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.15</span>
-<span class="nt">silero_threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.4</span>
 </pre></div>
 </div>
 </section>
@@ -1338,8 +1338,8 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
-<section id="config-simple-vlm-example-yaml-simple-vlm-example-worker-yaml">
-<h4>yaml/simple_vlm_example_worker.yaml<a class="headerlink" href="#config-simple-vlm-example-yaml-simple-vlm-example-worker-yaml" title="Link to this heading">#</a></h4>
+<section id="config-simple-vlm-example-yaml-simple-vlm-example-yaml">
+<h4>yaml/simple_vlm_example.yaml<a class="headerlink" href="#config-simple-vlm-example-yaml-simple-vlm-example-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -1600,8 +1600,8 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
-<section id="config-tea-making-sample-yaml-tea-making-worker-yaml">
-<h4>yaml/tea_making_worker.yaml<a class="headerlink" href="#config-tea-making-sample-yaml-tea-making-worker-yaml" title="Link to this heading">#</a></h4>
+<section id="config-tea-making-sample-yaml-tea-making-sample-yaml">
+<h4>yaml/tea_making_sample.yaml<a class="headerlink" href="#config-tea-making-sample-yaml-tea-making-sample-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -1613,7 +1613,7 @@ workflow.</p></li>
 <span class="c1"># Choose one to replace the idle and explicit background-action instructions.</span>
 <span class="c1"># Active tea guidance comes from the focused step policies in workflow.yaml.</span>
 <span class="c1"># foreground_prompt: &lt;inline shared foreground instructions&gt;</span>
-<span class="c1"># foreground_prompt_file: ../worker/tea_making_worker/prompts/foreground_prompt.txt</span>
+<span class="c1"># foreground_prompt_file: ../tea_making_sample/prompts/foreground_prompt.txt</span>
 
 <span class="nt">rag_endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tcp://127.0.0.1:8340</span>
 <span class="nt">artifacts_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../artifacts</span>
@@ -2209,8 +2209,8 @@ workflow.</p></li>
 </pre></div>
 </div>
 </section>
-<section id="config-xr-render-demo-yaml-xr-render-demo-worker-yaml">
-<h4>yaml/xr_render_demo_worker.yaml<a class="headerlink" href="#config-xr-render-demo-yaml-xr-render-demo-worker-yaml" title="Link to this heading">#</a></h4>
+<section id="config-xr-render-demo-yaml-xr-render-demo-yaml">
+<h4>yaml/xr_render_demo.yaml<a class="headerlink" href="#config-xr-render-demo-yaml-xr-render-demo-yaml" title="Link to this heading">#</a></h4>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
@@ -2720,7 +2720,7 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-model-servers-yaml-blackwell-96g-yaml">model-servers/yaml/blackwell_96G.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-model-servers-yaml-dual-48g-ada-yaml">model-servers/yaml/dual_48G_ada.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-model-servers-yaml-spark-128g-yaml">model-servers/yaml/spark_128G.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-yaml-conversation-example-worker-yaml">yaml/conversation_example_worker.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-yaml-conversation-example-yaml">yaml/conversation_example.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-yaml-device-io-hub-yaml">yaml/device_io_hub.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-yaml-media-capture-yaml">yaml/media_capture.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-conversation-example-yaml-models-json">yaml/models.json</a></li>
@@ -2733,7 +2733,7 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-model-servers-yaml-spark-128g-yaml">model-servers/yaml/spark_128G.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-device-io-hub-yaml">yaml/device_io_hub.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-device-map-yaml">yaml/device_map.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-worker-yaml">yaml/lab_instrument_monitoring_worker.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-lab-instrument-monitoring-yaml">yaml/lab_instrument_monitoring.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-media-capture-yaml">yaml/media_capture.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-models-json">yaml/models.json</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-lab-instrument-monitoring-yaml-voice-gate-yaml">yaml/voice_gate.yaml</a></li>
@@ -2748,8 +2748,8 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-guide-agent-config-yaml">yaml/guide-agent-config.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-media-capture-yaml">yaml/media_capture.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-models-json">yaml/models.json</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-procedure-capture-guide-yaml">yaml/procedure_capture_guide.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-voice-gate-yaml">yaml/voice_gate.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-procedure-capture-guide-yaml-worker-yaml">yaml/worker.yaml</a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example">simple-vlm-example</a><ul class="nav section-nav flex-column">
@@ -2759,7 +2759,7 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-device-io-hub-yaml">yaml/device_io_hub.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-media-capture-yaml">yaml/media_capture.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-models-json">yaml/models.json</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-simple-vlm-example-worker-yaml">yaml/simple_vlm_example_worker.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-simple-vlm-example-yaml">yaml/simple_vlm_example.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-simple-vlm-example-yaml-voice-gate-yaml">yaml/voice_gate.yaml</a></li>
 </ul>
 </li>
@@ -2771,7 +2771,7 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-media-capture-yaml">yaml/media_capture.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-models-local-json">yaml/models.local.json</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-rag-service-yaml">yaml/rag_service.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-tea-making-worker-yaml">yaml/tea_making_worker.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-tea-making-sample-yaml">yaml/tea_making_sample.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-voice-gate-yaml">yaml/voice_gate.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-tea-making-sample-yaml-workflow-yaml">yaml/workflow.yaml</a></li>
 </ul>
@@ -2788,7 +2788,7 @@ workflow.</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-xr-render-demo-yaml-openxr-service-yaml">yaml/openxr_service.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-xr-render-demo-yaml-video-memory-service-yaml">yaml/video_memory_service.yaml</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-xr-render-demo-yaml-voice-gate-yaml">yaml/voice_gate.yaml</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-xr-render-demo-yaml-xr-render-demo-worker-yaml">yaml/xr_render_demo_worker.yaml</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#config-xr-render-demo-yaml-xr-render-demo-yaml">yaml/xr_render_demo.yaml</a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#config-model-server-defaults">Model-server defaults</a><ul class="nav section-nav flex-column">

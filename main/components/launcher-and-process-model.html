@@ -484,26 +484,18 @@ it to make your application repeatable to launch and operate.</p>
 <p>Application samples own their DeviceIOHub and worker processes. Model services may
 instead be declared with <code class="docutils literal notranslate"><span class="pre">launch_mode=&quot;reuse&quot;</span></code> and started separately through the
 sample’s separate <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> convenience launcher.</p>
-<p>An application sample has at least these two sub-projects:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Sub-project</p></th>
-<th class="head"><p>Role</p></th>
-<th class="head"><p>Dependencies</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;sample&gt;/</span></code></p></td>
-<td><p>Orchestrator — declares owned and reused processes in code</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr-ai-launcher</span></code>, <code class="docutils literal notranslate"><span class="pre">xr-ai-logging</span></code>, and sample-specific orchestration dependencies</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;sample&gt;/worker/</span></code></p></td>
-<td><p>Agent worker — connects to hub via IPC, runs agent logic</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr-ai-hub-client</span></code>, numpy, etc.</p></td>
-</tr>
-</tbody>
-</table>
-</div>
+<p>The sample’s root <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> declares the dependencies for both
+<code class="docutils literal notranslate"><span class="pre">main.py</span></code> and the application package beside it. The launcher starts the
+application as a child process in the same uv environment. Keep
+<code class="docutils literal notranslate"><span class="pre">uv</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code> when launching a sample so the launcher can resolve the
+application’s console command in that environment.</p>
+<p>Each sample keeps its existing internal <code class="docutils literal notranslate"><span class="pre">*_worker</span></code> console command in the root
+project for the current launcher. The launcher needs a command that starts only
+the application, since invoking the public sample command would start the whole
+stack again. The child command receives <code class="docutils literal notranslate"><span class="pre">--config</span></code> and <code class="docutils literal notranslate"><span class="pre">--ready-file</span></code> through the
+existing subprocess interface. The CLI reference lists the public launcher.
+The child commands and their <code class="docutils literal notranslate"><span class="pre">__main__.py</span></code> wrappers can be removed when the
+launcher runs the application inline.</p>
 <p>Samples may add capability or eval sub-projects. Each sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code>
 project is a separate inference convenience launcher with no worker. It combines
 each service’s own YAML under <code class="docutils literal notranslate"><span class="pre">services/</span></code> with sample-owned GPU
@@ -536,8 +528,8 @@ requirements.</p>
 <span class="n">PROCESSES</span> <span class="o">=</span> <span class="p">[</span>
     <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span>    <span class="s2">"../../services/device-io-hub"</span><span class="p">,</span> <span class="s2">"device_io_hub"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/device_io_hub.yaml"</span><span class="p">),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"worker"</span><span class="p">,</span>               <span class="s2">"my_agent_worker"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/my_agent_worker.yaml"</span><span class="p">),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"."</span><span class="p">,</span>               <span class="s2">"my_agent_worker"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/my_agent.yaml"</span><span class="p">),</span>
     <span class="c1"># Optional shared components — add as needed:</span>
     <span class="c1"># Process("cloudxr", "../../services/cloudxr-runtime", "cloudxr_runtime",</span>
     <span class="c1">#         config="yaml/cloudxr_runtime.yaml"),</span>
@@ -615,7 +607,7 @@ had signaled readiness when cleanup began stay running.</p></li>
         <span class="n">Process</span><span class="p">(</span><span class="s2">"rag"</span><span class="p">,</span> <span class="s2">"../../services/rag-service"</span><span class="p">,</span> <span class="s2">"rag_service"</span><span class="p">,</span>
                 <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/rag_service.yaml"</span><span class="p">),</span>
     <span class="p">]),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"my_agent_worker"</span><span class="p">),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"."</span><span class="p">,</span> <span class="s2">"my_agent_worker"</span><span class="p">),</span>
 <span class="p">]</span>
 </pre></div>
 </div>

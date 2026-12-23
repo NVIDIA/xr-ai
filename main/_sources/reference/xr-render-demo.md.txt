@@ -38,7 +38,7 @@ shared model services.
 | video-memory | sample | `services/video-memory-service/` | `video_memory_service` | 8310 (recorded-video typed RPC) |
 | scene | sample | `agent-samples/xr-render-demo/scene/` | `xr_render_scene` | 8320 (typed RPC) |
 | openxr-service | sample | `services/openxr-service/` | `openxr_service` | 8330 (typed RPC) |
-| worker | sample | `agent-samples/xr-render-demo/worker/` | `xr_render_demo_worker` | — |
+| worker | sample | `agent-samples/xr-render-demo/` | `xr_render_demo_worker` | — |
 
 Before starting the stack, the orchestrator runs two setup steps:
 
@@ -52,7 +52,7 @@ Before starting the stack, the orchestrator runs two setup steps:
 
 ## Source map and extension points
 
-`main.py` is the orchestrator. `worker/xr_render_demo_worker/app.py` composes
+`main.py` is the orchestrator. `xr_render_demo/app.py` composes
 the SDK tools and `RenderAgent`; `agent.py` receives participant turns;
 `supervisor.py` owns the top-level tool loop; and `scene.py` owns snapshots,
 diffs, and move history. The `agents/` packages contain placement, appearance,
@@ -120,7 +120,7 @@ restart `xr_render_demo` to apply a change.
 | File | Owns |
 |---|---|
 | `yaml/cloudxr_runtime.yaml` | CloudXR install state, EULA acceptance, client profile, compositor GPU, and environment overrides |
-| `yaml/xr_render_demo_worker.yaml` | Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection |
+| `yaml/xr_render_demo.yaml` | Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
 | `yaml/device_io_hub.yaml` | LiveKit, web and token servers, networking, and video recording |
@@ -248,7 +248,7 @@ Recorded selection requires all of the following settings:
 - Set `recordings_dir` in `yaml/video_memory_service.yaml` to the hub's
   effective `video_recording.out_dir`. When `out_dir` is omitted, the hub uses
   `/dev/shm/xr-ai/recordings`.
-- Enable `video_history_enabled` in `yaml/xr_render_demo_worker.yaml`.
+- Enable `video_history_enabled` in `yaml/xr_render_demo.yaml`.
 
 Omitting `video_history_enabled` enables history. The checked-in worker YAML
 sets it to `false` because the sample hub disables recording. With history
@@ -414,7 +414,7 @@ in one place:
 ## Prompt structure
 
 Each agent has its own prompt file under
-`worker/xr_render_demo_worker/` (supervisor plus five subagents, six files total).
+`xr_render_demo/` (supervisor plus five subagents, six files total).
 The supervisor prompt carries only cross-cutting turn discipline; the
 routing rules and ownership boundaries live in each subagent's tool
 `DESCRIPTION` constant (`agents/<name>/agent.py`), the surface the
@@ -604,11 +604,11 @@ unavailable (e.g. in offline eval). Key log landmarks:
 
 | Event | Logger | Level |
 |---|---|---|
-| Turn received | `xr_render_demo_worker.supervisor` | DEBUG |
-| Subagent delegated | `xr_render_demo_worker.agents.*` | DEBUG |
-| Tool loop error | `xr_render_demo_worker.supervisor` | WARNING (ToolLoopError) |
-| Subagent tool loop error | `xr_render_demo_worker.agents.*` | WARNING (ToolLoopError) |
-| Turn failed | `xr_render_demo_worker.agent` | ERROR with traceback |
+| Turn received | `xr_render_demo.supervisor` | DEBUG |
+| Subagent delegated | `xr_render_demo.agents.*` | DEBUG |
+| Tool loop error | `xr_render_demo.supervisor` | WARNING (ToolLoopError) |
+| Subagent tool loop error | `xr_render_demo.agents.*` | WARNING (ToolLoopError) |
+| Turn failed | `xr_render_demo.agent` | ERROR with traceback |
 
 **Error policy.** Expected degradation paths (camera unavailable, scene
 not started) surface as subagent result strings and reach the user as a

@@ -569,8 +569,8 @@ an HTTP or agent framework.</p>
 <p>Install the <code class="docutils literal notranslate"><span class="pre">frames</span></code> extra for <code class="docutils literal notranslate"><span class="pre">CurrentFrameTool</span></code> and the <code class="docutils literal notranslate"><span class="pre">vision</span></code> extra for
 VLM query tools. The XR AI SDK packages are not published to PyPI. Declare the
 extras and their editable repository sources in the consuming project. This
-example assumes the project is an agent worker under
-<code class="docutils literal notranslate"><span class="pre">agent-samples/&lt;sample&gt;/worker/</span></code>; source paths are relative to that project’s
+example uses a sample project under
+<code class="docutils literal notranslate"><span class="pre">agent-samples/&lt;sample&gt;/</span></code>; source paths are relative to that project’s
 <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
 <span class="n">dependencies</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
@@ -580,13 +580,13 @@ example assumes the project is an agent worker under
 <span class="p">]</span>
 
 <span class="k">[tool.uv.sources]</span>
-<span class="n">xr-ai-hub-client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../../agent-sdk/xr-ai-hub"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
-<span class="n">xr-ai-models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../../agent-sdk/xr-ai-models"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
-<span class="n">xr-ai-tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../../agent-sdk/xr-ai-tools"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="n">xr-ai-hub-client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../agent-sdk/xr-ai-hub"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="n">xr-ai-models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../agent-sdk/xr-ai-models"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="n">xr-ai-tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../agent-sdk/xr-ai-tools"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
 </pre></div>
 </div>
 <p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> from the consuming project after updating its metadata. The
-checked-in <code class="docutils literal notranslate"><span class="pre">simple-vlm-example</span></code> worker contains the same source mapping.</p>
+checked-in <code class="docutils literal notranslate"><span class="pre">simple-vlm-example/pyproject.toml</span></code> contains the same source mapping.</p>
 <p>Selection and inference are separate contracts:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">CurrentFrameTool</span></code> selects a live frame.</p></li>

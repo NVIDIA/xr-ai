@@ -507,9 +507,9 @@ Derive all other names from it mechanically:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">simple_vlm_example</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Worker package</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;_worker/</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simple_vlm_example_worker/</span></code></p></td>
+<tr class="row-odd"><td><p>Application package</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">simple_vlm_example/</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Worker entry point</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;_worker</span></code></p></td>
@@ -523,13 +523,9 @@ Derive all other names from it mechanically:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;&lt;snake_name&gt;&quot;</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;simple_vlm_example&quot;</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>pyproject name (orch)</p></td>
+<tr class="row-odd"><td><p>Distribution name</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;&lt;kebab-name&gt;&quot;</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;simple-vlm-example&quot;</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>pyproject name (worker)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;&lt;kebab-name&gt;-worker&quot;</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;simple-vlm-example-worker&quot;</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -541,19 +537,17 @@ Derive all other names from it mechanically:</p>
 package resources in built wheels, and gives each worker an explicit module
 entry point.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>agent-samples/&lt;name&gt;/
-├── pyproject.toml                  ← orchestrator project
+├── pyproject.toml                  ← sample project
 ├── main.py                         ← orchestrator (declare PROCESSES, call run_stack)
 ├── yaml/                           ← all YAML configs for this sample
 │   ├── device_io_hub.yaml
 │   ├── &lt;command&gt;.yaml              ← one per launchable process
 │   ├── models.json                 ← adapter and endpoint specs; optional deployment metadata
 │   └── …
-└── worker/
-    ├── pyproject.toml              ← worker project
-    └── &lt;snake_name&gt;_worker/
-        ├── __init__.py             ← package marker
-        ├── __main__.py             ← entry point: parse arguments and run
-        └── …                       ← cohesive workflow, transport, and config modules
+└── &lt;snake_name&gt;/
+    ├── __init__.py                 ← package marker
+    ├── __main__.py                 ← child entry point
+    └── …                           ← cohesive workflow, transport, and config modules
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code> names the logical models the worker needs (<code class="docutils literal notranslate"><span class="pre">llm</span></code>,
@@ -617,8 +611,8 @@ between a sample endpoint change and a persistent model-server change. Exact
 field values and field-level guidance stay beside the checked-in YAML or JSON.
 Refer to <a class="reference internal" href="../reference/configuration.html"><span class="doc">Sample configuration reference</span></a> for the rendered reference.</p>
 </section>
-<section id="orchestrator-pyproject-toml">
-<h2>Orchestrator <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code><a class="headerlink" href="#orchestrator-pyproject-toml" title="Link to this heading">#</a></h2>
+<section id="sample-pyproject-toml">
+<h2>Sample <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code><a class="headerlink" href="#sample-pyproject-toml" title="Link to this heading">#</a></h2>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -632,52 +626,22 @@ version = "0.1.0"
 description = "&lt;One-line description of the sample experience&gt;"
 requires-python = "&gt;=3.11,&lt;3.15"
 dependencies = [
+    "xr-ai-hub-client",
     "xr-ai-launcher",
     "xr-ai-logging",
 ]
 
 [tool.uv.sources]
+xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
 xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
 xr-ai-logging  = { path = "../../utils/xr-ai-logging", editable = true }
 
 [project.scripts]
 &lt;snake_name&gt; = "main:run"
+&lt;snake_name&gt;_worker = "&lt;snake_name&gt;.__main__:run"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["main.py"]
-</pre></div>
-</div>
-</section>
-<section id="worker-pyproject-toml">
-<h2>Worker <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code><a class="headerlink" href="#worker-pyproject-toml" title="Link to this heading">#</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[project]
-name = "&lt;kebab-name&gt;-worker"
-version = "0.1.0"
-requires-python = "&gt;=3.11,&lt;3.15"
-dependencies = [
-    "xr-ai-hub-client",
-    "xr-ai-logging",
-    "xr-ai-models",
-    # add task-specific deps here: numpy, torch, etc.
-]
-
-[tool.uv.sources]
-xr-ai-hub-client  = { path = "../../../agent-sdk/xr-ai-hub", editable = true }
-xr-ai-logging = { path = "../../../utils/xr-ai-logging", editable = true }
-xr-ai-models = { path = "../../../agent-sdk/xr-ai-models", editable = true }
-
-[project.scripts]
-&lt;snake_name&gt;_worker = "&lt;snake_name&gt;_worker.__main__:run"
-
-[tool.hatch.build.targets.wheel]
-packages = ["&lt;snake_name&gt;_worker"]
+only-include = ["main.py", "&lt;snake_name&gt;"]
 </pre></div>
 </div>
 </section>
@@ -710,9 +674,9 @@ packages = ["&lt;snake_name&gt;_worker"]
     <span class="p">),</span>
     <span class="n">Process</span><span class="p">(</span>
         <span class="s2">"worker"</span><span class="p">,</span>
-        <span class="s2">"worker"</span><span class="p">,</span>
+        <span class="s2">"."</span><span class="p">,</span>
         <span class="s2">"&lt;snake_name&gt;_worker"</span><span class="p">,</span>
-        <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/&lt;snake_name&gt;_worker.yaml"</span><span class="p">,</span>
+        <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/&lt;snake_name&gt;.yaml"</span><span class="p">,</span>
     <span class="p">),</span>
 <span class="p">]</span>
 
@@ -727,14 +691,14 @@ packages = ["&lt;snake_name&gt;_worker"]
 </pre></div>
 </div>
 </section>
-<section id="raw-ipc-worker-snake-name-worker-main-py">
-<h2>Raw-IPC worker <code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;_worker/__main__.py</span></code><a class="headerlink" href="#raw-ipc-worker-snake-name-worker-main-py" title="Link to this heading">#</a></h2>
+<section id="raw-ipc-application-snake-name-main-py">
+<h2>Raw-IPC application <code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;/__main__.py</span></code><a class="headerlink" href="#raw-ipc-application-snake-name-main-py" title="Link to this heading">#</a></h2>
 <p>Use this template when the worker talks directly to <code class="docutils literal notranslate"><span class="pre">ProcessorEndpoint</span></code>. Native
 voice workers keep argument parsing in <code class="docutils literal notranslate"><span class="pre">__main__.py</span></code> and delegate composition
 to sibling <code class="docutils literal notranslate"><span class="pre">app.py</span></code> and <code class="docutils literal notranslate"><span class="pre">config.py</span></code> modules. For current voice-and-vision
 composition, refer to <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">conversation-example</span></a>;
 the following linked worker is the deprecated Simple VLM implementation. Refer to
-<a class="reference external" href="https://github.com/NVIDIA/xr-ai/tree/main/agent-samples/simple-vlm-example/worker/simple_vlm_example_worker/"><code class="docutils literal notranslate"><span class="pre">simple-vlm-example</span></code></a>
+<a class="reference external" href="https://github.com/NVIDIA/xr-ai/tree/main/agent-samples/simple-vlm-example/simple_vlm_example/"><code class="docutils literal notranslate"><span class="pre">simple-vlm-example</span></code></a>
 for that shape. Fill in the sections marked <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">←</span> <span class="pre">FILL</span> <span class="pre">IN</span></code>.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
@@ -905,10 +869,9 @@ if __name__ == "__main__":
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#naming-conventions">Naming conventions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#directory-layout">Directory layout</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sample-readme-and-configuration-guide">Sample README and configuration guide</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#orchestrator-pyproject-toml">Orchestrator <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#worker-pyproject-toml">Worker <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sample-pyproject-toml">Sample <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#orchestrator-main-py">Orchestrator <code class="docutils literal notranslate"><span class="pre">main.py</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#raw-ipc-worker-snake-name-worker-main-py">Raw-IPC worker <code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;_worker/__main__.py</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#raw-ipc-application-snake-name-main-py">Raw-IPC application <code class="docutils literal notranslate"><span class="pre">&lt;snake_name&gt;/__main__.py</span></code></a></li>
 </ul>
   </nav></div>
 

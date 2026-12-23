@@ -134,8 +134,8 @@ the browser demo and existing integrations.
 mkdir -p apps/my-app
 git archive HEAD agent-samples/conversation-example |
   tar -x --strip-components=2 -C apps/my-app
-mv apps/my-app/worker/conversation_example_worker apps/my-app/worker/my_app_worker
-mv apps/my-app/yaml/conversation_example_worker.yaml apps/my-app/yaml/my_app_worker.yaml
+mv apps/my-app/conversation_example apps/my-app/my_app
+mv apps/my-app/yaml/conversation_example.yaml apps/my-app/yaml/my_app.yaml
 ```
 
 Replace the sample names consistently:
@@ -170,10 +170,10 @@ Use this map to separate reusable scaffolding from the sample's capabilities:
 |---|---|---|
 | `main.py` and the root `pyproject.toml` | Keep the `run_stack` entry point, DeviceIOHub process, worker process, and launcher source entries. | Rename the project, command, logging namespace, worker command, and worker YAML path. Update `project.description` to describe the application. Add only application-owned service processes. |
 | `yaml/device_io_hub.yaml` | Keep the typed DeviceIOHub configuration shape. | Set the room, ports, web client, and network behavior. Refer to the [DeviceIOHub reference YAML](https://github.com/NVIDIA/xr-ai/blob/main/services/device-io-hub/device_io_hub.yaml) for coupled port and URL changes. |
-| `worker/pyproject.toml`, `__init__.py`, and `__main__.py` | Keep the named-package layout, console entry point, argument parsing, and delegation to `run_app()`. | Rename the distribution, package, and entry point. Remove dependencies only after their imports and features are gone. |
-| `worker/.../config.py` and `yaml/*_worker.yaml` | Keep typed loading and paths resolved relative to the YAML file. | Replace the prompt, frame, model, voice, and application-specific settings with the fields the application consumes. |
-| `worker/.../app.py` | Keep the `AgentRuntime`, `AgentRouter`, and `VoiceAgent` composition and lifecycle for the capabilities retained. | Adapt registered destinations, model roles, health probes, output topics, and context subscriptions together. Keep the router decision service while using routing. |
-| `worker/.../_visual_agents.py`, `_alert_agent.py`, `_alert_checks.py`, `_alert_compile.py`, `_note_taking.py`, and `prompts/` | Keep participant-scoped ownership and cancellation patterns. Refer to {doc}`/reference/conversation-example` for their boundaries. | Adapt or remove the current-view, alert, and note-taking destinations and their prompts, tools, and subscriptions. Do not leave removed destinations registered. |
+| `my_app/__init__.py` and `my_app/__main__.py` | Keep the named-package layout, console entry point, argument parsing, and delegation to `run_app()`. | Rename the distribution, package, and entry point. Remove dependencies only after their imports and features are gone. |
+| `my_app/config.py` and `yaml/my_app.yaml` | Keep typed loading and paths resolved relative to the YAML file. | Replace the prompt, frame, model, voice, and application-specific settings with the fields the application consumes. |
+| `my_app/app.py` | Keep the `AgentRuntime`, `AgentRouter`, and `VoiceAgent` composition and lifecycle for the capabilities retained. | Adapt registered destinations, model roles, health probes, output topics, and context subscriptions together. Keep the router decision service while using routing. |
+| `my_app/_visual_agents.py`, `_alert_agent.py`, `_alert_checks.py`, `_alert_compile.py`, `_note_taking.py`, and `prompts/` | Keep participant-scoped ownership and cancellation patterns. Refer to {doc}`/reference/conversation-example` for their boundaries. | Adapt or remove the current-view, alert, and note-taking destinations and their prompts, tools, and subscriptions. Do not leave removed destinations registered. |
 | `yaml/models.json` | Keep the adapter and endpoint separation. | Declare only the logical model roles, client adapters, and shared endpoints the application needs. Do not add model-server deployment or readiness settings. |
 | `yaml/voice_gate.yaml` | Keep it when the application uses voice. | Choose conversation controls or direct speech using {ref}`voice-conversation-controls`, and test the application's first spoken request. |
 | `README.md` | Keep a short configure and run path. | Describe the application, its owned and reused processes, settings, and exact start commands. |
@@ -200,11 +200,10 @@ live-frame selection from `xr_ai_tools.current_frame` and image inference from
 
 ## Resolve and run the application
 
-From `apps/my-app/`, resolve both projects before starting the stack:
+From `apps/my-app/`, resolve the application project before starting the stack:
 
 ```bash
 uv --config-file ../../uv.toml sync
-uv --config-file ../../uv.toml sync --project worker
 ```
 
 ### Local model services
@@ -280,12 +279,12 @@ services. This check imports the renamed package, reads the application YAML,
 and resolves packaged prompt files:
 
 ```bash
-uv --config-file uv.toml run --project apps/my-app/worker \
+uv --config-file uv.toml run --project apps/my-app \
   python - <<'PY'
 from pathlib import Path
-from my_app_worker.config import load_config
+from my_app.config import load_config
 
-load_config(Path("apps/my-app/yaml/my_app_worker.yaml"))
+load_config(Path("apps/my-app/yaml/my_app.yaml"))
 PY
 ```
 
@@ -314,7 +313,7 @@ Add the application's pytest settings to `apps/my-app/pyproject.toml`:
 ```toml
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-pythonpath = ["worker"]
+pythonpath = ["."]
 markers = [
   "gpu: requires local GPU, Docker, or NVENC",
   "integration: starts a real service process",

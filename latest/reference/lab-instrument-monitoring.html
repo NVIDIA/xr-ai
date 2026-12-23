@@ -698,7 +698,7 @@ temporary copy named in the logs.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/lab_instrument_monitoring_worker.yaml</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/lab_instrument_monitoring.yaml</span></code></p></td>
 <td><p>Monitor and snapshot cadence, lost-device threshold, image freshness, VAD, output directory, and event-viewer port and history</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/device_map.yaml</span></code></p></td>
@@ -973,8 +973,8 @@ notification as distinct stages.</p>
 <h3>Routing and visual evals<a class="headerlink" href="#routing-and-visual-evals" title="Link to this heading">#</a></h3>
 <p>Start the sample’s local model servers, then run these commands from
 <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>eval/eval.py
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>worker<span class="w"> </span>python<span class="w"> </span>eval/visual_eval.py
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>eval/eval.py
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>eval/visual_eval.py
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">eval/cases.yaml</span></code> checks the foreground model’s complete first action, exact

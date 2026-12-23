@@ -27,12 +27,11 @@ Derive all other names from it mechanically:
 | Sample directory | `agent-samples/<kebab-name>/` | `simple-vlm-example/` |
 | Orchestrator module | `main.py` | `main.py` |
 | Orchestrator entry point | `<snake_name>` | `simple_vlm_example` |
-| Worker package | `<snake_name>_worker/` | `simple_vlm_example_worker/` |
+| Application package | `<snake_name>/` | `simple_vlm_example/` |
 | Worker entry point | `<snake_name>_worker` | `simple_vlm_example_worker` |
 | Agent class | `<CamelName>Agent` | `SimpleVlmAgent` |
 | Logger name | `"<snake_name>"` | `"simple_vlm_example"` |
-| pyproject name (orch) | `"<kebab-name>"` | `"simple-vlm-example"` |
-| pyproject name (worker) | `"<kebab-name>-worker"` | `"simple-vlm-example-worker"` |
+| Distribution name | `"<kebab-name>"` | `"simple-vlm-example"` |
 
 ## Directory layout
 
@@ -42,19 +41,17 @@ entry point.
 
 ```
 agent-samples/<name>/
-├── pyproject.toml                  ← orchestrator project
+├── pyproject.toml                  ← sample project
 ├── main.py                         ← orchestrator (declare PROCESSES, call run_stack)
 ├── yaml/                           ← all YAML configs for this sample
 │   ├── device_io_hub.yaml
 │   ├── <command>.yaml              ← one per launchable process
 │   ├── models.json                 ← adapter and endpoint specs; optional deployment metadata
 │   └── …
-└── worker/
-    ├── pyproject.toml              ← worker project
-    └── <snake_name>_worker/
-        ├── __init__.py             ← package marker
-        ├── __main__.py             ← entry point: parse arguments and run
-        └── …                       ← cohesive workflow, transport, and config modules
+└── <snake_name>/
+    ├── __init__.py                 ← package marker
+    ├── __main__.py                 ← child entry point
+    └── …                           ← cohesive workflow, transport, and config modules
 ```
 
 `yaml/models.json` names the logical models the worker needs (`llm`,
@@ -105,7 +102,7 @@ between a sample endpoint change and a persistent model-server change. Exact
 field values and field-level guidance stay beside the checked-in YAML or JSON.
 Refer to {doc}`/reference/configuration` for the rendered reference.
 
-## Orchestrator `pyproject.toml`
+## Sample `pyproject.toml`
 
 ```text
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -121,52 +118,22 @@ version = "0.1.0"
 description = "<One-line description of the sample experience>"
 requires-python = ">=3.11,<3.15"
 dependencies = [
+    "xr-ai-hub-client",
     "xr-ai-launcher",
     "xr-ai-logging",
 ]
 
 [tool.uv.sources]
+xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
 xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
 xr-ai-logging  = { path = "../../utils/xr-ai-logging", editable = true }
 
 [project.scripts]
 <snake_name> = "main:run"
+<snake_name>_worker = "<snake_name>.__main__:run"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["main.py"]
-```
-
-## Worker `pyproject.toml`
-
-```text
-# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[project]
-name = "<kebab-name>-worker"
-version = "0.1.0"
-requires-python = ">=3.11,<3.15"
-dependencies = [
-    "xr-ai-hub-client",
-    "xr-ai-logging",
-    "xr-ai-models",
-    # add task-specific deps here: numpy, torch, etc.
-]
-
-[tool.uv.sources]
-xr-ai-hub-client  = { path = "../../../agent-sdk/xr-ai-hub", editable = true }
-xr-ai-logging = { path = "../../../utils/xr-ai-logging", editable = true }
-xr-ai-models = { path = "../../../agent-sdk/xr-ai-models", editable = true }
-
-[project.scripts]
-<snake_name>_worker = "<snake_name>_worker.__main__:run"
-
-[tool.hatch.build.targets.wheel]
-packages = ["<snake_name>_worker"]
+only-include = ["main.py", "<snake_name>"]
 ```
 
 ## Orchestrator `main.py`
@@ -200,9 +167,9 @@ PROCESSES = [
     ),
     Process(
         "worker",
-        "worker",
+        ".",
         "<snake_name>_worker",
-        config="yaml/<snake_name>_worker.yaml",
+        config="yaml/<snake_name>.yaml",
     ),
 ]
 
@@ -216,14 +183,14 @@ if __name__ == "__main__":
     run()
 ```
 
-## Raw-IPC worker `<snake_name>_worker/__main__.py`
+## Raw-IPC application `<snake_name>/__main__.py`
 
 Use this template when the worker talks directly to `ProcessorEndpoint`. Native
 voice workers keep argument parsing in `__main__.py` and delegate composition
 to sibling `app.py` and `config.py` modules. For current voice-and-vision
 composition, refer to {doc}`conversation-example </reference/conversation-example>`;
 the following linked worker is the deprecated Simple VLM implementation. Refer to
-[`simple-vlm-example`](https://github.com/NVIDIA/xr-ai/tree/main/agent-samples/simple-vlm-example/worker/simple_vlm_example_worker/)
+[`simple-vlm-example`](https://github.com/NVIDIA/xr-ai/tree/main/agent-samples/simple-vlm-example/simple_vlm_example/)
 for that shape. Fill in the sections marked `# ← FILL IN`.
 
 ```text
