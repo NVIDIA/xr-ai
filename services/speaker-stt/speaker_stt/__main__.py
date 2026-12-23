@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import errno
 import hashlib
@@ -19,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-import yaml
+from _xr_ai_service_config import cli_parser, load_overlay, require_strings
 from anyio import CancelScope
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
@@ -375,16 +374,19 @@ async def _serve(cfg: dict, ready_file: Path | None) -> None:
 
 
 def _run() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).parent.parent / "speaker_stt.yaml")
-    parser.add_argument("--ready-file", type=Path)
-    parser.add_argument("--_serve", action="store_true", help=argparse.SUPPRESS)
+    parser = cli_parser(__doc__, managed=True)
     args = parser.parse_args()
-    cfg = yaml.safe_load(args.config.read_text())
-    if not isinstance(cfg, dict):
-        raise ValueError("speaker STT config must be a mapping")
-    cache = Path(cfg.get("model_cache", "../../models"))
-    cfg["model_cache"] = str((args.config.parent / cache).resolve())
+    try:
+        cfg, directory = load_overlay(__package__, args.config)
+        require_strings(cfg, "asr_model", "diar_model", "device", "model_cache")
+        _base_url(cfg)
+        _validate_capacity(cfg["max_sessions"])
+        from ._inference import _validate_precision
+
+        _validate_precision(cfg["precision"])
+        cfg["model_cache"] = str((directory / cfg["model_cache"]).resolve())
+    except ValueError as exc:
+        parser.error(str(exc))
     if "cuda_visible_devices" in cfg:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(cfg["cuda_visible_devices"])
     setup_logging("speaker-stt")
@@ -395,7 +397,9 @@ def _run() -> None:
         except RuntimeError as exc:
             raise SystemExit(f"[speaker_stt] {exc}") from exc
         port = _validate_port(cfg.get("port", _DEFAULT_PORT))
-        cmd = [sys.executable, "-m", "speaker_stt", "--_serve", "--config", str(args.config)]
+        cmd = [sys.executable, "-m", "speaker_stt", "--_serve"]
+        if args.config is not None:
+            cmd += ["--config", str(args.config)]
         if args.ready_file is not None:
             cmd += ["--ready-file", str(args.ready_file)]
         child_env = os.environ | {

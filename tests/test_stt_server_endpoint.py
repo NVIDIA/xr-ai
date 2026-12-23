@@ -72,7 +72,7 @@ def test_default_startup_timeout_allows_cold_download():
 
 
 def test_shipped_stt_config_exposes_startup_timeout():
-    config = yaml.safe_load((_REPO_ROOT / "services/stt-server/stt_server.yaml").read_text())
+    config = yaml.safe_load((_REPO_ROOT / "services/stt-server/stt_server/default.yaml").read_text())
     assert config["startup_timeout_s"] == stt_main._DEFAULT_STARTUP_TIMEOUT_S
 
 

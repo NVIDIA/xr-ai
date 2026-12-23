@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # TTS server configuration — nvidia/magpie_tts_multilingual_357m.
-# Auto-discovered by xr-ai-launcher and passed as --config to tts_server.
 # OpenAI-compatible API at http://localhost:8104/v1
 
 # NeMo TTS model name.
@@ -14,17 +13,19 @@ model: nvidia/magpie_tts_multilingual_357m
 # validated against the NeMo version in pyproject.toml.  The 2025-07 HEAD added
 # a pt-BR tokenizer that requires newer NeMo API (locale_specific_punct kwarg).
 # Remove this pin after upgrading nemo_toolkit to a version that supports the
-# new model config.
+# new model config. A different model requires its own compatible revision.
 model_revision: "34d7e40da85cabc97f92198889b65cea27bc7fd1"
 
 # Inference device: "cuda", "cpu", or "auto" (CUDA if available, else CPU).
 device: auto
 
+# HTTP port (1–65535).
 port: 8104
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
 host: "0.0.0.0"
 
-# NeMo FastPitch/VITS native output sample rate.
+# Native model output sample rate in Hz.
 sample_rate: 22050
 
-# NeMo + HuggingFace weight cache — resolved relative to this YAML file.
-model_cache: ../../models
+# NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+model_cache: ../../../models

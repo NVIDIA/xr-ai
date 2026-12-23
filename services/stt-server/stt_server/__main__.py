@@ -19,10 +19,10 @@ Config keys
     port:              int    HTTP port (default: 8103)
     host:              str    Bind address (default: "0.0.0.0")
     startup_timeout_s: float  Seconds allowed for a cold start (default: 600)
-    model_cache:       str    NeMo + HF weight cache.  Resolved relative to this YAML.
-                              Default: ../../models
+    model_cache:       str    Model weight cache. An explicit relative path is resolved
+                              from the supplied YAML. Inherited defaults use the checkout
+                              models/ directory or ~/.cache/xr-ai/models in a wheel.
 """
-import argparse
 import asyncio
 import math
 import os
@@ -48,7 +48,7 @@ warnings.filterwarnings(
     "ignore", message="Couldn't find ffmpeg or avconv", category=RuntimeWarning,
 )
 
-import yaml
+from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
 from loguru import logger
 from xr_ai_logging import setup_logging
 
@@ -446,21 +446,18 @@ def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    parser = cli_parser(__doc__, managed=True)
+    ns = parser.parse_args()
+    try:
+        cfg, yaml_dir = load_overlay(__package__, ns.config)
+        port = parse_port(cfg["port"])
+        require_strings(cfg, "model", "host", "model_cache")
+        if cfg["device"] not in ("auto", "cpu", "cuda"):
+            raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
+        startup_timeout_s = _parse_startup_timeout(cfg["startup_timeout_s"])
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
     setup_logging("stt")
-
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    p.add_argument("--_serve",     action="store_true",
-                   help=argparse.SUPPRESS)  # internal: actual server mode
-    ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
-        yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
     if ns._serve:
         # Persistent server subprocess — loads model and serves until killed.
@@ -468,13 +465,6 @@ def run() -> None:
         return
 
     # ── wrapper mode ──────────────────────────────────────────────────────────
-    port = int(cfg.get("port", _DEFAULT_PORT))
-    try:
-        startup_timeout_s = _parse_startup_timeout(
-            cfg.get("startup_timeout_s", _DEFAULT_STARTUP_TIMEOUT_S)
-        )
-    except ValueError as exc:
-        raise SystemExit(f"[stt_server] {exc}") from exc
     health_url = f"http://127.0.0.1:{port}/health"
 
     # Reuse an already-running server (survived a previous stack shutdown).

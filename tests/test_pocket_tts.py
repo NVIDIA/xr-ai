@@ -33,7 +33,7 @@ from _helpers_subprocess import pick_free_port
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _PROJECT = _REPO_ROOT / "services" / "pocket-tts"
-_REFERENCE_CONFIG = _PROJECT / "pocket_tts_server.yaml"
+_REFERENCE_CONFIG = _PROJECT / "pocket_tts_server" / "default.yaml"
 _DEFAULT_PORT = 8105
 
 
@@ -108,7 +108,7 @@ def _write_fake_pocket_config(package: Path) -> None:
 
 def _load_main_module():
     spec = importlib.util.spec_from_file_location(
-        "pocket_tts_server_main",
+        "pocket_tts_server.__main__",
         _PROJECT / "pocket_tts_server" / "__main__.py",
     )
     assert spec and spec.loader

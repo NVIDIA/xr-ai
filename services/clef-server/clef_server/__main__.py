@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import json
 import logging
@@ -16,6 +15,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 import uvicorn
+from _xr_ai_service_config import cli_parser
 from loguru import logger
 from xr_ai_launcher import has_ownership_marker, pid_on_port_checked
 from xr_ai_logging import setup_logging
@@ -27,12 +27,13 @@ _MARKER = "XR_AI_VLLM"
 
 
 def run() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--ready-file", type=Path)
+    parser = cli_parser(__doc__)
     args = parser.parse_args()
     try:
         config = load_config(args.config)
+    except ValueError as exc:
+        parser.error(str(exc))
+    try:
         markers = {f"{_MARKER}_MANAGED": "1", f"{_MARKER}_PORT": str(config.port)}
         if any(os.environ.get(key) != value for key, value in markers.items()):
             # /proc/<pid>/environ records the exec-time environment. Re-exec so

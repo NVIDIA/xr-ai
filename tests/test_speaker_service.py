@@ -565,7 +565,8 @@ def test_persistent_reuse_returns_before_exec_or_clearing_launcher_flag(tmp_path
     monkeypatch.setattr(service, "setup_logging", lambda *_args: None)
     monkeypatch.setattr(service, "pid_on_port_checked", lambda _port: (123, True, True))
     monkeypatch.setattr(service, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(service, "_status", AsyncMock(return_value=service._identity(cfg)))
+    effective = {**cfg, "device": "cuda", "precision": "bf16", "max_sessions": 16}
+    monkeypatch.setattr(service, "_status", AsyncMock(return_value=service._identity(effective)))
     watcher = AsyncMock()
     monkeypatch.setattr(service, "_watch_reused", watcher)
     monkeypatch.setattr(service.os, "execvpe", lambda *_args: pytest.fail("reused service was exec'd"))
