@@ -997,7 +997,7 @@ cannot cancel its own response.
 to the worker YAML. `artifacts_dir` resolves relative to the selected capture
 YAML, even when it is in another directory. Model and voice configuration remain
 beside the worker YAML. Absolute configuration and output paths are also supported.
-The worker loads shared settings into `WorkerConfig` and capture-specific settings
+The application loads shared settings into `AppConfig` and capture-specific settings
 into `CaptureConfig` under `capture/config.py`; `app.py` supplies each to its
 owning component. Guide mode selects its YAML through `guide_config` and loads
 `GuideConfig` from `guide/config.py`. The required positional `GUIDE_PATH` selects

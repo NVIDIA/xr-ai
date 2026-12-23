@@ -20,7 +20,9 @@ sample's separate `model-servers/` convenience launcher.
 
 The sample's root `pyproject.toml` declares the dependencies for both
 `main.py` and the application package beside it. The launcher starts the
-application as a child process in the same uv environment.
+application as a child process in the same uv environment. Keep
+`uv` on `PATH` when launching a sample so the launcher can resolve the
+application's console command in that environment.
 
 Each sample keeps its existing internal `*_worker` console command in the root
 project for the current launcher. The launcher needs a command that starts only
