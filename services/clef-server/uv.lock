@@ -68,7 +68,6 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "pillow" },
     { name = "pydantic" },
-    { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch" },
     { name = "torchvision" },
@@ -76,6 +75,7 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"] },
     { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
 ]
 
 [package.metadata]
@@ -87,7 +87,6 @@ requires-dist = [
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "safetensors", specifier = ">=0.4.5" },
     { name = "torch", specifier = ">=2.11.0" },
     { name = "torchvision", specifier = ">=0.28.0" },
@@ -95,6 +94,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
     { name = "xr-ai-launcher", editable = "../../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../../utils/xr-ai-service-config" },
 ]
 
 [[package]]
@@ -1816,3 +1816,14 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "loguru", specifier = ">=0.7" }]
+
+[[package]]
+name = "xr-ai-service-config"
+version = "0.1.0"
+source = { editable = "../../utils/xr-ai-service-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]

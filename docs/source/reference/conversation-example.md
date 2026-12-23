@@ -264,3 +264,195 @@ nonzero when fewer than 80% of turns pass. Run it from the repository root when
 the configured Clef router is available:
 
 ```bash
+uv run --locked --project agent-samples/conversation-example \
+  python agent-samples/conversation-example/eval/run_decision_eval.py \
+  --output /tmp/conversation-example-decision-eval.jsonl
+```
+
+`--output` writes one JSON record per turn with its checks and every decision
+choice. Answer quality, alert compilation, and the alert frame checks are not
+scored: alert compilation returns a fixed watch, and alert jobs never receive a
+frame.
+
+The alert compiler has a separate replay tool that calls the configured Omni
+endpoint without creating watches or acquiring camera frames. Run it from the
+repository root with the model endpoint available and other inference idle:
+
+```bash
+uv run --locked --project agent-samples/conversation-example \
+  python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
+  --output /tmp/alert-compile-eval.jsonl
+```
+
+To compare reasoning budgets with the prompt, input, seed, and total-output
+allowance held fixed, run paired trials:
+
+```bash
+uv run --locked --project agent-samples/conversation-example \
+  python agent-samples/conversation-example/eval/run_alert_compile_eval.py \
+  --case banana_presence_after_raise_refusal --repeat 10 --seed 100 \
+  --thinking-budgets 256 1024 --max-tokens 1280 \
+  --output /tmp/alert-compile-budget-eval.jsonl
+```
+
+Each repeat advances the seed and alternates budget order. Output files must not
+already exist. JSONL records include the effective request, actual condition,
+expected condition, grading notes, finish reason, token usage, and compilation
+latency. `status_matches` checks only the status, not trigger correctness; every
+`ready` response requires semantic review against `expected_condition` and
+`notes`. A condition requiring an object to be raised is incorrect for a request
+to detect its presence. Timeouts and malformed outputs are recorded separately.
+The banana fixture is a synthetic reproduction of the failure pattern, not the
+original recorded conversation used in earlier measurements. CPU tests validate
+request handling and replay records; they do not establish model accuracy.
+
+To inspect acknowledgment wording against the configured conversation LLM, run
+from the repository root:
+
+```bash
+uv run --locked --project tests python \
+  tests/eval_routing_acknowledgments.py --output /tmp/acknowledgments.jsonl
+```
+
+The eval records the raw acknowledgment, format acceptance, spoken text after
+fallback, and a review criterion for each request. Review naturalness, relevance,
+and unsupported claims manually; format acceptance is not a quality score. It
+does not measure routing, audio playback, or end-to-end latency.
+
+Router uncertainty still probes the highest-probability currently eligible
+destination through its normal admission step. It produces router clarification
+only when no usable eligible probability remains; a selected destination can
+still ask its own clarification question during admission. A default
+destination that already declined the same request is excluded from fallback.
+
+## Readiness
+
+Before announcing readiness, VoiceAgent retries health probes for the configured
+LLM, Clef router, and VLM. These probes do not generate an answer or warm up the
+multimodal inference path. Because `yaml/voice_gate.yaml` sets
+`speaker.backend: required`, VoiceAgent also waits for the speaker STT service
+before announcing readiness. The sample uses no batch STT client, and TTS
+health does not gate startup; start the sample's local model-server stack
+before the sample so speech requests can succeed.
+
+## Configuration
+
+Run and edit the sample from `agent-samples/conversation-example/`. The
+orchestrator always passes `yaml/device_io_hub.yaml` to DeviceIOHub and
+`yaml/conversation_example.yaml` to the worker. The worker resolves its
+models and voice-gate files relative to the worker YAML, so the checked-in
+layout works without command-line configuration arguments.
+
+| File | Owns |
+|---|---|
+| `yaml/conversation_example.yaml` | Frame freshness and wait limits, VAD, idle timeout, conversation context and routing history byte budgets, route-aware acknowledgment delay, alert check and confirm intervals, and prompt overrides |
+| `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
+| `yaml/models.json` | LLM/VLM/STT/TTS/Clef adapters, endpoints, and conversation generation defaults |
+| `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
+| `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
+| `conversation_example/prompts/system.txt` | Default VLM instruction |
+
+Edit the owning file, preserve the field's YAML type, and restart
+`conversation_example`; configuration is loaded only at process startup. For
+example, lower `silero_threshold` in the worker YAML if quieter speech is being
+missed, or change `conversation.start_phrase` and `conversation.stop_phrase`
+in the voice-gate YAML. Set `conversation.require_wake_phrase: true` to require
+its configured `magic_phrases` during an active conversation. Set `mode: hybrid`
+to also accept wake-addressed one-off questions while closed, or `mode: wake_only`
+to use wake-addressed turns without a persistent conversation. Refer to
+{ref}`voice-conversation-controls`. Relative paths in the worker YAML are resolved from `yaml/`, not
+from the shell's current directory.
+
+The `acknowledgment_delay_secs` setting enables route-aware intention
+acknowledgments when set to a positive number; the sample YAML sets it to 1.0,
+and it is disabled when omitted.
+The delay is measured from accepted destination execution until its first
+nonblank answer text is ready for emission, excluding routing, admission, and
+any acknowledgment-output serialization. Confident predictions of a slower
+answer can trigger an acknowledgment earlier; uncertain predictions use the
+configured delay as a fallback. Acknowledgments are best-effort and do not
+guarantee that downstream audio has not already been queued or played. The
+sample uses a separate typed client for acknowledgments, with reasoning disabled
+and a 64-token output limit; the conversation model settings are unchanged.
+Acknowledgment text is restricted to a short “Let me think through …” goal
+restatement. Nonconforming generated text is dropped without retrying.
+
+`routing_history_budget_bytes` (default 8,000) limits the completed history the
+router sends with each routing decision. Clef accepts at most 4,096 tokens per
+request, and the routing prompt and the four destination descriptions use about
+800 of them, so the default leaves room for history that tokenizes less
+efficiently than English. Raise it only together with the Clef service's
+`max_length`.
+
+Changing an entry in `models.json` changes only the client adapter or endpoint
+that this sample uses. It does not reconfigure or restart the shared server.
+For a checkpoint, port, GPU, or model-runtime change, refer to
+{doc}`/guides/customizing-model-servers`, update the sample model stack, stop that
+persistent stack, and start it again before restarting this sample.
+
+Refer to the generated {doc}`configuration <configuration>` reference for exact
+fields, checked-in values, and adjacent YAML comments.
+
+After connecting, say `Start talking to me`, then ask questions
+without a wake phrase. Say `Stop talking to me` to finish. These
+controls work with the sample's configured speaker-ASR service. To switch to
+native NIM speech, update both the model profile and the voice-gate backend as
+described in {doc}`/guides/deploying-with-nim`. Refer to
+{ref}`voice-conversation-controls` for paused phrases and the legacy wake mode.
+
+## Opt-in session capture
+
+Capture is disabled by default. Run `uv run --locked conversation_example --session-recording` to
+start `device_io_capture` immediately after DeviceIOHub and record normalized
+hub media without joining the LiveKit room. Each participant connection then
+creates a bundle under
+`~/.local/share/xr-ai/captures/conversation-example/` containing a canonical raw
+bundle plus one derived captioned NVENC H.264 video in a fast-start `.mp4` with
+timestamp-aligned 48 kHz stereo AAC-LC device/agent audio, retained source H.264 and WAV tracks, exact raw audio
+chunks, frame/audio timestamp indexes, a dedicated transcript, optional
+frame-linked observations, inbound and outbound data, and a manifest. Text
+returned on `vlm.response` appears in the scrolling data panel; final STT and
+text sent to TTS use the larger primary caption. This sample explicitly selects
+the `demo` profile, which invokes the separate capture renderer after the raw
+participant-lifetime bundle closes.
+
+Encoding and file writes run in the separate capture process behind bounded
+queues. If recording falls behind, it drops pending capture frames rather than
+backpressuring the hub or worker. MP4 finalization requires `ffmpeg` on `PATH`.
+Omit `--session-recording` when a deployment must not retain device media.
+
+Wake phrases match at the start of a final transcript or after sentence-final
+`.`, `?`, or `!` punctuation followed by whitespace or a closing quote. Text
+before that boundary and the phrase itself are discarded before dispatch.
+
+## Relay output
+
+The worker writes `relay-events.jsonl` beside `worker.log` in the per-run log
+directory printed at startup. It records runtime publications, receiving-agent
+callbacks, the complete `conversation-example.turn` lifetime, and nested vision and model
+calls. Per-token model marks, incremental voice fragments, and empty stream
+terminators are omitted. Voice and STT each emit one semantic scope for a
+completed operation. TTS emits one ``voice.tts`` scope for each sentence sent
+to synthesis. Raw audio is represented only by size, duration, and sample rate.
+
+Image locations appear as `<redacted:image>`. Prompts, questions, responses,
+participant identities, and correlation metadata remain visible and may be
+sensitive. Inspect a running sample with:
+
+```bash
+tail -F /tmp/log_conversation-example_*/relay-events.jsonl
+```
+
+Model HTTP diagnostics are also enabled at DEBUG. `worker.log` records the
+redacted request payload, provider response, and each raw streaming event,
+including reasoning fields when the endpoint returns them. The per-run file
+sink captures DEBUG by default; set `XR_AI_VERBOSE=1` before launch to show
+these records in the terminal as well:
+
+```bash
+rg 'llm\.trace' /tmp/log_conversation-example_*/worker.log
+```
+
+The model trace redacts credentials and inline media, but text prompts,
+questions, reasoning, and generated responses remain visible in the worker
+log. Treat that file as sensitive diagnostic output.

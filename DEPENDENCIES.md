@@ -48,11 +48,11 @@ or stale project locks. Commit affected locks with dependency declaration change
 The canonical [dependency workflow](docs/source/guides/contributing-and-conventions.md#dependency-qualification)
 describes targeted upgrades, fresh resolution, and validation. Universal locks
 retain each project's Python/platform range; they do not guarantee GPU, driver,
-or model compatibility without runtime qualification. Build-system requirements
-such as `hatchling` are not part of a uv runtime lock.
+or model compatibility without runtime qualification. Build-system requirements are separate from a uv runtime lock. Repository
+projects pin their Hatchling backend in `[build-system]`.
 
-The root `uv.toml` retains the package-index cutoff and exceptions for the existing
-qualification snapshot. It is an explicit input to inventory refresh tooling,
+`dependency-manifest/qualification.toml` retains the package-index cutoff and
+exceptions for the historical qualification snapshot. It is an explicit input to inventory refresh tooling,
 not a configuration that sample launches need to inherit. `dependency-manifest/`
 contains the aggregate Python dependency inventory at that qualification point.
 It excludes the projects listed in the generator's `EXCLUDED_PROJECTS`, including
@@ -77,8 +77,8 @@ the `dependency-manifest` workflow repeats each step and fails on drift:
   their published transitive metadata; the workflow regenerates it from
   nothing and fails on any difference, which is what catches a floating version.
 - `dependency-manifest/web-xr-build/package-lock.json`: run
-  `.github/scripts/refresh_web_lock.sh`; it resolves at the `uv.toml` cutoff
-  with a pinned npm. This is a point-in-time snapshot: `build.sh` in the real
+  `.github/scripts/refresh_web_lock.sh`; it uses the historical qualification cutoff
+  and a pinned npm. This is a point-in-time snapshot: `build.sh` in the real
   sample resolves unbounded and may install newer versions. An exact transitive
   pin published after the cutoff fails the resolve rather than floating.
 
@@ -97,7 +97,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
   - `pydantic>=2.14.4`
@@ -112,7 +112,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pyzmq>=27.0`
   - `msgpack>=1.0`
@@ -123,7 +123,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pydantic>=2.14.4`
 - Optional dependency groups: none
@@ -133,7 +133,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `httpx>=0.27`
@@ -150,7 +150,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
   - `xr-ai-models` → [`xr-ai-models`](agent-sdk/xr-ai-models/) (local, editable)
@@ -164,7 +164,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
   - `pydantic>=2.14.4`
@@ -176,7 +176,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `nemo-relay>=0.10.0,<0.11`
   - `pydantic>=2.14.4`
@@ -208,7 +208,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `multidict>=6.9.1`
   - `nemo-relay>=0.10.0,<0.11`
@@ -232,7 +232,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pydantic>=2.14.4`
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
@@ -245,7 +245,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies: none
 - Optional dependency groups: none
 - Commands: none
@@ -254,7 +254,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-gpu` → [`xr-ai-gpu`](utils/xr-ai-gpu/) (local, editable)
 - Optional dependency groups: none
@@ -264,7 +264,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `loguru>=0.7`
 - Optional dependency groups: none
@@ -274,7 +274,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pyyaml>=6.0`
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
@@ -287,7 +287,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pyyaml>=6.0`
 - Optional dependency groups: none
@@ -297,7 +297,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `numpy>=1.24`
   - `silero-vad>=5.1`
@@ -310,7 +310,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
 - Optional dependency groups: none
@@ -320,7 +320,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `numpy>=1.24`
   - `pyyaml>=6.0`
@@ -333,7 +333,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
@@ -358,7 +358,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11.4,<3.14`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pyyaml`
   - `websockets>=14.0`
@@ -373,7 +373,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
@@ -403,7 +403,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `dnspython>=2.9.2`
   - `opentelemetry-api>=1.45.2`
@@ -431,7 +431,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.14`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
@@ -459,7 +459,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `dnspython>=2.9.2`
   - `opentelemetry-api>=1.45.2`
@@ -487,7 +487,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `dnspython>=2.9.2`
   - `opentelemetry-api>=1.45.2`
@@ -515,7 +515,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.14`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pydantic>=2.14.4`
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
@@ -531,7 +531,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
@@ -555,7 +555,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pydantic>=2.14.4`
   - `numpy>=1.24`
@@ -571,7 +571,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.12,<3.14`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
@@ -599,7 +599,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
@@ -626,7 +626,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `pydantic>=2.14.4`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -643,7 +643,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `dnspython>=2.9.2`
   - `opentelemetry-api>=1.45.2`
@@ -673,7 +673,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -698,7 +698,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -709,7 +709,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -735,7 +735,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -746,7 +746,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -770,7 +770,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -781,7 +781,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -804,7 +804,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -815,7 +815,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -841,7 +841,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -852,7 +852,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -876,7 +876,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-render-demo` → [`xr-render-demo`](agent-samples/xr-render-demo/) (local, editable)
   - `xr-render-scene` → [`xr-render-scene`](agent-samples/xr-render-demo/scene/) (local, editable)
@@ -899,7 +899,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
 - Optional dependency groups: none
@@ -910,7 +910,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -928,7 +928,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 - Python: `>=3.11,<3.15`
 - Build dependencies:
-  - `hatchling`
+  - `hatchling==1.32.4`
 - Runtime dependencies:
   - `xr-ai-agent-runtime` → [`xr-ai-agent-runtime`](agent-sdk/xr-ai-runtime/) (local, editable)
   - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
@@ -1091,7 +1091,7 @@ Keep non-obvious fan-out in the same change:
 | CloudXR configuration or native-profile helpers | xr-render configuration and orchestrator, [Adding CloudXR](docs/source/guides/adding-cloudxr.md), and [xr-render reference](docs/source/reference/xr-render-demo.md) |
 | Scene-service configuration | Scene YAML, xr-render orchestrator, and [xr-render reference](docs/source/reference/xr-render-demo.md) |
 | Any `pyproject.toml` dependency or project metadata | Regenerate this map and commit each affected project's `uv.lock` |
-| `uv.toml` dependency cutoff | Regenerate `dependency-manifest/` with `.github/scripts/generate_dependency_manifest.py`, refresh the Android and web-xr locks, audit and update third-party notices and license texts, and run the notice guard per Dependency qualification |
+| `dependency-manifest/qualification.toml` dependency cutoff | Regenerate `dependency-manifest/` with `.github/scripts/generate_dependency_manifest.py`, refresh the Android and web-xr locks, audit and update third-party notices and license texts, and run the notice guard per Dependency qualification |
 | New sample or reusable service | Root and local READMEs and the relevant Sphinx guide |
 | `xr-ai-models` protocol, profile schema, or preset | Generated API reference, preset registry, sample profiles, and architecture rules |
 

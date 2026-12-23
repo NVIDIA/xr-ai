@@ -561,3 +561,22 @@ Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
+uv run --locked python eval/eval.py
+```
+
+The command prints `PASS` or `MISS` for each case. It exits nonzero when the
+overall pass rate drops below 80 percent.
+
+When debugging, inspect the workflow, background, foreground, and Relay JSONL
+files as separate stages. This shows whether the problem came from evidence,
+tool selection, state policy, event delivery, or presentation.
+
+<a id="what-should-become-shared"></a>
+
+## What belongs in shared code
+
+Reuse public SDK blocks directly when they already express the contract:
+`VoiceAgent`, `AgentRuntime`, `run_tool_loop`, `CurrentFrameTool`,
+`ImageQueryTool`, `RAGTools`, and typed topics. Keep the workflow schema,
+evidence rules, background-fact policy, and user-facing notices sample-local
+until another concrete application requires the same contract.

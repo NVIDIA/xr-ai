@@ -203,3 +203,153 @@ live-frame selection from `xr_ai_tools.current_frame` and image inference from
 From `apps/my-app/`, resolve the application project before starting the stack:
 
 ```bash
+uv lock
+uv sync --locked
+```
+
+### Local model services
+
+The model launcher requires `HF_TOKEN`. Configure it through one of the
+sources in {doc}`/getting_started/credentials` before starting the application.
+The copied application reuses speaker ASR, LLM, VLM, TTS, and the Clef decision
+service. Start those shared services first and wait for the launcher to report
+that all processes are ready:
+
+```bash
+uv run --locked \
+  --project ../../agent-samples/conversation-example/model-servers conversation_example_model_servers
+```
+
+### Hosted endpoints
+
+Follow {doc}`/guides/deploying-with-nim` to configure and validate the STT, LLM,
+VLM, and TTS roles in the application's `yaml/models.json`. Retain the `router`
+role and start Clef separately or use a compatible decision endpoint as that
+guide describes. Keep a copy of the local profile before replacing its entries.
+Apply the guide's voice-gate settings for hosted speech to disable the copied
+local speaker backend. Start the application after endpoint validation.
+
+### Start the application
+
+After the selected model environment is ready, start the application from
+`apps/my-app/`:
+
+```bash
+uv run --locked my_app
+```
+
+Open the full web-client URL printed by DeviceIOHub, including its scheme and
+port. For a client on another device, replace `localhost` with the XR AI host's
+IP address or hostname reachable by that device. HTTPS is enabled by default.
+Refer to {ref}`tls-for-the-web-client` for certificate trust on the client
+device and {ref}`web-client-empty-response` if the browser reports an empty
+response.
+
+For the copied voice-and-vision application, select **Connect**, grant camera
+and microphone access, choose **On-demand images** or **Live video** under
+**Camera Mode**, then select **Start Microphone**. Use the conversation controls
+configured in `yaml/voice_gate.yaml` before speaking the application's request.
+The web client's **Send** control delivers a typed query to the agent and
+bypasses speech gating. It checks the query path without exercising STT or
+conversation controls.
+
+Write the application's README with its intended client, exact connection
+steps, voice mode, and an example request. Check the adapted commands and link
+targets before handing the application to its user.
+
+The application launcher owns only DeviceIOHub, the worker, and any other
+application processes. The separate model-server launcher owns shared model
+startup and readiness. The voice runtime checks required speaker ASR
+readiness, and the copied worker checks LLM, router, and VLM health before
+announcing readiness; it does not perform VLM inference as a startup warmup.
+Adapt those probes to the capabilities the application retains. When a model
+role changes, update `yaml/models.json` and the worker's service construction.
+Do not add shared model services to the application's `PROCESSES` list. If a
+process fails, use its launch context and run-log directory to investigate through
+{doc}`troubleshooting`.
+
+## Verify without hardware
+
+Turn each requirement in the application brief into an observable acceptance
+case. Include configuration defaults when a key is omitted, the intended first
+request, and the recovery behavior for unavailable inputs. Keep these checks in
+`apps/my-app/tests/` using the layout and command below.
+
+From the repository root, load the worker configuration before starting
+services. This check imports the renamed package, reads the application YAML,
+and resolves packaged prompt files:
+
+```bash
+uv run --locked --project apps/my-app \
+  python - <<'PY'
+from pathlib import Path
+from my_app.config import load_config
+
+load_config(Path("apps/my-app/yaml/my_app.yaml"))
+PY
+```
+
+Exercise model wire behavior with `tests/_stub_openai.py`, which provides an
+`httpx.MockTransport` implementation of OpenAI-compatible endpoints. The wire
+tests exercise `xr_ai_models` clients without importing the application worker.
+The deprecated sample's `tests/test_simple_vlm_example_wire.py` remains a small
+STT, VLM, and TTS wire-format test pattern. Use
+`tests/test_xr_render_demo_wire.py` for LLM tool-call flows. For the copied
+application's routing, context, and destination behavior, adapt the CPU cases
+in `tests/test_conversation_example_worker.py` and
+`tests/test_conversation_example_agents.py`; use a fake decision service
+rather than starting Clef for these checks.
+
+The `hub`, `make_connector`, and `make_processor` fixtures in
+`tests/conftest.py` run DeviceIOHub IPC over local ZMQ sockets. They demonstrate
+participant routing and worker-facing endpoint coverage without LiveKit, a
+camera, a microphone, Docker, or a GPU. Pytest does not load that file for
+tests under `apps/my-app/` because it is not an ancestor of the application
+test directory. Keep application-owned fixtures in
+`apps/my-app/tests/conftest.py`; copy and adapt only the repository fixtures the
+application needs.
+
+Add the application's pytest settings to `apps/my-app/pyproject.toml`:
+
+```toml
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["."]
+markers = [
+  "gpu: requires local GPU, Docker, or NVENC",
+  "integration: starts a real service process",
+]
+```
+
+Point model clients at a `StubOpenAI`-style transport. One option is to run the
+application tests explicitly with the repository test environment:
+
+```bash
+uv run --locked --project tests \
+  pytest -v apps/my-app/tests -m "not gpu"
+```
+
+Refer to {doc}`testing` for the complete test commands and marker rules.
+
+Before reporting that the application is complete, match each requirement to
+its test or client-interaction result. Exercise the intended first request
+through a real client after the hardware-free checks pass. Record the selected
+model environment, configuration, observed response, and any simulated media
+or unverified requirement. Distinguish typed input from spoken input and record
+whether STT and the configured conversation controls were exercised. Passing
+tests and service readiness do not replace that client check.
+
+## Understand the application boundary
+
+Repository file checks exclude the top-level `apps/` directory. Application
+projects do not enter `DEPENDENCIES.md` or the dependency manifest, and the
+repository's Ruff and SPDX checks do not inspect application-owned files. The
+sample documentation, configuration catalogs, and test discovery remain scoped
+to `agent-samples/` and `tests/`. Git ignores `apps/*` by default so private
+application work is not staged accidentally. Remove that ignore rule when the
+application owner wants to track the application in the fork.
+
+The tooling exclusions above apply only to `apps/`. Checks still inspect their
+configured paths elsewhere in the checkout, and commit-wide hooks such as DCO
+sign-off still run when installed. Refer to the routing in `AGENTS.md` before
+changing repository-owned files.

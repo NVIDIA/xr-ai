@@ -2849,6 +2849,17 @@ dependencies = [
 requires-dist = [{ name = "loguru", specifier = ">=0.7" }]
 
 [[package]]
+name = "xr-ai-service-config"
+version = "0.1.0"
+source = { editable = "../../utils/xr-ai-service-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]
+
+[[package]]
 name = "xr-ai-speaker-stt"
 version = "0.1.0"
 source = { editable = "." }
@@ -2864,12 +2875,12 @@ dependencies = [
     { name = "opentelemetry-sdk" },
     { name = "pydantic" },
     { name = "pytorch-lightning" },
-    { name = "pyyaml" },
     { name = "torch" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "werkzeug" },
     { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-voicegate" },
 ]
 
@@ -2886,12 +2897,12 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pytorch-lightning", specifier = ">=2.6.6" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "torch", index = "https://download.pytorch.org/whl/cu132" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
     { name = "werkzeug", specifier = ">=3.1.9" },
     { name = "xr-ai-launcher", editable = "../../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../../utils/xr-ai-service-config" },
     { name = "xr-ai-voicegate", editable = "../../utils/xr-ai-voicegate" },
 ]
 

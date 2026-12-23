@@ -138,3 +138,19 @@ Preserve the linked step chain and user-controlled advancement.
 Validate from the repository root and repair YAML yourself until it passes:
 
 ```bash
+uv run --locked --project agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide agent-samples/procedure-capture-guide/<slug>-guide/guide.yaml
+```
+
+Then compare each review-table row to the actual trigger and gate: no omitted
+action, weakened condition, unsupported success, or unnecessary blocked step.
+Read the linked procedure as instructions for someone performing the task
+afresh: it must express the intended actions and success criteria without
+requiring the person to reconstruct the recording.
+Schema validity does not prove evidence coverage or physical correctness.
+
+## Return the draft
+
+Report the selected packet, output paths, validation result, evidence gaps,
+consequential assumptions, and approval blockers. Keep the guide draft and mark
+it as not yet runtime-evaluated. Do not create evaluation results or start a
+revision loop here; return to [the orchestration workflow](../SKILL.md).

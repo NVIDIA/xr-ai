@@ -5401,11 +5401,11 @@ dependencies = [
     { name = "protobuf", version = "7.36.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 's390x'" },
     { name = "pydantic" },
     { name = "pyjwt" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "vllm" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-vllm" },
 ]
 
@@ -5423,11 +5423,11 @@ requires-dist = [
     { name = "protobuf", marker = "platform_machine == 's390x'", specifier = "==7.36.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "vllm", specifier = "==0.33.0" },
     { name = "xr-ai-logging", editable = "../../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../../utils/xr-ai-service-config" },
     { name = "xr-ai-vllm", editable = "../../utils/xr-ai-vllm" },
 ]
 
@@ -5677,6 +5677,17 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "loguru", specifier = ">=0.7" }]
+
+[[package]]
+name = "xr-ai-service-config"
+version = "0.1.0"
+source = { editable = "../../utils/xr-ai-service-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]
 
 [[package]]
 name = "xr-ai-vllm"

@@ -226,3 +226,47 @@ Each model service command loads its packaged defaults. For example, from the
 repository root:
 
 ```bash
+uv run --locked --project services/vlm-server vlm_server
+```
+
+Pass `--config PATH` to override top-level settings with a service YAML mapping.
+Each service's packaged `default.yaml` lists its accepted keys. Optional settings
+shown as `null` stay unset unless you supply a value. Unknown keys cause the
+command to exit before startup.
+
+A relative cache path in the supplied YAML is resolved from that file's directory.
+Clef follows a symlink to the configuration file before resolving a relative
+cache path. Without `--config`, the service uses the shared `models/` directory
+in a checkout or `~/.cache/xr-ai/models` in an installed wheel.
+
+The packaged vLLM defaults select Docker. An explicit vLLM config that omits
+`vllm_backend` retains the pip fallback. GPU selection belongs in service YAML
+and sample profiles. A GPU profile maps service names to overrides, so pass the
+profile to the model stack command. For a manually assembled stack, tune the
+aggregate GPU use across the individual service configs.
+Refer to {doc}`/components/ai-services` for the service entry points and lifecycle.
+
+(rag-embedding-health)=
+## RAG embedding health
+
+Tea making's RAG service reads the `embedding` role from the same
+`yaml/models.local.json` profile as its worker. It calls embedding `health()`
+before indexing and while reporting readiness. Preserve its health settings
+when changing the endpoint.
+
+For a hosted provider without a health route, set `readiness: none` in the
+embedding role's `endpoint`. Otherwise use `readiness: health` and the
+provider's `health_path`. Omitting these settings probes `/health`, which can
+prevent RAG startup when that route is absent.
+
+`readiness: none` disables only the health probe. The OpenAI-compatible
+embedding adapter still requires a successful `GET /v1/models` for model
+identity discovery during indexing, using the embedding role's credentials.
+HTTP errors (including 401 and 404), transport failures, and invalid metadata
+abort startup; fix the endpoint or its access settings before retrying. A
+successful response with no matching backing `root` permits indexing without
+persistent caching, so documents are re-embedded on every startup. `cache_key`
+does not override missing metadata. Refer to
+{ref}`v030-to-v040-embedding-service-identity-migration`
+for the identity contract and {doc}`deploying-with-nim` for native Riva speech
+and NIM configuration.

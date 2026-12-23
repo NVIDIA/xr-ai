@@ -129,3 +129,84 @@ xr-ai-models = { path = "../../agent-sdk/xr-ai-models", editable = true }
 xr-ai-tools = { path = "../../agent-sdk/xr-ai-tools", editable = true }
 ```
 
+Run `uv lock` after updating the consuming project’s metadata, then run
+`uv sync --locked`. Commit the updated lock with the metadata. The
+checked-in `simple-vlm-example/pyproject.toml` contains the same source mapping.
+
+Selection and inference are separate contracts:
+
+- `CurrentFrameTool` selects a live frame.
+- `VideoMemoryTools.latest_tools` selects the newest duration window.
+- `VideoMemoryTools.historical_tools` selects an absolute `start_us` window.
+- `ImageQueryTool`, `MultiImageQueryTool`, `StreamingImageQueryTool`, and
+  `VideoQueryTool` resolve selected image references through an injected
+  `VLMService`.
+
+Every selected image uses an opaque `ImageReference`. A bounded
+`ImageRegistry` keeps media bytes out of tool results and telemetry. Registries
+accept only their own references unless a trusted application opts into local
+paths or URLs with `allow_external=True`; do not expose an external-enabled
+query tool directly to an untrusted model. Derived images inherit the source
+owner so participant cleanup releases the complete image lineage.
+
+Query tools forward only controlled Relay lineage headers. They preserve image
+locations in provider input while redacting every image location from VLM Relay
+events.
+
+The shipped Cosmos endpoint accepts at most four images per inference request.
+That model limit is independent of the larger recorded-frame selection budget;
+applications select the relevant subset before inference. Recorded timestamps
+are estimates interpolated from chunk metadata.
+
+```python
+from xr_ai_tools.current_frame import CurrentFrameRequest, CurrentFrameTool
+from xr_ai_tools.image import ImageRegistry
+from xr_ai_tools.vision import ImageQueryRequest, ImageQueryTool
+
+images = ImageRegistry()
+frames = CurrentFrameTool(endpoint=endpoint, images=images)
+vision = ImageQueryTool(images=images, vlm=vlm)
+
+frame = await frames.execute(CurrentFrameRequest(participant_id="alice"))
+answer = await vision.execute(
+    ImageQueryRequest(image=frame.image, query="What is on the table?")
+)
+```
+
+`CurrentFrameTool` is a live-frame-or-still selector. Every invocation first
+uses a fresh frame already observed by DeviceIOHub. If none is available, it
+requests one still from the participant instead; this includes invocations by
+periodic monitoring tasks, which may therefore activate the camera briefly
+when video is off. Installing the StreamKit image-capture handler is the
+client-side opt-in boundary. Applications that must never initiate capture
+should not install that handler and should use `LiveFrameSource` directly.
+
+## Marker tracking
+
+The `marker-tracking` extra detects QR and ArUco markers in a current frame or a
+previously selected image. `MarkerTrackingTool` distinguishes an unavailable
+frame from a valid frame with no marker and returns a shared marker family,
+value, and four-corner shape. QR values are decoded text; ArUco values are
+decimal IDs. Both detectors scan native resolution and one bounded enlargement,
+then deduplicate into source-frame coordinates.
+
+Pass the same `ImageRegistry` to frame selection and marker tracking when
+detection and later annotation must use exactly one frame. Release participant
+state on departure. Applications inject participant identity rather than
+exposing it as a model-selected argument.
+
+Generate printable markers from `agent-sdk/xr-ai-tools/`:
+
+```bash
+uv run --locked --extra marker-tracking -m xr_ai_tools.utilities.generate_marker qr "XR AI" --output qr.png
+uv run --locked --extra marker-tracking -m xr_ai_tools.utilities.generate_marker aruco 23 --output aruco.png
+```
+
+(magenta-polygon-image-editing)=
+## Derived-image editing
+
+The `image-editing` extra provides `ImagePolygonFillTool` for filling a validated
+image-space polygon with standard magenta. It stores a new lossless PNG, keeps
+the source unchanged, and inherits source ownership. Stale references and
+invalid polygons return a recoverable unavailable result rather than an
+internal tool exception.

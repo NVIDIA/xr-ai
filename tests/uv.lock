@@ -3711,6 +3711,17 @@ requires-dist = [
 provides-extras = ["runtime"]
 
 [[package]]
+name = "xr-ai-service-config"
+version = "0.1.0"
+source = { editable = "../utils/xr-ai-service-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]
+
+[[package]]
 name = "xr-ai-tests"
 version = "0.1.0"
 source = { editable = "." }
@@ -3738,6 +3749,7 @@ dependencies = [
     { name = "xr-ai-model-server-stack" },
     { name = "xr-ai-models", extra = ["riva"] },
     { name = "xr-ai-routing" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-tools", extra = ["frames", "image-editing", "marker-tracking", "services", "vision"] },
     { name = "xr-ai-vad" },
     { name = "xr-ai-vllm" },
@@ -3745,8 +3757,8 @@ dependencies = [
     { name = "xr-ai-voicegate" },
     { name = "xr-ai-web-events" },
     { name = "xr-rag-service" },
+    { name = "xr-render-demo" },
     { name = "xr-render-demo-eval" },
-    { name = "xr-render-demo-worker" },
     { name = "xr-render-scene" },
     { name = "xr-video-memory-service" },
 ]
@@ -3775,6 +3787,7 @@ requires-dist = [
     { name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-routing", editable = "../agent-sdk/xr-ai-routing" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-tools", extras = ["frames", "image-editing", "marker-tracking", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-vad", editable = "../utils/xr-ai-vad" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
@@ -3782,8 +3795,8 @@ requires-dist = [
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
     { name = "xr-rag-service", editable = "../services/rag-service" },
+    { name = "xr-render-demo", editable = "../agent-samples/xr-render-demo" },
     { name = "xr-render-demo-eval", editable = "../agent-samples/xr-render-demo/eval" },
-    { name = "xr-render-demo-worker", editable = "../agent-samples/xr-render-demo/worker" },
     { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
     { name = "xr-video-memory-service", editable = "../services/video-memory-service" },
 ]
@@ -3974,36 +3987,17 @@ requires-dist = [
 ]
 
 [[package]]
-name = "xr-render-demo-eval"
+name = "xr-render-demo"
 version = "0.1.0"
-source = { editable = "../agent-samples/xr-render-demo/eval" }
+source = { editable = "../agent-samples/xr-render-demo" }
 dependencies = [
-    { name = "pyyaml" },
-    { name = "xr-ai-models" },
-    { name = "xr-ai-tools", extra = ["frames", "services", "vision"] },
-    { name = "xr-render-demo-worker" },
-    { name = "xr-render-scene" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "xr-ai-models", editable = "../agent-sdk/xr-ai-models" },
-    { name = "xr-ai-tools", extras = ["frames", "vision", "services"], editable = "../agent-sdk/xr-ai-tools" },
-    { name = "xr-render-demo-worker", editable = "../agent-samples/xr-render-demo/worker" },
-    { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
-]
-
-[[package]]
-name = "xr-render-demo-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/xr-render-demo/worker" }
-dependencies = [
+    { name = "loguru" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"] },
     { name = "xr-ai-tools", extra = ["frames", "services", "vision"] },
@@ -4014,16 +4008,39 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "loguru", specifier = ">=0.7" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
+    { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
+]
+
+[[package]]
+name = "xr-render-demo-eval"
+version = "0.1.0"
+source = { editable = "../agent-samples/xr-render-demo/eval" }
+dependencies = [
+    { name = "pyyaml" },
+    { name = "xr-ai-models" },
+    { name = "xr-ai-tools", extra = ["frames", "services", "vision"] },
+    { name = "xr-render-demo" },
+    { name = "xr-render-scene" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "xr-ai-models", editable = "../agent-sdk/xr-ai-models" },
+    { name = "xr-ai-tools", extras = ["frames", "vision", "services"], editable = "../agent-sdk/xr-ai-tools" },
+    { name = "xr-render-demo", editable = "../agent-samples/xr-render-demo" },
     { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
 ]
 

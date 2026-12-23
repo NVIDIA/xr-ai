@@ -17,8 +17,6 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
-
-
 ### Commit process dependency locks
 
 The launcher now starts Python projects with `uv run --locked`. Each launched
@@ -32,7 +30,45 @@ dependency declarations, refresh affected locks with `uv lock --project
 <directory>`, validate the change, and commit the updated locks. Refer to the
 [dependency workflow](../guides/contributing-and-conventions.md#dependency-qualification).
 
+### Agent sample projects and configuration paths
 
+The six agent samples now keep application code and dependencies in the sample
+root project. In saved evaluator commands, change
+`--project agent-samples/<sample>/worker` to
+`--project agent-samples/<sample>`. For example:
+
+```bash
+uv run --locked --project agent-samples/conversation-example \
+  python agent-samples/conversation-example/eval/run_decision_eval.py
+```
+
+For Procedure Capture Guide, invoke the validator with
+`python -m procedure_capture_guide._validate_guide` in the sample project.
+
+Update saved references to these YAML files under each sample's `yaml/`
+directory. The configuration keys and values remain the same.
+
+| Old filename | New filename |
+|---|---|
+| `conversation_example_worker.yaml` | `conversation_example.yaml` |
+| `simple_vlm_example_worker.yaml` | `simple_vlm_example.yaml` |
+| `lab_instrument_monitoring_worker.yaml` | `lab_instrument_monitoring.yaml` |
+| `tea_making_worker.yaml` | `tea_making_sample.yaml` |
+| `worker.yaml` (Procedure Capture Guide) | `procedure_capture_guide.yaml` |
+| `xr_render_demo_worker.yaml` | `xr_render_demo.yaml` |
+
+### Packaged model service defaults
+
+The nine local model services now ship their default YAML inside their Python
+packages. To start a service with its shipped settings, remove the
+`--config services/<service>/<command>.yaml` argument from saved commands.
+You can also pass the packaged checkout file explicitly at
+`services/<service>/<package>/default.yaml`. Keep passing `--config` for your
+own service YAML files.
+
+Sample model stacks continue to apply their GPU profiles on top of the
+shipped service settings. Refer to {doc}`/guides/customizing-model-servers`
+for example commands and the configuration reference.
 
 ### GPU profile names
 

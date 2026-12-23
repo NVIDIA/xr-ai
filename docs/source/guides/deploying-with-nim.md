@@ -281,3 +281,59 @@ service. After stopping the stack, restart Clef separately from the repository
 root before starting the worker:
 
 ```bash
+uv run --locked --project services/clef-server clef_server
+```
+
+Alternatively, configure the decision entry for an independently operated
+compatible endpoint. Keep its address aligned with the service configuration.
+Refer to {doc}`/reference/clef-flash` for operation and readiness. Pass a profile
+containing only NIM roles to `smoke_test.py`. The worker checks the decision
+service's health separately during startup.
+
+Tea making's temperature observation requires image chat with JSON schema
+output. For a Cosmos3 Reasoner NIM that supports this request, set
+`models.vlm.adapter.capabilities.json_schema: true` in the tea worker's selected
+model profile. Keep the VLM's other capability settings. See the
+[Cosmos3 Reasoner structured output documentation](https://docs.nvidia.com/nim/cosmos/4.1.0/reasoning.html#structured-output).
+
+Use the worker's selected `voice_gate_yaml` path for `gate_path` (Tea making
+defaults to `voice_gate.yaml`). Disable speaker ASR in that file, and back up
+and restore the same file. Interaction
+mode does not select the ASR backend: keep the selected conversation mode, or
+choose another mode independently. Use a
+different backup directory when adapting another sample. If the directory
+already exists, this procedure fails without overwriting its original local
+configuration or changing the active files. Do not rerun the switch to replace
+a backup; restore first and retain the backup for recovery. To switch again
+after restoring, choose a new unused backup directory.
+
+When all required roles use NIM endpoints, run only the agent sample; skip its
+`model-servers/` convenience launcher. That launcher always starts its declared
+local servers and does not read the consumer profile's `external` ownership.
+For a mixture of local and NIM models, keep only the local servers in the model
+launcher's list and GPU-profile entries, and tune their budgets together.
+
+To return simple VLM to local development, restore both saved configurations,
+start the local stack, and restart the sample:
+
+```bash
+cp /tmp/simple-vlm.local-backup/models.json agent-samples/simple-vlm-example/yaml/models.json
+cp /tmp/simple-vlm.local-backup/voice_gate.yaml agent-samples/simple-vlm-example/yaml/voice_gate.yaml
+uv run --locked --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
+uv run --locked --project agent-samples/simple-vlm-example simple_vlm_example
+```
+
+Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a
+profile does not stop remote NIMs; the deployment operator controls them. These
+copies preserve your local customization; resetting tracked files to repository
+defaults would discard it.
+
+## Removed managed NIM stack
+
+The former `model_servers_nim` command, hardware profiles, engine export cache,
+and HTTP compatibility services are removed. They duplicated infrastructure
+lifecycle and model adapter behavior. Deploy the native NIM services with the
+operator's tooling, then replace local aliases such as `llm`, `vlm`, and `embed`
+with native model IDs in a consumer profile. The removed compatibility surfaces
+include `nim_model_adapter`, `nim_riva_server`, `nim_server`, `magpie_nim_tts`,
+and `xr_ai_vllm.serve_nim`.
