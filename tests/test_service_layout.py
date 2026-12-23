@@ -5,6 +5,7 @@
 import ast
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -704,6 +705,14 @@ def test_tracked_text_has_no_retired_service_paths() -> None:
     assert not stale, f"retired service paths remain: {stale}"
 
 
+def _legacy_service_roots(text: str) -> list[str]:
+    return [
+        legacy
+        for legacy in ("server-runtime/", "ai-services/", "../cloudxr-runtime")
+        if re.search(rf"(?<![\w-]){re.escape(legacy)}", text)
+    ]
+
+
 def test_manifests_and_ci_have_no_legacy_service_roots() -> None:
     stale: list[tuple[str, str]] = []
     for relative in _tracked_paths():
@@ -716,11 +725,23 @@ def test_manifests_and_ci_have_no_legacy_service_roots() -> None:
         text = (_ROOT / relative).read_text()
         stale.extend(
             (str(relative), legacy)
-            for legacy in ("server-runtime/", "ai-services/", "../cloudxr-runtime")
-            if legacy in text
+            for legacy in _legacy_service_roots(text)
         )
 
     assert not stale, f"legacy service roots remain in manifests or CI: {stale}"
+
+
+@pytest.mark.parametrize("reference,retired", [
+    ("ai-services/vlm-server", True),
+    ("../ai-services/vlm-server", True),
+    ("../../server-runtime/worker", True),
+    ("../cloudxr-runtime", True),
+    ("services/xr-ai-services/**/*.py", False),
+    ("../services/xr-ai-services", False),
+    ("../services/cloudxr-runtime", False),
+])
+def test_legacy_service_root_check_matches_path_components(reference, retired):
+    assert bool(_legacy_service_roots(f'path: "{reference}"\n')) is retired
 
 
 def test_developer_samples_import_public_xr_ai_apis() -> None:
