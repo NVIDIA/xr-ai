@@ -41,33 +41,8 @@ Launcher-managed local model artifacts land in the service's `model_cache` direc
 YAML and resolved relative to the YAML file. Operators configure self-hosted
 NIM caches for their optimized engines and weights; hosted endpoints keep no
 weights in this repository. Every `models/` tree is excluded from version
-control. The model-servers profiles share `models/` at the repository root;
-the exact layout per launch style is below.
-
-## Launch a service from a checkout
-
-On Linux, run `services/<project>/bin/<command>` with `python3` and `uv` on
-your `PATH`. For table entries with a console command, use the listed
-service directory and command. For OCR, follow the container instructions
-in {ref}`ocr-serving`. DeviceIOHub also provides
-`services/device-io-hub/bin/device_io_hub` and
-`services/device-io-hub/bin/device_io_capture`. The XR runtime commands are
-`services/cloudxr-runtime/bin/cloudxr_runtime` and
-`services/openxr-service/bin/openxr_service`.
-
-The command works from any working directory. The following Clef invocation
-uses a configuration path relative to the caller's working directory.
-
-```bash
-/path/to/xr-ai/services/clef-server/bin/clef_server --config ./clef.yaml
-```
-
-Each invocation uses the checkout's uv policy to sync the service's own
-`.venv` and keeps extra packages already installed there. The bootstrap then
-replaces itself with the installed console command. Arguments, the caller's
-working directory, and the console command's exit status are preserved. During
-dependency setup, SIGINT or SIGTERM stops the provisioning process group
-before the bootstrap exits.
+control. Installed model wheels default to `~/.cache/xr-ai/models` and editable installs
+share the repository’s `models/` directory. The exact layout per launch style is below.
 
 (ocr-serving)=
 
@@ -110,9 +85,7 @@ curl --fail http://localhost:8112/v1/health/ready
 ```
 
 The service loads and warms the model before accepting requests. There is no
-host `ocr_server` command or `run_model_stack` registration. Sample stack stop
-commands do not stop this container, and no automatic reuse or replacement is
-performed. Provision GPU capacity before running it alongside other services;
+host `ocr_server` command or model launcher entry. Sample launchers leave this container under operator control. Provision GPU capacity before running it alongside other services;
 no GPU allocations are changed and coexistence is not qualified.
 Repository GPU tests do not discover arbitrary operator-run containers. Stop
 this container before running GPU tests that use the same device; the HTTP-only
@@ -304,16 +277,12 @@ select a GPU; the generic configuration uses the first visible GPU. From the
 repository root, start it with:
 
 ```bash
-uv --config-file uv.toml run --project services/speaker-stt speaker_stt
+services/speaker-stt/bin/speaker_stt
 ```
 
 The service warms both streaming and final decoding before signaling ready.
-Reuse verifies the local listener's managed-process ownership and resolved
-configuration before launching a child; a changed configuration requires
-stopping that process first. A matching listener still warming its models
-refuses another launch rather than allocating a duplicate GPU copy. Persistent
-reuse exits after signaling readiness; monitored reuse keeps its readiness
-proxy alive.
+An occupied listener prevents startup. To use an existing service, configure
+the client endpoint and omit this service from the supervised commands.
 
 Each session owns one diarization cache and at most eight attributed ASR
 continuations, allocated when their speaker identities appear. Features and model
@@ -378,18 +347,15 @@ container.
 Pocket TTS defaults `HF_HOME` to `<model_cache>/pocket/huggingface/` and
 `HF_XET_CACHE` to `<model_cache>/pocket/xet/`.
 
-`model_cache` itself is set per YAML and resolved relative to the YAML file.
-Both the model-servers profiles and the standalone service YAMLs resolve it to
-`models/` at the repository root. For a manual `hf download`, set `HF_HOME` to
-match the consumer:
+A relative `model_cache` resolves beside the selected YAML file. With no `--config`,
+wheels use `~/.cache/xr-ai/models` and editable services share the checkout's
+`models/` directory. Explicit files without `model_cache` retain their
+`../../models` fallback relative to the file directory. For a manual download, match the target service's cache.
+For example, with installed wheels and no cache override, run the following.
 
 ```bash
-# vLLM-served model, launched via a model-servers profile
-# (model_cache resolves to models/ at the repository root):
-HF_HOME=models hf download nvidia/Cosmos3-Nano
-
-# NeMo STT server launched from its standalone YAML:
-HF_HOME=models/huggingface hf download nvidia/parakeet-tdt-0.6b-v3
+HF_HOME="$HOME/.cache/xr-ai/models" hf download nvidia/Cosmos3-Nano
+HF_HOME="$HOME/.cache/xr-ai/models/huggingface" hf download nvidia/parakeet-tdt-0.6b-v3
 ```
 
 (starting-model-services-without-network-access)=
@@ -427,16 +393,16 @@ After a successful online start, the listed services can reuse their working
 model cache without network access. This assumes their runtime dependencies
 and Docker images are already installed. To forbid downloads, set
 `HF_HUB_OFFLINE=1`. The host services inherit it, and the vLLM wrapper forwards
-it into its containers:
+it into its containers. For example, from the repository root:
 
 ```bash
-HF_HUB_OFFLINE=1 uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
+cd agent-samples/simple-vlm-example/model-servers
+HF_HUB_OFFLINE=1 uv run python main.py
 ```
 
 In this mode, a service whose model is not cached fails at startup with an
-error that names the model, its revision, and the cache directory. Like the
-other forwarded Hub settings, changing `HF_HUB_OFFLINE` recreates persistent
-vLLM containers.
+error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
+`HF_HUB_OFFLINE` setting to the service containers.
 
 (migrating-model-caches-from-ai-services)=
 
@@ -444,8 +410,9 @@ vLLM containers.
 
 The service-directory rename does not move ignored model weights. Existing
 installations may still hold VLM, STT, and LLM weights in
-`ai-services/models/`, and TTS weights in `ai-services/tts/models/`; all
-current service profiles resolve to the repository-root `models/` directory.
+`ai-services/models/`, and TTS weights in `ai-services/tts/models/`. The commands below move weights
+to the repository cache used by editable services. For installed wheels, use
+`~/.cache/xr-ai/models` as the destination or set `model_cache` explicitly.
 
 Stop model services, then merge the caches from the repository root:
 
@@ -469,14 +436,14 @@ start successfully without network access. Recreate project environments with
 
 ## Connecting a sample to shared model services
 
-Each sample's `model-servers/` project conveniently starts its required local
-inference services. Each service ships its defaults in `services/<service>/<package>/default.yaml`.
-Sample GPU profiles contain placement and workload overrides. Workers
-consume endpoints from their models JSON and can also use services started
+Each sample's `model-servers/` project launches local inference services in
+declaration order. Each sample selects a hardware profile and sends each service
+only its section. The service applies those overrides to its packaged defaults.
+Workers consume endpoints from their models JSON and can also use services started
 individually or independently operated endpoints. Refer to
 {doc}`/guides/customizing-model-servers` for configuration and the stop/start flow.
 
-Declare only application processes in the sample orchestrator. Application
+Declare only local dependencies in the sample application. Application
 capability services such as RAG remain sample-owned. For startup ordering and
 readiness, refer to {ref}`consumer-model-readiness`.
 
@@ -546,121 +513,52 @@ ownership. The local `model-servers` launcher remains a development convenience.
 Refer to {doc}`/guides/deploying-with-nim` for a complete profile, sample
 configuration paths, smoke checks, and deployment qualification.
 
-## Model-server persistence
+<a id="model-server-persistence"></a>
 
-The persistent vLLM-backed servers (`vlm_server`,
-`nemotron3_nano_llm_server`, `nemotron_omni_llm_server`, `embedding_server`)
-**survive agent restarts by design**: the sample's convenience launcher starts
-them and returns after readiness, leaving weights warm. Use the sample's model command with `--stop`
-for the selected local deployment. Startup does not sweep services omitted
-from its configuration. Independently deployed NIMs follow their operator's
-lifecycle. At startup a wrapper
-that finds a *different* persistent xr-ai container holding its port (found
-by the `xr-ai-vllm.port=<port>` label) stops and removes it before launching
-its own. Each persistent wrapper script checks its
-health endpoint before spawning vLLM:
+(model-server-lifecycle)=
+## Model-server lifecycle
 
-- **Already running with a matching launch fingerprint** → touch the ready
-  file immediately, then idle. Stack is ready in seconds; no model reload.
-- **Matching container still starting** → attach to its lifecycle and keep
-  waiting for `/health` instead of issuing a conflicting second `docker run`.
-- **Already running with changed or legacy configuration** → stop, remove, and
-  recreate the repository-owned container from the current YAML.
-- **Healthy endpoint without the expected running container** → fail without
-  stopping the unowned listener.
-- **Stopped Docker container with matching launch fingerprint** → restart it,
-  wait for `/health`, then touch the ready file.
-- **Stopped Docker container with changed or legacy configuration** → remove
-  and recreate it from the current YAML before waiting for `/health`.
-- **Not running** → spawn vLLM normally, wait for `/health`, then touch the
-  ready file.
+Sample model launchers keep the configured local inference services in the
+foreground. A service signals readiness after loading its weights and
+starting its listener. A start fails when the configured port or a required
+Docker container name is already in use. The operator of the existing
+service controls its shutdown.
 
-In pip mode, vLLM is spawned with `start_new_session=True` so the launcher's
-`killpg()` does not reach it on shutdown. In docker mode, Docker owns the
-container while the foreground `docker run` client uses its own session.
-Either way vLLM keeps running after the orchestrator exits.
+The model launcher monitors every process it starts. Ctrl+C and SIGTERM stop
+the entire model stack. A startup failure or unexpected service exit also
+stops the other services started by that launcher. When only the agent stops,
+the model stack keeps running and can serve another agent restart.
 
-The STT server follows the same pattern without Docker: `stt_server` spawns
-its persistent process with `start_new_session=True`, reuses a healthy server
-that survived a previous stack run, and is stopped by the sample's model
-command with `--stop` when selected in that stack.
+The launcher sends SIGTERM to each direct child and escalates to SIGKILL
+after 20 seconds. In pip mode, the service wrapper starts and stops its own
+vLLM child. In Docker mode, the wrapper stops and removes the
+container it started. An uncatchable signal such as SIGKILL or a crash of the
+launcher or wrapper can prevent normal cleanup. If that happens, identify any
+remaining processes or containers and stop them through their owner before
+launching again.
 
-Most shipped model-server profiles that include voice select speaker ASR;
-`procedure-capture-guide` selects batch STT for narration without speaker
-enrollment. When selected, the speaker STT launcher waits for model loading,
-decoder warmup, and HTTP readiness before reporting ready, then reuses a warm
-instance with matching configuration. Configuration changes require stopping
-and restarting the service. `--stop` stops only the sample's explicitly
-selected server list, using its configured ports and the existing
-process-ownership guards. The speaker service listens on port 8102 and supports
-streaming audio over a private WebSocket.
-Native NIM speech uses independently deployed Riva endpoints rather than this
-local model stack. Refer to {doc}`/guides/deploying-with-nim` and
-{doc}`/reference/agent-sdk-voice` for worker backend selection and enrollment.
-
-Pocket TTS uses the launcher's persistent process group directly. Its bootstrap
-reuses an existing healthy listener. In a monitored stack, the reuse invocation
-remains alive as a health proxy so the launcher can detect service loss. A
-persistent-only launcher that uses `exit_after_ready=True` explicitly permits
-that proxy to exit after readiness, so repeated `model-servers` starts do not
-leave idle wrappers behind. When no server exists, the bootstrap replaces
-itself with the foreground Uvicorn and Pocket TTS process.
-
-Docker containers carry a fingerprint of their image, GPU assignment, model
-cache, environment, bootstrap packages, complete vLLM command, and a versioned
-launcher-controlled Docker contract. This prevents a failed container created
-by one sample profile—or by older launcher behavior—from being restarted later
-with stale memory limits, entrypoint, setup commands, or model arguments.
-
-**Stopping the persisted servers**, from the repo root:
-
-```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
-```
-
-Cleanup locates labelled Docker containers before inspecting ports, then
-stops them with `docker stop` (escalating to `docker kill` after 20 s).
-Locally persisted processes (pip-mode vLLM and Pocket TTS) must carry the
-`XR_AI_VLLM_MANAGED` and `XR_AI_VLLM_PORT` ownership markers before cleanup
-sends `SIGTERM` or `SIGKILL`. Pocket TTS records the dedicated process group
-created by the launcher without leaving that group. Cleanup signals the
-complete group only after verifying both the listener marker and, when
-separate, the launcher's group-leader marker, so inference descendants cannot
-survive as orphans. Launcher abort-time escalation can reach Pocket TTS before
-it signals readiness; once its ready file exists when cleanup begins, the
-launcher preserves it. Explicit stop falls back to PID-only cleanup if group
-ownership cannot be verified; other local servers always retain PID-only cleanup. Unknown listeners and
-failed inspection abort cleanup without sending a signal, and
-the sample's model command with `--stop` exits nonzero if any target could not be stopped. Absent
-servers are silently skipped.
-
-Stop targets are only the servers listed by that sample's convenience launcher,
-with ports read from the service defaults and selected sample GPU overrides.
-Use the same explicit `--gpu-profile NAME` on start and stop. Stop does not
-require model-download credentials.
-
-Before switching samples, updating the checkout, or editing server settings,
-stop the current stack using its current checkout and profile. Then start the
-new stack. The convenience launchers do not track previous configurations or
-provide isolation between samples using the same ports. Cleanup can stop a
-recognized service used by another sample or manual invocation. Refer to
-{doc}`/guides/customizing-model-servers` for the complete development flow.
+Shared model caches remain on disk after shutdown. Refer to
+{doc}`/guides/customizing-model-servers` for startup, shutdown, and switching
+samples. For upgrades from a release with persistent model launchers, refer to
+{ref}`foreground-model-server-migration`.
 
 ## Choosing the vLLM runtime (pip vs Docker)
 
-All four vLLM-backed servers (`vlm_server`,
-`nemotron3_nano_llm_server`, `nemotron_omni_llm_server`, `embedding_server`) accept a
-`vllm_backend:` key in their YAML to pick how vLLM is hosted:
+All four vLLM-backed servers (`vlm_server`, `nemotron3_nano_llm_server`,
+`nemotron_omni_llm_server`, `embedding_server`) use Docker by default.
+The packaged defaults and sample profiles select Docker. An explicit `--config`
+file that omits `vllm_backend` retains the pip fallback.
 
-| `vllm_backend` | Runtime | Explicit YAML omits the key | Packaged defaults | Use when |
-|---|---|---|---|---|
-| `pip` | `vllm serve` from the wrapper's venv | yes | no | Developing the wrapper in its local environment or using a custom pip installation. |
-| `docker` | `docker run <vllm_image> vllm serve …` | no | yes | Running the configured vLLM container used by the checked-in configurations. |
+| `vllm_backend` | Runtime | Use when |
+|---|---|---|
+| `docker` | `docker run <vllm_image> vllm serve …` | Running the configured vLLM container. |
+| `pip` | `vllm serve` from the wrapper's venv | Developing the wrapper locally or using a custom pip installation. |
 
 Both modes honor identical configuration keys — same model, same port, same vLLM
 flags. Docker-only lifecycle settings such as `vllm_image`, `extra_pip`, and
 `spark_uma` are accepted and ignored in pip mode. The dispatcher lives in
-`utils/xr-ai-vllm/`. Switching is one YAML edit:
+`utils/xr-ai-vllm/`. Set `vllm_backend: pip` in the
+service configuration to select the local CLI. The packaged settings use Docker.
 
 ```yaml
 # vlm-server (Cosmos3)
@@ -696,18 +594,17 @@ set both `attention_backend: TRITON_ATTN` and
 retaining an older pinned image that previously received the Triton default.
 
 ::::{important}
-When upgrading an existing checkout, stop the persistent model stack before
-starting it with the new image:
+Stop the foreground model launcher and wait for it to exit before changing
+the image. If the old launcher returned after readiness, refer to
+{ref}`foreground-model-server-migration` for its stop command.
 
 ```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers --stop
 docker pull nvcr.io/nvidia/vllm:26.11-py3
 ```
 
-The next launch recreates stale managed containers when their image or command
-fingerprint differs. After the new stack starts successfully, reclaim disk from
-an old image with `docker image rm <old-vllm-image>`. Keep the shared model cache;
-the updated stack reuses compatible weights and downloads any missing artifacts.
+Restart the model stack to use the new image. After verifying startup, you can
+remove an old image with `docker image rm <old-vllm-image>`. Keep the shared
+model cache so the updated stack can load compatible weights from disk.
 ::::
 
 ### docker mode — prerequisites
@@ -734,8 +631,6 @@ Existing `~/.docker/config.json` entries take priority and are not overwritten.
 - Container is launched with `--network host --ipc host --runtime nvidia`
   (forwarding `NVIDIA_VISIBLE_DEVICES`), and `/bin/bash` overrides the image
   entrypoint so setup installs run before `vllm serve`.
-- Failed stopped containers are recreated because Docker cannot change their
-  recorded entrypoint or command.
 - The host `model_cache` is bind-mounted at the same path inside the
   container and `HF_HOME` is set to it, so weights cached by pip mode are
   reused by docker mode and vice versa.
@@ -753,9 +648,8 @@ Existing `~/.docker/config.json` entries take priority and are not overwritten.
   `HF_HUB_DISABLE_XET=1` to disable Xet. To use legacy `hf_transfer` with a
   compatible Hub version, install the `hf_transfer` package and set both
   `HF_HUB_DISABLE_XET=1` and `HF_HUB_ENABLE_HF_TRANSFER=1`; Xet-backed files
-  continue to use Xet when it remains enabled. These values are preserved,
-  forwarded, and included in the container fingerprint, so changing one
-  recreates a persistent container.
+  continue to use Xet when it remains enabled. The wrapper forwards these
+  environment values to each container it starts.
 
 The selected NGC release reports this vLLM version in its image metadata:
 
@@ -767,28 +661,11 @@ The selected NGC release reports this vLLM version in its image metadata:
   `xr-ai-vllm-nemotron3-nano-llm-server`,
   `xr-ai-vllm-nemotron-omni-llm-server`, and
   `xr-ai-vllm-embedding-server`.
-- Persistence parity: all four vLLM-backed wrappers launch their Docker
-  processes in separate sessions, so they survive launcher shutdowns like
-  their pip-mode `start_new_session=True` counterparts.
-
-### Cleanup
-
-the sample's model command with `--stop` works for both modes within the selected managed launch
-plan. Cleanup locates labelled Docker containers before inspecting ports, then
-stops them with `docker stop` (escalating to `docker kill` after 20 s).
-Pip-mode processes carry an `xr-ai-vllm` ownership marker; unknown listeners
-and failed inspection abort cleanup without sending a signal.
-
-Pip-mode vLLM processes started before the ownership markers were introduced
-cannot be identified safely. After upgrading, stop each unmarked process
-manually once; subsequent launches include the markers and support managed
-cleanup.
+- The wrapper keeps the container attached and removes its own container on
+  shutdown. An existing container with the selected name must be released by
+  its owner before startup. Refer to {ref}`model-server-lifecycle`.
 
 ## Per-server notes
-
-Find each model service's supported options, defaults, and field guidance under
-**Model-server defaults** in the {doc}`configuration reference </reference/configuration>`.
-The catalog is generated from the packaged YAML.
 
 - **vlm-server** defaults to the Cosmos3 Nano Reasoner. Hugging Face publishes
   Reasoner and Generator weights in the unified `nvidia/Cosmos3-Nano`
@@ -842,13 +719,15 @@ The catalog is generated from the packaged YAML.
   `use_bf16: true` for highest quality at the largest VRAM cost. Same
   OpenAI-compatible HTTP contract as the other LLM servers — swap the port to
   swap backends. Hosting backend is selectable per YAML (refer to *Choosing the
-  vLLM runtime*); persists across stack restarts in both pip and docker modes.
+  vLLM runtime*). Both backends stop when the model launcher exits normally.
 - **stt-server** loads parakeet-tdt-0.6b-v3 via NeMo ASR in-process.
   The `language` and `temperature` form fields are accepted but ignored;
   recognition uses the loaded model's language behavior. Set `startup_timeout_s`
   to a positive finite number to override the
   600-second cold-start budget.
 - **magpie-tts** loads magpie_tts_multilingual_357m via NeMo TTS in-process.
+  Magpie reserves its port before loading the model. Wait for the ready file or
+  a successful `/health` response before sending speech requests.
 - **pocket-tts** loads the compact `kyutai/pocket-tts` model on the configured
   `cpu`, `cuda`, or automatically selected device. The checked-in deployment
   profiles use CUDA and warm up the model before reporting ready. Its native
@@ -910,7 +789,6 @@ The catalog is generated from the packaged YAML.
   When `recordings_dir` is empty, participant discovery returns an empty list
   and recorded-media operations return `recording_disabled`.
 - Ports are configurable — avoid conflicts with LiveKit (7880–7882) and hub (8080, 8090).
-- Standalone service YAMLs live beside services for direct single-service
-  launches; they are not sample configuration. Sample convenience stacks start from those service YAMLs and apply overrides under
-  `agent-samples/<sample>/model-servers/yaml/<gpu-profile>.yaml`. Workers
-  consume the resulting endpoints through their models JSON.
+- Each model service ships a `default.yaml`. The sample's
+  `yaml/<gpu-profile>.yaml` supplies overrides grouped by command. Worker
+  configurations must point at the corresponding service endpoints.

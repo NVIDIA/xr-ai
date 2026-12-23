@@ -109,14 +109,15 @@ async def _relay_event_log(log_file: Path) -> AsyncIterator[Path]:
         sink.close()
 
 
-async def run_app(
+async def answer_visual_questions(
     config: AppConfig,
     *,
     ready_file: Path | None = None,
+    _log_file: Path | None = None,
 ) -> None:
-    """Run the application until the voice session shuts down."""
+    """Run the app until the voice session shuts down."""
 
-    log_file = setup_logging("worker")
+    log_file = _log_file if _log_file is not None else setup_logging("app")
     models = load_models_config(config.models_config)
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     vlm = make_vlm(models, "vlm")

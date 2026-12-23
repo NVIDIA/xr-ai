@@ -21,10 +21,11 @@ uv run --project services/device-io-hub device_io_hub \
   --config services/device-io-hub/device_io_hub.yaml
 ```
 
-Configuration comes from `device_io_hub.yaml` in the working directory;
-pass `--config <path>` to select another file. A missing default file or an
-empty YAML document uses defaults and logs the fallback. An explicitly
-supplied missing file fails. Unknown top-level and `video_recording` keys
+The Hub loads its packaged `device_io_hub.yaml` by default. Pass `--config <path>`
+to select another file. An empty file uses configuration defaults and a
+missing file fails startup. Web-enabled configurations can omit `web_client_dir`
+to use the packaged client or set it to an empty string to serve no static files.
+Unknown top-level and `video_recording` keys
 are ignored with warnings naming the source file, section, unknown keys,
 and accepted keys. The top-level configuration and a non-null
 `video_recording` section must be YAML mappings.
@@ -49,15 +50,13 @@ The hub is one hub, many clients, many agents. A single instance fans the
 inbound media stream out to every connected agent and routes any return
 traffic back to the originating client only.
 
-Only one hub runs on a machine. Every hub uses the same LiveKit container
-name, and by default the same IPC socket paths and LiveKit ports, and
-claiming them replaces whatever holds them, so before claiming anything the
-hub takes an exclusive lock on `/tmp/xr_hub.lock`. A second hub, for example
-from starting another sample by mistake, finds the lock held and exits,
-leaving the running sample untouched; `fuser -v /tmp/xr_hub.lock` shows the
-hub that holds it. The operating system releases the lock when the hub exits
-for any reason, so a crashed hub never blocks the next start. The lock covers
-hubs that share the host's `/tmp`.
+Hubs sharing the host's `/tmp` take an exclusive lock on `/tmp/xr_hub.lock`
+before binding IPC sockets. A second Hub finds the lock held and exits.
+Use `fuser -v /tmp/xr_hub.lock` to identify the owner. The operating system
+releases this lock on exit. Docker also protects the LiveKit container name.
+The Hub records the container ID created by its own launch and uses only
+that ID for cleanup. If an earlier deployment still holds the name, have
+its operator stop it before restarting.
 
 On startup, `__main__.py` loads the configuration, constructs a `HubEndpoint`
 (the IPC server), registers hub-local callbacks (`on_frame`, `on_audio`,
@@ -240,6 +239,9 @@ Run the hub first, then start capture from the repository root:
 uv run --project services/device-io-hub device_io_capture \
   --config services/device-io-hub/media_capture.yaml
 ```
+
+Without `--config`, capture reads `media_capture.yaml` from the current working
+directory. Explicit configuration paths select that file instead.
 
 Capture is split into a raw timestamped session writer and a derived capture
 renderer. The writer owns participant/session boundaries, NVENC encoding, raw

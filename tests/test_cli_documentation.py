@@ -17,73 +17,35 @@ load_cli_catalog = _CLI_REFERENCE["load_cli_catalog"]
 
 
 def test_sample_command_catalog_matches_top_level_projects() -> None:
+    samples = _ROOT / "agent-samples"
+    projects = [
+        manifest.parent.relative_to(samples).as_posix()
+        for pattern in ("*/pyproject.toml", "*/model-servers/pyproject.toml")
+        for manifest in samples.glob(pattern)
+        if (manifest.parent / "main.py").is_file()
+    ]
+    commands = load_cli_catalog(_ROOT)
+    assert sorted(command.program for command in commands) == sorted(projects)
+
+    for command in commands:
+        name = Path(command.program)
+        assert command.project_dir == Path("agent-samples") / name
+        if name.name == "model-servers":
+            expected = {"--gpu-profile"}
+        else:
+            expected = {"--session-recording", "--hub-config", "--health-port"}
+            if name.name in {"lab-instrument-monitoring", "tea-making-sample"}:
+                expected.add("--expose-web-events")
+            if name.name == "procedure-capture-guide":
+                expected.update({"--mode", "guide_path", "--output-root"})
+        assert {flag for argument in command.arguments for flag in argument.flags} == expected, name
+
+
+def test_catalog_builds_source_invocation() -> None:
     commands = {command.program: command for command in load_cli_catalog(_ROOT)}
 
-    assert set(commands) == {
-        "conversation_example",
-        "conversation_example_model_servers",
-        "lab_instrument_monitoring",
-        "simple_vlm_example_model_servers",
-        "lab_instrument_monitoring_model_servers",
-        "tea_making_sample_model_servers",
-        "xr_render_demo_model_servers",
-        "simple_vlm_example",
-        "procedure_capture_guide",
-        "procedure_capture_guide_model_servers",
-        "tea_making_sample",
-        "xr_render_demo",
-    }
-    assert [argument.flags for argument in commands["lab_instrument_monitoring"].arguments] == [
-        ("--expose-web-events",),
-        ("--session-recording",),
-        ("--hub-config",),
-        ("--health-port",),
-    ]
-    for sample in (
-        "conversation-example", "simple-vlm-example", "lab-instrument-monitoring", "tea-making-sample", "xr-render-demo"
-    ):
-        command = commands[sample.replace("-", "_") + "_model_servers"]
-        assert [argument.flags for argument in command.arguments] == [("--stop",), ("--gpu-profile",)]
-        assert command.project_dir == Path("agent-samples") / sample / "model-servers"
-    assert [argument.flags for argument in commands["conversation_example"].arguments] == [
-        ("--session-recording",),
-        ("--hub-config",),
-        ("--health-port",),
-    ]
-    assert commands["conversation_example"].project_dir == Path("agent-samples/conversation-example")
-    assert [argument.flags for argument in commands["simple_vlm_example"].arguments] == [
-        ("--session-recording",),
-        ("--hub-config",),
-        ("--health-port",),
-    ]
-    assert [argument.flags for argument in commands["procedure_capture_guide"].arguments] == [
-        ("--mode",), ("guide_path",), ("--output-root",), ("--session-recording",), ("--hub-config",),
-        ("--health-port",),
-    ]
-    assert [argument.flags for argument in commands["procedure_capture_guide_model_servers"].arguments] == [
-        ("--stop",), ("--gpu-profile",),
-    ]
-    assert commands["procedure_capture_guide_model_servers"].project_dir == Path(
-        "agent-samples/procedure-capture-guide/model-servers"
-    )
-    assert [argument.flags for argument in commands["tea_making_sample"].arguments] == [
-        ("--expose-web-events",),
-        ("--session-recording",),
-        ("--hub-config",),
-        ("--health-port",),
-    ]
-    assert [argument.flags for argument in commands["xr_render_demo"].arguments] == [
-        ("--session-recording",),
-        ("--hub-config",),
-        ("--health-port",),
-    ]
-
-
-def test_catalog_builds_sample_directory_invocation() -> None:
-    commands = {command.program: command for command in load_cli_catalog(_ROOT)}
-
-    assert commands["simple_vlm_example_model_servers"].invocation == (
-        "uv run simple_vlm_example_model_servers [--stop] [--gpu-profile NAME]"
+    assert commands["simple-vlm-example/model-servers"].invocation == (
+        "uv run python main.py [--gpu-profile NAME]"
     )
 
 

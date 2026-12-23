@@ -27,7 +27,7 @@ class SampleConfig:
 
 
 def load_config_catalog(repository_root: Path) -> tuple[SampleConfig, ...]:
-    """Discover conventional config sources owned by installed top-level samples."""
+    """Discover conventional config sources owned by top-level samples."""
 
     configs: list[SampleConfig] = []
     project_paths = sorted(

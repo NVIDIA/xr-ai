@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from multiprocessing.shared_memory import SharedMemory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -320,6 +321,39 @@ async def test_shutdown_signal_after_ready_exits_cleanly(main_runtime, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_shutdown_signal_during_connector_start_does_not_announce_ready(main_runtime, monkeypatch):
+    runtime = main_runtime
+    entered = asyncio.Event()
+    interrupted = asyncio.Event()
+
+    async def delayed_start():
+        try:
+            entered.set()
+            await asyncio.Event().wait()
+        finally:
+            interrupted.set()
+
+    runtime.connector.start.side_effect = delayed_start
+    loop = asyncio.get_running_loop()
+    handlers = {}
+    monkeypatch.setattr(loop, "add_signal_handler", lambda sig, callback: handlers.update({sig: callback}))
+    monkeypatch.setattr(loop, "remove_signal_handler", lambda sig: handlers.pop(sig))
+    main_task = asyncio.create_task(hub_main.main(ready_file=runtime.ready_file))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=1)
+        handlers[hub_main.signal.SIGTERM]()
+        handlers[hub_main.signal.SIGINT]()
+        await asyncio.wait_for(main_task, timeout=1)
+    finally:
+        main_task.cancel()
+        await asyncio.gather(main_task, return_exceptions=True)
+    assert interrupted.is_set()
+    assert not runtime.ready_file.exists()
+    runtime.hub.close.assert_called_once()
+    assert not handlers
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("hung_step", ["disconnect", "web", "token"])
 async def test_hung_client_cleanup_still_stops_docker(livekit_connector, monkeypatch, hung_step):
     connector = livekit_connector
@@ -356,3 +390,41 @@ async def test_disconnect_failure_survives_docker_failure(livekit_connector):
         await connector.stop()
     assert caught.value is docker_error
     assert caught.value.__context__ is disconnect_error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [0, 42])
+async def test_owned_livekit_exit_stops_connector_after_readiness(livekit_connector, status):
+    connector = livekit_connector
+    docker = connector_module.LiveKitDocker(
+        connector_module.LiveKitConnectorConfig(api_key="key", api_secret="secret"),
+    )
+    docker._proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", f"import sys; sys.stdin.read(); sys.exit({status})",
+        stdin=asyncio.subprocess.PIPE,
+    )
+    started = asyncio.Event()
+    stopped = set()
+
+    async def wait(name):
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.add(name)
+
+    connector._docker = docker
+    connector._ep = SimpleNamespace(run=lambda: wait("ipc"))
+    connector._room_client.run = lambda: wait("room")
+    task = asyncio.create_task(connector.run())
+    try:
+        async with asyncio.timeout(5):
+            await started.wait()
+            docker._proc.stdin.close()
+            with pytest.raises(RuntimeError, match=rf"LiveKit container exited.*status {status}"):
+                await task
+        assert stopped == {"room", "ipc"}
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await docker.stop()

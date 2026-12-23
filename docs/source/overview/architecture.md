@@ -15,12 +15,13 @@ services.
 
 ## System context
 
-The device I/O hub, workers, model servers, and optional capability services
-run as independent processes and communicate through explicit interfaces.
+Each sample runs its agents in the application process. DeviceIOHub, model
+servers and optional capability services communicate with it through
+explicit interfaces.
 
 ```text
                                      control plane
-                          sample orchestrator + launcher
+                          application + launcher
                          starts, orders, and monitors processes
                                          |
                                          v
@@ -149,9 +150,8 @@ Workers obtain LLM, VLM, STT, TTS, and embedding clients from
 - adapter behavior and model-specific wire details;
 - endpoint location, credentials, and health behavior;
 - optional deployment metadata. Consumer profiles omit it and leave endpoint
-  lifecycle to the operator. Sample-local model-server convenience launchers
-  declare their server selection separately and share runtime defaults under
-  `utils/xr-ai-model-server-stack/`.
+  lifecycle to the operator. Sample launchers declare local model servers
+  separately. Each service packages its runtime defaults in `default.yaml`.
 
 Tools are ordinary in-process `Tool` or `AsyncTool` objects. A tool can perform
 local work or call a typed service, but application agents retain ownership of
@@ -161,9 +161,10 @@ tool selection, task lifetime, retries, and participant context. Refer to
 
 ## Process and deployment model
 
-Each sample is an executable process graph declared by a small orchestrator.
-DeviceIOHub always runs as its own process; workers and capability services
-run separately so their dependencies, failures, and cleanup remain isolated.
+The sample's `main.py` runs its application package inline. It opens one
+`async with run_stack(...)` scope for DeviceIOHub and any local capability
+services. Each service runs in its own process and can use its own Python
+environment.
 
 Stack items start in declaration order; members of a `Parallel` item start
 concurrently, and the next item waits for every member to signal ready. Each
@@ -172,19 +173,21 @@ exit fails the stack and triggers coordinated shutdown. Ready-files order
 process startup; they do not determine whether a client may connect.
 
 Each sample's `model-servers/` convenience launcher selects the local inference
-services it needs and keeps their weights loaded across agent restarts. Shared
-server defaults are combined with sample-owned hardware overrides. Startup
-waits for readiness; stop targets only that sample's configured service names
-and ports using the existing ownership guards. Application launchers separately
-declare their hub, workers, and capability services.
+services it needs and keeps their weights loaded across agent restarts.
+The sample reads one hardware profile keyed by command and passes each
+service its own overrides. Each model service combines these settings with
+its packaged defaults and validates the result.
+Startup waits for readiness. Shutdown targets only supervised processes,
+and each service releases its own resources. The app declares its Hub,
+optional capture and capability services independently.
 
-Worker model profiles configure client adapters and endpoints, not the local
-model launch plan. Speaker-ASR selection and its endpoint live in the worker's
+Application model profiles configure client adapters and endpoints. The model
+launcher declares which local services to start. Speaker-ASR selection and its endpoint live in the sample's
 voice-gate YAML. Independently deployed endpoints, including native NIM,
 remain consumer configuration choices; skip the local model launcher when all
-model services are external. For model availability and worker startup
+model services are external. For model availability and application startup
 behavior, refer to {ref}`consumer-model-readiness`. Detailed local startup,
-shutdown, and persistence belongs in {doc}`Launcher and process model
+and shutdown behavior is described in {doc}`Launcher and process model
 </components/launcher-and-process-model>`.
 
 ## Architectural invariants
@@ -251,7 +254,7 @@ contracts. Use these references for implementation and operational detail:
 |---|---|
 | Hub IPC, shared memory, participant isolation, and LiveKit integration | {doc}`Server runtime </components/server-runtime>` |
 | SDK package boundaries, agents, voice, runtime events, and tools | {doc}`Agent SDK </components/agent-sdk>` |
-| Model protocols, deployment profiles, NIM, vLLM, and persistent servers | {doc}`AI services </components/ai-services>` |
+| Model protocols, deployment profiles, NIM, vLLM, and model-server lifecycle | {doc}`AI services </components/ai-services>` |
 | Process ordering, readiness, launch modes, and shutdown | {doc}`Launcher and process model </components/launcher-and-process-model>` |
 | External ports, TLS, proxies, and firewall requirements | {doc}`Networking and firewall </getting_started/networking>` |
 | API keys and credential storage | {doc}`Credentials </getting_started/credentials>` |

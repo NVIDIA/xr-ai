@@ -11,6 +11,7 @@ from pathlib import Path
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 API_PACKAGE_DIRS = (
+    _REPOSITORY_ROOT / "services" / "xr-ai-services" / "xr_ai_services",
     _REPOSITORY_ROOT / "utils" / "xr-ai-gpu" / "xr_ai_gpu",
     _REPOSITORY_ROOT / "agent-sdk" / "xr-ai-hub" / "xr_ai_hub",
     _REPOSITORY_ROOT / "agent-sdk" / "xr-ai-interaction" / "xr_ai_interaction",
@@ -22,7 +23,6 @@ API_PACKAGE_DIRS = (
     _REPOSITORY_ROOT / "agent-sdk" / "xr-ai-voice" / "xr_ai_voice",
     _REPOSITORY_ROOT / "agent-sdk" / "xr-ai-web-events" / "xr_ai_web_events",
     _REPOSITORY_ROOT / "utils" / "xr-ai-launcher" / "xr_ai_launcher",
-    _REPOSITORY_ROOT / "utils" / "xr-ai-model-server-stack" / "xr_ai_model_server_stack",
     _REPOSITORY_ROOT / "utils" / "xr-ai-logging" / "xr_ai_logging",
     _REPOSITORY_ROOT / "utils" / "xr-ai-vad" / "xr_ai_vad",
     _REPOSITORY_ROOT / "utils" / "xr-ai-vllm" / "xr_ai_vllm",

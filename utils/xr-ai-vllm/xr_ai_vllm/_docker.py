@@ -1,37 +1,21 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-NGC docker container backend for vLLM.
-
-Runs `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …` always in the
-foreground, with start_new_session=True so the container escapes the
-launcher's process group and survives stack restarts.  The vLLM process
-is visible to ss(8) on the host via --network host, so cleanup uses the
-same pid_on_port → SIGTERM path as pip mode.
-
-NGC auth: for `nvcr.io/` images with `NGC_API_KEY` in the environment, this
-module logs in when Docker's active config lacks nvcr.io credentials.
-"""
+"""Foreground lifecycle for vLLM in an NGC Docker container."""
 from __future__ import annotations
 
-import hashlib
 import inspect
 import json
 import logging
 import os
 import re
 import shlex
-import signal
 import subprocess
-import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
-
-from xr_ai_launcher import has_ownership_marker, pid_on_port_checked
+from uuid import uuid4
 
 from . import _diagnostics, _hf_snapshot, _lifecycle
 
@@ -39,13 +23,12 @@ log = logging.getLogger(__name__)
 
 _DOCKER_CONFIG = Path.home() / ".docker" / "config.json"
 _LOGIN_DONE: set[tuple[Path, str]] = set()
-_CONFIG_LABEL = "xr-ai-vllm.config"
+_OWNER_LABEL = "xr-ai-vllm.owner"
 # When this env var is set, containers this module creates also carry
 # ``xr-ai-test-session=<value>`` so a test harness can find and remove exactly
 # the containers it launched — never ones a live launcher owns.
 TEST_SESSION_ENV = "XR_AI_TEST_SESSION"
 TEST_SESSION_LABEL = "xr-ai-test-session"
-_LAUNCH_CONTRACT_VERSION = 4
 _HF_DOWNLOAD_ENV_KEYS = (
     "HF_XET_HIGH_PERFORMANCE",
     "HF_HUB_DISABLE_XET",
@@ -66,44 +49,10 @@ _HF_SNAPSHOT_CODE = inspect.getsource(_hf_snapshot)
 _SPARK_UMA_RETRY_DELAY_S = 10.0
 
 
-# ── docker run argv builder ──────────────────────────────────────────────────
-
-
-def credential_digest(value: str | None) -> str | None:
-    """One-way digest so a credential can join a fingerprint without exposure.
-
-    The salt is a fixed application constant: fingerprints must be
-    deterministic across processes and machines for the container label
-    comparison to work.
-    """
-    if not value:
-        return None
-    return hashlib.pbkdf2_hmac(
-        "sha256", value.encode(), b"xr-ai-vllm.launch-contract", 600_000
-    ).hex()[:12]
-
-
-def launch_fingerprint(payload: dict[str, Any]) -> str:
-    """Digest of a container's complete launch contract.
-
-    Stamped as the ``xr-ai-vllm.config`` label at creation and compared on
-    reuse, so a container created under any different configuration (image
-    pin, GPU placement, env, argv) is replaced instead of silently reused.
-    """
-    versioned = {"launch_contract_version": _LAUNCH_CONTRACT_VERSION, **payload}
-    encoded = json.dumps(
-        versioned,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()[:20]
-
-
-def build_run_argv(
+def build_create_argv(
     *,
     image: str,
     container_name: str,
-    port: int,
     model_cache: Path,
     hf_token: str | None,
     cuda_visible_devices: str | None,
@@ -111,13 +60,7 @@ def build_run_argv(
     extra_pip: list[str] | None,
     vllm_argv: list[str],
 ) -> list[str]:
-    """Build the `docker run …` argv that hosts vllm.
-
-    Always foreground (no -d).  The caller spawns this with
-    start_new_session=True so the container escapes the launcher's process
-    group but remains stoppable via pid_on_port + SIGTERM — the same path
-    as pip-mode vLLM.  With --network host the vLLM process is visible to
-    ss(8) on the host, so no docker-specific stop logic is needed.
+    """Build the Docker container creation command for vLLM.
 
     The container resolves the model (``vllm_argv[2]``) and its
     ``--revision`` from the mounted cache before CUDA starts, and downloads
@@ -136,33 +79,9 @@ def build_run_argv(
     if extra_env:
         env_vars.update(extra_env)
 
-    argv: list[str] = ["docker", "run"]
-    argv += ["--name", container_name]
-    # Label lets container_on_port find this container by port without the
-    # caller needing to know the container name — implementation detail stays
-    # inside this module.
-    argv += ["--label", f"xr-ai-vllm.port={port}"]
-    # Deliberately outside the launch fingerprint: it identifies who created
-    # the container, not how it is configured, so it must not force replacement.
-    test_session = os.environ.get(TEST_SESSION_ENV)
-    if test_session:
+    argv: list[str] = ["docker", "create", "--pull=never", "--name", container_name]
+    if test_session := os.environ.get(TEST_SESSION_ENV):
         argv += ["--label", f"{TEST_SESSION_LABEL}={test_session}"]
-    payload: dict[str, Any] = {
-        "image": image,
-        "port": port,
-        "model_cache": str(model_cache),
-        "cuda_visible_devices": cuda_visible_devices,
-        "env_vars": env_vars,
-        "extra_pip": extra_pip or [],
-        "vllm_argv": vllm_argv,
-    }
-    # The name-only -e resolves the token into the container's creation-time
-    # env, so a rotated token must change the contract; the key is omitted
-    # entirely when unset to keep tokenless fingerprints stable.
-    if hf_token:
-        payload["hf_token_digest"] = credential_digest(hf_token)
-    fingerprint = launch_fingerprint(payload)
-    argv += ["--label", f"{_CONFIG_LABEL}={fingerprint}"]
     argv += ["--network", "host"]
     # vLLM workers communicate via /dev/shm; the default 64 MiB tmpfs is too
     # small for the KV cache shards.  --ipc host gives them the host's larger
@@ -185,8 +104,7 @@ def build_run_argv(
 
     if hf_token:
         # Name-only passthrough keeps the token off the ps-visible argv;
-        # docker reads the value from this process's environment (run()
-        # exports it before spawning).
+        # the Docker client receives the value in its environment.
         argv += ["-e", "HF_TOKEN"]
     for key, val in env_vars.items():
         argv += ["-e", f"{key}={val}"]
@@ -253,7 +171,7 @@ def build_run_argv(
             f"pip install -q --no-build-isolation {shlex.join(extra_pip)}"
         )
     commands.append(
-        f'{shlex.join(vllm_argv[:2])} "$model_path" {shlex.join(serve_args)}'
+        f'exec {shlex.join(vllm_argv[:2])} "$model_path" {shlex.join(serve_args)}'
     )
     argv += ["-c", f"{resolve}\n{' && '.join(commands)}"]
     return argv
@@ -280,8 +198,9 @@ def _docker_available() -> bool:
             capture_output=True,
             text=True,
             errors="replace",
+            timeout=3,
         )
-    except FileNotFoundError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         log.error(
             "docker backend requires Docker Engine and the NVIDIA Container "
             "Toolkit; could not run `docker version`: %s",
@@ -303,241 +222,91 @@ def _docker_available() -> bool:
 _CONTAINER_ID_RE = re.compile(r"[0-9a-f]{64}")
 
 
-def _identity_filter(name: str) -> str:
-    """``docker ps`` filter for *name*; an exact ID under GPU tests."""
-    if os.environ.get(TEST_SESSION_ENV) and _CONTAINER_ID_RE.fullmatch(name):
-        return f"id={name}"
-    return f"name=^{re.escape(name)}$"
-
-
-def container_exists(name: str) -> bool:
-    """True if a container named *name* is currently listed by docker (any state)."""
-    try:
-        identity_filter = _identity_filter(name)
-        out = subprocess.check_output(
-            ["docker", "ps", "-aq", "-f", identity_filter],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        return bool(out)
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return False
-
-
-def container_running(name: str) -> bool:
-    """True if container *name* is in the running state."""
-    try:
-        identity_filter = _identity_filter(name)
-        out = subprocess.check_output(
-            ["docker", "ps", "-q", "-f", identity_filter],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        return bool(out)
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return False
-
-
-def container_oom_killed(name: str) -> bool | None:
-    """Return Docker's OOM-kill state, or ``None`` when it cannot be read."""
-    try:
-        raw = subprocess.check_output(
-            ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip().lower()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return None
-    if raw == "true":
-        return True
-    if raw == "false":
-        return False
-    return None
-
-
-def container_started_at(name: str) -> str | None:
-    """Return the current container attempt's Docker start timestamp."""
-    try:
-        raw = subprocess.check_output(
-            ["docker", "inspect", "--format", "{{.State.StartedAt}}", name],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return None
-    return raw if raw and not raw.startswith("0001-01-01") else None
-
-
-def _test_container_target(name: str) -> str | None:
-    """Under GPU tests, bind a mutation to an owned immutable container ID."""
-    session = os.environ.get(TEST_SESSION_ENV)
-    if not session:
-        return name
-    try:
-        raw = subprocess.check_output(
-            ["docker", "inspect", "--format",
-             '{{.Id}}\t{{index .Config.Labels "' + TEST_SESSION_LABEL + '"}}', name],
-            text=True, stderr=subprocess.PIPE, timeout=10,
-        ).strip()
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        log.error("cannot verify test ownership of container %s; leaving it alone", name)
-        return None
-    container_id, _, owner = raw.partition("\t")
-    if not _CONTAINER_ID_RE.fullmatch(container_id) or owner != session:
-        log.error("container %s is not owned by this test session; leaving it alone", name)
-        return None
-    return container_id
-
-
-def remove_container(name: str) -> bool:
-    """``docker rm`` *name* if it exists; return True if the container was removed.
-
-    Called by ``stop_persistent_servers`` after ``stop_container`` so the next
-    launch goes through a full ``docker run`` and picks up any YAML config
-    changes (``--limit-mm-per-prompt``, ``extra_pip``, etc.). A missing
-    docker binary or a stale-but-already-gone container is non-fatal.
-    """
-    if not container_exists(name):
-        return False
-    target = _test_container_target(name)
-    if target is None:
-        return False
-    try:
-        subprocess.run(
-            ["docker", "rm", target],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        return True
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return False
-
-
-def container_label(name: str, label: str) -> str | None:
-    """Return one Docker container label, or ``None`` when unavailable."""
-    try:
-        raw = subprocess.check_output(
-            [
-                "docker",
-                "inspect",
-                "--format",
-                f'{{{{ index .Config.Labels "{label}" }}}}',
-                name,
-            ],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        return raw or None
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return None
-
-
-def _requested_fingerprint(argv: list[str]) -> str | None:
-    """The ``xr-ai-vllm.config`` label value carried by a ``docker run`` argv."""
-    prefix = f"{_CONFIG_LABEL}="
-    for i, arg in enumerate(argv[:-1]):
-        if arg == "--label" and argv[i + 1].startswith(prefix):
-            return argv[i + 1][len(prefix):]
-    return None
-
-
-def start_container(name: str) -> bool:
-    """Start one stopped container without attaching its output."""
-    target = _test_container_target(name)
-    if target is None:
-        return False
-    try:
-        subprocess.run(
-            ["docker", "start", target],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        return True
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or b"").decode(errors="replace").strip()
-        log.warning(
-            "`docker start %s` failed (rc=%d): %s",
-            name,
-            exc.returncode,
-            detail or "no command output",
-        )
-        return False
-    except FileNotFoundError as exc:
-        log.warning("could not run `docker start %s`: %s", name, exc)
-        return False
-
-
-def evict_local_listener(port: int, log_prefix: str) -> None:
-    """SIGTERM an xr-ai pip-mode server holding *port* (profile switch).
-
-    A non-xr-ai listener is left alone with a hint; the subsequent launch
-    fails to bind rather than this helper killing an unrelated process.
-    """
-    pid, checked, listening = pid_on_port_checked(port)
-    if not checked or not listening or pid is None:
-        return
-    if not (
-        is_xr_ai_server_process(pid, "vllm", port)
-        or is_xr_ai_server_process(pid, "stt", port)
-    ):
-        print(
-            f"[{log_prefix}] port {port} is held by pid {pid}, which is not "
-            f"an xr-ai server; the launch will fail to bind unless it is "
-            f"stopped",
-            flush=True,
-        )
-        return
-    print(
-        f"[{log_prefix}] port {port} is held by xr-ai server pid {pid}; "
-        f"stopping it to make way",
-        flush=True,
+def _docker_command(
+    args: list[str], *, timeout: float = 3, env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    # Group shutdown also reaches the service's children. An isolated Docker
+    # client can finish reporting the result of its bounded daemon mutation.
+    return subprocess.run(
+        ["docker", *args], env=env, timeout=timeout, start_new_session=True,
+        check=False, capture_output=True, text=True, errors="replace",
     )
+
+
+def _command_detail(result: subprocess.CompletedProcess[str]) -> str:
+    return (result.stderr or result.stdout).strip() or f"exit status {result.returncode}"
+
+
+def _list_containers(selector: str) -> list[str]:
+    result = _docker_command([
+        "container", "ls", "--all", "--quiet", "--no-trunc", "--filter", selector,
+    ], timeout=2)
+    if result.returncode:
+        raise RuntimeError(f"could not verify Docker containers matching {selector}: {_command_detail(result)}")
+    ids = result.stdout.split()
+    if any(not _CONTAINER_ID_RE.fullmatch(value) for value in ids):
+        raise RuntimeError("Docker returned an invalid container ID during ownership verification")
+    return ids
+
+
+def _create_container(
+    argv: list[str], container_name: str, env: dict[str, str] | None,
+) -> str:
+    owner = f"{_OWNER_LABEL}={uuid4().hex}"
+    args = argv[1:]
+    args[1:1] = ["--label", owner]
     try:
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(40):
+        result = _docker_command(args, timeout=5, env=env)
+        container_id = result.stdout.strip()
+        if result.returncode or not _CONTAINER_ID_RE.fullmatch(container_id):
+            raise RuntimeError(f"could not create Docker container {container_name}: "
+                               f"{_command_detail(result)}")
+        return container_id
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        # A failed CLI response may still follow successful creation in the
+        # daemon. A unique creation label recovers the ID without using a name
+        # or port shared with another invocation.
+        ids = _list_containers(f"label={owner}")
+        if not ids and isinstance(exc, subprocess.TimeoutExpired):
+            # A request can still be completing in the daemon when the
+            # timed-out client exits. Give registration a second observation.
             time.sleep(0.5)
-            os.kill(pid, 0)
-        os.kill(pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass  # the listener exiting is the goal state
+            ids = _list_containers(f"label={owner}")
+        for container_id in ids:
+            _remove_owned_container(container_id, started=False)
+        raise
 
 
-def stop_container(name: str, timeout_s: int = 20) -> bool:
-    """Stop container *name* if it exists; return True if a container was stopped."""
-    if not container_exists(name):
-        return False
-    target = _test_container_target(name)
-    if target is None:
-        return False
-    try:
-        subprocess.run(
-            ["docker", "stop", "-t", str(timeout_s), target],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        return True
-    except subprocess.CalledProcessError as exc:
-        log.warning(
-            "docker stop %s failed (rc=%d): %s — escalating to docker kill",
-            name,
-            exc.returncode,
-            (exc.stderr or b"").decode(errors="replace").strip(),
-        )
+def _start_container(container_id: str) -> None:
+    result = _docker_command(["start", container_id], timeout=5)
+    if result.returncode:
+        raise RuntimeError(f"could not start Docker container {container_id}: "
+                           f"{_command_detail(result)}")
+
+
+def _container_state(container_id: str, attribute: str) -> str | None:
+    result = _docker_command(["inspect", "--format", "{{.State." + attribute + "}}", container_id])
+    if result.returncode:
+        log.error("could not inspect Docker container %s: %s", container_id, _command_detail(result))
+        return None
+    return result.stdout.strip().lower()
+
+
+def _remove_owned_container(container_id: str, *, started: bool = True) -> None:
+    # Force removal also covers failed starts, interrupted stops, and
+    # containers that do not honor their stop signal.
+    if started:
         try:
-            subprocess.run(
-                ["docker", "kill", target],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return True
-        except (FileNotFoundError, subprocess.CalledProcessError):
-            return False
-    except FileNotFoundError:
-        return False
+            _docker_command(["stop", "-t", "4", container_id], timeout=5)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log.warning("could not stop Docker container %s: %s", container_id, exc)
+    try:
+        result = _docker_command(["rm", "--force", container_id])
+        detail = _command_detail(result) if result.returncode else "container is still listed"
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        detail = str(exc)
+    if container_id in _list_containers(f"id={container_id}"):
+        raise RuntimeError(f"could not remove owned Docker container {container_id}: {detail}")
 
 
 # ── NGC auth ────────────────────────────────────────────────────────────────
@@ -594,8 +363,9 @@ def _maybe_ngc_login(image: str) -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             check=False,
+            timeout=4,
         )
-    except FileNotFoundError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         log.warning(
             "could not run `docker login %s` for image %s: %s",
             registry,
@@ -654,22 +424,10 @@ def _parse_timestamp(value: str | None) -> datetime | None:
 
 
 class _LogStreamer:
-    """Stream container stdout/stderr to a sibling file (not to the terminal).
+    """Follow the owned container's output in a sibling log file.
 
-    `docker run -d` does not pipe container output back to the parent and
-    `--rm` deletes the container on exit, so without this streamer a
-    startup failure leaves no trace. The streamer writes directly to a
-    file fd so the launcher's stdout forwarder (and the wrapper's loguru
-    sinks) stay quiet — the user reads the container log on demand via
-    ``tail -f``. The initial ``--since`` boundary captures a fast crash while
-    excluding output from earlier starts of a persistent container.
-
-    ``docker run`` returns before dockerd registers the container, and a
-    ``docker logs -f`` attached too early exits with "No such container"
-    and never recovers. A supervisor thread therefore waits for the container
-    to exist before attaching (image pulls can hold this off for minutes) and
-    re-attaches if the streamer exits while the container is still expected,
-    i.e. until :meth:`stop`.
+    The initial ``--since`` boundary includes early startup output and
+    excludes earlier attempts. The follower reconnects if it exits.
     """
 
     def __init__(
@@ -681,8 +439,7 @@ class _LogStreamer:
         self._stop_evt  = threading.Event()
         self._proc: subprocess.Popen | None = None
         self._announced = False
-        # Start at this container attempt, not its persistent history. Later
-        # re-attaches advance this cursor while retaining a small overlap.
+        # Reattachments advance the cursor with a small overlap.
         self._since = since
         self._not_before = _parse_timestamp(since)
         self._thread = threading.Thread(
@@ -717,11 +474,6 @@ class _LogStreamer:
 
     def _supervise(self) -> None:
         while not self._stop_evt.is_set():
-            delay = 0.2
-            while not container_exists(self._name):
-                if self._stop_evt.wait(delay):
-                    return
-                delay = min(delay * 2, 5.0)
             proc = self._attach()
             if proc is None:
                 return
@@ -751,11 +503,11 @@ class _LogStreamer:
             return
         proc.terminate()
         try:
-            proc.wait(timeout=2)
+            proc.wait(timeout=1)
         except subprocess.TimeoutExpired:
             proc.kill()
             try:
-                proc.wait(timeout=2)
+                proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
                 pass
 
@@ -764,7 +516,9 @@ class _LogStreamer:
         proc = self._proc
         if proc is not None:
             self._terminate(proc)
-        self._thread.join(timeout=5)
+        self._thread.join(timeout=2)
+        if self._thread.is_alive():
+            log.warning("Docker log follower for %s did not exit", self._name)
 
 
 def _append_post_mortem(
@@ -789,9 +543,9 @@ def _append_post_mortem(
         argv += ["--tail", str(n), container_name]
         result = subprocess.run(
             argv,
-            capture_output=True, check=False,
+            capture_output=True, check=False, timeout=2,
         )
-    except FileNotFoundError:
+    except (OSError, subprocess.TimeoutExpired):
         return
     blob = (result.stdout or b"") + (result.stderr or b"")
     if not blob.strip():
@@ -827,13 +581,9 @@ def run(
     ready_file: Path | None,
     spark_uma: bool = False,
 ) -> None:
-    if hf_token:
-        # Exported for build_run_argv's name-only passthrough.
-        os.environ["HF_TOKEN"] = hf_token
-    argv = build_run_argv(
+    argv = build_create_argv(
         image=image,
         container_name=container_name,
-        port=port,
         model_cache=model_cache,
         hf_token=hf_token,
         cuda_visible_devices=cuda_visible_devices,
@@ -841,513 +591,143 @@ def run(
         extra_pip=extra_pip,
         vllm_argv=vllm_argv,
     )
-    run_container(
-        argv=argv,
-        image=image,
-        container_name=container_name,
-        log_prefix=log_prefix,
-        port=port,
-        health_url=_lifecycle.health_url(host, port),
-        launch_banner=(
-            f"Launching vLLM (docker)  image={image}  "
-            f"container={container_name}  http://{host}:{port}/v1"
-        ),
-        reuse_banner=f"vLLM already running on port {port} — reusing",
-        ready_banner=f"Ready  →  http://localhost:{port}/v1  (docker: {container_name})",
-        ready_file=ready_file,
-        diagnostic_argv=vllm_argv,
-        spark_uma=spark_uma,
-    )
+    health_url = _lifecycle.health_url(host, port)
+    with _lifecycle.shutdown_signals() as shutdown:
+        _lifecycle.require_free_port(host, port)
+        if not _docker_available():
+            raise SystemExit(2)
+        shutdown.check()
+        _maybe_ngc_login(image)
+        shutdown.check()
+        print(
+            f"[{log_prefix}] Launching vLLM (docker)  image={image}  "
+            f"container={container_name}  http://{host}:{port}/v1",
+            flush=True,
+        )
+        _ensure_local_image(image, shutdown)
+        # Image pulls may take minutes. Check the listener again before create.
+        _lifecycle.require_free_port(host, port)
+        shutdown.check()
+        env = os.environ | {"HF_TOKEN": hf_token} if hf_token else None
+        container_id = _create_container(argv, container_name, env)
+        try:
+            _serve_container(
+                container_id=container_id,
+                container_name=container_name,
+                image=image,
+                log_prefix=log_prefix,
+                port=port,
+                health_url=health_url,
+                ready_file=ready_file,
+                diagnostic_argv=vllm_argv,
+                spark_uma=spark_uma,
+                shutdown=shutdown,
+            )
+        finally:
+            _remove_owned_container(container_id)
 
 
-def run_container(
+def _ensure_local_image(image: str, shutdown: _lifecycle._ShutdownRequest) -> None:
+    result = _docker_command(["image", "inspect", image])
+    shutdown.check()
+    if result.returncode == 0:
+        return
+    # Pulling can be slow but creates no service container. Keep it
+    # interruptible and let create acquire the container in one short call.
+    process = subprocess.Popen(["docker", "pull", image])
+    try:
+        while process.poll() is None:
+            shutdown.wait(0.2)
+        shutdown.check()
+        if process.returncode:
+            raise RuntimeError(f"could not pull Docker image {image} (rc={process.returncode})")
+    finally:
+        _LogStreamer._terminate(process)
+
+
+def _serve_container(
     *,
-    argv: list[str],
-    image: str,
+    container_id: str,
     container_name: str,
+    image: str,
     log_prefix: str,
     port: int,
     health_url: str,
-    launch_banner: str,
-    reuse_banner: str,
-    ready_banner: str,
     ready_file: Path | None,
-    diagnostic_argv: list[str] | None = None,
-    spark_uma: bool = False,
+    diagnostic_argv: list[str],
+    spark_uma: bool,
+    shutdown: _lifecycle._ShutdownRequest,
 ) -> None:
-    """Shared container lifecycle for the vLLM docker backend and NIMs.
-
-    Reuse-if-healthy, foreign-holder eviction, running-container adoption,
-    stopped-container recreation, signal cleanup, log streaming, and
-    post-mortem capture behave identically for both backends.
-    """
-    if not _docker_available():
-        sys.exit(2)
-    requested_container_name = container_name
-    # Mutations target ``container_ref`` (an owned immutable ID under GPU tests);
-    # ``container_name`` stays the requested name for logs and messages.
-    container_ref = container_name
-
-    # On abort (Ctrl-C during model-servers startup) the launcher SIGTERMs
-    # each unfinished wrapper's process group. Without a handler, SIGTERM
-    # kills *this* wrapper but leaves the dockerd-managed
-    # container running (still pulling the image / downloading weights). The
-    # --stop path can't clean that up either: it gates on /health 200 and a
-    # mid-download container is never healthy. So the wrapper cleans up a
-    # container whose startup it initiated, but leaves a running container
-    # adopted from another wrapper untouched.
-    _state: dict[str, object] = {
-        "proc": None,
-        "streamer": None,
-        "handling": False,
-        "cleanup_mode": None,
-    }
-    orig_int  = signal.getsignal(signal.SIGINT)
-    orig_term = signal.getsignal(signal.SIGTERM)
-
-    def _on_signal(_sig, _frame):
-        # Guard FIRST: Python does not block re-entry during the handler's own
-        # docker stop, and the user will mash Ctrl-C. A second signal no-ops.
-        if _state["handling"]:
-            return
-        _state["handling"] = True
-        cleanup_mode = _state["cleanup_mode"]
-        if cleanup_mode == "remove":
-            action = f"stopping and removing container {container_name}"
-        elif cleanup_mode == "stop":
-            action = f"stopping restarted container {container_name}"
-        else:
-            action = f"leaving adopted container {container_name} running"
-        print(f"[{log_prefix}] signal received — {action}…", flush=True)
-        cp = _state["proc"]
-        if isinstance(cp, subprocess.Popen) and cp.poll() is None:
-            cp.terminate()
-        # Modest timeout so this completes inside the launcher's _STOP_TIMEOUT
-        # (20s) window before it escalates to SIGKILL. Both helpers work by
-        # name and are idempotent regardless of container health.
-        if cleanup_mode in {"remove", "stop"}:
-            stop_container(container_ref, timeout_s=10)
-        if cleanup_mode == "remove":
-            remove_container(container_ref)
-        sp = _state["streamer"]
-        if isinstance(sp, _LogStreamer):
-            sp.stop()
-        sys.exit(130)
-
-    signal.signal(signal.SIGINT,  _on_signal)
-    signal.signal(signal.SIGTERM, _on_signal)
-
-    # A profile switch can leave a different persistent xr-ai server holding
-    # this port (e.g. a NIM container where the local vLLM belongs, or vice
-    # versa). Evict it by label before any reuse probe: a foreign server can
-    # answer the health probe and be silently mistaken for ours.
-    holder, checked = container_on_port_checked(port)
-    test_session = os.environ.get(TEST_SESSION_ENV)
-    if test_session and (
-        not checked or (holder and _test_container_target(holder) is None)
-    ):
-        log.error("cannot establish test ownership of port %d; refusing launch", port)
-        sys.exit(1)
-    if checked and holder and holder != container_name:
-        print(
-            f"[{log_prefix}] port {port} is held by container {holder}; "
-            f"stopping it to make way for {container_name}",
-            flush=True,
-        )
-        stop_container(holder)
-        if not remove_container(holder) and container_running(holder):
-            # Falling through would reuse the foreign server under our
-            # identity via the health probe.
-            log.error("could not evict container %s from port %d", holder, port)
-            sys.exit(1)
-    if checked and not holder and not test_session:
-        # The same profile switch can leave a pip-mode server on this port;
-        # it too can answer the health probe and be mistaken for ours.
-        evict_local_listener(port, log_prefix)
-
-    # A same-name container is reusable only when its complete launch
-    # contract (the creation-time xr-ai-vllm.config fingerprint) matches this
-    # run's; anything else — image pin bump, GPU move, edited YAML — gets
-    # replaced, because a container's creation-time config is immutable.
-    fingerprint = _requested_fingerprint(argv)
-    existing = container_exists(container_name)
-    if existing and test_session:
-        target = _test_container_target(container_name)
-        if target is None:
-            sys.exit(1)
-        # Names can be reused after inspection; adoption and later mutations
-        # must retain the identity whose ownership we actually established.
-        container_ref = target
-    running = existing and container_running(container_ref)
-    matching = existing and (
-        container_label(container_ref, _CONFIG_LABEL) == fingerprint
-    )
-
-    if _lifecycle.health_ok(health_url):
-        if not running:
-            log.error(
-                "port %d is healthy, but expected container %s is not "
-                "running; refusing to reuse an unowned listener",
-                port,
-                container_name,
-            )
-            sys.exit(1)
-        if matching:
-            print(f"[{log_prefix}] {reuse_banner}", flush=True)
-            if ready_file:
-                ready_file.touch()
-            signal.signal(signal.SIGINT,  orig_int)
-            signal.signal(signal.SIGTERM, orig_term)
-            _lifecycle.idle_until_stopped(health_url, log_prefix)
-            return
-        print(
-            f"[{log_prefix}] container {container_name} is running with a "
-            f"different configuration; recreating",
-            flush=True,
-        )
-        if not stop_container(container_ref) or not remove_container(container_ref):
-            log.error("could not replace outdated container %s", container_name)
-            sys.exit(1)
-        existing = running = False
-
-    attempt_started_at = datetime.now(timezone.utc).isoformat()
-    owns_attempt = False
-    if running and matching:
-        # Running but not yet healthy — e.g. started by a wrapper that died,
-        # or a NIM mid engine-download. Adopt it instead of a doomed
-        # `docker run` (the name is taken).
-        print(
-            f"[{log_prefix}] container {container_name} already running — "
-            f"waiting for readiness",
-            flush=True,
-        )
-        attempt_started_at = (
-            container_started_at(container_ref) or attempt_started_at
-        )
-        proc = None
-    elif existing and matching:
-        # Same launch contract, so `docker start` is safe and keeps the
-        # container's in-image setup (pip installs) from the first run.
-        print(
-            f"[{log_prefix}] Restarting matching stopped container "
-            f"{container_name}",
-            flush=True,
-        )
-        _state["cleanup_mode"] = "stop"
-        if not start_container(container_ref):
-            log.error("could not restart container %s", container_name)
-            sys.exit(1)
-        owns_attempt = True
-        proc = None
-    else:
-        if existing:
-            print(
-                f"[{log_prefix}] Container configuration changed — "
-                f"recreating {container_name}",
-                flush=True,
-            )
-            if running and not stop_container(container_ref):
-                log.error("could not stop outdated container %s", container_name)
-                sys.exit(1)
-            if not remove_container(container_ref):
-                log.error("could not remove outdated container %s", container_name)
-                sys.exit(1)
-
-        # A replacement has a new identity; argv still creates the requested
-        # name, not the removed container's pinned ID.
-        container_ref = requested_container_name
-        _maybe_ngc_login(image)
-        print(f"[{log_prefix}] {launch_banner}", flush=True)
-        _state["cleanup_mode"] = "remove"
-        try:
-            proc = subprocess.Popen(argv, start_new_session=True)
-        except OSError as exc:
-            log.error(
-                "could not invoke Docker for image %s as container %s: %s",
-                image,
-                container_name,
-                exc,
-            )
-            signal.signal(signal.SIGINT, orig_int)
-            signal.signal(signal.SIGTERM, orig_term)
-            raise
-        owns_attempt = True
-    _state["proc"] = proc
+    def running() -> bool:
+        return _container_state(container_id, "Running") == "true"
 
     log_path = _container_log_path(container_name)
-    try:
-        attempt_log_offset = log_path.stat().st_size
-    except FileNotFoundError:
-        attempt_log_offset = 0
-    streamer = _LogStreamer(
-        container_ref, since=attempt_started_at, log_name=container_name,
-    )
-    _state["streamer"] = streamer
-    retry_remaining = 1 if spark_uma else 0
-    retry_started = False
-    while True:
+    attempts = 2 if spark_uma else 1
+    for attempt in range(attempts):
+        shutdown.check()
         try:
-            _lifecycle.wait_until_healthy(
-                health_url,
-                is_alive=lambda: (
-                    proc.poll() is None if proc is not None
-                    else container_running(container_ref)
-                ),
+            log_offset = log_path.stat().st_size
+        except FileNotFoundError:
+            log_offset = 0
+        started_at = datetime.now(timezone.utc).isoformat()
+        _start_container(container_id)
+        shutdown.check()
+        streamer = _LogStreamer(container_id, since=started_at, log_name=container_name)
+        try:
+            _lifecycle.wait_until_healthy(health_url, is_alive=running, shutdown=shutdown)
+            shutdown.check()
+            print(
+                f"[{log_prefix}] Ready  →  http://localhost:{port}/v1  (docker: {container_name})",
+                flush=True,
             )
-            break
-        except SystemExit:
-            # Two ways to land here: (a) wait_until_healthy raised SystemExit(1)
-            # because the container died on its own — the post-mortem log is
-            # valuable; (b) our signal handler called sys.exit(130) on abort — it
-            # already stopped+removed the container, so a "container failed"
-            # post-mortem on a now-removed container is misleading and wasteful.
-            # Skip the post-mortem only in the handler case.
-            if _state["handling"]:
-                raise
-            time.sleep(0.5)
+            with _lifecycle.ready_marker(ready_file):
+                while True:
+                    shutdown.check()
+                    if not running() or not _lifecycle.health_ok(health_url, timeout=2):
+                        shutdown.check()
+                        log.error("container %s became unavailable at %s; see %s",
+                                  container_name, health_url, log_path)
+                        raise SystemExit(1)
+                    shutdown.wait(5)
+        except _lifecycle.BackendExited:
+            # Stop collecting logs before recording the final startup output.
+            pass
+        finally:
             streamer.stop()
-            _append_post_mortem(
-                container_ref,
-                streamer.log_path,
-                since=attempt_started_at,
+
+        shutdown.check()
+        _append_post_mortem(container_id, log_path, since=started_at)
+        if (
+            attempt + 1 < attempts
+            and _container_state(container_id, "OOMKilled") == "false"
+            and _diagnostics.is_cuda_memory_allocation_failure(log_path, start_offset=log_offset)
+        ):
+            print(
+                f"[{log_prefix}] DGX Spark UMA allocation failed during "
+                "CUDA startup; waiting for memory reclamation, then retrying once…",
+                flush=True,
             )
-            retryable = (
-                owns_attempt
-                and retry_remaining > 0
-                and container_oom_killed(container_ref) is False
-                and _diagnostics.is_cuda_memory_allocation_failure(
-                    streamer.log_path,
-                    start_offset=attempt_log_offset,
-                )
-            )
-            if retryable:
-                retry_remaining -= 1
-                print(
-                    f"[{log_prefix}] DGX Spark UMA allocation failed during "
-                    "CUDA startup; waiting for memory reclamation, then "
-                    "retrying once…",
-                    flush=True,
-                )
-                deadline = time.monotonic() + _SPARK_UMA_RETRY_DELAY_S
-                while (
-                    container_running(container_ref)
-                    and time.monotonic() < deadline
-                ):
-                    time.sleep(0.25)
-                if not container_running(container_ref):
-                    # The failed CUDA process has exited. A bounded quiet
-                    # period lets its driver context and pending filesystem
-                    # writeback drain before restarting the same warm snapshot.
-                    time.sleep(_SPARK_UMA_RETRY_DELAY_S)
-                    retry_started_at = datetime.now(timezone.utc).isoformat()
-                    try:
-                        retry_log_offset = streamer.log_path.stat().st_size
-                    except OSError:
-                        retry_log_offset = attempt_log_offset
-                    if start_container(container_ref):
-                        retry_started = True
-                        proc = None
-                        _state["proc"] = None
-                        attempt_started_at = retry_started_at
-                        attempt_log_offset = retry_log_offset
-                        streamer = _LogStreamer(
-                            container_ref,
-                            since=attempt_started_at,
-                            log_name=container_name,
-                        )
-                        _state["streamer"] = streamer
-                        continue
-                log.error(
-                    "DGX Spark cold-start retry could not restart stopped "
-                    "container %s",
-                    container_name,
-                )
-            diagnosis = (
-                _diagnostics.classify_vllm_failure(
-                    streamer.log_path,
-                    diagnostic_argv,
-                    spark_uma=spark_uma,
-                    start_offset=attempt_log_offset,
-                    retry_exhausted=retry_started,
-                )
-                if diagnostic_argv is not None else None
-            )
-            if diagnosis:
-                log.error("%s", diagnosis)
+            shutdown.wait(_SPARK_UMA_RETRY_DELAY_S)
+            if _container_state(container_id, "Running") == "false":
+                continue
             log.error(
-                "container %s (image %s) failed before readiness at %s; see %s",
+                "DGX Spark cold-start retry could not restart stopped container %s",
                 container_name,
-                image,
-                health_url,
-                streamer.log_path,
             )
-            raise
-
-    print(f"[{log_prefix}] {ready_banner}", flush=True)
-    if ready_file:
-        ready_file.touch()
-
-    # Past readiness the abort-cleanup handler is no longer needed: a persist
-    # container that reached ready is meant to outlive the launcher, and the
-    # --stop path (health-gated) can now reach it. Restore the original
-    # handlers so steady-state signal behavior is unchanged.
-    signal.signal(signal.SIGINT,  orig_int)
-    signal.signal(signal.SIGTERM, orig_term)
-
-    try:
-        _lifecycle.idle_until_stopped(health_url, log_prefix)
-    finally:
-        streamer.stop()
-
-
-# ── port → container / pid (used by the stop helper) ────────────────────────
-
-_CONTAINER_PREFIX = "xr-ai-vllm-"
-
-
-def container_on_port_checked(
-    port: int, *, warn_on_failure: bool = True,
-) -> tuple[str | None, bool]:
-    """Return a labelled container and whether Docker discovery succeeded."""
-    try:
-        out = subprocess.check_output(
-            ["docker", "ps",
-             f"--filter=label=xr-ai-vllm.port={port}",
-             "--format", "{{.Names}}"],
-            text=True,
-            errors="replace",
-            stderr=subprocess.PIPE,
-        ).strip()
-        names = out.splitlines()
-        return (names[0] if names else None), True
-    except FileNotFoundError:
-        # Without the Docker CLI, a local Docker container cannot be managed;
-        # pip-mode ownership is still established from the listener process.
-        return None, True
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or "no command output").strip()
-        report = log.warning if warn_on_failure else log.debug
-        report(
-            "could not inspect Docker ownership for port %d (rc=%d): %s",
-            port,
-            exc.returncode,
-            detail,
+        diagnosis = _diagnostics.classify_vllm_failure(
+            log_path,
+            diagnostic_argv,
+            spark_uma=spark_uma,
+            start_offset=log_offset,
+            retry_exhausted=attempt > 0,
         )
-        return None, False
-
-
-def container_on_port(port: int) -> str | None:
-    """Return the name of a running xr-ai-vllm container serving *port*, or None.
-
-    ``docker ps --filter publish=<port>`` silently misses ``--network host``
-    containers.  We label each container with ``xr-ai-vllm.port=<port>`` at
-    run time and filter by that label here instead.
-    """
-    container, _ = container_on_port_checked(port)
-    return container
-
-
-def pid_on_port(port: int) -> int | None:
-    """Return the pid listening on *port* (any v4/v6 socket), or None."""
-    pid, _, _ = pid_on_port_checked(port)
-    return pid
-
-
-def is_xr_ai_server_process(pid: int, label: str, port: int) -> bool:
-    """Return whether *pid* has the expected xr-ai server command line."""
-    try:
-        command = Path(f"/proc/{pid}/cmdline").read_text(errors="replace")
-    except OSError:
-        return False
-    in_process_servers = {
-        "stt": "stt_server",
-    }
-    if expected_command := in_process_servers.get(label):
-        return expected_command in command
-    return has_ownership_marker(pid, port, "XR_AI_VLLM")
-
-
-def _pocket_owned_process_group(pid: int, port: int) -> int | None:
-    """Return Pocket TTS's verified dedicated process group, if present.
-
-    The listener may lead its own session or remain in the launcher's session.
-    In the latter case the group leader must carry the matching private
-    launcher marker, so inherited terminal or caller groups fail closed.
-    """
-    try:
-        environment = Path(f"/proc/{pid}/environ").read_bytes()
-        entries = environment.split(b"\0")
-        prefix = b"_XR_AI_POCKET_PROCESS_GROUP="
-        raw_group = next(
-            entry.removeprefix(prefix)
-            for entry in entries
-            if entry.startswith(prefix)
+        if diagnosis:
+            log.error("%s", diagnosis)
+        log.error(
+            "container %s (image %s) failed before readiness at %s; see %s",
+            container_name,
+            image,
+            health_url,
+            log_path,
         )
-        group_id = int(raw_group)
-        process_group = os.getpgid(pid)
-        session_id = os.getsid(pid)
-    except (OSError, StopIteration, ValueError):
-        return None
-
-    if (
-        b"XR_AI_VLLM_MANAGED=1" not in entries
-        or f"XR_AI_VLLM_PORT={port}".encode() not in entries
-        or process_group != group_id
-        or session_id != group_id
-    ):
-        return None
-
-    if group_id == pid:
-        return group_id
-
-    try:
-        group_environment = Path(f"/proc/{group_id}/environ").read_bytes()
-        group_entries = group_environment.split(b"\0")
-        leader_group = os.getpgid(group_id)
-        leader_session = os.getsid(group_id)
-    except OSError:
-        return None
-    if (
-        b"_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER=pocket_tts_server"
-        not in group_entries
-        or leader_group != group_id
-        or leader_session != group_id
-    ):
-        return None
-    return group_id
-
-
-def process_group_alive(pgid: int, proc_root: Path = Path("/proc")) -> bool:
-    """Return whether *pgid* contains any live, non-zombie process."""
-    try:
-        entries = list(proc_root.iterdir())
-    except OSError:
-        return True
-
-    saw_group = False
-    for entry in entries:
-        if not entry.name.isdigit():
-            continue
-        try:
-            stat = (entry / "stat").read_text()
-            # ``comm`` is parenthesized and may contain spaces or parentheses.
-            fields = stat.rsplit(")", 1)[1].split()
-            state = fields[0]
-            process_group = int(fields[2])
-        except (IndexError, OSError, ValueError):
-            continue
-        if process_group != pgid:
-            continue
-        saw_group = True
-        if state != "Z":
-            return True
-    if saw_group:
-        return False
-
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
+        raise SystemExit(1)

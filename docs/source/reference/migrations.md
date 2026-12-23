@@ -17,12 +17,97 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
-### Agent sample projects and configuration paths
+(foreground-model-server-migration)=
+### Foreground model-server launchers
 
-The six agent samples now keep application code and dependencies in the sample
-root project. In saved evaluator commands, change
-`--project agent-samples/<sample>/worker` to
-`--project agent-samples/<sample>`. For example:
+In [v0.4.0-beta](https://nvidia.github.io/xr-ai/v0.4.0-beta/), the sample model
+launcher returned after readiness and left model services running. Stop any
+such stack **from the old checkout before upgrading**. Use the sample command
+and the explicit GPU profile you launched with, if applicable. For example,
+from the old `agent-samples/conversation-example/` directory, run the following.
+
+```bash
+uv run --project model-servers conversation_example_model_servers --stop
+```
+
+If you already upgraded, use the old checkout or have the original deployment
+operator stop the old services. The new launcher fails when an old listener
+still holds its port or an old Docker container holds its name.
+
+From the new checkout root, run these commands in separate terminals. Wait
+for model readiness before starting the agent. Stop the agent and then press
+Ctrl+C in the model terminal when finished. A supervisor can also send SIGTERM.
+
+```bash
+# First terminal, from the repository root
+cd agent-samples/conversation-example/model-servers
+uv run python main.py
+
+# Second terminal, from the repository root
+cd agent-samples/conversation-example
+uv run python main.py
+```
+
+`uv run` prepares each project automatically.
+Use `import xr_ai_services` and call the matching function, such as
+`xr_ai_services.device_io_hub()`, for an executable in the checkout or
+installed bundle. Provide absolute paths for separately installed services.
+`Process` rejects bare command names. Replace `Process.gpu` with the
+service's own GPU setting, such as `cuda_visible_devices` where supported.
+The launcher inherits `CUDA_VISIBLE_DEVICES` unchanged.
+
+### Application supervision
+
+The launcher changes `run_stack` from a blocking call to a single async
+context manager. Replace `run_stack(processes)` with the following pattern
+inside your application's main coroutine.
+
+```python
+async with run_stack(processes):
+    await run_app()
+```
+
+Remove any `health_port` argument or app readiness marker obtained from the
+launcher. The samples still accept `--health-port` and expose aggregate
+readiness from their own source helper. If your application needs a
+readiness endpoint, own it in the app and signal readiness after the stack
+enters and application initialization completes. Refer to
+{ref}`foreground-stack-health`.
+
+Run interactive apps with `asyncio.run()` for Ctrl+C cancellation. Add an
+app-owned SIGTERM handler if your supervisor sends SIGTERM. Keep only
+service dependencies in `processes`. The service owns cleanup of its
+workers and containers. Replace `exit_after_ready` and the `persist`
+launch mode with a separate foreground host that waits inside the scope.
+A child exit raises `subprocess.CalledProcessError` after sibling cleanup,
+including when it exits with zero.
+
+Replace `run_model_stack` with `run_stack` and an ordered list of installed
+`Process` commands. Remove the `project` argument. For example, use
+`Process("vision", xr_ai_services.vlm_server(), config=profile / "vision.yaml")`.
+Use an absolute path for `profile` or supply an explicit configuration base.
+Stop the foreground launcher through its supervisor. Custom vLLM wrappers must omit `persistent` when calling
+`xr_ai_vllm.serve`.
+Standalone services also run in the foreground. Refer to
+{doc}`/guides/customizing-model-servers` for configuration and launch examples.
+
+### Source layout for samples
+
+Run the sample's `main.py` from its application project. Its Python
+package is now beside the entry point and uses the sample directory name
+with underscores, such as `conversation_example/`. Update imports from the
+former worker package to that name. Declare application dependencies in the
+sample's top-level `pyproject.toml`. Continue starting the model launcher
+separately.
+
+Use `yaml/<sample_name>.yaml` for application settings, including
+`yaml/procedure_capture_guide.yaml` for Procedure Capture and Guide and
+`yaml/tea_making_sample.yaml` for Tea Making. Update scripts and copies of
+the sample that reference the previous configuration files. Check
+`app.log` for application output.
+
+In saved evaluator commands, replace `--project agent-samples/<sample>/worker`
+with `--project agent-samples/<sample>`. For example:
 
 ```bash
 uv --config-file uv.toml run --project agent-samples/conversation-example \
@@ -44,32 +129,39 @@ directory. The configuration keys and values remain the same.
 | `worker.yaml` (Procedure Capture Guide) | `procedure_capture_guide.yaml` |
 | `xr_render_demo_worker.yaml` | `xr_render_demo.yaml` |
 
-### Packaged model service defaults
+### Model-server defaults
 
-The nine local model services now ship their default YAML inside their Python
-packages. To start a service with its shipped settings, remove the
-`--config services/<service>/<command>.yaml` argument from saved commands.
-You can also pass the packaged checkout file explicitly at
-`services/<service>/<package>/default.yaml`. Keep passing `--config` for your
-own service YAML files.
+Model-server defaults moved from `services/<service>/<entry>.yaml` into
+`services/<service>/<package>/default.yaml`. Remove explicit references to
+the old files to use the packaged defaults. The packaged defaults and sample profiles select Docker. A supplied YAML
+file without `vllm_backend` retains the pip fallback. Built-in model servers
+validate supplied top-level settings, preserving the services' standalone
+fallbacks for omitted fields. A supplied mapping such as `hf_overrides`
+replaces that whole field. A missing file fails startup.
 
-Sample model stacks continue to apply their GPU profiles on top of the
-shipped service settings. Refer to {doc}`/guides/customizing-model-servers`
-for example commands and the configuration reference.
+Model service CLIs reject unknown and abbreviated options.
+
+Keep workload overrides in one profile per hardware configuration under
+`model-servers/yaml/<profile>.yaml`. Match each section key to the declared
+`Process.name`. The bundled samples use names such as `vlm_server`.
+The sample passes only that section to the service. An empty section uses
+the packaged defaults. Resolve relative `model_cache` values beside the
+profile. Explicit files without a cache retain the `../../models` standalone
+fallback. With no `--config`, installed models use `~/.cache/xr-ai/models`.
+Worker role names are unchanged.
+Refer to {doc}`/guides/customizing-model-servers`.
 
 ### GPU profile names
 
 The bundled DGX Spark model-server profile is now `spark_128G` (previously
 `spark`) to identify its 128 GB unified-memory requirement. Replace explicit
-`--gpu-profile spark` arguments with `--gpu-profile spark_128G` and update
-references to `model-servers/yaml/spark.yaml` to
-`model-servers/yaml/spark_128G.yaml`. Automatic GPU detection selects the new
+`--gpu-profile spark` arguments with `--gpu-profile spark_128G` and rename the
+corresponding profile YAML file. Automatic GPU detection selects the new
 name. The bundled profile does not support 64 GB configurations.
 
 The Blackwell profile is now `blackwell_96G` (previously `96G_blackwell`).
 Replace `--gpu-profile 96G_blackwell` with `--gpu-profile blackwell_96G` and
-rename references to `model-servers/yaml/96G_blackwell.yaml` to
-`model-servers/yaml/blackwell_96G.yaml`. Automatic GPU detection selects the
+rename the corresponding profile YAML file. Automatic GPU detection selects the
 new name. Model settings are unchanged for both profiles.
 
 ### NVIDIA vLLM container
@@ -104,23 +196,12 @@ into the call instead. Constraints supplied through extras are validated
 against endpoint capabilities before transport. `OpenAICompatVLM` wraps the
 same client, so VLM profile extras follow the same rules.
 
-### Restart Pocket TTS before upgrading
+<a id="restart-pocket-tts-before-upgrading"></a>
 
-The Pocket TTS launcher now reuses a listener only when `/health` identifies
-`service: pocket_tts_server`. A running `v0.4.0-beta` server returns only
-`status: ok`, so the updated launcher rejects it and reports that the port is
-already in use.
+### Update Pocket TTS model artifacts
 
-Before updating, stop the model stack with the old checkout's sample command
-and the GPU profile used to start it. For example, from
-`agent-samples/conversation-example/`:
-
-```bash
-uv run --project model-servers conversation_example_model_servers --stop
-```
-
-For a standalone deployment, stop Pocket TTS through the supervisor that
-started it. Update the checkout and refresh the service environment.
+Stop the previous Pocket TTS deployment as described in
+{ref}`foreground-model-server-migration` before upgrading.
 
 Pocket TTS 4.0.1 uses new model weights, tokenizer, and voice embedding
 revisions. A cache prepared for `v0.4.0-beta` or Pocket TTS 3.1.0 does not

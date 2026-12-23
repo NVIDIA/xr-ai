@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Select an approved local procedure guide for the guide worker.
+"""Select an approved local procedure guide for the guide app.
 
 Select a file directly or from a directory containing one YAML file. Validate it
 through _workflow_spec.py and require approved status. Retain its content hash so
-editing the source file does not change a running worker's instructions.
+editing the source file does not change a running app's instructions.
 """
 
 from __future__ import annotations

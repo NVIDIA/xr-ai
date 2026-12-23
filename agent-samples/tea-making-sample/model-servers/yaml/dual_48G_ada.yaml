@@ -4,16 +4,26 @@
 # Sample workload overrides. Ports, models, and images come from each service's own YAML.
 # These retain the existing conservative budgets; tune together on the target GPU.
 # With explicit KV bytes, utilization is startup admission, not a total-memory cap.
-speaker-stt:
+speaker_stt:
   cuda_visible_devices: '1'
-tts:
+  model_cache: ../../../../models
+pocket_tts_server:
   cuda_visible_devices: '0'
-omni:
+  model_cache: ../../../../models
+  device: cuda
+nemotron_omni_llm_server:
+  vllm_backend: docker
   cuda_visible_devices: '1'
   max_num_seqs: 8
   gpu_memory_utilization: 0.78
   kv_cache_memory_bytes: 2147483648
-embedding:
+  model_cache: ../../../../models
+  max_model_len: 32768
+  video_num_frames: 64
+embedding_server:
+  vllm_backend: docker
   cuda_visible_devices: '0'
   gpu_memory_utilization: 0.08
-clef: {}
+  model_cache: ../../../../models
+  enforce_eager: true
+clef_server: {}

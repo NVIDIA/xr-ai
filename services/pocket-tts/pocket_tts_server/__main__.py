@@ -15,7 +15,7 @@ Model weights and the precomputed voice embedding come from Kyutai model
 repositories on Hugging Face. The selected model and voice are loaded before
 the service reports ready.
 
-Accepts --config <path>.yaml (auto-passed by xr-ai-launcher).
+Uses packaged defaults with any settings specified by --config <path>.yaml.
 
 Config keys
 -----------
@@ -26,39 +26,31 @@ Config keys
     port:         int   HTTP port (default: 8105)
     host:         str   Bind address (default: "0.0.0.0")
     startup_timeout_s: float  Seconds allowed for a cold start (default: 600)
-    model_cache:  str   Model weight cache. An explicit relative path is resolved
-                        from the supplied YAML. Inherited defaults use the checkout
-                        models/ directory or ~/.cache/xr-ai/models in a wheel.
+    model_cache:  str   Hugging Face cache path, resolved relative to this YAML.
+                        Fallback for an explicit YAML with no cache: ../../models
 """
 import asyncio
-import http.client
 import io
-import json
 import math
 import os
+import signal
 import socket
 import sys
 import tempfile
 import threading
-import time
-import urllib.request
 import wave
+from contextlib import suppress
 from pathlib import Path
 
 import anyio
 import yaml
-from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
+from _xr_ai_service_config import parse_cli, require_strings
 from loguru import logger
 from xr_ai_logging import setup_logging
 
 _SERVICE = "pocket_tts_server"
 _DEFAULT_PORT = 8105
 _DEFAULT_STARTUP_TIMEOUT_S = 600.0
-_PROCESS_GROUP_ENV = "_XR_AI_POCKET_PROCESS_GROUP"
-_LAUNCHER_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
-_LAUNCHER_GROUP_OWNER = "pocket_tts_server"
-_READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
-_REUSE_HEALTH_FAILURE_LIMIT = 3
 _SUPPORTED_VOICES = frozenset({"bill_boerst"})
 
 
@@ -81,11 +73,11 @@ def _parse_startup_timeout(value: object) -> float:
     """Return a positive finite startup timeout from user configuration."""
     try:
         timeout_s = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(
             "'startup_timeout_s' must be a finite number greater than zero"
         ) from exc
-    if not math.isfinite(timeout_s) or timeout_s <= 0:
+    if isinstance(value, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
         raise ValueError(
             "'startup_timeout_s' must be a finite number greater than zero"
         )
@@ -496,88 +488,6 @@ def _build_app(cfg: dict, _model_cache: Path):
     return app, backend
 
 
-def _health_url_ok(health_url: str) -> bool:
-    """Return True if *health_url* identifies a healthy Pocket TTS service."""
-    try:
-        with urllib.request.urlopen(health_url, timeout=2) as response:
-            if response.status != 200:
-                return False
-            body = json.load(response)
-            return isinstance(body, dict) and body.get("service") == _SERVICE
-    except (OSError, http.client.HTTPException, ValueError):
-        # ignored: unavailable or invalid health responses cannot establish reuse.
-        return False
-
-
-def _probe_host(bind_host: str) -> str:
-    """Return a reachable local address for a configured bind host."""
-    return {
-        "": "127.0.0.1",
-        "0.0.0.0": "127.0.0.1",
-        "::": "::1",
-    }.get(bind_host, bind_host)
-
-
-def _health_url(host: str, port: int) -> str:
-    """Return the health URL for a concrete probe host and port."""
-    url_host = f"[{host}]" if ":" in host else host
-    return f"http://{url_host}:{port}/health"
-
-
-def _port_open(host: str, port: int) -> bool:
-    """Return True if a process is already listening on the probe address."""
-    try:
-        with socket.create_connection((host, port), timeout=1):
-            return True
-    except OSError:
-        return False
-
-
-def _ensure_owned_process_group() -> int | None:
-    """Return the current safely signalable process group, if verified.
-
-    A launcher child remains in the dedicated session created around ``uv`` so
-    abort-time SIGKILL can still reach it. A directly started Pocket TTS
-    process is accepted only when it already leads its own session; otherwise
-    cleanup falls back to the listener PID.
-    """
-    pid = os.getpid()
-    try:
-        process_group = os.getpgrp()
-        session_id = os.getsid(0)
-    except OSError:
-        return None
-
-    if process_group != session_id:
-        return None
-    if process_group == pid:
-        return process_group
-    if os.environ.get(_LAUNCHER_GROUP_OWNER_ENV) == _LAUNCHER_GROUP_OWNER:
-        return process_group
-    return None
-
-
-def _monitor_reused_server(health_url: str, poll_s: float = 5.0) -> None:
-    """Remain monitorable until a reused server repeatedly fails health checks."""
-    failures = 0
-    while failures < _REUSE_HEALTH_FAILURE_LIMIT:
-        time.sleep(poll_s)
-        if _health_url_ok(health_url):
-            failures = 0
-            continue
-        failures += 1
-        if failures < _REUSE_HEALTH_FAILURE_LIMIT:
-            print(
-                f"[pocket_tts_server] reused server health check failed "
-                f"({failures}/{_REUSE_HEALTH_FAILURE_LIMIT}); retrying",
-                flush=True,
-            )
-    raise SystemExit(
-        f"[pocket_tts_server] reused server failed "
-        f"{_REUSE_HEALTH_FAILURE_LIMIT} consecutive health checks"
-    )
-
-
 async def _load_backend(
     backend: _PocketTTSBackend,
 ) -> None:
@@ -635,46 +545,61 @@ async def _run(
     port = int(cfg.get("port", _DEFAULT_PORT))
     host = cfg.get("host", "0.0.0.0")
 
-    app, backend = _build_app(cfg, model_cache)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.create_server((host, port), family=family) as listener:
+        listener.setblocking(False)
+        app, backend = _build_app(cfg, model_cache)
+        config = uvicorn.Config(app, host=host, port=port, log_level="warning")
+        server = uvicorn.Server(config)
 
-    serve_task: asyncio.Task | None = None
-    try:
-        async with asyncio.timeout(startup_timeout_s):
-            await _load_backend(backend)
-
-            config = uvicorn.Config(app, host=host, port=port, log_level="warning")
-            server = uvicorn.Server(config)
-
-            logger.info("Starting HTTP server on http://localhost:{}/v1", port)
-            serve_task = asyncio.create_task(server.serve())
-            while not server.started:
-                if serve_task.done():
-                    await serve_task
-                    raise RuntimeError("HTTP server exited before becoming ready")
-                await asyncio.sleep(0.05)
-    except TimeoutError as exc:
-        if serve_task is not None:
-            serve_task.cancel()
+        marker = None
+        task = None
+        try:
             try:
-                await serve_task
-            except asyncio.CancelledError:
-                pass
-        raise TimeoutError(
-            f"server did not become ready within {startup_timeout_s:g} seconds"
-        ) from exc
+                async with asyncio.timeout(startup_timeout_s):
+                    await _load_backend(backend)
+                    task = asyncio.create_task(server.serve(sockets=[listener]))
+                    while not server.started:
+                        if task.done():
+                            await task
+                            if server.should_exit and not server.lifespan.should_exit:
+                                return
+                            raise RuntimeError("HTTP server stopped before becoming ready")
+                        await asyncio.sleep(0.05)
+            except TimeoutError as exc:
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+                raise TimeoutError(
+                    f"server did not become ready within {startup_timeout_s:g} seconds"
+                ) from exc
 
-    assert serve_task is not None
+            if not server.should_exit:
+                if ready_file is not None:
+                    marker = ready_file.open("x")
+                logger.info("Ready at {}:{}", host, listener.getsockname()[1])
+            await asyncio.shield(task)
+        finally:
+            try:
+                if marker is not None:
+                    with marker, suppress(FileNotFoundError):
+                        if os.path.samestat(os.fstat(marker.fileno()), ready_file.lstat()):
+                            ready_file.unlink()
+            finally:
+                if task is not None and not task.done():
+                    server.should_exit = True
+                    await task
 
-    logger.info("Ready  →  http://localhost:{}/v1", port)
-    if ready_file:
-        ready_file.touch()
 
-    await serve_task
-    logger.info("Stopped.")
+def _validate_config(cfg: dict) -> None:
+    require_strings(cfg, "language", "voice", "device")
+    _validate_voice_and_device(cfg["voice"], cfg["device"])
+    _parse_startup_timeout(cfg["startup_timeout_s"])
 
 
 def _merge_config(defaults: dict, overrides: dict) -> dict:
-    # Existing standalone configs use CPU when their device is unset and CUDA is unavailable.
+    # Existing standalone configs select CPU when CUDA is unavailable.
     return defaults | {"device": "auto"} | overrides
 
 
@@ -682,72 +607,23 @@ def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    parser = cli_parser(__doc__, managed=True)
-    ns = parser.parse_args()
-    try:
-        cfg, yaml_dir = load_overlay(__package__, ns.config, merge=_merge_config)
-        port = parse_port(cfg["port"])
-        require_strings(cfg, "voice", "language", "model_cache")
-        if "host" in cfg:
-            require_strings(cfg, "host")
-        _validate_voice_and_device(cfg["voice"], cfg["device"])
-        startup_timeout_s = _parse_startup_timeout(cfg["startup_timeout_s"])
-    except (TypeError, ValueError) as exc:
-        parser.error(str(exc))
+    cfg, yaml_dir, ready_file = parse_cli(
+        __file__, package_name=__package__, description=__doc__,
+        merge=_merge_config, validate=_validate_config,
+    )
     setup_logging("tts-pocket")
 
-    if ns._serve:
-        try:
-            asyncio.run(_run(cfg, yaml_dir, ready_file=ns.ready_file))
-        except Exception as exc:
-            raise SystemExit(f"[pocket_tts_server] {exc}") from None
-        return
-
-    probe_host = _probe_host(str(cfg.get("host", "0.0.0.0")))
-    health_url = _health_url(probe_host, port)
-
-    if _health_url_ok(health_url):
-        print(
-            f"[pocket_tts_server] already running on port {port} — reusing",
-            flush=True,
-        )
-        if ns.ready_file:
-            ns.ready_file.touch()
-        if os.environ.get(_READY_PROCESS_MAY_EXIT_ENV) != "1":
-            _monitor_reused_server(health_url)
-        return
-
-    if _port_open(probe_host, port):
-        raise SystemExit(
-            f"[pocket_tts_server] port {port} is already in use, but its "
-            "/health endpoint does not identify a healthy Pocket TTS server. "
-            "Stop the listener before launching again (use your model-server "
-            "launcher with --stop for a managed server)."
-        )
-
-    cmd = [sys.executable, "-m", "pocket_tts_server", "--_serve"]
-    if ns.config:
-        cmd += ["--config", str(ns.config)]
-    if ns.ready_file:
-        cmd += ["--ready-file", str(ns.ready_file)]
-    print(
-        f"[pocket_tts_server] starting managed server on port {port} "
-        f"(startup timeout: {startup_timeout_s:g}s)…",
-        flush=True,
-    )
-    child_env = os.environ | {
-        "XR_AI_VLLM_MANAGED": "1",
-        "XR_AI_VLLM_PORT": str(port),
-    }
-    child_env.pop(_PROCESS_GROUP_ENV, None)
-    child_env.pop(_READY_PROCESS_MAY_EXIT_ENV, None)
-    if process_group := _ensure_owned_process_group():
-        child_env[_PROCESS_GROUP_ENV] = str(process_group)
-    os.execvpe(
-        sys.executable,
-        cmd,
-        child_env,
-    )
+    # Uvicorn replays captured signals after shutdown. Keep TERM in Python so
+    # cancellation unwinds the listener and readiness-file cleanup.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        asyncio.run(_run(cfg, yaml_dir, ready_file=ready_file))
+    except KeyboardInterrupt:
+        pass
+    except Exception as exc:
+        raise SystemExit(f"[pocket_tts_server] {exc}") from None
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

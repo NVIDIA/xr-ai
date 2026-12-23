@@ -379,15 +379,15 @@ def test_generated_reference_accepts_public_surface(tmp_path: Path) -> None:
     assert reference_check.validate_generated_api(tmp_path) == []
 
 
-def test_utility_packages_are_enrolled() -> None:
+def test_utility_and_service_path_packages_are_enrolled() -> None:
     contract = _load_contract()
 
     enrolled = {path.name for path in contract.API_PACKAGE_DIRS}
 
     assert {
         "xr_ai_launcher",
+        "xr_ai_services",
         "xr_ai_gpu",
-        "xr_ai_model_server_stack",
         "xr_ai_logging",
         "xr_ai_vad",
         "xr_ai_vllm",

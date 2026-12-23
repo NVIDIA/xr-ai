@@ -25,7 +25,7 @@ port: 8107
 hf_token: ""
 
 # Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.
-# The packaged path resolves to the checkout's shared models/ directory.
+# With no --config, use the checkout models/ directory or ~/.cache/xr-ai/models when installed.
 model_cache: ../../../models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
@@ -61,8 +61,7 @@ gpu_memory_utilization: 0.85
 # maximum throughput and can wait for graph capture to finish.
 enforce_eager: true
 
-# vLLM runtime. The packaged configuration selects Docker.
-# An explicit --config file that omits vllm_backend selects pip.
+# Packaged defaults select Docker. Explicit --config files without vllm_backend select pip.
 #   pip     — vllm CLI from this service's Python environment
 #   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
 # Both honor the same config keys above; only the runtime hosting vllm differs.

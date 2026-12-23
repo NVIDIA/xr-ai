@@ -20,12 +20,13 @@ import time
 from pathlib import Path
 
 import yaml
-from _scene_rendering import load_scenes, render_scene
-from _visual_expectations import matches_answer, visual_cases
 from procedure_capture_guide.guide.guides import load_guide
 from xr_ai_models import load_models_config, make_vlm
 from xr_ai_tools.image import ImageRegistry
 from xr_ai_tools.vision import ImageQueryRequest, ImageQueryTool
+
+from ._scene_rendering import load_scenes, render_scene
+from ._visual_expectations import matches_answer, visual_cases
 
 _SAMPLE = Path(__file__).resolve().parents[3]
 _PROMPT = _SAMPLE / "procedure_capture_guide/guide/prompts/guide_vision.txt"

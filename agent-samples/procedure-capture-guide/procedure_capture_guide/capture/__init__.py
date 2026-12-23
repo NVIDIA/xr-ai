@@ -6,5 +6,5 @@
 agent.py handles spoken commands and participant connections. capturing.py
 samples images, obtains captions, and saves narration and packet summaries.
 captioning.py supplies caption requests and validation; config.py loads the
-capture settings. Shared infrastructure is supplied by the worker's app.py.
+capture settings. Shared infrastructure is supplied by the app's app.py.
 """

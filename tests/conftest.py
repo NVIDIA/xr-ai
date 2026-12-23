@@ -66,8 +66,8 @@ def _scoped_container_cleanup_for_gpu_tests(request, monkeypatch):
     and after each test, so a flaky test's leftover container can't OOM the
     next one on a persistent GPU runner.
 
-    Test-level `finally` blocks already call `stop_persistent_servers`. This
-    fixture also handles test and fixture failures, but cannot run after SIGKILL.
+    Service wrappers release their own containers during shutdown. This
+    fixture handles containers left by failing tests.
     A later session leaves those leaked containers alone and skips until an
     operator removes them. All GPU tests skip for foreign running or stopped
     model containers, even GPU tests that do not launch a server. No-op for

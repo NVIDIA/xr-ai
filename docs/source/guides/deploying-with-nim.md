@@ -93,8 +93,8 @@ protocol; hosted NVCF speech additionally needs its model's `function_id`.
 Each entry has `deployment.ownership: external`. The deployment remains owned
 by its operator when the sample exits or restarts. This file is a consumer
 profile; do not pass it to a sample's `model-servers/` launcher. Those launchers
-select local services in their source and accept only `--stop` and
-`--gpu-profile`, besides help.
+select local services in their source and accept `--gpu-profile` to select a
+hardware profile.
 
 The checked-in voice workers include the existing `xr-ai-models[riva]` extra.
 Applications copied from an earlier sample must enable that extra in their
@@ -214,9 +214,8 @@ application latency in the deployment environment.
 ## Switch an existing sample
 
 Stop the agent and its local model stack before switching to NIM endpoints.
-Use the current sample's model command with `--stop` and the same explicit
-`--gpu-profile NAME` used at startup. Refer to
-{doc}`customizing-model-servers` for the stop/start workflow.
+Press Ctrl+C in the agent terminal and then in the model terminal. Refer to
+{doc}`customizing-model-servers` for the startup and shutdown workflow.
 
 Keep copies of the sample's active local JSON and selected voice-gate YAML.
 Replace the NIM inference roles listed in the table below, including the
@@ -226,7 +225,8 @@ deprecated Simple VLM sample and is retained for existing users. For new
 voice-and-vision applications, start from
 {doc}`conversation-example </reference/conversation-example>` and adapt its
 consumer profile while retaining its decision-service role as described below.
-Run the legacy example from the repository root after validation:
+The following example modifies the checkout's configuration files. Start these
+commands from the repository root. `uv` prepares the application and its local dependencies.
 
 ```bash
 uv --config-file uv.toml run --project agent-sdk/xr-ai-models python - <<'PYTHON'
@@ -256,7 +256,7 @@ PYTHON
 uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
   --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
   --models agent-samples/simple-vlm-example/yaml/models.json
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
+(cd agent-samples/simple-vlm-example && uv run python main.py)
 ```
 
 | Sample | Active profile | Required roles |
@@ -269,7 +269,7 @@ uv run --project agent-samples/simple-vlm-example simple_vlm_example
 | Tea making | `yaml/models.local.json` | `llm`, `vlm`, `stt`, `tts`, `embedding`, plus the existing `decision` service |
 
 Conversation, Simple VLM, lab monitoring, XR render, and procedure capture resolve
-`models.json` beside their worker YAML. Tea making's worker and RAG YAML each select `models_config`;
+`models.json` beside their application YAML. Tea making's application and RAG YAML each select `models_config`;
 update both when choosing a different profile path. Paths are relative to the
 respective YAML. Keep application-specific extra roles when adapting other
 samples.
@@ -311,17 +311,18 @@ When all required roles use NIM endpoints, run only the agent sample; skip its
 `model-servers/` convenience launcher. That launcher always starts its declared
 local servers and does not read the consumer profile's `external` ownership.
 For a mixture of local and NIM models, keep only the local servers in the model
-launcher's list and GPU-profile entries, and tune their budgets together.
+launcher's list and remove unused command sections from its GPU profile.
 
-To return simple VLM to local development, restore both saved configurations,
-start the local stack, and restart the sample:
+To return Simple VLM to local development, restore both saved configurations.
 
 ```bash
 cp /tmp/simple-vlm.local-backup/models.json agent-samples/simple-vlm-example/yaml/models.json
 cp /tmp/simple-vlm.local-backup/voice_gate.yaml agent-samples/simple-vlm-example/yaml/voice_gate.yaml
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers
-uv run --project agent-samples/simple-vlm-example simple_vlm_example
 ```
+
+Run `uv run python main.py` from `agent-samples/simple-vlm-example/model-servers/`.
+Wait for readiness, then run the same command from `agent-samples/simple-vlm-example/`
+in another terminal.
 
 Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a
 profile does not stop remote NIMs; the deployment operator controls them. These

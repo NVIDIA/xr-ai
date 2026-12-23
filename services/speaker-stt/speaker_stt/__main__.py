@@ -10,19 +10,16 @@ import errno
 import hashlib
 import json
 import os
+import signal
 import socket
-import sys
-import urllib.error
-import urllib.request
-from contextlib import asynccontextmanager
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
-from _xr_ai_service_config import cli_parser, load_overlay, require_strings
+from _xr_ai_service_config import parse_cli, require_strings
 from anyio import CancelScope
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from loguru import logger
-from xr_ai_launcher import has_ownership_marker, pid_on_port_checked
 from xr_ai_logging import setup_logging
 from xr_ai_voicegate._speaker import _SpeakerConfig
 
@@ -31,8 +28,6 @@ _PROTOCOL = 5
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 8102
 _STREAM_PATH = "/v1/audio/transcriptions/stream"
-_REUSE_STATUS_FAILURE_LIMIT = 3
-_READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
 
 
 class _ProtocolError(ValueError):
@@ -60,8 +55,6 @@ def _validate_port(value: object) -> int:
 def _base_url(cfg: dict) -> str:
     host = _validate_host(cfg.get("host", _DEFAULT_HOST))
     port = _validate_port(cfg.get("port", _DEFAULT_PORT))
-    # Wildcard addresses are valid listener targets, but clients must probe a
-    # concrete local address when deciding whether an owned service is reusable.
     host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
     display_host = f"[{host}]" if ":" in host else host
     return f"http://{display_host}:{port}"
@@ -80,25 +73,6 @@ def _identity(cfg: dict) -> dict:
     }
 
 
-def _blocking_status(base_url: str) -> dict | None:
-    try:
-        with urllib.request.urlopen(f"{base_url}/health", timeout=2) as response:
-            result = json.load(response)
-    except (OSError, TimeoutError, urllib.error.URLError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if (
-        not isinstance(result, dict)
-        or result.get("service") != _SERVICE
-        or result.get("protocol") != _PROTOCOL
-    ):
-        raise RuntimeError("speaker HTTP endpoint belongs to an incompatible service")
-    return result
-
-
-async def _status(base_url: str) -> dict | None:
-    return await asyncio.to_thread(_blocking_status, base_url)
-
-
 async def _await_without_abandoning(task: asyncio.Task):
     """Keep serialized model work owned until its thread finishes."""
     cancelled = False
@@ -115,57 +89,6 @@ async def _await_without_abandoning(task: asyncio.Task):
             task.exception()
         raise asyncio.CancelledError
     return task.result()
-
-
-async def _watch_reused(base_url: str, fingerprint: str) -> None:
-    failures = 0
-    while True:
-        await asyncio.sleep(5)
-        current = await _status(base_url)
-        if current is None:
-            failures += 1
-            if failures < _REUSE_STATUS_FAILURE_LIMIT:
-                logger.warning(
-                    "reused speaker STT status timed out ({}/{}); retrying",
-                    failures,
-                    _REUSE_STATUS_FAILURE_LIMIT,
-                )
-                continue
-            raise RuntimeError("reused speaker STT service is no longer available")
-        failures = 0
-        if current["fingerprint"] != fingerprint:
-            raise RuntimeError("reused speaker STT service identity changed")
-
-
-async def _reuse(cfg: dict, ready_file: Path | None) -> bool:
-    port = _validate_port(cfg.get("port", _DEFAULT_PORT))
-    pid, checked, listening = await asyncio.to_thread(pid_on_port_checked, port)
-    if not checked or (listening and pid is None):
-        raise RuntimeError(f"cannot inspect ownership of port {port}")
-    if not listening:
-        return False
-    if not has_ownership_marker(pid, port, "XR_AI_VLLM"):
-        raise RuntimeError(f"port {port} belongs to an unmanaged listener; stop it before launching")
-    base_url = _base_url(cfg)
-    status = await _status(base_url)
-    if status is None:
-        raise RuntimeError(f"owned speaker service on port {port} is not ready; wait for startup before retrying")
-    if status["fingerprint"] != _fingerprint(cfg):
-        raise RuntimeError("speaker STT configuration changed; stop the existing speaker service before restarting")
-    if await asyncio.to_thread(pid_on_port_checked, port) != (pid, True, True):
-        raise RuntimeError(f"listener on port {port} changed during inspection")
-    logger.info("speaker ASR already running at {}; reusing", base_url)
-    if ready_file is not None:
-        ready_file.touch()
-    # Persistent-only stacks permit this readiness proxy to exit. Monitored
-    # stacks need it to remain alive until the reused service is lost.
-    if os.environ.get(_READY_PROCESS_MAY_EXIT_ENV) != "1":
-        try:
-            await _watch_reused(base_url, status["fingerprint"])
-        finally:
-            if ready_file is not None:
-                ready_file.unlink(missing_ok=True)
-    return True
 
 
 class _Server:
@@ -229,21 +152,11 @@ class _Server:
         self.sessions.pop(session_id, None)
 
 
-def _build_app(server: _Server, cfg: dict, ready_file: Path | None = None):
+def _build_app(server: _Server, cfg: dict):
     identity = _identity(cfg)
     inference_lock = asyncio.Lock()
 
-    @asynccontextmanager
-    async def lifespan(_app: FastAPI):
-        if ready_file is not None:
-            ready_file.touch()
-        try:
-            yield
-        finally:
-            if ready_file is not None:
-                ready_file.unlink(missing_ok=True)
-
-    app = FastAPI(title="Speaker STT", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Speaker STT", version="0.1.0")
 
     @app.get("/health")
     async def health() -> dict:
@@ -351,8 +264,7 @@ async def _serve(cfg: dict, ready_file: Path | None) -> None:
     _base_url(cfg)
     # Own the port before loading models so concurrent starts cannot allocate a
     # second GPU copy while the first process is still warming.
-    listener = _listener(cfg)
-    try:
+    with _listener(cfg) as listener:
         from ._inference import _Models
 
         cache = Path(cfg["model_cache"])
@@ -362,60 +274,66 @@ async def _serve(cfg: dict, ready_file: Path | None) -> None:
         os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
         os.environ.setdefault("NEMO_LOGGING_LEVEL", "ERROR")
         models = await asyncio.to_thread(_Models, cfg)
-        app = _build_app(_Server(models, max_sessions=max_sessions), cfg, ready_file)
-        config = uvicorn.Config(app, log_level="warning")
-        uvicorn_server = uvicorn.Server(config)
+        app = _build_app(_Server(models, max_sessions=max_sessions), cfg)
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
         logger.info("starting speaker ASR at {}", _base_url(cfg))
-        await uvicorn_server.serve(sockets=[listener])
-    finally:
-        listener.close()
-        if ready_file is not None:
-            ready_file.unlink(missing_ok=True)
+
+        marker = None
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        try:
+            while not server.started:
+                if task.done():
+                    await task
+                    if server.should_exit and not server.lifespan.should_exit:
+                        return
+                    raise RuntimeError("HTTP server stopped before becoming ready")
+                await asyncio.sleep(0.05)
+            if ready_file is not None and not server.should_exit:
+                marker = ready_file.open("x")
+            await asyncio.shield(task)
+        finally:
+            try:
+                if marker is not None:
+                    with marker, suppress(FileNotFoundError):
+                        if os.path.samestat(os.fstat(marker.fileno()), ready_file.lstat()):
+                            ready_file.unlink()
+            finally:
+                if not task.done():
+                    server.should_exit = True
+                    await task
+
+
+def _validate_config(cfg: dict) -> None:
+    from ._inference import _validate_precision
+
+    require_strings(cfg, "asr_model", "diar_model", "device")
+    _base_url(cfg)
+    _validate_capacity(cfg["max_sessions"])
+    _validate_precision(cfg["precision"])
 
 
 def _run() -> None:
-    parser = cli_parser(__doc__, managed=True)
-    args = parser.parse_args()
-    try:
-        cfg, directory = load_overlay(__package__, args.config)
-        require_strings(cfg, "asr_model", "diar_model", "device", "model_cache")
-        _base_url(cfg)
-        _validate_capacity(cfg["max_sessions"])
-        from ._inference import _validate_precision
-
-        _validate_precision(cfg["precision"])
-        cfg["model_cache"] = str((directory / cfg["model_cache"]).resolve())
-    except ValueError as exc:
-        parser.error(str(exc))
+    cfg, config_dir, ready_file = parse_cli(
+        __file__, package_name=__package__, description=__doc__,
+        validate=_validate_config,
+    )
+    cfg["model_cache"] = str((config_dir / Path(cfg["model_cache"]).expanduser()).resolve())
     if "cuda_visible_devices" in cfg:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(cfg["cuda_visible_devices"])
     setup_logging("speaker-stt")
-    if not args._serve:
-        try:
-            if asyncio.run(_reuse(cfg, args.ready_file)):
-                return
-        except RuntimeError as exc:
-            raise SystemExit(f"[speaker_stt] {exc}") from exc
-        port = _validate_port(cfg.get("port", _DEFAULT_PORT))
-        cmd = [sys.executable, "-m", "speaker_stt", "--_serve"]
-        if args.config is not None:
-            cmd += ["--config", str(args.config)]
-        if args.ready_file is not None:
-            cmd += ["--ready-file", str(args.ready_file)]
-        child_env = os.environ | {
-            "XR_AI_VLLM_MANAGED": "1",
-            "XR_AI_VLLM_PORT": str(port),
-        }
-        child_env.pop(_READY_PROCESS_MAY_EXIT_ENV, None)
-        os.execvpe(sys.executable, cmd, child_env)
+    # Uvicorn replays captured signals after shutdown. Keep TERM in Python so
+    # cancellation unwinds the listener and readiness-file cleanup.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        asyncio.run(_serve(cfg, args.ready_file))
+        asyncio.run(_serve(cfg, ready_file))
+    except KeyboardInterrupt:
+        pass
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
-            raise SystemExit("[speaker_stt] port is already in use; wait for the managed service startup") from exc
+            raise SystemExit(f"[speaker_stt] port {cfg.get('port', _DEFAULT_PORT)} is already in use") from exc
         raise
-    except asyncio.CancelledError:
-        pass
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":
