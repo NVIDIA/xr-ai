@@ -275,6 +275,8 @@ Package Contents
 
       Label used in launcher output and readiness diagnostics.
 
+      Names of spawned processes must be unique across the stack.
+
 
 
    .. py:attribute:: project
