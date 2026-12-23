@@ -5,6 +5,7 @@
 
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -231,3 +232,164 @@ stack.run_stack([], Path.cwd(), exit_after_ready=True)
         cwd=tmp_path, env=env, capture_output=True, timeout=5,
     )
     assert result.returncode == (143 if operation == "set" else 0), result.stderr.decode()
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups and signals")
+@pytest.mark.parametrize("phase", ["startup", "runtime", "shutdown"])
+def test_supervision_stops_and_reaps_owned_processes(monkeypatch, tmp_path, phase):
+    worker = r"""
+import os
+import signal
+import socket
+import sys
+from pathlib import Path
+
+name = Path(__file__).name
+conn = socket.socket(socket.AF_UNIX)
+conn.connect('control')
+def terminate(*_):
+    conn.sendall(b'T')
+    if name == 'sibling.py':
+        # Interrupt cleanup before the launcher reaps either child.
+        os.kill(os.getppid(), signal.SIGINT)
+        raise SystemExit(0)
+    # A service that handles but ignores termination.
+signal.signal(signal.SIGTERM, terminate)
+if os.environ['PHASE'] != 'startup':
+    Path(sys.argv[sys.argv.index('--ready-file') + 1]).touch()
+conn.sendall(f'{name} {os.getpgrp()} {os.getpid()}\n'.encode())
+# Stay alive even after the TERM handler returns.
+while True:
+    signal.pause()
+"""
+    for name in ("sibling", "service"):
+        (tmp_path / f"{name}.py").write_text(worker)
+    # A deterministic stand-in for uv's parent/child topology. The wrapper
+    # exits on command while the service still owns both launcher output pipes.
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!{sys.executable}\n" + r"""
+import os
+import socket
+import subprocess
+import sys
+
+assert sys.argv[1:5] == ['run', '--quiet', '--project', os.getcwd()]
+name = sys.argv[5]
+if name == 'sibling':
+    os.execv(sys.executable, [sys.executable, '-m', name, *sys.argv[6:]])
+if os.environ['PHASE'] == 'shutdown':
+    os.execv(sys.executable, [sys.executable, '-m', name, *sys.argv[6:]])
+subprocess.Popen([sys.executable, '-m', name, *sys.argv[6:]])
+with socket.socket(socket.AF_UNIX) as conn:
+    conn.connect('control')
+    conn.sendall(f'wrapper {os.getpgrp()} {os.getpid()}\n'.encode())
+    assert conn.recv(1) == b'X'
+    raise SystemExit(7)
+""")
+    uv.chmod(0o755)
+    program = r"""
+import os
+import signal
+import socket
+from pathlib import Path
+import xr_ai_launcher._stack as stack
+
+stack.load_credentials = lambda: None
+stack._STOP_TIMEOUT = 1.0
+received_signals = []
+original_request = stack._Cancellation._request
+def request(self, signum, frame):
+    received_signals.append(signum)
+    original_request(self, signum, frame)
+stack._Cancellation._request = request
+original_shutdown = stack._shutdown
+def shutdown(procs, **kwargs):
+    assert signal.SIGINT not in received_signals
+    original_shutdown(procs, **kwargs)
+    assert signal.SIGINT in received_signals, 'sibling did not interrupt cleanup'
+    assert procs['sibling'].returncode == 0
+    if os.environ['PHASE'] == 'shutdown':
+        assert procs['service'].returncode == -signal.SIGKILL
+stack._shutdown = shutdown
+original_monitor = stack._monitor
+def monitor(*args):
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.connect('control')
+        conn.sendall(f'launcher {os.getpgrp()} {os.getpid()}\n'.encode())
+    return original_monitor(*args)
+stack._monitor = monitor
+original_drain = stack._drain_output_readers
+def drain(readers):
+    # Both pipes must be closed by group cleanup before diagnostic draining.
+    for reader in readers:
+        reader.join(timeout=2)
+        assert not reader.is_alive(), 'inherited output pipe still open'
+    original_drain(readers)
+stack._drain_output_readers = drain
+stack.run_stack([stack.Parallel([
+    stack.Process('sibling', '.', 'sibling'),
+    stack.Process('service', '.', 'service'),
+])], Path.cwd())
+"""
+    worker_names = {"sibling.py", "service.py"}
+    expected = set(worker_names)
+    if phase != "startup":
+        expected.add("launcher")
+    if phase != "shutdown":
+        expected.add("wrapper")
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join([str(tmp_path), os.environ["PATH"]]),
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), *sys.path]),
+        "PHASE": phase,
+    }
+    connections = {}
+    children = {}
+    with socket.socket(socket.AF_UNIX) as listener:
+        # A relative socket path in the child keeps the bind path short too.
+        with monkeypatch.context() as paths:
+            paths.chdir(tmp_path)
+            listener.bind("control")
+        listener.listen()
+        listener.settimeout(10)
+        parent = subprocess.Popen(
+            [sys.executable, "-c", program], cwd=tmp_path, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        )
+        try:
+            for _ in expected:
+                conn, _ = listener.accept()
+                conn.settimeout(5)
+                with conn.makefile("rb", buffering=0) as stream:
+                    name, pgid, pid = stream.readline().decode().split()
+                connections[name] = conn
+                children[name] = int(pgid), int(pid)
+            assert set(connections) == expected
+            if phase == "shutdown":
+                parent.send_signal(signal.SIGTERM)
+            else:
+                assert children["service.py"][0] == children["wrapper"][1]
+                assert children["service.py"][1] != children["wrapper"][1]
+                connections["wrapper"].sendall(b"X")
+            for name in worker_names:
+                assert connections[name].recv(1) == b"T", name
+                assert connections[name].recv(1) == b"", name
+            _, stderr = parent.communicate(timeout=5)
+            assert parent.returncode == (0 if phase == "shutdown" else 7), stderr.decode()
+            direct = ["sibling.py", "service.py" if phase == "shutdown" else "wrapper"]
+            for name in direct:
+                with pytest.raises(ProcessLookupError):
+                    os.kill(children[name][1], 0)
+        finally:
+            for name, (pgid, _) in children.items():
+                if name != "launcher":
+                    try:
+                        os.killpg(pgid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass  # The launcher's cleanup already stopped this group.
+            if parent.poll() is None:
+                parent.kill()
+            parent.communicate(timeout=5)
+            for conn in connections.values():
+                conn.close()

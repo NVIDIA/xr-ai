@@ -94,7 +94,7 @@ def test_stack_exposes_startup_ready_failure_and_shutdown_states(foreground, mon
     def status():
         return response(listener[0].server_address[1])[0]
 
-    def wait_ready(*_args, ready_processes_may_exit, launched):
+    def wait_ready(*_args, ready_processes_may_exit, launched, ready_files):
         assert status() == 503
 
     def monitor(_processes, cancellation):
@@ -137,7 +137,7 @@ def test_startup_failure_closes_health_listener(foreground, monkeypatch, tmp_pat
 
     monkeypatch.setattr(stack, "stack_health", bind)
 
-    def fail(*_args, ready_processes_may_exit, launched):
+    def fail(*_args, ready_processes_may_exit, launched, ready_files):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(stack, "_wait_ready", fail)

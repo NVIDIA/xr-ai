@@ -241,6 +241,7 @@ def test_parallel_readiness_detects_member_exit_before_group_ready(
                 ("sibling", sibling_ready, sibling),
             ],
             ready_processes_may_exit=set(), launched={"failed": failed, "sibling": sibling},
+            ready_files={"failed": dead_ready, "sibling": sibling_ready},
         )
 
     assert excinfo.value.name == "failed"
@@ -267,6 +268,7 @@ def test_parallel_readiness_allows_ready_persist_wrapper_zero_exit(
             ("sibling", sibling_ready, sibling),
         ],
         ready_processes_may_exit={"persist"}, launched={"persist": persist, "sibling": sibling},
+        ready_files={"persist": persist_ready, "sibling": sibling_ready},
     )
 
 
@@ -281,6 +283,7 @@ def test_parallel_readiness_rejects_ready_persist_wrapper_nonzero_exit(tmp_path)
         _stack._wait_ready_parallel(
             [("persist", persist_ready, persist)],
             ready_processes_may_exit={"persist"}, launched={"persist": persist},
+            ready_files={"persist": persist_ready},
         )
 
     assert excinfo.value.name == "persist"
@@ -438,12 +441,14 @@ def test_serial_readiness_only_allows_successful_ready_bootstrap_exit(
         _stack._wait_ready(
             "bootstrap", ready_file, child,
             ready_processes_may_exit=allowed_exits, launched={"bootstrap": child},
+            ready_files={"bootstrap": ready_file},
         )
     else:
         with pytest.raises(_stack._ReadinessFailure) as excinfo:
             _stack._wait_ready(
                 "bootstrap", ready_file, child,
                 ready_processes_may_exit=allowed_exits, launched={"bootstrap": child},
+                ready_files={"bootstrap": ready_file},
             )
         assert excinfo.value.name == "bootstrap"
         assert excinfo.value.code == (returncode or 1)
@@ -481,3 +486,42 @@ def test_startup_checks_children_again_before_all_ready(monkeypatch, tmp_path):
     assert excinfo.value.code == 7
     summary.assert_called_once()
     banner.assert_not_called()
+
+
+@pytest.mark.integration
+def test_readiness_paths_are_fresh_even_for_labels_that_alias(monkeypatch, tmp_path):
+    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
+    monkeypatch.setattr(_stack.shutil, "which", lambda _: None)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    _write_module(
+        tmp_path, "fresh_marker",
+        """
+import signal
+import sys
+from pathlib import Path
+
+marker = Path(sys.argv[sys.argv.index('--ready-file') + 1])
+assert not marker.exists(), 'a previous child already signaled this path'
+Path(sys.argv[sys.argv.index('--config') + 1]).write_text(str(marker))
+marker.touch()
+signal.pause()
+""",
+    )
+    _stack.run_stack(
+        [_stack.Process("worker", ".", "fresh_marker", config="first"),
+         _stack.Process("./worker", ".", "fresh_marker", config="second")],
+        tmp_path, exit_after_ready=True,
+    )
+    assert (tmp_path / "first").read_text() != (tmp_path / "second").read_text()
+
+
+def test_duplicate_spawn_labels_fail_before_starting_children(monkeypatch, tmp_path):
+    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
+    spawn = Mock()
+    monkeypatch.setattr(_stack, "_spawn", spawn)
+    worker = _stack.Process("worker", ".", "worker")
+
+    with pytest.raises(ValueError, match="names must be unique"):
+        _stack.run_stack([worker, _stack.Parallel([worker])], tmp_path)
+
+    spawn.assert_not_called()
