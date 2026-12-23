@@ -9,21 +9,20 @@ do not pull in the dependency chain of the processes they manage.
 
 Typical usage::
 
+    import xr_ai_services
     from xr_ai_launcher import Parallel, Process, run_stack
 
-    _BASE = Path(__file__).resolve().parent
-
     PROCESSES = [
-        Process("hub",    "../../services/device-io-hub", "device_io_hub"),
+        Process("hub", xr_ai_services.device_io_hub()),
         Parallel([
-            Process("stt", "../../services/stt-server", "stt_server"),
-            Process("tts", "../../services/pocket-tts",  "pocket_tts_server"),
+            Process("stt", xr_ai_services.stt_server()),
+            Process("tts", xr_ai_services.pocket_tts_server()),
         ]),
-        Process("worker", "worker", "my_agent_worker"),
     ]
 
-    def run() -> None:
-        run_stack(PROCESSES, _BASE)
+    async def run() -> None:
+        async with run_stack(PROCESSES):
+            await run_my_app()
 """
 
 from xr_ai_gpu import GPUInventoryError

@@ -14,13 +14,13 @@
 
 This sample is the smallest complete voice-and-vision application in the
 repository. A participant can ask a spoken or typed question about the current
-camera view. The worker uses an existing live video frame when the client is
+camera view. The app uses an existing live video frame when the client is
 streaming; otherwise it asks the client to take one picture for that turn. The
 response streams to Pocket TTS and to the `vlm.response` data topic.
 
-The sample launches DeviceIOHub and its worker. It can also launch opt-in
+The sample starts DeviceIOHub and runs its agent inline. It can also launch opt-in
 session recording. It reuses speaker ASR, Cosmos3 Nano Reasoner, and Pocket TTS
-from the sample's local model stack. Before the agent reports ready, the worker sends a
+from the sample's local model stack. Before the agent reports ready, the app sends a
 representative image request through the VLM so the first user query does not
 pay the multimodal warmup cost.
 
@@ -56,32 +56,25 @@ every checked-in field and example value.
 For a coding agent to launch and verify this sample, refer to
 [`run-demo`](https://nvidia.github.io/xr-ai/latest/getting_started/skills.html#run-the-browser-demo).
 
-Run all commands from `agent-samples/simple-vlm-example/`. Start the sample’s local
-models first:
+Configure model credentials, then start the local models in
+`agent-samples/simple-vlm-example/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers simple_vlm_example_model_servers
+uv run python main.py
 ```
 
-Wait for the launcher to report that all processes are ready and return. Then
-start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/simple-vlm-example/`.
 
 ```bash
-uv sync
-uv run simple_vlm_example
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run simple_vlm_example --session-recording
+uv run python main.py --session-recording
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, allow microphone
@@ -95,8 +88,8 @@ participant and wait for rendering to finish before stopping the stack; shutdown
 finalizes active raw bundles without starting new renders. The normal command writes no
 session recording.
 
-The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers simple_vlm_example_model_servers --stop`.
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 <!-- Compatibility anchor for a heading consolidated into the documentation. -->
 <a id="relay-visibility"></a>

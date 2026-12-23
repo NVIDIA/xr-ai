@@ -9,39 +9,35 @@ downloads the nano_v3 reasoning-parser plugin once, and dispatches through
 ``xr_ai_vllm.serve`` to either the pip-installed ``vllm`` CLI or the NGC
 ``nvcr.io/nvidia/vllm`` docker container (per ``vllm_backend`` in YAML).
 
-Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
-
-See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
+Uses the packaged default.yaml with any settings specified by ``--config``.
 
 Config keys
 -----------
     model_blackwell:         str    HF model ID for Blackwell (SM100+).
     model_ada:               str    HF model ID for Ada / Hopper / Ampere.
-    host:                    str    Bind address.
-    port:                    int    HTTP port.
-    served_model_name:       str    Name exposed in /v1/models.
+    host:                    str    Bind address (default: "0.0.0.0").
+    port:                    int    HTTP port (default: 8107).
+    served_model_name:       str    Name exposed in /v1/models (default: "llm").
     hf_token:                str    HuggingFace token for gated models.
-    model_cache:             str    Weight and plugin cache. Explicit relative paths use the supplied YAML.
-    max_num_seqs:            int    vLLM --max-num-seqs.
-    tensor_parallel_size:    int    vLLM --tensor-parallel-size.
-    max_model_len:           int    vLLM --max-model-len.
-    gpu_memory_utilization:  float  vLLM --gpu-memory-utilization.
-    enforce_eager:           bool   Skip CUDA graph capture.
+    model_cache:             str    HF weight + plugin cache, relative to this YAML.
+    max_num_seqs:            int    vLLM --max-num-seqs (default: 8; 4 on Spark).
+    tensor_parallel_size:    int    vLLM --tensor-parallel-size (default: 1).
+    max_model_len:           int    vLLM --max-model-len (default: 32768).
+    gpu_memory_utilization:  float  vLLM --gpu-memory-utilization (default: 0.85).
+    enforce_eager:           bool   Skip CUDA graph capture (default: true).
     parser_url:              str    URL to fetch nano_v3_reasoning_parser.py.
-    vllm_backend:            str    "pip" or "docker".
-    vllm_image:              str    NGC image when vllm_backend=docker.
+    vllm_backend:            str    "docker" (default) or "pip".
+    vllm_image:              str    NGC image when vllm_backend=docker
+                                    (default: nvcr.io/nvidia/vllm:26.11-py3).
     spark_uma:               bool   Enable DGX Spark compatibility settings
-                                    (Docker backend only; auto-detect if unset).
+                                    (docker backend only; default: auto-detect).
 """
 import os
 import sys
 import urllib.request
-from argparse import ArgumentParser
 from pathlib import Path
 
-from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
+from _xr_ai_service_config.vllm import parse_vllm_cli
 from loguru import logger
 from xr_ai_logging import setup_logging
 from xr_ai_vllm import (
@@ -53,7 +49,6 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
 
 _MODEL_BLACKWELL  = "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4"
 _MODEL_ADA        = "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8"
@@ -84,44 +79,20 @@ def _ensure_reasoning_parser(model_cache: Path, url: str) -> Path:
     return path
 
 
-def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
-    args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
-    _validate_backend(cfg["vllm_backend"])
-    require_strings(cfg, "host", "model_cache", "vllm_image")
-    if "served_model_name" in cfg:
-        require_strings(cfg, "served_model_name")
-    require_strings(cfg, "model_blackwell", "model_ada")
-    if "parser_url" in cfg:
-        require_strings(cfg, "parser_url")
-    return cfg, directory, args.ready_file
+def _load_config() -> tuple[dict, Path, Path | None]:
+    return parse_vllm_cli(
+        __file__,
+        package_name=__package__,
+        string_keys=("model_blackwell", "model_ada", "parser_url"),
+        parse_bool=parse_config_bool,
+    )
 
 
 def run() -> None:
-    parser = cli_parser(__doc__)
-    try:
-        cfg, yaml_dir, ready_file = load_config(parser)
-        host = cfg.get("host", _DEFAULT_HOST)
-        port = parse_port(cfg.get("port", _DEFAULT_PORT))
-        served_name = cfg.get("served_model_name", _DEFAULT_SERVED)
-        spark_uma = parse_config_bool(cfg["spark_uma"], "spark_uma") if "spark_uma" in cfg else None
-        max_seqs = _positive_int(cfg["max_num_seqs"], "max_num_seqs") if "max_num_seqs" in cfg else None
-        tp_size = _positive_int(cfg.get("tensor_parallel_size", _DEFAULT_TP), "tensor_parallel_size")
-        max_ctx = _model_length(cfg.get("max_model_len", _DEFAULT_CTX))
-        gpu_mem = _bounded_float(
-            cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM), "gpu_memory_utilization",
-        )
-        enforce_eager = parse_config_bool(
-            cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
-        )
-        parser_url = cfg.get("parser_url", _PARSER_URL_DEFAULT)
-        backend = cfg.get("vllm_backend", "pip")
-        image = cfg.get("vllm_image", DEFAULT_IMAGE)
-    except ValueError as exc:
-        parser.error(str(exc))
-
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
+
+    cfg, yaml_dir, ready_file = _load_config()
     setup_logging("llm-nemotron3-nano")
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
@@ -138,10 +109,20 @@ def run() -> None:
         arch  = f"SM{major}0" if major > 0 else "unknown GPU"
         logger.info("Pre-Blackwell ({}) → {}", arch, model)
 
-    if spark_uma is None:
-        spark_uma = gpu_is_dgx_spark()
-    if max_seqs is None:
-        max_seqs = 4 if spark_uma else _DEFAULT_SEQS
+    host          = cfg.get("host",                _DEFAULT_HOST)
+    port          = int(cfg.get("port",            _DEFAULT_PORT))
+    served_name   = cfg.get("served_model_name",   _DEFAULT_SERVED)
+    spark_uma     = cfg["spark_uma"] if "spark_uma" in cfg else gpu_is_dgx_spark()
+    max_seqs      = cfg.get(
+        "max_num_seqs", 4 if spark_uma else _DEFAULT_SEQS
+    )
+    tp_size       = cfg.get("tensor_parallel_size", _DEFAULT_TP)
+    max_ctx       = cfg.get("max_model_len",   _DEFAULT_CTX)
+    gpu_mem       = cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM)
+    enforce_eager = cfg.get("enforce_eager", _DEFAULT_EAGER)
+    parser_url    = cfg.get("parser_url",          _PARSER_URL_DEFAULT)
+    backend       = cfg.get("vllm_backend",        "docker")
+    image         = cfg.get("vllm_image",          DEFAULT_IMAGE)
 
     if backend == "pip":
         # FlashInfer JIT-compiles CUTLASS MoE kernels on first run via nvcc.
@@ -174,7 +155,6 @@ def run() -> None:
 
     serve(
         backend=backend,
-        persistent=True,
         image=image,
         container_name=_CONTAINER_NAME,
         log_prefix="nemotron3_nano",

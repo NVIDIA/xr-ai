@@ -20,17 +20,18 @@ import httpx
 import numpy as np
 import pytest
 import yaml
+from _helpers_model_servers import profile_names, profile_root
 from rag_service import DenseIndex
 from xr_ai_launcher import GPUInventoryError, detect_gpu_config
 from xr_ai_models import OpenAICompatEmbedding
-from xr_ai_vllm import stop_persistent_servers
 
-from _helpers_subprocess import pick_free_port
+from _helpers import stop_server
+from _helpers_subprocess import pick_free_port, port_is_free
 
 ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE = ROOT / "agent-samples/tea-making-sample"
-_PROFILES = _SAMPLE / "model-servers/yaml"
-_EMBEDDING_DEFAULTS = ROOT / "services/embedding-server/embedding_server/default.yaml"
+_MODEL_STACK = _SAMPLE / "model-servers"
+_PROFILES = profile_root(_MODEL_STACK)
 
 # A retrieved hit must contain both values for the requested tea, not merely share
 # the document filename with a different tea's instructions.
@@ -53,23 +54,16 @@ _TEA_INSTRUCTIONS = (
 
 
 def _embedding_config(profile_path: Path) -> dict:
-    defaults = yaml.safe_load(_EMBEDDING_DEFAULTS.read_text(encoding="utf-8"))
-    overrides = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
-    return {**defaults, **overrides["embedding"]}
+    return yaml.safe_load(profile_path.read_text(encoding="utf-8"))["embedding_server"]
 
 
-def test_embedding_config_ignores_unrelated_services(tmp_path):
-    profile = tmp_path / "profile.yaml"
-    profile_yaml = "embedding:\n  gpu_memory_utilization: 0.11\n"
-    profile.write_text(profile_yaml, encoding="utf-8")
-    config = _embedding_config(profile)
-
-    profile.write_text(profile_yaml + "other-service: {}\n", encoding="utf-8")
-    extended_config = _embedding_config(profile)
-    defaults = yaml.safe_load(_EMBEDDING_DEFAULTS.read_text(encoding="utf-8"))
-    assert extended_config["gpu_memory_utilization"] == 0.11
-    assert extended_config["model"] == defaults["model"]
-    assert extended_config == config
+@pytest.mark.parametrize("profile", profile_names(_MODEL_STACK))
+def test_embedding_profile_preserves_resource_overrides(profile):
+    config = _embedding_config(_PROFILES / f"{profile}.yaml")
+    assert config["gpu_memory_utilization"] > 0
+    assert "model" not in config
+    assert "port" not in config
+    assert "vllm_backend" not in config
 
 
 @pytest.mark.asyncio
@@ -83,8 +77,6 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
         pytest.skip(str(exc))
     config = _embedding_config(_PROFILES / f"{profile}.yaml")
     port = pick_free_port()
-    # Docker ownership is discoverable even before inference binds its port.
-    # A persistent pip child can outlive the wrapper and evade port-based cleanup.
     config.update(
         host="127.0.0.1", port=port, vllm_backend="docker",
         served_model_name="embed",
@@ -151,11 +143,5 @@ async def test_tea_embedding_startup_and_retrieval(tmp_path):
             print(f"Off-topic {query!r}: max_score={scores.max():.6f}; min_score={rag['min_score']}")
             assert await index.retrieve(query, top_k=2) == []
     finally:
-        if process.returncode is None:
-            process.terminate()
-            try:
-                await asyncio.wait_for(process.wait(), timeout=30)
-            except TimeoutError:
-                process.kill()
-                await process.wait()
-        await asyncio.to_thread(stop_persistent_servers, [("embedding", port)])
+        await stop_server(process)
+    assert port_is_free(port), f"embedding service still listening on :{port}"

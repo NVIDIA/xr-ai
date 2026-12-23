@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""End-to-end eval corpus for the render worker."""
+"""End-to-end eval corpus for the render app."""
 from __future__ import annotations
 
 DEFAULT_POSE = {

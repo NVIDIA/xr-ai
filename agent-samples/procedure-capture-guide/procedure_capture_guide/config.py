@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Load the application settings that app.py uses to construct the application.
+"""Load shared settings and configure the selected capture or guide mode.
 
 Read shared frame and speech settings from procedure_capture_guide.yaml, locate the model and
 voice-gate configuration, and load only the selected capability's settings through
@@ -20,7 +20,7 @@ from .guide.config import GuideConfig, load_guide_config
 
 @dataclass(frozen=True, slots=True)
 class AppConfig:
-    """Shared application settings and the configuration for the selected capability."""
+    """Shared app settings and the configuration for the selected capability."""
 
     models_config: Path
     voice_gate_yaml: Path
@@ -34,27 +34,23 @@ class AppConfig:
     silero_threshold: float = 0.4
 
 
-def load_config(path: Path | None) -> AppConfig:
-    """Read application YAML or a launcher request into settings for app.run_app()."""
-    if path is None:
-        path = Path(__file__).resolve().parents[1] / "yaml/procedure_capture_guide.yaml"
+def load_config(
+    path: Path,
+    *,
+    mode: str | None = None,
+    guide_path: str | None = None,
+    output_root: Path | None = None,
+) -> AppConfig:
+    """Load the selected capability's settings and apply command-line overrides."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    output_root = None
-    overrides = {}
-    if "worker_config" in data:
-        # Launch requests carry mode and overrides; settings still resolve
-        # beside the original YAML, not beside the temporary request file.
-        overrides = data
-        output_root = Path(data["output_root"]) if data.get("output_root") is not None else None
-        path = Path(data["worker_config"])
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     base = path.resolve().parent
-    mode = overrides.get("mode", data.get("mode", "capture"))
+    if mode is None:
+        mode = data.get("mode", "capture")
     if mode not in {"capture", "guide"}:
         raise ValueError("mode must be capture or guide")
     if mode == "guide" and output_root is not None:
         raise ValueError("--output-root is only available in capture mode")
-    if mode == "capture" and overrides.get("guide_path") is not None:
+    if mode == "capture" and guide_path is not None:
         raise ValueError("GUIDE_PATH is only available in guide mode")
     settings = {}
     for name in (
@@ -77,7 +73,7 @@ def load_config(path: Path | None) -> AppConfig:
             base / data.get("capture_config", "capture-agent-config.yaml"), output_root=output_root,
         ) if mode == "capture" else None,
         guide=load_guide_config(
-            base / data.get("guide_config", "guide-agent-config.yaml"), guide_path=overrides.get("guide_path"),
+            base / data.get("guide_config", "guide-agent-config.yaml"), guide_path=guide_path,
         ) if mode == "guide" else None,
         **settings,
     )

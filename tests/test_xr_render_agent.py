@@ -23,12 +23,8 @@ from xr_ai_tools import Tool
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 from xr_render_scene import EmptyRequest
 
-_WORKER_DIR = (
-    Path(__file__).resolve().parent.parent
-    / "agent-samples"
-    / "xr-render-demo"
-)
-sys.path.insert(0, str(_WORKER_DIR))
+_SAMPLE_DIR = Path(__file__).resolve().parents[1] / "agent-samples/xr-render-demo"
+sys.path.insert(0, str(_SAMPLE_DIR))
 
 from xr_render_demo.agent import (  # noqa: E402
     INTERRUPTED_TOPIC,

@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Separate STT from the VLM; explicit KV bytes reserve the captioning cache.
-stt:
+stt_server:
   cuda_visible_devices: '1'
-tts:
+pocket_tts_server:
   cuda_visible_devices: '0'
-omni:
+nemotron_omni_llm_server:
   cuda_visible_devices: '1'
   max_num_seqs: 8
   gpu_memory_utilization: 0.78
   kv_cache_memory_bytes: 2147483648
-vlm:
+vlm_server:
   cuda_visible_devices: '0'
   gpu_memory_utilization: 0.47
   kv_cache_memory_bytes: 1610612736

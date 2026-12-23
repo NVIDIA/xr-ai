@@ -4,103 +4,151 @@
 """Unit tests for xr_ai_launcher._stack data structures and pure helpers."""
 from __future__ import annotations
 
+import asyncio
+import json
 import os
-import signal
-import socket
-import subprocess
+import sys
 from unittest.mock import Mock
 
 import pytest
 
 import xr_ai_launcher._stack as _stack
+from xr_ai_launcher import _ownership, has_ownership_marker
 
 
-def test_spawn_marks_the_launcher_owned_process_group(monkeypatch, tmp_path):
+def test_listener_ownership_requires_both_exact_environment_markers(tmp_path, monkeypatch):
+    proc = tmp_path / "1234"
+    proc.mkdir()
+    monkeypatch.setattr(_ownership, "Path", lambda path: tmp_path / path.removeprefix("/proc/"))
+    (proc / "cmdline").write_bytes(b"python\0TEST_MANAGED=1\0TEST_PORT=8120\0")
+    assert not has_ownership_marker(1234, 8120, "TEST")
+    environment = proc / "environ"
+    environment.write_bytes(b"OTHER_TEST_MANAGED=1\0TEST_PORT=8120\0")
+    assert not has_ownership_marker(1234, 8120, "TEST")
+    environment.write_bytes(b"TEST_MANAGED=1\0TEST_PORT=8120\0")
+    assert has_ownership_marker(1234, 8120, "TEST")
+    assert not has_ownership_marker(1234, 812, "TEST")
+
+
+@pytest.mark.parametrize("ambient_gpus", [None, "", "2,5"])
+async def test_spawn_isolates_terminal_and_forwards_service_config(monkeypatch, tmp_path, ambient_gpus):
+    if ambient_gpus is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", ambient_gpus)
+    config = tmp_path / "service.yaml"
+    config.write_text("cuda_visible_devices: '0'\nsetting: !service-owned value\n")
+    trace = tmp_path / "child.json"
+    service = """
+import json
+import os
+import signal
+import sys
+from pathlib import Path
+
+trace, config_flag, config, ready_flag, ready = sys.argv[1:]
+assert (config_flag, ready_flag) == ("--config", "--ready-file")
+Path(trace).write_text(json.dumps({
+    "session_isolated": os.getsid(0) == os.getpid(),
+    "gpus": os.environ.get("CUDA_VISIBLE_DEVICES"),
+    "config": Path(config).read_text(),
+}))
+Path(ready).touch()
+while True:
+    signal.pause()
+"""
+    process = _stack.Process(
+        "model", (sys.executable, "-I", "-c", service, str(trace)), config=config.name,
+    )
+
+    async with asyncio.timeout(5), _stack.run_stack([process], tmp_path):
+        assert json.loads(trace.read_text()) == {
+            "session_isolated": True,
+            "gpus": ambient_gpus,
+            "config": config.read_text(),
+        }
+
+
+async def test_waiter_setup_failure_reaps_the_unregistered_child(monkeypatch, tmp_path):
     spawned = Mock()
-    spawned.stdout = None
-    spawned.stderr = None
-    popen = Mock(return_value=spawned)
-    thread = Mock()
-    monkeypatch.setattr(_stack.shutil, "which", lambda _command: "/usr/bin/uv")
-    monkeypatch.setattr(_stack.subprocess, "Popen", popen)
-    monkeypatch.setattr(_stack.threading, "Thread", Mock(return_value=thread))
+    monkeypatch.setattr(_stack.subprocess, "Popen", Mock(return_value=spawned))
+    monkeypatch.setattr(_stack.threading.Thread, "start", Mock(side_effect=RuntimeError("reader failed")))
+    with pytest.raises(RuntimeError, match="reader failed"):
+        _stack._spawn(_stack.Process("service", "/opt/services/bin/service"), tmp_path, tmp_path / "ready")
+    spawned.kill.assert_called_once()
+    spawned.wait.assert_called_once()
+    spawned.stdout.close.assert_called_once()
+    spawned.stderr.close.assert_called_once()
 
-    process = _stack.Process("tts", tmp_path, "pocket_tts_server")
-    failure_contexts = {}
-    result = _stack._spawn(
-        process,
-        tmp_path,
-        tmp_path / "ready",
-        failure_contexts=failure_contexts,
-    )
 
-    assert result is spawned
-    assert failure_contexts["tts"].service == "tts"
-    kwargs = popen.call_args.kwargs
-    assert kwargs["start_new_session"] is True
-    assert (
-        kwargs["env"][_stack._PROCESS_GROUP_OWNER_ENV]
-        == "pocket_tts_server"
-    )
-    assert _stack._READY_PROCESS_MAY_EXIT_ENV not in kwargs["env"]
+async def test_shutdown_failure_does_not_skip_peer_or_block_forever(monkeypatch, caplog):
+    loop = asyncio.get_running_loop()
+    peer = _stack._Child(Mock(), Mock(service="peer"), loop.create_future(), [])
+    failing = _stack._Child(Mock(), Mock(service="failing"), loop.create_future(), [])
+    failing.process.terminate.side_effect = PermissionError("denied")
+    failing.process.kill.side_effect = PermissionError("denied")
+    peer.process.terminate.side_effect = lambda: peer.exited.set_result(0)
+    monkeypatch.setattr(_stack, "_STOP_TIMEOUT", 0)
+    monkeypatch.setattr(_stack, "_KILL_TIMEOUT", 0)
+    async with asyncio.timeout(1):
+        await _stack._shutdown([peer, failing])
+    peer.process.terminate.assert_called_once()
+    peer.process.kill.assert_not_called()
+    failing.process.kill.assert_called_once()
+    assert "[failing] still running" in caplog.text
 
-    _stack._spawn(
-        process,
-        tmp_path,
-        tmp_path / "ready",
-        ready_process_may_exit=True,
-    )
-    assert (
-        popen.call_args.kwargs["env"][_stack._READY_PROCESS_MAY_EXIT_ENV]
-        == "1"
-    )
+
+async def test_duplicate_labels_rejected_before_spawn(monkeypatch, tmp_path):
+    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
+    monkeypatch.setattr(_stack, "_spawn", lambda *_a, **_kw: pytest.fail("must reject before spawn"))
+    one = _stack.Process("model", "/opt/services/bin/first")
+    two = _stack.Process("model", "/opt/services/bin/second")
+    with pytest.raises(ValueError, match="unique"):
+        async with _stack.run_stack([one, _stack.Parallel([two])], tmp_path):
+            pytest.fail("invalid stack entered")
 
 
 class TestProcessDataclass:
     def test_defaults(self):
-        p = _stack.Process("hub", "../../services/device-io-hub", "device_io_hub")
+        p = _stack.Process("hub", "/opt/services/bin/device_io_hub")
         assert p.name == "hub"
-        assert p.project == "../../services/device-io-hub"
-        assert p.command == "device_io_hub"
+        assert p.command == "/opt/services/bin/device_io_hub"
         assert p.config is None
-        assert p.gpu is None
         assert p.launch_mode == "own"
         assert p.port is None
 
     def test_all_fields(self):
         p = _stack.Process(
-            "vlm", "../../services/vlm-server", "vlm_server",
+            "vlm", "/opt/services/bin/vlm_server",
             config="yaml/vlm.yaml",
-            gpu="0",
-            launch_mode="persist",
+            launch_mode="reuse",
             port=8100,
         )
         assert p.config == "yaml/vlm.yaml"
-        assert p.gpu == "0"
-        assert p.launch_mode == "persist"
+        assert p.launch_mode == "reuse"
         assert p.port == 8100
 
     def test_frozen_immutability(self):
-        p = _stack.Process("hub", "../../services/device-io-hub", "device_io_hub")
+        p = _stack.Process("hub", "/opt/services/bin/device_io_hub")
         with pytest.raises((AttributeError, TypeError)):
             p.name = "other"  # type: ignore[misc]
 
     def test_reuse_launch_mode(self):
-        p = _stack.Process("stt", "../../services/stt-server", "stt_server",
+        p = _stack.Process("stt", "/opt/services/bin/stt_server",
                     launch_mode="reuse")
         assert p.launch_mode == "reuse"
 
 
 class TestParallelDataclass:
     def test_stores_processes_as_tuple(self):
-        p1 = _stack.Process("stt", "../../services/stt-server", "stt_server")
-        p2 = _stack.Process("tts", "../../services/pocket-tts", "pocket_tts_server")
+        p1 = _stack.Process("stt", "/opt/services/bin/stt_server")
+        p2 = _stack.Process("tts", "/opt/services/bin/pocket_tts_server")
         group = _stack.Parallel([p1, p2])
         assert isinstance(group.processes, tuple)
         assert group.processes == (p1, p2)
 
     def test_accepts_single_process(self):
-        p = _stack.Process("stt", "../../services/stt-server", "stt_server")
+        p = _stack.Process("stt", "/opt/services/bin/stt_server")
         group = _stack.Parallel([p])
         assert len(group.processes) == 1
 
@@ -112,373 +160,6 @@ class TestParallelDataclass:
         group = _stack.Parallel([])
         with pytest.raises((AttributeError, TypeError)):
             group.processes = ()  # type: ignore[misc]
-
-
-@pytest.mark.parametrize("reap_delay", [0.25, None], ids=["delayed", "timeout"])
-def test_shutdown_escalates_all_groups_before_waiting_on_children(monkeypatch, reap_delay):
-    now = 0.0
-    events = []
-    reap_timeouts = []
-    stubborn = {"first", "second"}
-    group_members = {"ordinary", *stubborn}
-
-    class Child:
-        def __init__(self, name):
-            self.name = name
-
-        def poll(self):
-            # The second leader has exited, but its group still has members.
-            return None if self.name == "first" else 0
-
-        def wait(self, timeout):
-            nonlocal now
-            events.append(("wait", self.name, now))
-            reap_timeouts.append(timeout)
-            if self.name == "first":
-                if reap_delay is None:
-                    now += timeout
-                    raise subprocess.TimeoutExpired(self.name, timeout)
-                now += reap_delay
-            return 0
-
-    def send_signal(child, sig):
-        if sig != 0:
-            events.append((sig, child.name, now))
-        return child.name in group_members
-
-    def advance(seconds):
-        nonlocal now
-        now += seconds
-        group_members.discard("ordinary")
-
-    monkeypatch.setattr(_stack.time, "monotonic", lambda: now)
-    monkeypatch.setattr(_stack.time, "sleep", advance)
-    monkeypatch.setattr(_stack, "_signal_group", send_signal)
-
-    names = ("ordinary", "first", "second")
-    _stack._shutdown({name: Child(name) for name in (*names, "retained")}, no_kill={"retained"})
-
-    stop_timeout = _stack._STOP_TIMEOUT
-    kill_timeout = _stack._KILL_TIMEOUT
-    elapsed_reaping = kill_timeout if reap_delay is None else reap_delay
-    assert events == [
-        *((signal.SIGTERM, name, 0.0) for name in names),
-        *((signal.SIGKILL, name, stop_timeout) for name in ("first", "second")),
-        ("wait", "ordinary", stop_timeout),
-        ("wait", "first", stop_timeout),
-        ("wait", "second", stop_timeout + elapsed_reaping),
-    ]
-    assert reap_timeouts == pytest.approx([kill_timeout, kill_timeout, kill_timeout - elapsed_reaping])
-
-
-class _FakePopen:
-    """Minimal Popen stand-in: alive (poll()->None), spawned without subprocess."""
-    def __init__(self, name: str, returncode: int | None = None) -> None:
-        self.name = name
-        self.returncode = returncode
-
-    def poll(self):
-        return None
-
-
-class TestRunStackShutdownContract:
-    """run_stack abort vs clean-exit shutdown semantics.
-
-    Hermetic: no real subprocess, no docker, no credential I/O. We monkeypatch
-    _spawn, _wait_ready*, _shutdown, and load_credentials so only the
-    abort/clean-exit branch logic is exercised.
-    """
-
-    @pytest.fixture()
-    def stub_stack(self, monkeypatch, tmp_path):
-        original_handlers = {
-            sig: _stack.signal.getsignal(sig)
-            for sig in (_stack.signal.SIGINT, _stack.signal.SIGTERM)
-        }
-        # load_credentials reads real ~/.config/~/.cache — neutralize it.
-        monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-        calls: dict[str, object] = {}
-        spawn_options: dict[str, bool] = {}
-
-        def _fake_spawn(
-            proc,
-            base,
-            ready_file,
-            *,
-            ready_process_may_exit=False,
-            failure_contexts=None,
-            output_readers=None,
-        ):
-            spawn_options[proc.name] = ready_process_may_exit
-            if failure_contexts is not None:
-                failure_contexts[proc.name] = Mock(service=proc.name)
-            if output_readers is not None:
-                output_readers[proc.name] = ()
-            return _FakePopen(proc.name)
-
-        monkeypatch.setattr(_stack, "_spawn", _fake_spawn)
-        monkeypatch.setattr(_stack, "_print_ready_banner", lambda names: None)
-        calls["spawn_options"] = spawn_options
-
-        def _spy_shutdown(procs, no_kill=None):
-            calls["procs"] = procs
-            calls["no_kill"] = no_kill
-
-        monkeypatch.setattr(_stack, "_shutdown", _spy_shutdown)
-        yield calls
-        assert {
-            sig: _stack.signal.getsignal(sig) for sig in original_handlers
-        } == original_handlers
-
-    def test_abort_during_startup_kills_unready_persist(
-        self, stub_stack, tmp_path, monkeypatch, capsys,
-    ):
-        # Simulate Ctrl-C while waiting for the (persist) server to come up.
-        def _boom(name, ready_file, proc, cancellation, *, ready_processes_may_exit, launched, ready_files):
-            raise KeyboardInterrupt
-
-        monkeypatch.setattr(_stack, "_wait_ready", _boom)
-
-        processes = [_stack.Process("vlm", "../../vlm", "vlm_server",
-                             launch_mode="persist", port=8100)]
-
-        with pytest.raises(SystemExit) as excinfo:
-            _stack.run_stack(processes, tmp_path)
-
-        assert excinfo.value.code == 130
-        # Persistent processes that have not reached readiness are cleaned up.
-        assert stub_stack["no_kill"] == set()
-        assert "vlm" in stub_stack["procs"]
-        assert stub_stack["spawn_options"] == {"vlm": False}
-        assert "Process failure:" not in capsys.readouterr().err
-
-    @pytest.mark.parametrize("parallel", [False, True])
-    def test_spawn_failure_preserves_ready_persist(
-        self, stub_stack, tmp_path, monkeypatch, parallel,
-    ):
-        spawn = _stack._spawn
-
-        def _spawn(proc, base, ready_file, **kwargs):
-            if proc.name == "later":
-                raise OSError("could not spawn later service")
-            child = spawn(proc, base, ready_file, **kwargs)
-            if proc.name != "pending":
-                ready_file.touch()
-            return child
-
-        monkeypatch.setattr(_stack, "_spawn", _spawn)
-        ready = [
-            _stack.Process("llm", ".", "llm", launch_mode="persist"),
-            _stack.Process("vlm", ".", "vlm", launch_mode="persist"),
-            _stack.Process("owned", ".", "owned"),
-        ]
-        pending = _stack.Process("pending", ".", "pending", launch_mode="persist")
-        later = _stack.Process("later", ".", "later")
-        processes = (
-            [_stack.Parallel([*ready, pending, later])] if parallel
-            else [*ready, _stack.Parallel([pending, later])]
-        )
-        with pytest.raises(OSError, match="could not spawn later service"):
-            _stack.run_stack(processes, tmp_path, exit_after_ready=True)
-        assert stub_stack["no_kill"] == {"llm", "vlm"}
-        assert set(stub_stack["procs"]) == {"llm", "vlm", "owned", "pending"}
-
-    def test_clean_exit_after_ready_keeps_persist_alive(
-        self, stub_stack, tmp_path, monkeypatch, capsys,
-    ):
-        # Ready file appears immediately; no interruption.
-        monkeypatch.setattr(_stack, "_wait_ready", lambda *args, **kwargs: None)
-
-        processes = [
-            _stack.Process(
-                "vlm",
-                "../../vlm",
-                "vlm_server",
-                launch_mode="persist",
-                port=8100,
-            ),
-            _stack.Process("worker", "../../worker", "worker"),
-        ]
-
-        # exit_after_ready returns normally (no SystemExit) after readiness.
-        _stack.run_stack(processes, tmp_path, exit_after_ready=True)
-
-        # Clean exit preserves the persist set so the container outlives us.
-        assert stub_stack["no_kill"] == {"vlm"}
-        assert stub_stack["spawn_options"] == {"vlm": True, "worker": False}
-        assert "Process failure:" not in capsys.readouterr().err
-
-    def test_leaves_hugging_face_policy_to_model_services(
-        self, stub_stack, tmp_path, monkeypatch,
-    ):
-        # Stacks that own no model must not probe the Hub or change the
-        # Hugging Face environment their children inherit.
-        monkeypatch.setattr(_stack, "_wait_ready", lambda *args, **kwargs: None)
-        connect = Mock(side_effect=AssertionError("run_stack opened a socket"))
-        monkeypatch.setattr(socket, "create_connection", connect)
-        monkeypatch.setattr(socket.socket, "connect", connect)
-
-        def hf_environment() -> dict[str, str]:
-            return {
-                key: value
-                for key, value in os.environ.items()
-                if key.startswith(("HF_", "HUGGINGFACE_", "TRANSFORMERS_"))
-            }
-
-        before = hf_environment()
-        _stack.run_stack(
-            [_stack.Process("worker", "../../worker", "worker")],
-            tmp_path,
-            exit_after_ready=True,
-        )
-
-        assert hf_environment() == before
-        connect.assert_not_called()
-
-    def test_parallel_exit_after_ready_allows_only_persist_zero_exit(
-        self, stub_stack, tmp_path, monkeypatch,
-    ):
-        allowed_exits = []
-
-        def _wait(group, cancellation, *, ready_processes_may_exit, launched, ready_files):
-            allowed_exits.append(ready_processes_may_exit)
-
-        monkeypatch.setattr(_stack, "_wait_ready_parallel", _wait)
-        monkeypatch.setattr(_stack, "_wait_ready", lambda *args, **kwargs: None)
-
-        _stack.run_stack(
-            [
-                _stack.Process("llm", ".", "llm", launch_mode="persist"),
-                _stack.Parallel(
-                    [
-                        _stack.Process(
-                            "vlm",
-                            "../../vlm",
-                            "vlm_server",
-                            launch_mode="persist",
-                        ),
-                        _stack.Process("worker", "../../worker", "worker"),
-                    ]
-                )
-            ],
-            tmp_path,
-            exit_after_ready=True,
-        )
-
-        assert allowed_exits == [{"llm", "vlm"}]
-        assert stub_stack["spawn_options"] == {"llm": True, "vlm": True, "worker": False}
-
-    def test_runtime_summary_interrupt_preserves_exit_and_persist_ownership(
-        self, stub_stack, tmp_path, monkeypatch,
-    ):
-        monkeypatch.setattr(_stack, "_wait_ready", lambda *args, **kwargs: None)
-
-        def _monitor(procs, cancellation):
-            proc = procs["vlm"]
-            proc.returncode = 7
-            return "vlm", proc
-
-        monkeypatch.setattr(_stack, "_monitor", _monitor)
-        monkeypatch.setattr(
-            _stack,
-            "emit_failure_summary",
-            Mock(side_effect=KeyboardInterrupt),
-        )
-
-        with pytest.raises(SystemExit) as excinfo:
-            _stack.run_stack(
-                [
-                    _stack.Process(
-                        "vlm",
-                        "../../vlm",
-                        "vlm_server",
-                        launch_mode="persist",
-                    )
-                ],
-                tmp_path,
-            )
-
-        assert excinfo.value.code == 7
-        assert stub_stack["no_kill"] == {"vlm"}
-
-    def test_unexpected_zero_runtime_exit_is_failure(
-        self, stub_stack, tmp_path, monkeypatch,
-    ):
-        monkeypatch.setattr(_stack, "_wait_ready", lambda *args, **kwargs: None)
-
-        def _monitor(procs, cancellation):
-            proc = procs["worker"]
-            proc.returncode = 0
-            return "worker", proc
-
-        monkeypatch.setattr(_stack, "_monitor", _monitor)
-        monkeypatch.setattr(
-            _stack,
-            "emit_failure_summary",
-            Mock(side_effect=RuntimeError("summary failed")),
-        )
-        monkeypatch.setattr(
-            _stack.log,
-            "debug",
-            Mock(side_effect=RuntimeError("logging failed")),
-        )
-
-        with pytest.raises(SystemExit) as excinfo:
-            _stack.run_stack(
-                [_stack.Process("worker", "../../worker", "worker")],
-                tmp_path,
-            )
-
-        assert excinfo.value.code == 1
-
-    def test_readiness_summary_interrupt_preserves_signal_exit(
-        self, stub_stack, tmp_path, monkeypatch,
-    ):
-        def fail(name, *_args, **_kwargs):
-            raise _stack._ReadinessFailure(name, -15)
-
-        monkeypatch.setattr(_stack, "_wait_ready", fail)
-        monkeypatch.setattr(
-            _stack,
-            "emit_failure_summary",
-            Mock(side_effect=KeyboardInterrupt),
-        )
-
-        with pytest.raises(SystemExit) as excinfo:
-            _stack.run_stack(
-                [
-                    _stack.Process(
-                        "vlm",
-                        "../../vlm",
-                        "vlm_server",
-                        launch_mode="persist",
-                    )
-                ],
-                tmp_path,
-            )
-
-        assert excinfo.value.code == 143
-        assert stub_stack["no_kill"] == set()
-
-
-def test_monitor_prefers_cancellation_over_same_tick_child_exit(monkeypatch):
-    handlers = {}
-    monkeypatch.setattr(_stack.signal, "getsignal", lambda _sig: None)
-    monkeypatch.setattr(
-        _stack.signal,
-        "signal",
-        lambda sig, handler: handlers.__setitem__(sig, handler),
-    )
-
-    class _ExitedDuringSignal:
-        returncode = 9
-
-        def poll(self):
-            handlers[_stack.signal.SIGINT](_stack.signal.SIGINT, None)
-            return self.returncode
-
-    with _stack._Cancellation() as cancellation:
-        assert _stack._monitor({"worker": _ExitedDuringSignal()}, cancellation) is None
 
 
 class TestStripConflictingCudnn:

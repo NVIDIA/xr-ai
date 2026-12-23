@@ -1,33 +1,20 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Exercise model service command parsing without starting inference."""
+"""Exercise service-specific CLI checks and merged settings before model startup."""
 
 import importlib
-import os
-import subprocess
+import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import yaml
-from xr_ai_model_server_stack import _stack
+from _helpers_model_servers import inspect_model_launch
 
 _ROOT = Path(__file__).resolve().parents[1]
-_SIMPLE_VLM_STACK = _ROOT / "agent-samples" / "simple-vlm-example" / "model-servers"
-_SPARK_PROFILE = _SIMPLE_VLM_STACK / "yaml" / "spark_128G.yaml"
-_SERVICES = (
-    ("clef-server", "clef_server", 8120, "dtype: invalid"),
-    ("embedding-server", "embedding_server", 8109, "vllm_backend: invalid"),
-    ("magpie-tts", "magpie_tts_server", 8104, "sample_rate: -1"),
-    ("nemotron-omni-llm", "nemotron_omni_llm_server", 8108, "vllm_backend: invalid"),
-    ("nemotron3-nano-llm", "nemotron3_nano_llm_server", 8107, "vllm_backend: invalid"),
-    ("pocket-tts", "pocket_tts_server", 8105, "voice: invalid"),
-    ("speaker-stt", "speaker_stt", 8102, "max_sessions: 0"),
-    ("stt-server", "stt_server", 8103, "startup_timeout_s: 0"),
-    ("vlm-server", "vlm_server", 8100, "vllm_backend: invalid"),
-)
+_SIMPLE_VLM = _ROOT / "agent-samples" / "simple-vlm-example" / "model-servers"
 
 
 def _entry_point(monkeypatch, project, package):
@@ -36,213 +23,120 @@ def _entry_point(monkeypatch, project, package):
     return module, module._run if package == "speaker_stt" else module.run
 
 
-@pytest.mark.parametrize("project,package,port,invalid", _SERVICES)
-@pytest.mark.parametrize("mode", ("help", "typo", "missing", "malformed", "invalid", "unknown"))
-def test_service_cli_errors_precede_startup(
-    monkeypatch, tmp_path, capsys, project, package, port, invalid, mode,
-):
-    def unexpected(*args, **kwargs):
-        pytest.fail("CLI handling reached model or container startup")
-
-    module, entry_point = _entry_point(monkeypatch, project, package)
-    monkeypatch.setattr(os, "execvpe", unexpected)
-    monkeypatch.setattr(subprocess, "Popen", unexpected)
-    for name in ("serve", "_serve", "gpu_compute_major", "setup_logging"):
-        if hasattr(module, name):
-            monkeypatch.setattr(module, name, unexpected)
-    if package != "speaker_stt" and hasattr(module, "_run"):
-        monkeypatch.setattr(module, "_run", unexpected)
-
-    path = tmp_path / "config.yaml"
-    content = {"malformed": "port: [", "invalid": invalid, "unknown": "gpu_memory_utilizaton: 0.20"}
-    if mode in content:
-        path.write_text(content[mode])
-    argv, message = {
-        "help": (["--help"], "--config"),
-        "typo": (["--confi", str(path)], "unrecognized arguments"),
-        "missing": (["--config", str(path)], "could not read config"),
-        "malformed": (["--config", str(path)], "could not read config"),
-        "invalid": (["--config", str(path)], invalid.split(":")[0]),
-        "unknown": (["--config", str(path)], "contains unknown settings: gpu_memory_utilizaton"),
-    }[mode]
-    monkeypatch.setattr(sys, "argv", [package, *argv])
-    with pytest.raises(SystemExit) as exc:
-        entry_point()
-
-    assert exc.value.code == (0 if mode == "help" else 2)
-    captured = capsys.readouterr()
-    assert message in (captured.out if mode == "help" else captured.err)
+def _configure(monkeypatch, tmp_path, **values):
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(values))
+    monkeypatch.setattr(sys, "argv", ["server", "--config", str(config)])
 
 
 @pytest.mark.parametrize(("project", "package", "setting", "value"), (
+    ("clef-server", "clef_server", "dtype", "invalid"),
     ("embedding-server", "embedding_server", "tensor_parallel_size", 0),
+    ("magpie-tts", "magpie_tts_server", "sample_rate", -1),
+    ("magpie-tts", "magpie_tts_server", "device", "invalid"),
     ("nemotron-omni-llm", "nemotron_omni_llm_server", "video_num_frames", 0),
+    ("nemotron-omni-llm", "nemotron_omni_llm_server", "video_pruning_rate", 1.1),
     ("nemotron3-nano-llm", "nemotron3_nano_llm_server", "max_model_len", "invalid"),
-    ("vlm-server", "vlm_server", "kv_cache_memory_bytes", True),
+    ("pocket-tts", "pocket_tts_server", "voice", "invalid"),
+    ("pocket-tts", "pocket_tts_server", "startup_timeout_s", False),
+    ("speaker-stt", "speaker_stt", "max_sessions", 0),
+    ("speaker-stt", "speaker_stt", "precision", "invalid"),
+    ("stt-server", "stt_server", "startup_timeout_s", 0),
+    ("stt-server", "stt_server", "device", "invalid"),
+    ("vlm-server", "vlm_server", "gpu_memory_utilization", float("nan")),
+    ("vlm-server", "vlm_server", "enforce_eager", "invalid"),
+    ("vlm-server", "vlm_server", "max_images_per_prompt", -1),
 ))
-def test_vllm_numeric_errors_use_the_cli_handler(
-    monkeypatch, tmp_path, capsys, project, package, setting, value,
-):
-    def unexpected(*args, **kwargs):
-        pytest.fail("invalid settings reached startup")
-
-    module, entry_point = _entry_point(monkeypatch, project, package)
-    for name in ("resolve_model_cache", "setup_hf_env", "serve", "gpu_compute_major"):
-        if hasattr(module, name):
-            monkeypatch.setattr(module, name, unexpected)
-    config = tmp_path / "config.yaml"
-    config.write_text(yaml.safe_dump({setting: value}))
-
-    with pytest.raises(SystemExit) as exc:
-        _invoke(monkeypatch, entry_point, package, config)
-
-    assert exc.value.code == 2
-    stderr = capsys.readouterr().err
-    assert "usage:" in stderr
-    assert setting in stderr
-    assert "Traceback" not in stderr
+def test_service_settings_fail_before_startup(monkeypatch, tmp_path, capsys, project, package, setting, value):
+    module, run = _entry_point(monkeypatch, project, package)
+    _configure(monkeypatch, tmp_path, **{setting: value})
+    monkeypatch.setattr(module, "setup_logging", lambda *_: pytest.fail("started setup"))
+    with pytest.raises(SystemExit, match="2"):
+        run()
+    assert setting in capsys.readouterr().err
 
 
-def _capture_startup(monkeypatch, module, package, port):
-    captured = SimpleNamespace()
-
-    def capture(port, model_cache):
-        captured.port = port
-        captured.cache = model_cache
-
-    monkeypatch.setattr(module, "setup_logging", lambda _: None)
-    if hasattr(module, "serve"):
-        def serve(**opts):
-            capture(opts["port"], opts["model_cache"])
-            captured.vllm = opts
-
-        monkeypatch.setattr(module, "serve", serve)
-        monkeypatch.setattr(module, "setup_hf_env", lambda *_: None)
-        resolve_cache = module.resolve_model_cache
-
-        def resolve_without_creating_cache(*args, **kwargs):
-            with monkeypatch.context() as patch:
-                patch.setattr(Path, "mkdir", lambda *_args, **_kwargs: None)
-                return resolve_cache(*args, **kwargs)
-
-        monkeypatch.setattr(module, "resolve_model_cache", resolve_without_creating_cache)
-        for name in ("gpu_compute_major", "gpu_is_dgx_spark"):
-            if hasattr(module, name):
-                monkeypatch.setattr(module, name, lambda: 0)
-        if hasattr(module, "_ensure_reasoning_parser"):
-            monkeypatch.setattr(module, "_ensure_reasoning_parser", lambda cache, _: cache / "parser.py")
-    elif package == "clef_server":
-        monkeypatch.setenv("XR_AI_VLLM_MANAGED", "1")
-        monkeypatch.setenv("XR_AI_VLLM_PORT", str(port))
-
-        def reuse(cfg):
-            capture(cfg.port, cfg.model_cache)
-            return True
-
-        monkeypatch.setattr(module, "_reuse_ready_server", reuse)
-    elif package == "speaker_stt":
-        async def serve(cfg, ready_file):
-            capture(cfg["port"], Path(cfg["model_cache"]))
-
-        monkeypatch.setattr(module, "_serve", serve)
-    else:
-        async def run(cfg, directory, ready_file):
-            with monkeypatch.context() as patch:
-                patch.setattr(Path, "mkdir", lambda *_args, **_kwargs: None)
-                capture(cfg["port"], module._resolve_model_cache(cfg, directory))
-
-        monkeypatch.setattr(module, "_run", run)
-    return captured
+@pytest.mark.parametrize("project,package", [
+    ("vlm-server", "vlm_server"),
+    ("nemotron-omni-llm", "nemotron_omni_llm_server"),
+])
+@pytest.mark.parametrize("value", [True, 0, -1, "invalid"])
+def test_invalid_kv_cache_rejected_before_setup(monkeypatch, tmp_path, capsys, project, package, value):
+    module, run = _entry_point(monkeypatch, project, package)
+    _configure(monkeypatch, tmp_path, kv_cache_memory_bytes=value)
+    monkeypatch.setattr(module, "setup_logging", lambda *_: pytest.fail("started setup"))
+    with pytest.raises(SystemExit, match="2"):
+        run()
+    assert "kv_cache_memory_bytes" in capsys.readouterr().err
 
 
-def _invoke(monkeypatch, entry_point, package, config=None):
-    argv = [package]
-    if package in ("pocket_tts_server", "speaker_stt", "stt_server"):
-        argv += ["--_serve"]
-    if config is not None:
-        argv += ["--config", str(config)]
-    monkeypatch.setattr(sys, "argv", argv)
-    entry_point()
-
-
-@pytest.mark.parametrize("project,package,port,_invalid", _SERVICES)
-@pytest.mark.parametrize("source", ("packaged", "explicit-default", "override"))
-def test_service_config_reaches_startup(
-    monkeypatch, tmp_path, project, package, port, _invalid, source,
-):
-    module, entry_point = _entry_point(monkeypatch, project, package)
-    cache = (_ROOT / "models").resolve()
-    config = None
-    if source == "explicit-default":
-        config = _ROOT / "services" / project / package / "default.yaml"
-    elif source == "override":
-        port += 100
-        cache = tmp_path / "weights"
-        config = tmp_path / "override.yaml"
-        config.write_text(yaml.safe_dump({"port": port, "model_cache": "weights"}))
-
-    captured = _capture_startup(monkeypatch, module, package, port)
-    _invoke(monkeypatch, entry_point, package, config)
-    assert (captured.port, captured.cache) == (port, cache)
-
-
-def test_model_stack_materialized_config_reaches_service(monkeypatch, tmp_path):
-    base = _ROOT / "agent-samples" / "tea-making-sample" / "model-servers"
-    configs = _stack._configs(base, ("embedding",), None)
-    _stack._processes(configs, tmp_path, _ROOT)
-    module, entry_point = _entry_point(monkeypatch, "embedding-server", "embedding_server")
-    captured = _capture_startup(monkeypatch, module, "embedding_server", 8109)
-    _invoke(monkeypatch, entry_point, "embedding_server", tmp_path / "embedding_server.yaml")
-    assert (captured.port, captured.cache) == (8109, (_ROOT / "models").resolve())
-
-
-def test_vlm_rejects_whole_spark_stack_profile(monkeypatch, capsys):
-    module, entry_point = _entry_point(monkeypatch, "vlm-server", "vlm_server")
-
-    def unexpected(*args, **kwargs):
-        pytest.fail("a whole-stack profile reached startup")
-
-    for name in ("resolve_model_cache", "setup_hf_env", "gpu_compute_major", "serve"):
-        monkeypatch.setattr(module, name, unexpected)
-
-    with pytest.raises(SystemExit) as exc:
-        _invoke(monkeypatch, entry_point, "vlm_server", _SPARK_PROFILE)
-
-    assert exc.value.code == 2
-    assert "contains unknown settings: speaker-stt, tts, vlm" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("materialized", [False, True])
-def test_vlm_applies_spark_settings(monkeypatch, tmp_path, materialized):
-    module, entry_point = _entry_point(monkeypatch, "vlm-server", "vlm_server")
-    captured = _capture_startup(monkeypatch, module, "vlm_server", 8100)
-    config = tmp_path / "vlm_server.yaml"
-    if materialized:
-        services = ("speaker-stt", "tts", "vlm")
-        configs = _stack._configs(_SIMPLE_VLM_STACK, services, _SPARK_PROFILE.stem)
-        _stack._processes(configs, tmp_path, _ROOT)
-    else:
-        profile = yaml.safe_load(_SPARK_PROFILE.read_text())
-        config.write_text(yaml.safe_dump(profile["vlm"]))
-
-    _invoke(monkeypatch, entry_point, "vlm_server", config)
-
-    options = captured.vllm
-    args = options["extra_serve_args"]
-    assert args[args.index("--gpu-memory-utilization") + 1] == "0.2"
-    assert args[args.index("--kv-cache-memory-bytes") + 1] == "1610612736"
-    assert options["spark_uma"] is True
-    assert options["backend"] == ("docker" if materialized else "pip")
-
-
-def test_vlm_optional_null_retains_hardware_default(monkeypatch, tmp_path):
-    module, entry_point = _entry_point(monkeypatch, "vlm-server", "vlm_server")
-    captured = _capture_startup(monkeypatch, module, "vlm_server", 8100)
+@pytest.fixture
+def vlm(monkeypatch, tmp_path):
+    module, run = _entry_point(monkeypatch, "vlm-server", "vlm_server")
+    monkeypatch.setattr(module, "setup_logging", lambda *_: None)
+    monkeypatch.setattr(module, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
+    monkeypatch.setattr(module, "setup_hf_env", lambda *_: None)
     monkeypatch.setattr(module, "gpu_compute_major", lambda: 12)
-    config = tmp_path / "vlm.yaml"
-    config.write_text("attention_backend: null\nvllm_backend: docker\n")
+    serve = Mock()
+    monkeypatch.setattr(module, "serve", serve)
+    return run, serve
 
-    _invoke(monkeypatch, entry_point, "vlm_server", config)
 
-    args = captured.vllm["extra_serve_args"]
+@pytest.mark.parametrize("overrides", [{}, {"hf_overrides": {"architectures": ["CustomModel"]}}])
+def test_vlm_model_swap_does_not_inherit_cosmos_architecture(monkeypatch, tmp_path, vlm, overrides):
+    run, serve = vlm
+    _configure(monkeypatch, tmp_path, model="vendor/vision", **overrides)
+    run()
+    options = serve.call_args.kwargs
+    assert options["model"] == "vendor/vision"
+    args = options["extra_serve_args"]
+    if overrides:
+        assert json.loads(args[args.index("--hf-overrides") + 1]) == overrides["hf_overrides"]
+    else:
+        assert "--hf-overrides" not in args
+
+
+@pytest.mark.parametrize("overrides", [{}, {"model_revision": "custom-revision"}])
+def test_magpie_model_swap_does_not_inherit_revision(monkeypatch, tmp_path, overrides):
+    module, run = _entry_point(monkeypatch, "magpie-tts", "magpie_tts_server")
+    monkeypatch.setattr(module, "setup_logging", lambda *_: None)
+    backend = AsyncMock()
+    monkeypatch.setattr(module, "_run", backend)
+    _configure(monkeypatch, tmp_path, model="vendor/speech", **overrides)
+    run()
+    config = backend.await_args.args[0]
+    assert config["model"] == "vendor/speech"
+    assert config.get("model_revision") == overrides.get("model_revision")
+
+
+def test_vlm_optional_null_retains_hardware_default(monkeypatch, tmp_path, vlm):
+    run, serve = vlm
+    _configure(monkeypatch, tmp_path, attention_backend=None, max_model_len="-1")
+    run()
+    args = serve.call_args.kwargs["extra_serve_args"]
     assert args[args.index("--attention-backend") + 1] == "TRITON_ATTN"
+    assert args[args.index("--max-model-len") + 1] == "-1"
+
+
+def test_vlm_requires_service_slice_and_applies_spark_settings(monkeypatch, capsys, vlm):
+    run, serve = vlm
+    profile = _SIMPLE_VLM / "yaml" / "spark_128G.yaml"
+    monkeypatch.setattr(sys, "argv", ["vlm_server", "--config", str(profile)])
+    with pytest.raises(SystemExit, match="2"):
+        run()
+    assert "unknown settings" in capsys.readouterr().err
+    serve.assert_not_called()
+
+    def inspect(processes):
+        process = next(p for p in processes if p.name == "vlm_server")
+        monkeypatch.setattr(sys, "argv", ["vlm_server", "--config", str(process.config)])
+        run()
+
+    inspect_model_launch(_SIMPLE_VLM, profile.stem, monkeypatch, inspect)
+    options = serve.call_args.kwargs
+    args = options["extra_serve_args"]
+    expected = yaml.safe_load(profile.read_text())["vlm_server"]
+    assert args[args.index("--gpu-memory-utilization") + 1] == str(expected["gpu_memory_utilization"])
+    assert args[args.index("--kv-cache-memory-bytes") + 1] == str(expected["kv_cache_memory_bytes"])
+    assert options["spark_uma"] is expected["spark_uma"]
+    assert options["backend"] == "docker"

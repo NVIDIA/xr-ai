@@ -288,7 +288,7 @@ class _Capture:
     ) -> None:
         """Finish a participant's capture and save its final packet and summary.
 
-        Preserve the accepted stop command when supplied. Disconnect and worker
+        Preserve the accepted stop command when supplied. Disconnect and app
         shutdown use the same finalization path so pending evidence is drained.
         """
         if stop_command is not None and (state := self._sessions.get(participant_id)) is not None:
@@ -296,7 +296,7 @@ class _Capture:
         await self._close(participant_id, status="complete")
 
     async def stop(self) -> None:
-        """Finalize every open packet before worker shutdown."""
+        """Finalize every open packet before app shutdown."""
 
         self._stopped = True
         async with self._sessions_lock:

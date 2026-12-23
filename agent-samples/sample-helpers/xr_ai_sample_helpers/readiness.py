@@ -1,29 +1,41 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Own the optional loopback health listener; imported only inside xr_ai_launcher."""
+"""Optional loopback readiness endpoint for source applications."""
 
 import json
 import logging
+import tempfile
 import threading
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from subprocess import Popen
+from pathlib import Path
 from urllib.parse import urlsplit
-
-log = logging.getLogger(__name__)
 
 
 @contextmanager
-def stack_health(
-    processes: Mapping[str, Popen], port: int | None, unchecked_reuse: tuple[str, ...] = (),
-) -> Iterator[threading.Event]:
-    """Serve live process health during one foreground stack's lifetime."""
-    initialized = threading.Event()
+def serve_readiness(port: int | None):
+    """Bind before service startup and expose only the inline app's readiness."""
     if port is None:
-        yield initialized
+        yield nullcontext
         return
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("health_port must be an integer port from 1 to 65535")
+
+    marker = None
+
+    @asynccontextmanager
+    async def app_ready() -> AsyncIterator[Path]:
+        # Enter after run_stack. VoiceAgent touches this file when initialized.
+        # Exit first so health is withdrawn before dependency shutdown.
+        nonlocal marker
+        with tempfile.TemporaryDirectory(prefix="xr-ai-sample-") as directory:
+            marker = Path(directory) / "app.ready"
+            try:
+                yield marker
+            finally:
+                marker = None
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 2.0
@@ -54,13 +66,9 @@ def stack_health(
             if urlsplit(self.path).path.rstrip("/") != "/healthz":
                 self.send_error(404)
                 return
-            # Startup adds children while requests run on other threads.
-            started = initialized.is_set()
-            states = {name: "running" if proc.poll() is None else "exited"
-                      for name, proc in tuple(processes.items())}
-            healthy = started and initialized.is_set() and all(state == "running" for state in states.values())
-            body = json.dumps({"status": "ready" if healthy else "not_ready", "processes": states,
-                               "unchecked_reuse": unchecked_reuse}).encode()
+            current = marker
+            healthy = current is not None and current.is_file()
+            body = json.dumps({"status": "ready" if healthy else "not_ready"}).encode()
             self.send_response(200 if healthy else 503)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -81,12 +89,11 @@ def stack_health(
     except OSError as exc:
         raise OSError(f"health_port={port}: {exc}") from exc
     with server:
-        log.info("Stack process-health endpoint: http://127.0.0.1:%s/healthz", server.server_address[1])
+        logging.getLogger(__name__).info("Sample health endpoint: http://127.0.0.1:%s/healthz", port)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         thread.start()
         try:
-            yield initialized
+            yield app_ready
         finally:
-            initialized.clear()
             server.shutdown()
             thread.join()

@@ -1274,13 +1274,13 @@ def audit_prompts() -> None:
     import re
     from pathlib import Path
 
-    worker = (Path(__file__).resolve().parent / "../../xr_render_demo").resolve()
+    app = (Path(__file__).resolve().parent / "../../xr_render_demo").resolve()
     # Model-visible text lives in the prompt files and in the tool field
     # descriptions of spatial_ops.py; both shape the model's templates.
-    prompts = (sorted(worker.rglob("*prompt*.txt"))
-               + [worker / "spatial_ops.py", worker / "_physical_color.py",
-                  worker / "supervisor.py"]
-               + sorted(worker.glob("agents/*/agent.py")))
+    prompts = (sorted(app.rglob("*prompt*.txt"))
+               + [app / "spatial_ops.py", app / "_physical_color.py",
+                  app / "supervisor.py"]
+               + sorted(app.glob("agents/*/agent.py")))
     utterances = [case["user"] for case in CORPUS_CASES if case.get("user")]
     utterances += [case.request for case in (*CASES, *UTTERANCES)]
     # History turns and fixture answers reach the model verbatim too; a
@@ -1343,7 +1343,7 @@ def audit_prompts() -> None:
             for _role, text in case.get("poisoned", ())
         ]
     for prompt_path in prompts:
-        label = str(prompt_path.relative_to(worker))
+        label = str(prompt_path.relative_to(app))
         text = prompt_path.read_text(encoding="utf-8")
         lowered = text.lower()
         for utterance in (*utterances, *eval_texts):

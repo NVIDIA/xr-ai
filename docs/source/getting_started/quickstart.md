@@ -30,14 +30,14 @@ Before launching a voice sample, refer to {ref}`onnx-runtime-telemetry`.
 If outbound ONNX Runtime telemetry is unwanted, export
 `ORT_DISABLE_TELEMETRY=1` in the launch environment before starting the process.
 
-Start only the local model services the sample needs, wait for their launcher
-to report readiness and return, then start the sample from the same terminal.
+Start the local model services in one terminal and leave their launcher
+running. When the launcher reports readiness, start the sample in a second
+terminal from the sample directory.
 For model services hosted externally, configure and validate those endpoints
 before starting the sample; a mixed setup can use both local and external
 services. Once the sample is ready, any supported client — web browser, Android
 app, iOS/visionOS app, or AR glasses — can join the session using the token
-printed on startup. Each procedure below starts with a `cd` from the repository
-root; keep running that procedure's commands from the selected sample directory.
+printed on startup.
 
 Each interactive procedure includes one concrete spoken request that exercises
 the sample's main path. In the shipped voice-gated samples, first say
@@ -53,25 +53,31 @@ exhaustive capability reference.
 Complete {ref}`docker-host-setup` before the first local launch, including on
 DGX Spark. Configure `HF_TOKEN` using {doc}`credentials`.
 
-Each sample has a `model-servers/` convenience launcher for just the inference
-services it needs. The commands below start that stack, wait for healthy
-servers, and return to the same terminal. Models stay warm across agent
-restarts. Compatible independently deployed endpoints can also serve the
+Run `uv run python main.py` in the sample’s `model-servers/` directory
+first, then run the same command from the sample directory in a second
+terminal. The examples below start each terminal at the repository root.
+Each local service prepares its own Python environment on first use. The
+sample runs its agent code in the foreground after its local dependencies
+are ready. Flags after the sample name and optional `--models` go to the
+selected entry point. Relative paths resolve from that entry point's project
+directory. Refer to {doc}`/guides/building-your-app` for installed deployments.
+
+Each sample's model launcher starts just the inference
+services it needs. The model launcher stays in the foreground and keeps the
+models loaded across agent restarts. Compatible independently deployed endpoints can also serve the
 sample; refer to {doc}`/guides/deploying-with-nim`.
 
 The model-server launchers detect the GPU and select a bundled profile. To
-select a profile yourself, pass `--gpu-profile NAME`, using the filename stem
-of a YAML file in the sample's `model-servers/yaml/` directory. Unsupported
+select a profile yourself, pass `--gpu-profile NAME`, using the filename of
+a bundled hardware profile without the `.yaml` suffix. Unsupported
 hardware or failed GPU inventory stops automatic selection; refer to
 {doc}`requirements` for custom profiles. First launch downloads missing weights
 and can take tens of minutes.
 
-Before switching samples, updating the checkout, or editing server settings,
-stop the current agent and its model stack with that sample's model command
-and `--stop`. Use the same explicit GPU profile, then start the destination
-stack and agent. This releases unused models and applies the current settings
-without keeping track of previous launches. Refer to
-{doc}`/guides/customizing-model-servers` for configuration and the full flow.
+To stop, press Ctrl+C in the agent terminal and then in the model terminal.
+Stop both before switching samples, updating the checkout, or editing server
+settings. Refer to {doc}`/guides/customizing-model-servers` for configuration
+and the full workflow.
 
 ## Conversation example
 
@@ -80,19 +86,19 @@ conversation and questions about the current view with opt-in visual alerts
 and note-taking. Refer to {doc}`/reference/conversation-example` for its
 behavior, configuration, and architecture.
 
-From the repository root, enter the sample directory and start its local models:
+From the repository root, start the model launcher.
+
+```bash
+cd agent-samples/conversation-example/model-servers
+uv run python main.py
+```
+
+Wait for model readiness, then start the sample in a
+second terminal.
 
 ```bash
 cd agent-samples/conversation-example
-uv run --project model-servers conversation_example_model_servers
-```
-
-Wait for the model launcher to report readiness and return, then start the
-sample from the same terminal:
-
-```bash
-uv sync
-uv run conversation_example
+uv run python main.py
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub and select
@@ -103,12 +109,8 @@ prompted. After the agent reports ready, say
 pointing the camera at an object. Typed questions also work without opening a
 voice conversation. Refer to {doc}`clients` for other client platforms.
 
-Press Ctrl+C to stop the sample. Its local model services remain running;
-stop them separately from the same sample directory:
-
-```bash
-uv run --project model-servers conversation_example_model_servers --stop
-```
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 ## Simple VLM example (vision Q&A over voice + text)
 
@@ -130,12 +132,11 @@ Uses the text-output Reasoner from `nvidia/Cosmos3-Nano` by default. Refer to
 The sample always reuses model services and never starts or stops them. Its
 fixed `yaml/models.json` configures Cosmos3-Nano on port 8100 and Pocket TTS on
 port 8105; `yaml/voice_gate.yaml` configures speaker ASR on port 8102.
-From the sample directory, start the
-repository defaults first:
+From the repository root, start the model launcher first.
 
 ```bash
-cd agent-samples/simple-vlm-example
-uv run --project model-servers simple_vlm_example_model_servers
+cd agent-samples/simple-vlm-example/model-servers
+uv run python main.py
 ```
 
 The command may download model weights on its first run. Refer to the
@@ -144,18 +145,14 @@ credentials. The model services remain running across sample restarts.
 
 ### Step 1 — Start the server
 
-```bash
-uv sync
-uv run simple_vlm_example
-```
-
-Alternatively, run the source file directly after synchronization:
+Wait for model readiness, then run the sample in a second terminal.
 
 ```bash
-uv run main.py
+cd agent-samples/simple-vlm-example
+uv run python main.py
 ```
 
-Only DeviceIOHub and the worker start. For the worker's startup warmup, refer
+The sample starts DeviceIOHub and runs its agent inline. For the startup warmup, refer
 to {doc}`/reference/simple-vlm-example`. For readiness and required deployment
 order, refer to {ref}`consumer-model-readiness`.
 The hub prints:
@@ -167,10 +164,8 @@ The hub prints:
 [hub]   Web client  : https://localhost:8080
 ```
 
-This banner appears as soon as the hub itself is ready, while the worker
-is still starting. Clients can connect as soon as it
-appears, but the agent answers queries only after the launcher prints its
-`All processes ready` banner.
+Clients can connect once the hub reports these connection details. The agent
+answers queries after the application completes its own startup.
 
 ### Step 2 — Connect a client
 
@@ -230,25 +225,20 @@ final pre-gate transcript, foreground-turn, and Relay JSONL files under `artifac
 and intentionally serves no sample-specific monitoring web UI. Its fixed model
 configuration uses Cosmos for visual inference.
 
-Start the sample's `model-servers/` stack, which includes Pocket TTS:
+From the repository root, start the model stack,
+which includes Pocket TTS:
+
+```bash
+cd agent-samples/lab-instrument-monitoring/model-servers
+uv run python main.py
+```
+
+Wait for model readiness, then start the sample in a
+second terminal.
 
 ```bash
 cd agent-samples/lab-instrument-monitoring
-uv run --project model-servers lab_instrument_monitoring_model_servers
-```
-
-Wait for the model launcher to report readiness and return, then start the
-sample from the same terminal:
-
-```bash
-uv sync
-uv run lab_instrument_monitoring
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 Connect an existing glasses or platform client using the authenticated URL,
@@ -279,25 +269,20 @@ and visual inference. Records are written as JSON Lines under the sample's
 `artifacts/` directory. A separate live event viewer presents selected runtime
 events without replacing those durable records.
 
-Start the sample model services, including Pocket TTS:
+From the repository root, start the model services, including
+Pocket TTS:
+
+```bash
+cd agent-samples/tea-making-sample/model-servers
+uv run python main.py
+```
+
+Wait for model readiness, then launch the sample in a
+second terminal.
 
 ```bash
 cd agent-samples/tea-making-sample
-uv run --project model-servers tea_making_sample_model_servers
-```
-
-Wait for the model launcher to report readiness and return, then launch the
-sample from the same terminal:
-
-```bash
-uv sync
-uv run tea_making_sample
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 Open the DeviceIOHub connection page at `https://localhost:8080`, accept the
@@ -337,9 +322,8 @@ red", "put it to my left", "where I'm looking"). Runs against a Quest 3 or Visio
 Pro on the same LAN, or the IWER emulator built into the web client for desktop
 dev.
 
-Under the hood, the orchestrator launches the hub, CloudXR runtime, typed
-capability processes, and the worker alongside the reused model endpoints. The
-worker calls those processes through Relay-managed native tools. The render
+The application launches the hub, CloudXR runtime, and typed capability
+processes, then runs its agent inline. The agent calls those processes through Relay-managed native tools. The render
 agent runs a Nemotron-3-Nano-Omni-30B-A3B-Reasoning tool-calling loop over
 scene, tracking, spatial math, vision, and video-memory tools. Refer to the
 {doc}`xr-render-demo reference </reference/xr-render-demo>` for the full process
@@ -348,15 +332,17 @@ map, agentic-loop details, and XR session lifecycle.
 **Requires `model-servers` to be running first** — the demo does not start its
 own model services.
 
-### Step 1 — Start model servers (once)
+### Step 1 — Start model servers
+
+From the repository root, start the model launcher.
 
 ```bash
-cd agent-samples/xr-render-demo
-uv run --project model-servers xr_render_demo_model_servers
+cd agent-samples/xr-render-demo/model-servers
+uv run python main.py
 ```
 
-This exits immediately once all configured services are ready. Weights stay
-loaded in the background.
+Keep the launcher in this terminal. When all model services are ready, start
+the demo in a second terminal.
 
 ### Step 2 — Start the demo
 
@@ -372,20 +358,15 @@ additional host prerequisites:
 Start XR Render:
 
 ```bash
-uv sync
-uv run xr_render_demo
+cd agent-samples/xr-render-demo
+uv run python main.py
 ```
 
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
-```
-
-On first run the orchestrator automatically downloads the pinned LOVR version to
-`deps/lovr/` inside the repository. For WebRTC profiles it also builds the web
-vendor bundle, which requires npm and network access. Existing artifacts are
-reused on subsequent runs.
+On Linux x86_64, the orchestrator downloads the pinned LÖVR build to
+`deps/lovr/` at the repository root unless `LOVR_BIN` is set.
+For WebRTC profiles, it also builds the web
+vendor bundle in `client-samples/web-xr/vendor/` using npm and network access.
+Later runs reuse both artifacts.
 
 ```{note}
 On **DGX Spark** (aarch64), LOVR does not publish a prebuilt aarch64 Linux
@@ -397,7 +378,8 @@ To use a custom LOVR build:
 
 ```bash
 export LOVR_BIN=/path/to/your/lovr   # or set lovr_bin: in scene/scene_service.yaml
-uv run xr_render_demo
+cd agent-samples/xr-render-demo
+uv run python main.py
 ```
 
 **GPU pinning** for the XR side is controlled by `gpu_index` in
@@ -428,11 +410,8 @@ Speak naturally: the agent accepts questions, commands, and follow-up requests.
 The scene draws two shapes, boxes and spheres; ask for either by name. Refer to
 {doc}`Connecting clients <clients>` for headset and native-client setup.
 
-To stop the model servers when done:
-
-```bash
-uv run --project model-servers xr_render_demo_model_servers --stop
-```
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 XR Render uses the configured endpoints in `yaml/models.json`; it does
 not select or own model deployment profiles.
@@ -441,7 +420,6 @@ not select or own model deployment profiles.
 
 ```bash
 cd services/device-io-hub
-uv sync
 uv run device_io_hub --config device_io_hub.yaml
 ```
 

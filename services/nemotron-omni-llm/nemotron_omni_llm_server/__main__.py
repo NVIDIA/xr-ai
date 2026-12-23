@@ -9,48 +9,45 @@ on GPU compute capability and dispatches through ``xr_ai_vllm.serve`` to either
 the pip-installed ``vllm`` CLI or a configured vLLM Docker image (per
 ``vllm_backend`` in YAML).
 
-See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
-
-Config keys
------------
+Config keys (default.yaml)
+-------------------------------------------
     model_blackwell:          str    HF model ID for Blackwell (SM100+) — NVFP4.
     model_ada:                str    HF model ID for Ada / Hopper / Ampere — FP8.
     model_bf16:               str    HF model ID for BF16 (fallback / no quant).
-    use_bf16:                 bool   Force BF16 regardless of GPU.
-    host:                     str    Bind address.
-    port:                     int    HTTP port.
-    served_model_name:        str    Name in /v1/models.
+    use_bf16:                 bool   Force BF16 regardless of GPU (default: false).
+    host:                     str    Bind address (default: "0.0.0.0").
+    port:                     int    HTTP port (default: 8108).
+    served_model_name:        str    Name in /v1/models (default: "llm").
     hf_token:                 str    HF token for gated models.
-    model_cache:              str    Weight cache. Explicit relative paths use the supplied YAML.
-    max_num_seqs:             int    vLLM --max-num-seqs.
-    tensor_parallel_size:     int    vLLM --tensor-parallel-size.
-    max_model_len:            int    vLLM --max-model-len.
-    gpu_memory_utilization:   float  vLLM --gpu-memory-utilization.
+    model_cache:              str    Weight cache, relative to this YAML.
+    max_num_seqs:             int    vLLM --max-num-seqs (default: 384; 4 for
+                                      NVFP4 on Spark).
+    tensor_parallel_size:     int    vLLM --tensor-parallel-size (default: 1).
+    max_model_len:            int    vLLM --max-model-len (default: 131072).
+    gpu_memory_utilization:   float  vLLM --gpu-memory-utilization (default: 0.85).
     kv_cache_memory_bytes:    int    Explicit vLLM KV-cache size in bytes (optional).
                                      When set, gpu_memory_utilization remains the
                                      startup free-memory admission threshold.
-    enforce_eager:            bool   Skip CUDA graph capture.
-    video_pruning_rate:       float  --video-pruning-rate.
-    video_fps:                int    FPS for video input sampling.
-    video_num_frames:         int    Max frames per video.
+    enforce_eager:            bool   Skip CUDA graph capture (default: false).
+    video_pruning_rate:       float  --video-pruning-rate (default: 0.5).
+    video_fps:                int    FPS for video input sampling (default: 2).
+    video_num_frames:         int    Max frames per video (default: 256).
     moe_backend:              str    Optional vLLM MoE backend.
-    vllm_backend:             str    "pip" or "docker".
-    vllm_image:               str    Docker image when vllm_backend=docker.
+    vllm_backend:             str    "docker" (default) or "pip".
+    vllm_image:               str    Docker image when vllm_backend=docker
+                                     (default: nvcr.io/nvidia/vllm:26.11-py3).
     extra_pip:                list   Additional pip packages installed into the
                                      Docker container before `vllm serve` runs
-                                     (Docker backend only).
+                                     (docker backend only; default: []).
     spark_uma:                bool   Enable DGX Spark cold-start safeguards
-                                     (Docker backend only; auto-detect if unset).
+                                     (docker backend only; default: auto-detect).
 """
 import json
 import os
 import sys
-from argparse import ArgumentParser
 from pathlib import Path
 
-from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
+from _xr_ai_service_config.vllm import parse_vllm_cli
 from loguru import logger
 from xr_ai_logging import setup_logging
 from xr_ai_vllm import (
@@ -62,7 +59,6 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
 
 _MODEL_BLACKWELL = "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4"
 _MODEL_ADA       = "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8"
@@ -83,62 +79,20 @@ _DEFAULT_FRAMES  = 256
 _CONTAINER_NAME = "xr-ai-vllm-nemotron-omni-llm-server"
 
 
-def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
-    args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
-    _validate_backend(cfg["vllm_backend"])
-    require_strings(cfg, "host", "model_cache", "vllm_image")
-    if "served_model_name" in cfg:
-        require_strings(cfg, "served_model_name")
-    require_strings(cfg, "model_blackwell", "model_ada")
-    if "model_bf16" in cfg:
-        require_strings(cfg, "model_bf16")
-    packages = cfg.get("extra_pip", [])
-    if not isinstance(packages, list) or any(
-        not isinstance(item, str) or not item.strip() for item in packages
-    ):
-        raise ValueError("extra_pip must be a list of package specifications")
-    return cfg, directory, args.ready_file
+def _load_config() -> tuple[dict, Path, Path | None]:
+    return parse_vllm_cli(
+        __file__,
+        package_name=__package__,
+        string_keys=("model_blackwell", "model_ada", "model_bf16", "moe_backend"),
+        parse_bool=parse_config_bool,
+    )
 
 
 def run() -> None:
-    parser = cli_parser(__doc__)
-    try:
-        cfg, yaml_dir, ready_file = load_config(parser)
-        host = cfg.get("host", _DEFAULT_HOST)
-        port = parse_port(cfg.get("port", _DEFAULT_PORT))
-        served_name = cfg.get("served_model_name", _DEFAULT_SERVED)
-        spark_uma = parse_config_bool(cfg["spark_uma"], "spark_uma") if "spark_uma" in cfg else None
-        max_seqs = _positive_int(cfg["max_num_seqs"], "max_num_seqs") if "max_num_seqs" in cfg else None
-        tp_size = _positive_int(cfg.get("tensor_parallel_size", _DEFAULT_TP), "tensor_parallel_size")
-        max_ctx = _model_length(cfg.get("max_model_len", _DEFAULT_CTX))
-        gpu_mem = _bounded_float(
-            cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM), "gpu_memory_utilization",
-        )
-        kv_cache_memory_bytes = cfg.get("kv_cache_memory_bytes")
-        if kv_cache_memory_bytes is not None:
-            kv_cache_memory_bytes = _positive_int(kv_cache_memory_bytes, "kv_cache_memory_bytes")
-        enforce_eager = parse_config_bool(
-            cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
-        )
-        prune_rate = _bounded_float(
-            cfg.get("video_pruning_rate", _DEFAULT_PRUNE), "video_pruning_rate", allow_zero=True,
-        )
-        video_fps = _positive_int(cfg.get("video_fps", _DEFAULT_FPS), "video_fps")
-        video_frames = _positive_int(cfg.get("video_num_frames", _DEFAULT_FRAMES), "video_num_frames")
-        moe_backend = cfg.get("moe_backend")
-        backend = cfg.get("vllm_backend", "pip")
-        image = cfg.get("vllm_image", DEFAULT_IMAGE)
-        # NGC 26.08 supports Nemotron Omni through vLLM's native Mamba and causal
-        # convolution implementations, so no out-of-tree CUDA packages are needed.
-        extra_pip = cfg.get("extra_pip", [])
-
-        use_bf16 = parse_config_bool(cfg.get("use_bf16", False), "use_bf16")
-    except ValueError as exc:
-        parser.error(str(exc))
-
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
+
+    cfg, yaml_dir, ready_file = _load_config()
     setup_logging("llm-nemotron-omni")
 
     model_cache = resolve_model_cache(cfg, yaml_dir, default="../../models")
@@ -147,6 +101,7 @@ def run() -> None:
     cuda_devices = setup_hf_env(cfg, model_cache)
 
     major = gpu_compute_major()
+    use_bf16 = cfg.get("use_bf16", False)
     use_nvfp4 = not use_bf16 and major >= 10
     if use_bf16:
         model = cfg.get("model_bf16", _MODEL_BF16)
@@ -163,10 +118,27 @@ def run() -> None:
             arch = f"SM{major}0" if major > 0 else "unknown GPU"
             logger.info("Pre-Blackwell ({}) → {}", arch, model)
 
-    if spark_uma is None:
-        spark_uma = gpu_is_dgx_spark()
-    if max_seqs is None:
-        max_seqs = 4 if use_nvfp4 and spark_uma else _DEFAULT_SEQS
+    host          = cfg.get("host",                 _DEFAULT_HOST)
+    port          = int(cfg.get("port",             _DEFAULT_PORT))
+    served_name   = cfg.get("served_model_name",    _DEFAULT_SERVED)
+    spark_uma     = cfg["spark_uma"] if "spark_uma" in cfg else gpu_is_dgx_spark()
+    max_seqs      = cfg.get(
+        "max_num_seqs", 4 if use_nvfp4 and spark_uma else _DEFAULT_SEQS
+    )
+    tp_size       = cfg.get("tensor_parallel_size", _DEFAULT_TP)
+    max_ctx       = cfg.get("max_model_len",    _DEFAULT_CTX)
+    gpu_mem       = cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM)
+    kv_cache_memory_bytes = cfg.get("kv_cache_memory_bytes")
+    enforce_eager = cfg.get("enforce_eager", _DEFAULT_EAGER)
+    prune_rate    = cfg.get("video_pruning_rate", _DEFAULT_PRUNE)
+    video_fps     = cfg.get("video_fps",        _DEFAULT_FPS)
+    video_frames  = cfg.get("video_num_frames", _DEFAULT_FRAMES)
+    moe_backend   = cfg.get("moe_backend")
+    backend       = cfg.get("vllm_backend",         "docker")
+    image         = cfg.get("vllm_image",           DEFAULT_IMAGE)
+    # NGC 26.08 supports Nemotron Omni through vLLM's native Mamba and causal
+    # convolution implementations, so no out-of-tree CUDA packages are needed.
+    extra_pip     = cfg.get("extra_pip", [])
 
     media_io_kwargs = json.dumps({"video": {"fps": video_fps, "num_frames": video_frames}})
 
@@ -197,7 +169,6 @@ def run() -> None:
 
     serve(
         backend=backend,
-        persistent=True,
         image=image,
         container_name=_CONTAINER_NAME,
         log_prefix="nemotron_omni",

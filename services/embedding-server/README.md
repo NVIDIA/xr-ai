@@ -21,6 +21,6 @@ uv run --project services/embedding-server embedding_server
 <a id="choosing-the-vllm-runtime-pip-vs-docker"></a>
 
 Refer to [AI inference servers](https://nvidia.github.io/xr-ai/latest/components/ai-services.html#per-server-notes)
-for endpoints, dimensions, deployment, cache, and runtime guidance.
-The packaged `embedding_server/default.yaml` defines the
-standalone configuration.
+for endpoints, dimensions, deployment, cache, and runtime guidance. The
+packaged `embedding_server/default.yaml` and its comments define the standalone
+configuration.

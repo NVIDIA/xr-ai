@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Exercise checkout service commands without GPU dependencies."""
+"""Exercise service checkout entry points without GPU dependencies."""
 
 from __future__ import annotations
 
@@ -53,6 +53,8 @@ def run():
         signal.pause()
     return 7
 """
+
+
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
     repo = tmp_path / "checkout with spaces"
@@ -131,15 +133,12 @@ def test_checkout_manifest_commands_have_wrappers():
         for path in (manifest.parent / "bin").glob("*")
         if os.access(path, os.X_OK)
     }
-    assert len(actual) == 15
     assert actual == set(_service_wrappers())
+    assert all(not wrapper.is_symlink() for wrapper in actual)
 
 
 @pytest.mark.parametrize("source", _service_wrappers(), ids=lambda source: source.name)
 def test_service_wrapper_resolves_project_command_and_args(checkout, tmp_path, monkeypatch, source):
-    assert source.is_file() and not source.is_symlink()
-    assert source.stat().st_mode & 0o111 == 0o111
-    subprocess.run(["sh", "-n", source], check=True)
     repo, _ = checkout
     wrapper = repo / source.relative_to(_REPO)
     wrapper.parent.mkdir(parents=True, exist_ok=True)
@@ -175,6 +174,7 @@ assert sys.argv[1:] == ["--config-file", {str(repo / "uv.toml")!r}, "sync", "--p
         "cwd": str(tmp_path),
         "venv": str(project / ".venv"),
     }
+    assert not (repo / ".github").exists()
 
 
 @pytest.fixture
@@ -187,6 +187,21 @@ def offline_uv(tmp_path, monkeypatch):
     monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
 
 
+@pytest.mark.parametrize("build_args", [(), ("--wheel",)], ids=["from-sdist", "direct"])
+def test_hub_wheel_packages_web_client(tmp_path, offline_uv, build_args):
+    # Use the test environment's Hatchling so this also works without an index.
+    subprocess.run(
+        ["uv", "build", "--no-build-isolation", "--python", sys.executable,
+         "--out-dir", str(tmp_path), *build_args, str(_REPO / "services/device-io-hub")],
+        cwd=tmp_path, check=True, timeout=30,
+    )
+    wheel, = tmp_path.glob("device_io_hub-*.whl")
+    with ZipFile(wheel) as archive:
+        for asset in ("index.html", "App/app.js", "StreamKit/index.js"):
+            assert archive.read(f"device_io_hub/web/{asset}") == (_REPO / "client-samples/web" / asset).read_bytes()
+
+
+@pytest.mark.integration
 def test_checkout_service_fresh_uv_env_and_exec(checkout, tmp_path, monkeypatch, offline_uv):
     repo, wrapper = checkout
     project = wrapper.parent.parent
@@ -293,6 +308,9 @@ def get_requires_for_build_editable(config_settings=None):
             _until_exists(started, process)
             owned_pids = [int(pid) for pid in started.read_text().split()]
             process.send_signal(signum)
+            for _ in range(3):
+                time.sleep(0.05)
+                process.send_signal(signal.SIGTERM if signum == signal.SIGINT else signal.SIGINT)
             stdout, stderr = process.communicate(timeout=10)
         finally:
             if process.poll() is None:

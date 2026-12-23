@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Typed configuration for the simple VLM application."""
+"""Typed configuration for the simple VLM app."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ _DEFAULT_PROMPT = Path(__file__).parent / "prompts" / "system.txt"
 
 @dataclass(frozen=True, slots=True)
 class AppConfig:
-    """Resolved runtime settings for one simple VLM application."""
+    """Resolved runtime settings for one simple VLM app."""
 
     models_config: Path
     voice_gate_yaml: Path
@@ -42,7 +42,7 @@ def _read_config(path: Path | None) -> dict[str, Any]:
     with path.open(encoding="utf-8") as stream:
         data = yaml.safe_load(stream) or {}
     if not isinstance(data, dict):
-        raise ValueError(f"worker config must be a YAML mapping: {path}")
+        raise ValueError(f"app config must be a YAML mapping: {path}")
     return data
 
 
@@ -59,7 +59,7 @@ def _load_system_prompt(data: dict[str, Any], config_path: Path | None) -> str:
 
 
 def load_config(path: Path | None) -> AppConfig:
-    """Load application YAML and resolve the sample's fixed model configuration."""
+    """Load app YAML and resolve the sample's fixed model configuration."""
 
     data = _read_config(path)
     idle_timeout = data.get("idle_timeout_secs")

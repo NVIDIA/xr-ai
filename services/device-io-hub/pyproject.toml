@@ -53,3 +53,7 @@ xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["device_io_hub"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"device_io_hub.yaml" = "device_io_hub/device_io_hub.yaml"
+"media_capture.yaml" = "device_io_hub/media_capture.yaml"

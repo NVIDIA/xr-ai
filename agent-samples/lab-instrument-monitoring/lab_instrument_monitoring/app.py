@@ -64,10 +64,16 @@ async def _relay_event_log(output_dir: Path) -> AsyncIterator[Path]:
         sink.close()
 
 
-async def run_app(config: AppConfig, *, ready_file: Path | None = None) -> None:
-    """Run the native multi-agent application until its voice session stops."""
+async def monitor_instruments(
+    config: AppConfig,
+    *,
+    ready_file: Path | None = None,
+    _log_file: Path | None = None,
+) -> None:
+    """Run the native multi-agent app until its voice session stops."""
 
-    setup_logging("worker")
+    if _log_file is None:
+        setup_logging("app")
     models = load_models_config(config.models_config)
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     llm = make_llm(models, "llm")
@@ -182,6 +188,3 @@ async def run_app(config: AppConfig, *, ready_file: Path | None = None) -> None:
                     await monitor.stop()
                     await images.stop()
     logger.info("lab-instrument-monitoring stopped")
-
-
-__all__ = ["run_app"]

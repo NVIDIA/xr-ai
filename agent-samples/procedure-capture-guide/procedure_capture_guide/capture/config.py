@@ -5,8 +5,8 @@
 
 Read capture-agent-config.yaml into CaptureConfig: the output directory,
 sampling rate, caption interval, and quality-warning policy. Load the caption prompt from prompts/ and
-apply an optional output-directory override supplied by the worker configuration.
-Shared voice and frame settings remain in the worker's config.py.
+apply an optional output-directory override supplied by the app configuration.
+Shared voice and frame settings remain in the app's config.py.
 """
 
 from dataclasses import dataclass, field

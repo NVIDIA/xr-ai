@@ -23,21 +23,23 @@ dependencies = [
     "xr-ai-web-events",
     "device-io-hub",
     "xr-ai-launcher",
+    "xr-ai-sample-helpers[profiles]",
+    "xr-ai-services",
     "xr-ai-gpu",
-    "xr-ai-model-server-stack",
     "xr-ai-logging",
     "xr-ai-vad",
     "xr-ai-voicegate",
     "xr-ai-vllm",
     "xr-ai-service-config",
     "xr-render-demo-eval",
-    "xr-render-demo",
     "xr-render-scene",
     "xr-video-memory-service",
     "xr-rag-service",
     # Test runner.
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
+    # Build the core install wheel in the test environment without downloads.
+    "hatchling",
     # Offline structured-output eval tests exercise the real JSON Schema grader.
     "jsonschema>=4.23",
     # Measures which SDK and service code the suite exercises; see [tool.coverage].
@@ -53,8 +55,9 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+xr-ai-sample-helpers = { path = "../agent-samples/sample-helpers", editable = true }
+xr-ai-service-config  = { path = "../utils/xr-ai-service-config", editable = true }
 xr-ai-gpu = { path = "../utils/xr-ai-gpu", editable = true }
-xr-ai-model-server-stack = { path = "../utils/xr-ai-model-server-stack", editable = true }
 xr-ai-agent-runtime      = { path = "../agent-sdk/xr-ai-runtime",       editable = true }
 xr-ai-routing            = { path = "../agent-sdk/xr-ai-routing",       editable = true }
 xr-ai-conversation       = { path = "../agent-sdk/xr-ai-conversation",  editable = true }
@@ -66,13 +69,12 @@ xr-ai-voice           = { path = "../agent-sdk/xr-ai-voice",            editable
 xr-ai-web-events      = { path = "../agent-sdk/xr-ai-web-events",       editable = true }
 device-io-hub          = { path = "../services/device-io-hub",             editable = true }
 xr-ai-launcher        = { path = "../utils/xr-ai-launcher",             editable = true }
+xr-ai-services        = { path = "../services/xr-ai-services",             editable = true }
 xr-ai-logging         = { path = "../utils/xr-ai-logging",              editable = true }
 xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable = true }
 xr-ai-voicegate       = { path = "../utils/xr-ai-voicegate",            editable = true }
-xr-ai-service-config  = { path = "../utils/xr-ai-service-config", editable = true }
 xr-ai-vllm            = { path = "../utils/xr-ai-vllm",                 editable = true }
 xr-render-demo-eval   = { path = "../agent-samples/xr-render-demo/eval",   editable = true }
-xr-render-demo = { path = "../agent-samples/xr-render-demo", editable = true }
 xr-render-scene       = { path = "../agent-samples/xr-render-demo/scene",  editable = true }
 xr-video-memory-service = { path = "../services/video-memory-service", editable = true }
 xr-rag-service          = { path = "../services/rag-service", editable = true }
@@ -85,7 +87,12 @@ asyncio_mode = "auto"
 testpaths    = ["."]
 # Inference services are on pythonpath rather than dependencies so synthetic
 # endpoint and routing tests do not install the NeMo inference environments.
-pythonpath   = ["../services/pocket-tts", "../services/openxr-service", "../services/stt-server", "../services/speaker-stt"]
+pythonpath = [
+    "../services/openxr-service",
+    "../services/stt-server",
+    "../services/speaker-stt",
+    "../agent-samples/xr-render-demo",
+]
 markers = [
     "gpu: requires local GPU / Docker / NVENC; skipped in CI",
     "integration: spawns a real server subprocess (CPU-only); runs in CI",
@@ -100,6 +107,7 @@ markers = [
 [tool.coverage.run]
 branch = true
 source_pkgs = [
+    "_xr_ai_service_config",
     "device_io_hub",
     "openxr_service",
     "rag_service",
@@ -111,10 +119,10 @@ source_pkgs = [
     "xr_ai_launcher",
     "xr_ai_gpu",
     "xr_ai_logging",
-    "xr_ai_model_server_stack",
     "xr_ai_models",
     "xr_ai_runtime",
     "xr_ai_routing",
+    "xr_ai_services",
     "xr_ai_tools",
     "xr_ai_vad",
     "xr_ai_vllm",

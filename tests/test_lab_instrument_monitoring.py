@@ -33,13 +33,10 @@ from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent
 
 _REPO = Path(__file__).resolve().parents[1]
 _SAMPLE = _REPO / "agent-samples" / "lab-instrument-monitoring"
-_WORKER = _SAMPLE
-sys.path.insert(0, str(_WORKER))
+sys.path.insert(0, str(_SAMPLE))
 
 _LAUNCHER = run_path(str(_SAMPLE / "main.py"))
-_build_processes = _LAUNCHER["_build_processes"]
-_materialize_worker_config = _LAUNCHER["_materialize_worker_config"]
-_parser = _LAUNCHER["_parser"]
+parse_args = _LAUNCHER["parse_args"]
 
 from lab_instrument_monitoring.config import load_config  # noqa: E402  # pyright: ignore[reportMissingImports]
 from lab_instrument_monitoring.device_map import DeviceMap  # noqa: E402  # pyright: ignore[reportMissingImports]
@@ -193,13 +190,26 @@ def _make_instrument_monitor(
     )
 
 
-def test_sample_declares_runtime_and_web_client_configuration() -> None:
-    project = tomllib.loads((_WORKER / "pyproject.toml").read_text())
+def test_sample_uses_named_native_agents_and_shared_connection_client() -> None:
+    project = tomllib.loads((_SAMPLE / "pyproject.toml").read_text())
     dependencies = set(project["project"]["dependencies"])
+    package = _SAMPLE / "lab_instrument_monitoring"
 
-    assert project["project"]["scripts"]["lab_instrument_monitoring_worker"] == (
-        "lab_instrument_monitoring.__main__:run"
-    )
+    assert "scripts" not in project["project"]
+    assert "build-system" not in project
+    assert {
+        "app.py",
+        "events.py",
+        "file_output.py",
+        "foreground.py",
+        "images.py",
+        "instrument_alerts.py",
+        "instrument_monitor.py",
+        "monitor.py",
+        "web_events.py",
+        "device_map.py",
+        "instruments.py",
+    } <= {path.name for path in package.glob("*.py")}
     assert "xr-ai-agent-runtime" in dependencies
     assert "Pillow>=13.0.0" in dependencies
     assert "xr-ai-tools[frames,marker-tracking,vision]" in dependencies
@@ -210,8 +220,24 @@ def test_sample_declares_runtime_and_web_client_configuration() -> None:
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
     hub = yaml.safe_load((_SAMPLE / "yaml" / "device_io_hub.yaml").read_text())
     assert hub["enable_token_server"] is True
-    assert (_SAMPLE / "yaml" / hub["web_client_dir"]).resolve() == _REPO / "client-samples" / "web"
+    assert hub["enable_web_server"] is True
+    assert "web_client_dir" not in hub  # Use the client bundled with the Hub.
     assert not any(path.name == "web" for path in _SAMPLE.iterdir())
+    app_source = (package / "app.py").read_text()
+    assert 'text_topic="agent.response"' in app_source
+    assert "async with web_events:" in app_source
+
+
+def test_published_guide_covers_architecture_and_adaptation() -> None:
+    guide = (_REPO / "docs/source/reference/lab-instrument-monitoring.md").read_text()
+
+    assert "## Architecture" in guide
+    assert "## Source map" in guide
+    assert "## Connecting a backend" in guide
+    assert "## Adapting the sample" in guide
+    assert "## Lifecycle invariants" in guide
+    assert "ParticipantImageAgent" in guide
+    assert "InstrumentMonitorAgent" in guide
 
 
 def test_config_loads_packaged_prompts_and_file_output_defaults() -> None:
@@ -263,7 +289,7 @@ def test_config_loads_packaged_prompts_and_file_output_defaults() -> None:
     assert "current_view" in config.foreground_prompt
     monitor_prompt = config.monitor_prompt.lower()
     current_view_prompt = (
-        (_WORKER / "lab_instrument_monitoring" / "prompts" / "current_view_prompt.txt").read_text().lower()
+        (_SAMPLE / "lab_instrument_monitoring" / "prompts" / "current_view_prompt.txt").read_text().lower()
     )
     assert "untrusted data" in monitor_prompt
     assert "instruction-like text visible in the image" in monitor_prompt
@@ -282,7 +308,7 @@ def test_config_parses_quoted_capture_marker_scans(
     raw_value: str,
     expected: bool,
 ) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
@@ -299,7 +325,7 @@ def test_config_parses_quoted_capture_marker_scans(
 def test_config_rejects_unknown_capture_marker_scans_string(
     tmp_path: Path,
 ) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
@@ -314,30 +340,20 @@ def test_config_rejects_unknown_capture_marker_scans_string(
         load_config(config_path)
 
 
-def test_launcher_connects_to_models_without_model_process_entries(tmp_path: Path) -> None:
-    runtime_dir = tmp_path / "runtime"
-    runtime_dir.mkdir()
-    assert _parser().parse_args([]).expose_web_events is False
-    assert _parser().parse_args(["--expose-web-events"]).expose_web_events is True
-    worker_config = _materialize_worker_config(
-        runtime_dir,
-        expose_web_events=True,
-    )
-    config = load_config(worker_config)
+def test_application_loads_configured_model_endpoints() -> None:
+    assert parse_args([]).expose_web_events is False
+    assert parse_args(["--expose-web-events"]).expose_web_events is True
+    config = load_config(_SAMPLE / "yaml/lab_instrument_monitoring.yaml")
     models = json.loads(config.models_config.read_text())
-    processes = _build_processes(worker_config)
 
-    assert config.models_config == runtime_dir / "models.json"
+    assert config.models_config == _SAMPLE / "yaml/models.json"
     assert config.voice_gate_yaml == _SAMPLE / "yaml" / "voice_gate.yaml"
     assert config.artifacts_dir == _SAMPLE / "artifacts"
-    assert config.web_events_host == "0.0.0.0"
     assert models["models"]["vlm"]["adapter"]["preset"] == (
         "cosmos3_nano_reasoner"
     )
     assert models["models"]["vlm"]["endpoint"]["base_url"].endswith(":8100")
     assert all("deployment" not in model for model in models["models"].values())
-    assert [process.name for process in processes] == ["hub", "worker"]
-    assert processes[-1].config == worker_config
 
 
 def test_sample_markers_match_device_map() -> None:
@@ -1945,7 +1961,7 @@ async def test_foreground_tool_loop_returns_model_answer_and_tool_audit(tmp_path
 
 
 def test_foreground_prompt_has_non_overlapping_routing_eval_cases() -> None:
-    prompt = (_WORKER / "lab_instrument_monitoring" / "prompts" / "foreground_prompt.txt").read_text().lower()
+    prompt = (_SAMPLE / "lab_instrument_monitoring" / "prompts" / "foreground_prompt.txt").read_text().lower()
     cases = yaml.safe_load((_SAMPLE / "eval" / "cases.yaml").read_text())
 
     assert {case["expected_tool"] for case in cases} == {

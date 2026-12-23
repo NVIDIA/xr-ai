@@ -5,14 +5,12 @@
 
 Stdlib-only by contract (see package docstring). ``yaml`` is imported
 function-locally in :func:`load_config` so ``import xr_ai_vllm`` stays
-dependency-free for the orchestrator ``--stop`` path, which declares no
-pyyaml.
+dependency-free until a service loads YAML.
 """
 from __future__ import annotations
 
 import argparse
 import logging
-import math
 import os
 import subprocess
 import sys
@@ -40,48 +38,6 @@ def parse_config_bool(value: object, key: str) -> bool:
     )
 
 
-def _overlay(defaults: dict, overrides: dict) -> dict:
-    # An explicit vLLM config has historically selected pip if it omitted this key.
-    return defaults | {"vllm_backend": "pip"} | overrides
-
-
-def _validate_backend(backend: str) -> None:
-    if backend not in ("pip", "docker"):
-        raise ValueError(
-            f"unknown vllm_backend: {backend!r} (expected 'pip' or 'docker')"
-        )
-
-
-def _positive_int(value: object, key: str, *, minimum: int = 1) -> int:
-    if isinstance(value, str) and value.isascii() and value.isdecimal():
-        value = int(value)
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{key} must be an integer of at least {minimum}")
-    return value
-
-
-def _model_length(value: object) -> int:
-    # vLLM accepts -1 to choose the maximum length automatically.
-    if isinstance(value, str):
-        value = value.strip()
-    if value == "-1" or (type(value) is int and value == -1):
-        return -1
-    return _positive_int(value, "max_model_len")
-
-
-def _bounded_float(value: object, key: str, *, allow_zero: bool = False) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{key} must be a number between 0 and 1") from None
-    if isinstance(value, bool) or not math.isfinite(number) or not 0 <= number <= 1 or (
-        number == 0 and not allow_zero
-    ):
-        interval = "[0, 1]" if allow_zero else "(0, 1]"
-        raise ValueError(f"{key} must be in {interval}")
-    return number
-
-
 def resolve_model_cache(cfg: dict, yaml_dir: Path, *, default: str) -> Path:
     """Resolve ``model_cache`` (relative to the YAML dir) and ensure it exists."""
     raw = cfg.get("model_cache", default)
@@ -98,24 +54,39 @@ def load_config(argv: list[str] | None = None) -> tuple[dict, Path, Path | None]
     Reconfigures stdout/stderr to line-buffered so logs flush under the
     launcher's piped stdout. Returns ``(cfg, yaml_dir, ready_file)``;
     ``yaml_dir`` is the config's directory (cwd when no config is given),
-    used as the base for relative paths like ``model_cache``.
+    used as the base for relative paths like ``model_cache``. With no file,
+    this helper returns an empty mapping. Built-in model entry points apply
+    their packaged defaults in their own configuration loaders.
+
+    Raises:
+        SystemExit: Help was requested, an unknown or abbreviated option
+            was passed, or the selected YAML could not be read as a mapping.
     """
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config", type=Path, default=None)
+    p = argparse.ArgumentParser(allow_abbrev=False)
+    p.add_argument(
+        "--config", type=Path, default=None,
+        help="Service YAML file. The default backend is Docker. Set vllm_backend: pip to use the local vLLM CLI.",
+    )
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args(argv)
+    ns = p.parse_args(argv)
 
     cfg: dict = {}
     yaml_dir = Path.cwd()
-    if ns.config and ns.config.exists():
+    if ns.config is not None:
         import yaml
 
         yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
+        try:
+            data = yaml.safe_load(ns.config.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as exc:
+            p.error(f"could not read config {ns.config}: {exc}")
+        if data is not None and not isinstance(data, dict):
+            p.error(f"config {ns.config} must contain a YAML mapping")
+        if data is not None:
+            cfg = data
 
     return cfg, yaml_dir, ns.ready_file
 

@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import sys
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +24,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import yaml
+from conversation_example import NoteTakingAgent, VisualAlertAgent, VisualObservationAgent
+from conversation_example.app import CONVERSATION_SCOPE
+from conversation_example.config import load_config
 from xr_ai_conversation import ContextManager, Conversation
 from xr_ai_models import ChatResponse, ChatStreamEvent, DecisionResponse, load_models_config, make_decision
 from xr_ai_routing import (
@@ -41,12 +43,6 @@ from xr_ai_tools.vision import ImageQueryChunk
 from xr_ai_voice import VOICE_OUTPUT_TOPIC
 
 _SAMPLE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_SAMPLE))
-
-from conversation_example import NoteTakingAgent, VisualAlertAgent, VisualObservationAgent  # noqa: E402
-from conversation_example.app import CONVERSATION_SCOPE  # noqa: E402
-from conversation_example.config import load_config  # noqa: E402
-
 _FLOWS = _SAMPLE / "eval/conversation-flows.yaml"
 _CONFIG = _SAMPLE / "yaml/conversation_example.yaml"
 _MIN_PASS_RATE = 0.80

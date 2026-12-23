@@ -1,70 +1,32 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Stack launcher with per-process readiness files.
+"""Supervise the direct children of a foreground application."""
 
-Design
-------
-Every launchable sub-project is self-describing: it exposes an entry-point
-command and accepts an explicitly configured ``--config <path>.yaml`` when
-needed and ``--ready-file <path>`` (injected by the launcher).
-
-The stack is declared as a sequence of ``Process`` or ``Parallel`` items:
-
-* ``Process`` — started alone; the launcher waits for it to signal ready
-  before moving on.
-* ``Parallel([p1, p2, ...])`` — all processes in the group are started at
-  once; the launcher waits for *every* member to signal ready before the
-  next item in the sequence begins.
-
-For each process the launcher:
-
-  1. Resolves the project directory and YAML config from the sample root.
-  2. Spawns ``uv run --project <dir> <command> --config <yaml> --ready-file <f>``.
-  3. Waits for the process to create *<f>* (the ready file), printing a
-     progress line every five seconds so slow starts remain visible.
-  4. Once all processes are ready, monitors them: any exit triggers a
-     graceful shutdown of the rest.
-
-Each process is responsible for creating its own ready file at the moment it
-is fully initialized and able to serve requests — after model warm-up, after
-the IPC socket connects, after the HTTP server starts listening, etc.
-"""
 from __future__ import annotations
 
+import asyncio
 import glob
 import logging
 import os
 import re
-import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence, Union
 
 from ._credentials import load_credentials
-from ._failure import FailureContext, emit_failure_summary, failure_exit_status
-from ._health import stack_health
+from ._failure import FailureContext, emit_failure_summary
 
-_POLL_INTERVAL = 0.05
-_READY_INTERVAL = 5.0   # seconds between progress lines
-_STOP_TIMEOUT   = 20.0  # seconds before SIGKILL during shutdown
+_READY_INTERVAL = 5.0
+_STOP_TIMEOUT = 20.0
 _KILL_TIMEOUT = 5.0
 _OUTPUT_DRAIN_TIMEOUT = 1.0
-_PROCESS_GROUP_OWNER_ENV = "_XR_AI_LAUNCHER_PROCESS_GROUP_OWNER"
-_READY_PROCESS_MAY_EXIT_ENV = "_XR_AI_LAUNCHER_READY_PROCESS_MAY_EXIT"
-
-# Launcher logging uses the standard library, so this module uses
-# ``logging.getLogger`` rather than loguru. The orchestrator's
-# ``setup_logging()`` installs an InterceptHandler that routes these
-# stdlib records into loguru, so output ends up in the same sinks as
-# the rest of the stack.
 log = logging.getLogger(__name__)
 
 
@@ -73,40 +35,28 @@ class Process:
     """Declare one process in a launcher-managed stack."""
 
     name:                str
-    """Label used in launcher output and readiness diagnostics.
+    """Unique label used in launcher output and readiness diagnostics."""
 
-    Names of spawned processes must be unique across the stack.
+    command:             str | Path | tuple[str | Path, *tuple[str, ...]]
+    """Absolute executable path, optionally followed by argument strings in a tuple.
+
+    The launcher passes these arguments directly to the subprocess.
     """
-
-    project:             str | Path
-    """uv project path, relative to the sample root or absolute."""
-
-    command:             str
-    """Entry-point command to run inside the project's environment."""
 
     config:              str | Path | None = None
-    """Optional YAML path, relative to the sample root or absolute.
+    """Optional service configuration path, relative to ``base`` or absolute.
 
     The launcher passes the resolved path to the process as ``--config``.
+    The service owns the configuration schema and contents.
     """
-
-    gpu:                 str | None = None
-    """Optional ``CUDA_VISIBLE_DEVICES`` value, such as ``"0"`` or ``"0,1"``."""
 
     launch_mode:         str = "own"
-    """Spawn and shutdown behavior.
-
-    ``own`` starts the process and stops it with the stack. ``persist`` starts
-    it but leaves it running at shutdown once it has signaled readiness,
-    including when another process fails during startup. ``reuse`` assumes
-    the process is already running and neither starts nor stops it.
-    """
+    """Start an owned service, or use ``reuse`` to leave an external one unchecked."""
 
     port:                int | None = None
     """Optional service port metadata.
 
-    The launcher stores but does not inspect this value or stop persistent
-    services by port.
+    The launcher never uses this value to discover or signal a process.
     """
 
     quiet_native_output: bool = False
@@ -116,6 +66,18 @@ class Process:
     loguru records. All output remains available in the per-process log file.
     """
 
+    def __post_init__(self) -> None:
+        argv = self.command if isinstance(self.command, tuple) else (self.command,)
+        if not argv:
+            raise ValueError(f"{self.name}: command requires an absolute executable path")
+        executable, *args = argv
+        if not isinstance(executable, (str, Path)) or any(not isinstance(arg, str) for arg in args):
+            raise TypeError(f"{self.name}: command requires an absolute str or Path executable and string arguments")
+        if not Path(executable).is_absolute():
+            raise ValueError(f"{self.name}: command executable must be an absolute path: {str(executable)!r}")
+        if "\0" in str(executable) or any("\0" in arg for arg in args):
+            raise ValueError(f"{self.name}: command must not contain NUL characters")
+
 
 @dataclass(frozen=True)
 class Parallel:
@@ -124,18 +86,15 @@ class Parallel:
 
     The launcher spawns every member at once and waits for *all* of them to
     signal readiness before advancing to the next item in the stack sequence.
-    Every launched child remains monitored until the whole stack is ready.
-    An unexpected exit during that interval stops owned processes and
-    persistent processes that have not signaled readiness. A successful
-    ``persist`` process may exit after readiness only when
-    ``run_stack(..., exit_after_ready=True)`` permits bootstrap wrappers to
-    outlive the launcher.
+    Every launched child remains monitored throughout the scope.
 
     Example::
 
+        import xr_ai_services
+
         Parallel([
-            Process("stt", "../../services/stt-server", "stt_server"),
-            Process("tts", "../../services/pocket-tts",  "pocket_tts_server"),
+            Process("stt", xr_ai_services.stt_server()),
+            Process("tts", xr_ai_services.pocket_tts_server()),
         ])
     """
     processes: tuple[Process, ...]
@@ -215,43 +174,34 @@ def _strip_conflicting_cudnn(ld_library_path: str | None) -> tuple[str | None, l
     return (os.pathsep.join(kept) if kept else None), dropped
 
 
-def _spawn(
-    proc: Process,
-    base: Path,
-    ready_file: Path,
-    *,
-    ready_process_may_exit: bool = False,
-    failure_contexts: dict[str, FailureContext] | None = None,
-    output_readers: dict[str, tuple[threading.Thread, ...]] | None = None,
-) -> subprocess.Popen:
-    project = (base / proc.project).resolve()
+@dataclass
+class _Child:
+    process: subprocess.Popen
+    context: FailureContext
+    exited: asyncio.Future[int]
+    readers: list[threading.Thread]
 
-    if shutil.which("uv"):
-        # --quiet drops "Installed/Uninstalled N package" pre-run chatter.
-        cmd: list[str] = ["uv", "run", "--quiet", "--project", str(project), proc.command]
-    else:
-        cmd = [sys.executable, "-m", proc.command]
 
-    config_path = (base / proc.config).resolve() if proc.config is not None else None
-    if config_path is not None:
+def _spawn(proc: Process, base: Path | None, ready_file: Path) -> _Child:
+    argv = proc.command if isinstance(proc.command, tuple) else (proc.command,)
+    cmd = [str(argv[0]), *argv[1:]]
+    config_path = None
+    if proc.config is not None:
+        path = Path(proc.config)
+        if not path.is_absolute():
+            if base is None:
+                raise ValueError(f"{proc.name}: relative configuration requires an explicit base")
+            path = base / path
+        config_path = path.resolve()
         cmd += ["--config", str(config_path)]
     cmd += ["--ready-file", str(ready_file)]
     failure_context = FailureContext(
         service=proc.name,
         command=tuple(cmd),
-        project_path=project,
         config_path=config_path,
     )
 
-    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-    # The child can record this launcher's dedicated session without creating
-    # a nested session that would escape _shutdown's SIGKILL escalation.
-    env[_PROCESS_GROUP_OWNER_ENV] = proc.command
-    env.pop(_READY_PROCESS_MAY_EXIT_ENV, None)
-    if ready_process_may_exit:
-        env[_READY_PROCESS_MAY_EXIT_ENV] = "1"
-    if proc.gpu is not None:
-        env["CUDA_VISIBLE_DEVICES"] = proc.gpu
+    env = os.environ.copy()
 
     # Keep a host system cuDNN on LD_LIBRARY_PATH from shadowing the
     # venv-bundled cuDNN each project's PyTorch was compiled against — without
@@ -272,9 +222,8 @@ def _spawn(
                 key,
             )
 
-    # start_new_session=True puts uv + its children (e.g. device_io_hub) in a
-    # new process group.  _shutdown then kills the whole group so grandchild
-    # processes don't survive as orphans when uv exits without forwarding signals.
+    # Isolate terminal signals. Only this child, never its session or a port
+    # owner, is a target for orderly shutdown or escalation.
     try:
         p = subprocess.Popen(
             cmd,
@@ -288,27 +237,34 @@ def _spawn(
         raise
     readers: list[threading.Thread] = []
     try:
-        if failure_contexts is not None:
-            failure_contexts[proc.name] = failure_context
-        prefix = f"[{proc.name}]"
+        loop = asyncio.get_running_loop()
+        exited = loop.create_future()
+
+        def reap() -> None:
+            # An inherited output pipe must not delay notice of child exit.
+            # Dedicated waiters leave the app's default executor available.
+            status = p.wait()
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(exited.set_result, status)
+
+        threading.Thread(target=reap, daemon=True).start()
         for stream in (p.stdout, p.stderr):
             reader = threading.Thread(
                 target=_forward,
-                args=(stream, prefix),
+                args=(stream, f"[{proc.name}]"),
                 kwargs={"quiet_native": proc.quiet_native_output},
                 daemon=True,
             )
             reader.start()
             readers.append(reader)
-        if output_readers is not None:
-            output_readers[proc.name] = tuple(readers)
     except BaseException as exc:
-        _shutdown({proc.name: p})
         for stream in (p.stdout, p.stderr)[len(readers):]:
             stream.close()
+        p.kill()
+        p.wait(timeout=_KILL_TIMEOUT)
         _emit_failure_summary(failure_context, "spawn", error=exc)
         raise
-    return p
+    return _Child(p, failure_context, exited, readers)
 
 
 def _drain_output_readers(
@@ -328,144 +284,6 @@ def _drain_output_readers(
                 log.debug("Output reader drain failed", exc_info=True)
             except (Exception, KeyboardInterrupt):
                 pass
-
-
-# ── readiness wait ─────────────────────────────────────────────────────────────
-
-class _Cancellation:
-    def __init__(self) -> None:
-        self.signum: int | None = None
-
-    def _request(self, signum, _frame) -> None:
-        # Event methods take non-reentrant locks; cleanup clears readiness.
-        # Do not interrupt Popen before its handle is registered for cleanup.
-        if self.signum is None:
-            self.signum = signum
-
-    def check(self) -> None:
-        if self.signum is not None:
-            raise SystemExit(128 + self.signum)
-
-    def __enter__(self):
-        self._original = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
-        for sig in self._original:
-            signal.signal(sig, self._request)
-        return self
-
-    def __exit__(self, *_exc) -> None:
-        for sig, handler in self._original.items():
-            signal.signal(sig, handler)
-
-
-class _ReadinessFailure(SystemExit):
-    def __init__(self, name: str, returncode: int) -> None:
-        super().__init__(failure_exit_status(returncode))
-        self.name = name
-        self.returncode = returncode
-
-
-def _check_startup_processes(
-    launched: dict[str, subprocess.Popen],
-    ready_files: dict[str, Path],
-    allowed_exits: set[str],
-) -> None:
-    for name, proc in launched.items():
-        rc = proc.poll()
-        if rc is None:
-            continue
-        ready = ready_files[name].is_file()
-        if rc == 0 and name in allowed_exits and ready:
-            continue
-        if ready:
-            reason = "after signaling ready during startup"
-        elif name in allowed_exits:
-            reason = "with no ready file present"
-        else:
-            reason = "before signaling ready"
-        log.error("[%s] exited (rc=%s) %s", name, rc, reason)
-        raise _ReadinessFailure(name, rc)
-
-
-def _wait_ready(
-    name: str,
-    ready_file: Path,
-    proc: subprocess.Popen,
-    cancellation: _Cancellation | None = None,
-    *,
-    ready_processes_may_exit: set[str],
-    launched: dict[str, subprocess.Popen],
-    ready_files: dict[str, Path],
-) -> None:
-    """Wait for one child while supervising every child launched so far."""
-    _wait_ready_parallel(
-        [(name, ready_file, proc)], cancellation,
-        ready_processes_may_exit=ready_processes_may_exit, launched=launched, ready_files=ready_files,
-    )
-
-
-_ReadyEntry = tuple[str, Path, subprocess.Popen]
-
-
-def _wait_ready_parallel(
-    group: list[_ReadyEntry],
-    cancellation: _Cancellation | None = None,
-    *,
-    ready_processes_may_exit: set[str],
-    launched: dict[str, subprocess.Popen],
-    ready_files: dict[str, Path],
-) -> None:
-    """Wait for the group while supervising every process launched so far."""
-    ready: set[str] = set()
-    t0 = time.monotonic()
-    last_report = {name: -_READY_INTERVAL for name, _, _ in group}
-
-    while len(ready) < len(group):
-        if cancellation is not None:
-            cancellation.check()
-        _check_startup_processes(launched, ready_files, ready_processes_may_exit)
-        elapsed = time.monotonic() - t0
-        for name, ready_file, _proc in group:
-            if name not in ready and ready_file.is_file():
-                ready.add(name)
-                log.info("[%s] ready (%.0fs)", name, elapsed)
-
-            if name not in ready and elapsed - last_report[name] >= _READY_INTERVAL:
-                log.debug("[%s] waiting... (%.0fs)", name, elapsed)
-                last_report[name] = elapsed
-
-        if len(ready) < len(group):
-            time.sleep(_POLL_INTERVAL)
-    _check_startup_processes(launched, ready_files, ready_processes_may_exit)
-
-
-# ── monitor + shutdown ─────────────────────────────────────────────────────────
-
-def _monitor(
-    procs: dict[str, subprocess.Popen],
-    cancellation: _Cancellation,
-) -> tuple[str, subprocess.Popen] | None:
-    """Return the first exited process, or ``None`` after SIGINT / SIGTERM."""
-    while cancellation.signum is None:
-        for name, p in procs.items():
-            if p.poll() is not None:
-                if cancellation.signum is not None:
-                    return None
-                log.warning("[%s] exited (rc=%s)", name, p.returncode)
-                return name, p
-        time.sleep(_POLL_INTERVAL)
-
-
-def _signal_group(p: subprocess.Popen, sig: int) -> bool:
-    # start_new_session made this PID the PGID. Looking up the leader's
-    # current PGID fails once it exits, even if its service is still alive.
-    try:
-        os.killpg(p.pid, sig)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        log.warning("Could not signal process group %s with signal %s", p.pid, sig, exc_info=True)
-        return False
-    return True
 
 
 def _emit_failure_summary(
@@ -492,60 +310,11 @@ def _emit_failure_summary(
             pass
 
 
-def _shutdown(
-    procs: dict[str, subprocess.Popen],
-    no_kill: set[str] | None = None,
-) -> None:
-    """Stop owned groups with one grace period and reap their direct children."""
-    owned = {}
-    pending_groups = {}
-    for name, p in procs.items():
-        if no_kill and name in no_kill:
-            log.info("[%s] keeping alive (launch_mode=persist)", name)
-            continue
-        owned[name] = p
-        if _signal_group(p, signal.SIGTERM):
-            log.info("[%s] stopping…", name)
-            pending_groups[name] = p
-
-    deadline = time.monotonic() + _STOP_TIMEOUT
-    while pending_groups:
-        for name, p in tuple(pending_groups.items()):
-            # Reap the leader when possible, then check for remaining group members.
-            p.poll()
-            if not _signal_group(p, 0):
-                del pending_groups[name]
-        remaining = deadline - time.monotonic()
-        if not pending_groups or remaining <= 0:
-            break
-        time.sleep(min(_POLL_INTERVAL, remaining))
-
-    # Escalate every remaining group before waiting on any one child.
-    for name, p in pending_groups.items():
-        if _signal_group(p, signal.SIGKILL):
-            log.warning("[%s] force-killing", name)
-
-    deadline = time.monotonic() + _KILL_TIMEOUT
-    for name, p in owned.items():
-        try:
-            p.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except Exception as exc:
-            # isolation boundary: a failed reap must not mask the stack failure or skip peers.
-            log.warning(
-                "[%s] wait() failed after shutdown: %s — process may be zombie",
-                name, exc,
-            )
-
-
-# ── readiness banner ───────────────────────────────────────────────────────────
-
 def _print_ready_banner(names: list[str]) -> None:
     """Loud, single-message banner so the ready milestone is visible at a glance.
 
     Style mirrors ``_print_log_dir_banner`` in xr_ai_logging — same width and
-    dim-grey bar — so the run begins and ends with matching brackets in the
-    user's terminal. ANSI is TTY-only; the file sink still has the loguru
-    record from ``log.info`` above.
+    dim-grey bar. ANSI styling is enabled only for a terminal.
     """
     bar = "─" * 78
     is_tty = sys.stderr.isatty()
@@ -559,218 +328,122 @@ def _print_ready_banner(names: list[str]) -> None:
     print(f"{dim}{bar}{off}\n",                  file=sys.stderr, flush=True)
 
 
-# ── public API ─────────────────────────────────────────────────────────────────
-
-def run_stack(
-    processes: Sequence[Union[Process, Parallel]],
-    base: Path,
-    *,
-    exit_after_ready: bool = False,
-    health_port: int | None = None,
-) -> None:
-    """
-    Start *processes* in declaration order, waiting for each item to signal
-    readiness before advancing to the next.
-
-    Each item is either a single ``Process`` (started and awaited alone) or a
-    ``Parallel`` group (all members started at once; the launcher waits for
-    *every* member before moving on).
-
-    Each process receives ``--ready-file <path>``.  When fully initialized
-    it must ``Path(ready_file).touch()`` to signal the launcher.  Progress
-    is printed every five seconds so model-loading or CloudXR start-up
-    remains visible.
-
-    Pass ``health_port`` as an integer TCP port (1–65535) to expose
-    ``GET http://127.0.0.1:<port>/healthz`` for this foreground stack. It returns
-    503 during startup and cleanup, or when any spawned process has exited;
-    200 means startup completed and every spawned process is still running.
-    The endpoint is disabled with ``health_port=None`` (the default) and for
-    ``exit_after_ready=True``. Invalid ports and bind failures abort
-    before any process is launched. This is process health, not an inference
-    probe, and does not check services declared with ``launch_mode="reuse"``.
-    The JSON body reports ``status``, spawned ``processes`` (running or exited),
-    and ``unchecked_reuse`` process names. HEAD is also supported.
-
-    Every launched child is supervised throughout startup. Only a ``persist``
-    wrapper under ``exit_after_ready=True`` may exit with status 0 after creating
-    its ready file; all other exits abort startup.
-    After all processes are ready the launcher monitors them: if any exits,
-    the remaining foreground processes are terminated. The launcher preserves
-    a positive child status, maps a signal to ``128 + signal``, and maps an
-    unexpected zero exit to 1.
-    Startup failure or cancellation stops owned processes and persistent
-    processes that have not signaled readiness. Already-ready persistent
-    processes and reused services are left running. SIGINT or SIGTERM during
-    startup exits with ``128 + signal``. After readiness, signals follow
-    normal shutdown.
-    Spawn errors, readiness failures, and unexpected monitored exits print a
-    concise summary with the constructed command and an existing configured
-    run-log directory when available. Pass
-    ``exit_after_ready=True`` to return immediately once everything is ready
-    instead — useful for launchers whose processes are all ``launch_mode="persist"``
-    and should outlive the orchestrator (e.g. ``model-servers``).
-
-    *base* is the sample root — all relative paths in ``Process.project``
-    and ``Process.config`` are resolved against it::
-
-        _BASE = Path(__file__).resolve().parent
-
-        PROCESSES = [
-            Process("hub",    "../../services/device-io-hub", "device_io_hub",
-                    config="yaml/device_io_hub.yaml"),
-            Parallel([
-                Process("stt", "../../services/stt-server", "stt_server"),
-                Process("tts", "../../services/pocket-tts",  "pocket_tts_server"),
-            ]),
-            Process("worker", "worker", "my_worker",
-                    config="yaml/my_worker.yaml"),
-        ]
-
-        def run() -> None:
-            run_stack(PROCESSES, _BASE)
-    """
-    load_credentials()
-
-    # "persist" and "reuse" processes are left running on shutdown.
-    # "reuse" processes are not spawned at all — assumed already running.
-    declared = [p for item in processes for p in (item.processes if isinstance(item, Parallel) else [item])]
-    _no_kill = {p.name for p in declared if p.launch_mode == "persist"}
-    spawn_names = [p.name for p in declared if p.launch_mode != "reuse"]
-    if len(set(spawn_names)) != len(spawn_names):
-        raise ValueError("Spawned process names must be unique within the stack")
-    unchecked_reuse = tuple(p.name for p in declared if p.launch_mode == "reuse")
-    allowed_exits = {p.name for p in declared if exit_after_ready and p.launch_mode == "persist"}
-
-    launched: dict[str, subprocess.Popen] = {}
-    failure_contexts: dict[str, FailureContext] = {}
-    output_readers: dict[str, tuple[threading.Thread, ...]] = {}
-
-    # Startup aborts must clean up unfinished persistent launches without
-    # unloading models that are already ready.
-    aborted = False
-    failure_status: int | None = None
-    child_failure: tuple[str, str, int] | None = None
-    if health_port is not None and (type(health_port) is not int or not 1 <= health_port <= 65535):
-        raise ValueError("health_port must be an integer port from 1 to 65535")
-    if exit_after_ready:
-        health_port = None
-
-    with (
-        stack_health(launched, health_port, unchecked_reuse) as initialized,
-        _Cancellation() as cancellation,
-        tempfile.TemporaryDirectory(prefix="xr-ai-") as _tmpdir,
-    ):
-        tmpdir = Path(_tmpdir)
-        ready_files: dict[str, Path] = {}
+async def _shutdown(children: Sequence[_Child]) -> None:
+    """Stop in reverse declaration order with a single grace period."""
+    if not children:
+        return
+    for child in reversed(children):
         try:
-            for item in processes:
-                cancellation.check()
-                if isinstance(item, Parallel):
-                    to_spawn = [p for p in item.processes if p.launch_mode != "reuse"]
-                    if not to_spawn:
-                        continue
-                    group: list[_ReadyEntry] = []
-                    for proc in to_spawn:
-                        cancellation.check()
-                        ready_file = ready_files[proc.name] = tmpdir / f"{len(ready_files)}.ready"
-                        launched[proc.name] = _spawn(
-                            proc,
-                            base,
-                            ready_file,
-                            ready_process_may_exit=(
-                                exit_after_ready and proc.launch_mode == "persist"
-                            ),
-                            failure_contexts=failure_contexts,
-                            output_readers=output_readers,
-                        )
-                        group.append((proc.name, ready_file, launched[proc.name]))
-                        cancellation.check()
-                    print(f"  [parallel] starting: {', '.join(p.name for p in to_spawn)}",
-                          flush=True)
-                    _wait_ready_parallel(
-                        group, cancellation,
-                        ready_processes_may_exit=allowed_exits, launched=launched, ready_files=ready_files,
-                    )
-                else:
-                    if item.launch_mode == "reuse":
-                        continue
-                    ready_file = ready_files[item.name] = tmpdir / f"{len(ready_files)}.ready"
-                    launched[item.name] = _spawn(
-                        item,
-                        base,
-                        ready_file,
-                        ready_process_may_exit=(
-                            exit_after_ready and item.launch_mode == "persist"
-                        ),
-                        failure_contexts=failure_contexts,
-                        output_readers=output_readers,
-                    )
-                    _wait_ready(
-                        item.name, ready_file, launched[item.name], cancellation,
-                        ready_processes_may_exit=allowed_exits, launched=launched, ready_files=ready_files,
-                    )
+            child.process.terminate()
+        except OSError as exc:
+            log.warning("[%s] terminate failed: %s", child.context.service, exc)
+    _, pending = await asyncio.wait([child.exited for child in children], timeout=_STOP_TIMEOUT)
+    for child in children:
+        if child.exited in pending:
+            log.warning("Killing unresponsive service %s", child.context.service)
+            try:
+                child.process.kill()
+            except OSError as exc:
+                log.warning("[%s] kill failed: %s", child.context.service, exc)
+    if pending:
+        _, pending = await asyncio.wait(pending, timeout=_KILL_TIMEOUT)
+        for child in children:
+            if child.exited in pending:
+                log.error("[%s] still running after shutdown deadline", child.context.service)
+    _drain_output_readers([reader for child in children for reader in child.readers])
 
-            cancellation.check()
-            _check_startup_processes(launched, ready_files, allowed_exits)
-            initialized.set()
-            log.info("All processes ready.")
-            _print_ready_banner(list(launched.keys()))
-            cancellation.check()
-            if exit_after_ready:
-                return
-            exited = _monitor(launched, cancellation)
-            if exited is not None:
-                name, proc = exited
-                failure_status = failure_exit_status(proc.returncode)
-                child_failure = name, "runtime", proc.returncode
 
-        except _ReadinessFailure as exc:
-            aborted = True
-            failure_status = failure_exit_status(exc.returncode)
-            child_failure = exc.name, "readiness", exc.returncode
-            print(
-                "\nAborting — stopping owned and unfinished processes…",
-                flush=True,
-            )
-        except KeyboardInterrupt:
-            aborted = True
-            failure_status = 130
-            print(
-                "\nAborting — stopping owned and unfinished processes…",
-                flush=True,
-            )
-        except SystemExit as exc:
-            aborted = True
-            failure_status = exc.code if isinstance(exc.code, int) and exc.code else 1
-            print(
-                "\nAborting — stopping owned and unfinished processes…",
-                flush=True,
-            )
-        except Exception:
-            # A spawn/wait failure still needs startup cleanup; re-raise so
-            # the original traceback remains visible.
-            aborted = True
-            print(
-                "\nAborting — stopping owned and unfinished processes…",
-                flush=True,
-            )
+async def _watch(child: _Child, initialized: asyncio.Event) -> None:
+    status = await asyncio.shield(child.exited)
+    _drain_output_readers(child.readers)
+    phase = "runtime" if initialized.is_set() else "readiness"
+    _emit_failure_summary(child.context, phase, returncode=status)
+    raise subprocess.CalledProcessError(status, child.context.command)
+
+
+async def _wait_ready(pending: dict[str, Path]) -> None:
+    loop = asyncio.get_running_loop()
+    report_at = loop.time() + _READY_INTERVAL
+    while pending:
+        pending = {name: path for name, path in pending.items() if not path.is_file()}
+        if not pending:
+            return
+        if loop.time() >= report_at:
+            log.info("Waiting for readiness: %s", ", ".join(pending))
+            report_at = loop.time() + _READY_INTERVAL
+        await asyncio.sleep(0.05)
+
+
+@asynccontextmanager
+async def run_stack(
+    processes: Sequence[Process | Parallel],
+    base: Path | None = None,
+) -> AsyncIterator[None]:
+    """Run an app with its declared service dependencies.
+
+    Enter only after every owned foreground command creates its fresh
+    ``--ready-file``. An exit at any point, even with status zero, interrupts
+    the app and raises ``subprocess.CalledProcessError`` after cleanup. The
+    app owns signal policy and may bound startup using asyncio cancellation.
+    Scope exit stops and reaps only the children started here.
+
+    A relative service config requires an explicit ``base``.
+    """
+    batches = [item.processes if isinstance(item, Parallel) else (item,) for item in processes]
+    declared = [proc for batch in batches for proc in batch]
+    if len({p.name for p in declared}) != len(declared):
+        raise ValueError("Process names must be unique within the stack")
+    if any(p.launch_mode not in ("own", "reuse") for p in declared):
+        raise ValueError("launch_mode must be 'own' or 'reuse'")
+
+    load_credentials()
+    initialized = asyncio.Event()
+    children: list[_Child] = []
+    watchers: list[asyncio.Task] = []
+
+    async def check_exits() -> None:
+        # The waiter thread can already have reaped a child while the loop
+        # was running synchronous app code. Let its watcher report the failure.
+        for child, watcher in zip(children, watchers, strict=True):
+            if child.process.poll() is not None:
+                await watcher
+
+    with tempfile.TemporaryDirectory(prefix="xr-ai-") as directory:
+        try:
+            async with asyncio.TaskGroup() as group:
+                try:
+                    for batch in batches:
+                        pending = {}
+                        for proc in batch:
+                            if proc.launch_mode == "reuse":
+                                continue
+                            marker = Path(directory) / f"{len(children)}.ready"
+                            child = _spawn(proc, base, marker)
+                            children.append(child)
+                            watchers.append(group.create_task(_watch(child, initialized)))
+                            pending[proc.name] = marker
+                        await _wait_ready(pending)
+                    await check_exits()
+                    initialized.set()
+                    _print_ready_banner([child.context.service for child in children])
+                    yield
+                    await check_exits()
+                finally:
+                    for watcher in watchers:
+                        watcher.cancel()
+        except ExceptionGroup as errors:
+            if len(errors.exceptions) == 1:
+                raise errors.exceptions[0] from None
             raise
         finally:
-            initialized.clear()
-            # Inspect readiness files even if cancellation or a parallel peer's
-            # failure interrupted the wait before it observed them.
-            no_kill = _no_kill
-            if aborted:
-                no_kill = {
-                    name for name in _no_kill
-                    if name in launched and ready_files[name].is_file()
-                }
-            _shutdown(launched, no_kill=no_kill)
-            if child_failure is not None:
-                name, phase, returncode = child_failure
-                _drain_output_readers(output_readers[name])
-                _emit_failure_summary(failure_contexts[name], phase, returncode=returncode)
-
-    if failure_status is not None:
-        sys.exit(failure_status)
+            # A second caller cancellation cannot interrupt child reaping.
+            cleanup = asyncio.create_task(_shutdown(children))
+            interrupted = False
+            while not cleanup.done():
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    interrupted = True
+            cleanup.result()
+            if interrupted:
+                raise asyncio.CancelledError

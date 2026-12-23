@@ -30,7 +30,6 @@
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/live_pose_matrix.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/subagents.py" = ["BLE001"]  # BLE001=1
 "agent-samples/xr-render-demo/eval/xr_render_demo_eval/supervisor.py" = ["BLE001"]  # BLE001=1
-"agent-samples/xr-render-demo/main.py" = ["BLE001"]  # BLE001=1
 "agent-samples/xr-render-demo/scene/xr_render_scene/service.py" = ["BLE001"]  # BLE001=1
 "agent-samples/xr-render-demo/xr_render_demo/_physical_color.py" = ["BLE001"]  # BLE001=2
 "agent-samples/xr-render-demo/xr_render_demo/agent.py" = ["BLE001"]  # BLE001=2
@@ -55,7 +54,7 @@
 "services/device-io-hub/device_io_hub/capture/_video.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_connector.py" = ["BLE001"]  # BLE001=1
 "services/device-io-hub/device_io_hub/ipc/_hub.py" = ["BLE001"]  # BLE001=9
-"services/device-io-hub/device_io_hub/transport/livekit/_docker.py" = ["B904", "BLE001", "S110"]  # B904=1 BLE001=4 S110=2
+"services/device-io-hub/device_io_hub/transport/livekit/_docker.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_lk_proxy.py" = ["BLE001", "S110"]  # BLE001=4 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_room_client.py" = ["BLE001", "S110"]  # BLE001=7 S110=1
 "services/device-io-hub/device_io_hub/transport/livekit/_token_server.py" = ["BLE001"]  # BLE001=1
@@ -68,13 +67,10 @@
 "services/speaker-stt/speaker_stt/__main__.py" = ["BLE001"]  # BLE001=2
 "services/stt-server/stt_server/__main__.py" = ["BLE001"]  # BLE001=1
 "services/video-memory-service/video_memory_service/service.py" = ["BLE001"]  # BLE001=1
-"tests/_helpers.py" = ["BLE001"]  # BLE001=2
 "tests/_helpers_subprocess.py" = ["BLE001"]  # BLE001=1
 "tests/conftest.py" = ["BLE001", "S110"]  # BLE001=3 S110=3
 "tests/test_gpu_llm_servers.py" = ["BLE001"]  # BLE001=1
 "tests/test_gpu_stt_server.py" = ["BLE001"]  # BLE001=1
 "tests/test_gpu_video_recorder.py" = ["BLE001", "S110"]  # BLE001=2 S110=1
-"tests/test_gpu_vlm_server.py" = ["BLE001", "S110"]  # BLE001=1 S110=1
-"utils/xr-ai-launcher/xr_ai_launcher/_stack.py" = ["BLE001", "S110"]  # BLE001=5 S110=2
+"utils/xr-ai-launcher/xr_ai_launcher/_stack.py" = ["BLE001", "S110"]  # BLE001=4 S110=2
 "utils/xr-ai-vllm/xr_ai_vllm/_config.py" = ["BLE001"]  # BLE001=2
-"utils/xr-ai-vllm/xr_ai_vllm/_lifecycle.py" = ["BLE001"]  # BLE001=1

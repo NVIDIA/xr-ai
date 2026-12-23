@@ -4,7 +4,10 @@
 """Failure-summary tests for the stack launcher."""
 from __future__ import annotations
 
+import asyncio
 import os
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -35,11 +38,13 @@ def _write_module(tmp_path: Path, name: str, source: str) -> None:
     (tmp_path / f"{name}.py").write_text(source, encoding="utf-8")
 
 
-def _run_python_module(monkeypatch, tmp_path: Path, module: str) -> None:
+async def _run_python_module(monkeypatch, tmp_path: Path, module: str, release=None) -> None:
     monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-    monkeypatch.setattr(_stack.shutil, "which", lambda _command: None)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
-    _stack.run_stack([_stack.Process("test-service", tmp_path, module)], tmp_path)
+    async with _stack.run_stack([_stack.Process("test-service", (sys.executable, "-m", module))], tmp_path):
+        assert release is not None
+        release.touch()
+        await asyncio.wait_for(asyncio.Future(), timeout=5)
 
 
 @pytest.fixture
@@ -67,7 +72,7 @@ def gated_output_forwarders(monkeypatch):
 
 
 @pytest.mark.integration
-def test_real_readiness_failure_forwards_output_and_prints_summary(
+async def test_real_readiness_failure_forwards_output_and_prints_summary(
     monkeypatch, tmp_path, capsys, gated_output_forwarders
 ):
     log_dir = _set_log_dir(monkeypatch, tmp_path / "logs")
@@ -80,10 +85,10 @@ def test_real_readiness_failure_forwards_output_and_prints_summary(
         "raise SystemExit(7)\n",
     )
 
-    with pytest.raises(SystemExit) as excinfo:
-        _run_python_module(monkeypatch, tmp_path, "readiness_failure")
+    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+        await _run_python_module(monkeypatch, tmp_path, "readiness_failure")
 
-    assert excinfo.value.code == 7
+    assert excinfo.value.returncode == 7
     assert gated_output_forwarders.is_set()
     captured = capsys.readouterr()
     assert "[test-service] opaque stdout detail" in captured.out
@@ -91,24 +96,17 @@ def test_real_readiness_failure_forwards_output_and_prints_summary(
     assert "Process failure: test-service (readiness)" in captured.err
     assert "Command:" in captured.err
     assert "-m readiness_failure --ready-file" in captured.err
-    assert f"Project: {tmp_path}" in captured.err
+    assert "Project:" not in captured.err
     assert "Exit code: 7" in captured.err
     assert f"Run logs: {log_dir}" in captured.err
 
 
 @pytest.mark.integration
-def test_real_foreground_runtime_exit_prints_summary_and_stays_nonzero(
+async def test_real_foreground_runtime_exit_prints_summary_and_stays_nonzero(
     monkeypatch, tmp_path, capsys, gated_output_forwarders
 ):
     _clear_log_dir(monkeypatch)
     release = tmp_path / "exit-runtime"
-    monitor = _stack._monitor
-
-    def release_at_runtime(*args):
-        release.touch()
-        return monitor(*args)
-
-    monkeypatch.setattr(_stack, "_monitor", release_at_runtime)
     _write_module(
         tmp_path,
         "runtime_failure",
@@ -125,10 +123,10 @@ def test_real_foreground_runtime_exit_prints_summary_and_stays_nonzero(
         "raise SystemExit(9)\n",
     )
 
-    with pytest.raises(SystemExit) as excinfo:
-        _run_python_module(monkeypatch, tmp_path, "runtime_failure")
+    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+        await _run_python_module(monkeypatch, tmp_path, "runtime_failure", release)
 
-    assert excinfo.value.code == 9
+    assert excinfo.value.returncode == 9
     assert gated_output_forwarders.is_set()
     captured = capsys.readouterr()
     assert "[test-service] runtime stopped unexpectedly" in captured.out
@@ -142,7 +140,6 @@ def test_signal_summary_and_exit_status(monkeypatch, tmp_path, capsys):
     context = _failure.FailureContext(
         "worker",
         ("worker", "--ready-file", "/tmp/worker.ready"),
-        tmp_path,
         None,
     )
 
@@ -162,7 +159,7 @@ def test_summary_does_not_point_at_unavailable_log_directory(
     else:
         _clear_log_dir(monkeypatch)
         missing = None
-    context = _failure.FailureContext("worker", ("worker",), tmp_path, None)
+    context = _failure.FailureContext("worker", ("worker",), None)
 
     _failure.emit_failure_summary(context, "readiness", returncode=2)
 
@@ -175,12 +172,11 @@ def test_summary_does_not_point_at_unavailable_log_directory(
 def test_spawn_error_summary_preserves_original_exception(monkeypatch, tmp_path, capsys):
     log_dir = _set_log_dir(monkeypatch, tmp_path / "logs")
     original = OSError("executable format error")
-    monkeypatch.setattr(_stack.shutil, "which", lambda _command: None)
     monkeypatch.setattr(_stack.subprocess, "Popen", Mock(side_effect=original))
 
     with pytest.raises(OSError) as excinfo:
         _stack._spawn(
-            _stack.Process("worker", tmp_path, "worker", config="service.yaml"),
+            _stack.Process("worker", tmp_path / "worker", config="service.yaml"),
             tmp_path,
             tmp_path / "ready",
         )
@@ -188,15 +184,15 @@ def test_spawn_error_summary_preserves_original_exception(monkeypatch, tmp_path,
     assert excinfo.value is original
     terminal = capsys.readouterr().err
     assert "Process failure: worker (spawn)" in terminal
-    assert f"Project: {tmp_path}" in terminal
+    assert "Project:" not in terminal
     assert f"Config: {tmp_path / 'service.yaml'}" in terminal
-    assert "-m worker --config" in terminal
+    assert "worker --config" in terminal
     assert "Error: OSError: executable format error" in terminal
     assert f"Run logs: {log_dir}" in terminal
 
 
 def test_summary_error_is_debug_logged_without_escaping(monkeypatch, tmp_path):
-    context = _failure.FailureContext("worker", ("worker",), tmp_path, None)
+    context = _failure.FailureContext("worker", ("worker",), None)
     debug = Mock()
     monkeypatch.setattr(
         _stack,
@@ -208,86 +204,6 @@ def test_summary_error_is_debug_logged_without_escaping(monkeypatch, tmp_path):
     _stack._emit_failure_summary(context, "runtime", returncode=5)
 
     debug.assert_called_once_with("Failure summary generation failed", exc_info=True)
-
-
-@pytest.mark.parametrize("ready_before_exit", [False, True])
-@pytest.mark.parametrize("returncode", [0, 5])
-def test_parallel_readiness_detects_member_exit_before_group_ready(
-    monkeypatch, tmp_path, ready_before_exit, returncode
-):
-    failed = Mock()
-    failed.poll.side_effect = (
-        [None, returncode] if ready_before_exit else [returncode]
-    )
-    failed.returncode = returncode
-    dead_ready = tmp_path / "dead.ready"
-    if ready_before_exit:
-        dead_ready.touch()
-    sibling = Mock()
-    sibling.poll.return_value = None
-    sibling_ready = tmp_path / "sibling.ready"
-    waits = []
-
-    def advance_sibling(_seconds):
-        waits.append(True)
-        sibling_ready.touch()
-
-    monkeypatch.setattr(_stack.time, "sleep", advance_sibling)
-
-    with pytest.raises(_stack._ReadinessFailure) as excinfo:
-        _stack._wait_ready_parallel(
-            [
-                ("failed", dead_ready, failed),
-                ("sibling", sibling_ready, sibling),
-            ],
-            ready_processes_may_exit=set(), launched={"failed": failed, "sibling": sibling},
-            ready_files={"failed": dead_ready, "sibling": sibling_ready},
-        )
-
-    assert excinfo.value.name == "failed"
-    assert excinfo.value.code == (1 if returncode == 0 else returncode)
-    assert len(waits) == int(ready_before_exit)
-
-
-def test_parallel_readiness_allows_ready_persist_wrapper_zero_exit(
-    monkeypatch, tmp_path
-):
-    persist = Mock()
-    persist.poll.return_value = 0
-    persist.returncode = 0
-    persist_ready = tmp_path / "persist.ready"
-    persist_ready.touch()
-    sibling = Mock()
-    sibling.poll.return_value = None
-    sibling_ready = tmp_path / "sibling.ready"
-    monkeypatch.setattr(_stack.time, "sleep", lambda _seconds: sibling_ready.touch())
-
-    _stack._wait_ready_parallel(
-        [
-            ("persist", persist_ready, persist),
-            ("sibling", sibling_ready, sibling),
-        ],
-        ready_processes_may_exit={"persist"}, launched={"persist": persist, "sibling": sibling},
-        ready_files={"persist": persist_ready, "sibling": sibling_ready},
-    )
-
-
-def test_parallel_readiness_rejects_ready_persist_wrapper_nonzero_exit(tmp_path):
-    persist = Mock()
-    persist.poll.return_value = 6
-    persist.returncode = 6
-    persist_ready = tmp_path / "persist.ready"
-    persist_ready.touch()
-
-    with pytest.raises(_stack._ReadinessFailure) as excinfo:
-        _stack._wait_ready_parallel(
-            [("persist", persist_ready, persist)],
-            ready_processes_may_exit={"persist"}, launched={"persist": persist},
-            ready_files={"persist": persist_ready},
-        )
-
-    assert excinfo.value.name == "persist"
-    assert excinfo.value.code == 6
 
 
 def test_output_reader_drain_has_one_deadline_when_inherited_pipes_stay_open():
@@ -352,176 +268,38 @@ def test_failure_exit_status_is_nonzero_and_maps_signals(returncode, status):
     assert _failure.failure_exit_status(returncode) == status
 
 
-@pytest.mark.parametrize("earlier_parallel", [False, True])
-@pytest.mark.parametrize("later_parallel", [False, True])
-@pytest.mark.parametrize("later_ready", [False, True])
-@pytest.mark.parametrize(
-    "predecessor_mode,returncode,exit_after_ready",
-    [("persist", 0, True), ("persist", 7, True), ("own", 0, True), ("persist", 0, False)],
-)
-def test_startup_supervises_predecessor_during_later_readiness(
-    monkeypatch, tmp_path, capsys, caplog, earlier_parallel, later_parallel,
-    later_ready, predecessor_mode, returncode, exit_after_ready,
-):
-    caplog.set_level("DEBUG", logger=_stack.__name__)
-    children = {}
-    ready_files = {}
-    shutdown = Mock()
-    banner = Mock()
-
-    def spawn(proc, base, ready_file, **kwargs):
-        child = Mock(returncode=None)
-        child.poll.side_effect = lambda: child.returncode
-        children[proc.name] = child
-        ready_files[proc.name] = ready_file
-        kwargs["failure_contexts"][proc.name] = _failure.FailureContext(
-            proc.name, (proc.command,), base, None
-        )
-        kwargs["output_readers"][proc.name] = ()
-        if proc.name == "first" or later_ready:
-            ready_file.touch()
-        if proc.name == "last" and later_ready:
-            children["first"].returncode = returncode
-        return child
-
-    def advance(_seconds):
-        assert children["first"].returncode is None, "wait ignored the dead predecessor"
-        children["first"].returncode = returncode
-        if returncode == 0:
-            ready_files["last"].touch()
-
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize("exit_after_marker", [False, True])
+@pytest.mark.parametrize("status", [0, 5])
+async def test_exits_interrupt_unfinished_batch(tmp_path, monkeypatch, parallel, exit_after_marker, status):
     monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-    monkeypatch.setattr(_stack, "_spawn", spawn)
-    monkeypatch.setattr(_stack, "_shutdown", shutdown)
-    monkeypatch.setattr(_stack, "_print_ready_banner", banner)
-    monkeypatch.setattr(_stack.time, "sleep", advance)
-    first = _stack.Process("first", ".", "first", launch_mode=predecessor_mode)
-    last = _stack.Process("last", ".", "last")
-
-    items = [
-        _stack.Parallel([first]) if earlier_parallel else first,
-        _stack.Parallel([last]) if later_parallel else last,
-    ]
-    if returncode or predecessor_mode == "own" or not exit_after_ready:
-        with pytest.raises(SystemExit) as excinfo:
-            _stack.run_stack(items, tmp_path, exit_after_ready=exit_after_ready)
-        assert excinfo.value.code == (returncode or 1)
-        assert "Process failure: first (readiness)" in capsys.readouterr().err
-        banner.assert_not_called()
-    else:
-        _stack.run_stack(items, tmp_path, exit_after_ready=exit_after_ready)
-        banner.assert_called_once()
-    if not later_ready:
-        assert "[last] waiting..." in caplog.text
-    assert shutdown.call_args.kwargs["no_kill"] == ({"first"} if predecessor_mode == "persist" else set())
-
-
-@pytest.mark.parametrize(
-    "mode,exit_after_ready,ready,returncode,expected_reason",
-    [
-        ("persist", True, True, 0, None),
-        ("persist", True, True, 7, "after signaling ready during startup"),
-        ("persist", True, False, 0, "with no ready file present"),
-        ("persist", False, True, 0, "after signaling ready during startup"),
-        ("own", True, True, 0, "after signaling ready during startup"),
-        ("own", True, False, 0, "before signaling ready"),
-    ],
-)
-def test_serial_readiness_only_allows_successful_ready_bootstrap_exit(
-    tmp_path, caplog, mode, exit_after_ready, ready, returncode, expected_reason
-):
-    ready_file = tmp_path / "bootstrap.ready"
-    if ready:
-        ready_file.touch()
-    child = Mock()
-    child.poll.return_value = returncode
-    allowed_exits = {"bootstrap"} if mode == "persist" and exit_after_ready else set()
-
-    if expected_reason is None:
-        _stack._wait_ready(
-            "bootstrap", ready_file, child,
-            ready_processes_may_exit=allowed_exits, launched={"bootstrap": child},
-            ready_files={"bootstrap": ready_file},
-        )
-    else:
-        with pytest.raises(_stack._ReadinessFailure) as excinfo:
-            _stack._wait_ready(
-                "bootstrap", ready_file, child,
-                ready_processes_may_exit=allowed_exits, launched={"bootstrap": child},
-                ready_files={"bootstrap": ready_file},
-            )
-        assert excinfo.value.name == "bootstrap"
-        assert excinfo.value.code == (returncode or 1)
-        assert expected_reason in caplog.text
-
-
-def test_startup_checks_children_again_before_all_ready(monkeypatch, tmp_path):
-    child = Mock()
-    def poll():
-        result = child.returncode
-        child.returncode = 7
-        return result
-
-    child.returncode = None
-    child.poll.side_effect = poll
-    summary = Mock()
-    banner = Mock()
-
-    def spawn(proc, base, ready_file, **kwargs):
-        kwargs["failure_contexts"][proc.name] = Mock()
-        kwargs["output_readers"][proc.name] = ()
-        ready_file.touch()
-        return child
-
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-    monkeypatch.setattr(_stack, "_spawn", spawn)
-    monkeypatch.setattr(_stack, "_emit_failure_summary", summary)
-    monkeypatch.setattr(_stack, "_shutdown", Mock())
-    monkeypatch.setattr(_stack, "_print_ready_banner", banner)
-
-    with pytest.raises(SystemExit) as excinfo:
-        _stack.run_stack([_stack.Process("worker", ".", "worker")], tmp_path,
-                         exit_after_ready=True)
-
-    assert excinfo.value.code == 7
-    summary.assert_called_once()
-    banner.assert_not_called()
-
-
-@pytest.mark.integration
-def test_readiness_paths_are_fresh_even_for_labels_that_alias(monkeypatch, tmp_path):
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-    monkeypatch.setattr(_stack.shutil, "which", lambda _: None)
-    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
-    _write_module(
-        tmp_path, "fresh_marker",
-        """
-import signal
-import sys
+    started = tmp_path / "started"
+    early = _stack.Process("early", (sys.executable, "-c", f"""
+import sys, time
 from pathlib import Path
-
-marker = Path(sys.argv[sys.argv.index('--ready-file') + 1])
-assert not marker.exists(), 'a previous child already signaled this path'
-Path(sys.argv[sys.argv.index('--config') + 1]).write_text(str(marker))
-marker.touch()
-signal.pause()
-""",
-    )
-    _stack.run_stack(
-        [_stack.Process("worker", ".", "fresh_marker", config="first"),
-         _stack.Process("./worker", ".", "fresh_marker", config="second")],
-        tmp_path, exit_after_ready=True,
-    )
-    assert (tmp_path / "first").read_text() != (tmp_path / "second").read_text()
-
-
-def test_duplicate_spawn_labels_fail_before_starting_children(monkeypatch, tmp_path):
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-    spawn = Mock()
-    monkeypatch.setattr(_stack, "_spawn", spawn)
-    worker = _stack.Process("worker", ".", "worker")
-
-    with pytest.raises(ValueError, match="names must be unique"):
-        _stack.run_stack([worker, _stack.Parallel([worker])], tmp_path)
-
-    spawn.assert_not_called()
+if {exit_after_marker}:
+    Path(sys.argv[-1]).touch()
+if {parallel or exit_after_marker}:
+    while not Path({str(started)!r}).exists():
+        time.sleep(.01)
+raise SystemExit({status})
+"""))
+    late = _stack.Process("late", (sys.executable, "-c", f"""
+import os, time
+from pathlib import Path
+started = Path({str(started)!r})
+pending = started.with_suffix(".pending")
+pending.write_text(str(os.getpid()))
+pending.replace(started)
+time.sleep(30)
+"""))
+    processes = [_stack.Parallel([early, late])] if parallel else [early, late]
+    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+        async with asyncio.timeout(5), _stack.run_stack(processes):
+            pytest.fail("app must not start")
+    assert excinfo.value.returncode == status
+    if parallel or exit_after_marker:
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(started.read_text()), 0)
+    else:
+        assert not started.exists()

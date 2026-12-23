@@ -1,17 +1,20 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Prepare the checkout service's environment and exec its console command."""
+"""Prepare a private service environment, then replace this process with its console script."""
 
 from __future__ import annotations
 
 import contextlib
 import ctypes
+import fcntl
+import hashlib
 import os
 import signal
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +45,8 @@ def _stop_sync(child: subprocess.Popen) -> None:
 
 
 class _Runtime:
+    """Own uv and its build processes until the selected environment is usable."""
+
     def __init__(self) -> None:
         self.env = os.environ.copy()
         for key in (
@@ -69,17 +74,14 @@ class _Runtime:
         if self.signum is not None:
             raise SystemExit(128 + self.signum)
 
-    def sync(self, project: Path) -> Path:
+    def _uv(self, policy: Path, cwd: Path, args: list[str], env: dict[str, str]) -> None:
         self._check()
-        venv = project / ".venv"
-        label = project.relative_to(_ROOT)
-        action = "Checking" if (venv / "bin/python").exists() else "Preparing"
-        print(f"{action} checkout environment for {label} with uv", file=sys.stderr, flush=True)
+        label = cwd.relative_to(_ROOT) if cwd.is_relative_to(_ROOT) else cwd
         _set_child_subreaper(True)
         child = subprocess.Popen(
-            ["uv", "--config-file", str(_ROOT / "uv.toml"), "sync", "--project", str(project)],
-            cwd=project,
-            env=self.env | {"UV_PROJECT_ENVIRONMENT": str(venv)},
+            ["uv", "--config-file", str(policy), *args],
+            cwd=cwd,
+            env=env,
             start_new_session=True,
         )
         try:
@@ -88,7 +90,7 @@ class _Runtime:
                     break
                 time.sleep(0.05)
             if self.signum is not None:
-                print(f"Stopping uv sync for {label}", file=sys.stderr, flush=True)
+                print(f"Stopping uv {args[0]} for {label}", file=sys.stderr, flush=True)
                 self._check()
             result = child.wait()
         finally:
@@ -96,14 +98,62 @@ class _Runtime:
                 _stop_sync(child)
         self._check()
         if result:
-            print(f"uv sync failed for {label} (exit {result})", file=sys.stderr)
+            print(f"uv {args[0]} failed for {label} (exit {result})", file=sys.stderr)
             raise SystemExit(result if result > 0 else 128 - result)
+
+    def sync(self, project: Path) -> Path:
+        venv = project / ".venv"
+        action = "Checking" if (venv / "bin/python").exists() else "Preparing"
+        print(f"{action} checkout environment for {project.relative_to(_ROOT)} with uv", file=sys.stderr, flush=True)
+        self._uv(
+            _ROOT / "uv.toml",
+            project,
+            ["sync", "--project", str(project)],
+            self.env | {"UV_PROJECT_ENVIRONMENT": str(venv)},
+        )
         return venv
 
-    def execute(self, venv: Path, command: str, args: list[str]) -> None:
+    def bundled(self, project: Path, command: str) -> Path:
+        wheels = sorted((project / "wheels").glob("*.whl"))
+        policy = project / "uv.toml"
+        if not wheels or not policy.is_file():
+            sys.exit(f"{command}: incomplete service bundle (missing wheels or uv.toml)")
+        version = hashlib.sha256(policy.read_bytes())
+        version.update(self.env.get("UV_PYTHON", "").encode())
+        for wheel in wheels:
+            version.update(wheel.name.encode())
+            version.update(wheel.read_bytes())
+        cache = Path(self.env.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        if not cache.is_absolute():
+            cache = Path.home() / ".cache"
+        root = cache / "xr-ai" / project.name / version.hexdigest()
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        venv = root / "venv"
+        executable = venv / "bin" / command
+        with (root / "setup.lock").open("a") as lock:
+            while True:
+                self._check()
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.05)
+            if (root / "ready").exists() and os.access(executable, os.X_OK) and (venv / "bin/python").exists():
+                return venv
+            print(f"Preparing {command} runtime in {venv}", file=sys.stderr, flush=True)
+            self._uv(policy, root, ["venv", "--no-project", "--allow-existing", str(venv)], self.env)
+            self._uv(
+                policy, root, ["pip", "install", "--python", str(venv / "bin/python"), *map(str, wheels)], self.env
+            )
+            if not os.access(executable, os.X_OK):
+                sys.exit(f"{command}: missing console command after provisioning: {executable}")
+            (root / "ready").touch()
+        return venv
+
+    def execute(self, venv: Path, command: str, args: list[str], bins: Sequence[str] = ()) -> None:
         executable = venv / "bin" / command
         self.env["VIRTUAL_ENV"] = str(venv)
-        self.env["PATH"] = os.pathsep.join([str(venv / "bin"), self.env.get("PATH", os.defpath)])
+        self.env["PATH"] = os.pathsep.join([*bins, str(venv / "bin"), self.env.get("PATH", os.defpath)])
         # Linux preserves subreaper status across exec. The console command
         # should enter with its usual process semantics.
         _set_child_subreaper(False)
@@ -114,12 +164,12 @@ class _Runtime:
 
 if __name__ == "__main__":
     if sys.platform != "linux":
-        sys.exit("XR-AI checkout service commands require Linux.")
+        sys.exit("XR-AI service commands require Linux.")
     project = Path(sys.argv[1]).resolve()
     command = sys.argv[2]
     try:
         runtime = _Runtime()
-        venv = runtime.sync(project)
+        venv = runtime.sync(project) if (project / "pyproject.toml").is_file() else runtime.bundled(project, command)
         runtime.execute(venv, command, sys.argv[3:])
     except OSError as error:
-        raise SystemExit(f"{command}: {error}") from error
+        sys.exit(f"{command}: {error}")

@@ -27,7 +27,7 @@ class SampleConfig:
 
 
 def load_config_catalog(repository_root: Path) -> tuple[SampleConfig, ...]:
-    """Discover conventional config sources owned by installed top-level samples."""
+    """Discover conventional config sources owned by top-level samples."""
 
     configs: list[SampleConfig] = []
     project_paths = sorted(
@@ -40,7 +40,7 @@ def load_config_catalog(repository_root: Path) -> tuple[SampleConfig, ...]:
         yaml_dir = sample_dir / "yaml"
         candidates = {path for path in yaml_dir.rglob("*") if path.is_file() and path.suffix in _CONFIG_SUFFIXES}
         candidates.update(
-            path for path in (sample_dir / "model-servers" / "yaml").rglob("*")
+            path for path in (sample_dir / "model-servers").glob("yaml/**/*")
             if path.is_file() and path.suffix in _CONFIG_SUFFIXES
         )
         for capability_project in sample_dir.glob("*/pyproject.toml"):

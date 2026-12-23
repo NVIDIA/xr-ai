@@ -4,28 +4,31 @@
 """Sample model-server composition, scoped lifecycle, and service runtime tests."""
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import os.path
 import re
+import signal
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from _helpers_model_servers import profile_names
-from _xr_ai_service_config import load_overlay
-from xr_ai_model_server_stack import _stack, run_model_stack
+from _helpers_model_servers import (
+    foreground_stack_stub,
+    inspect_model_launch,
+    load_model_launcher,
+    model_service_defaults,
+    profile_names,
+    profile_root,
+    run_model_inspection,
+)
 from xr_ai_models import load_models_config
+from xr_ai_sample_helpers.service_config_overrides import temporary_service_configs
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(autouse=True)
-def isolate_stack_logging(monkeypatch, tmp_path):
-    log_file = tmp_path / "logs" / "orchestrator.log"
-    log_file.parent.mkdir()
-    monkeypatch.setattr(_stack, "setup_logging", lambda *_a, **_kw: log_file)
 
 _OMNI_PATH = (
     _REPO_ROOT
@@ -56,6 +59,167 @@ _embedding = importlib.util.module_from_spec(_EMBEDDING_SPEC)
 _EMBEDDING_SPEC.loader.exec_module(_embedding)
 
 
+_VLLM_PROJECTS = [
+    ("vlm-server", "vlm_server"),
+    ("embedding-server", "embedding_server"),
+    ("nemotron-omni-llm", "nemotron_omni_llm_server"),
+    ("nemotron3-nano-llm", "nemotron3_nano_llm_server"),
+]
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
+@pytest.mark.parametrize("argv,code", [
+    (["--help"], 0), (["--confg", "custom.yaml"], 2), (["--conf", "custom.yaml"], 2),
+    (["--config", "custom.yaml", "--typo"], 2),
+])
+def test_vllm_cli_rejects_invalid_arguments_before_serving(project, package, argv, code, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services" / project))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "custom.yaml").write_text("model: test\n")
+    server = importlib.import_module(f"{package}.__main__")
+    monkeypatch.setattr(sys, "argv", [package, *argv])
+    monkeypatch.setattr(server, "setup_logging", lambda *_a, **_kw: pytest.fail("started setup"))
+    monkeypatch.setattr(server, "serve", lambda **_kw: pytest.fail("must not start a server"))
+    monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: pytest.fail("must not prepare inference"))
+    with pytest.raises(SystemExit) as exit_info:
+        server.run()
+    assert exit_info.value.code == code
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
+def test_vllm_cli_applies_yaml_over_packaged_defaults(project, package, tmp_path, monkeypatch):
+    project_dir = _REPO_ROOT / "services" / project
+    monkeypatch.syspath_prepend(str(project_dir))
+    monkeypatch.chdir(tmp_path)
+    server = importlib.import_module(f"{package}.__main__")
+    monkeypatch.setattr(sys, "argv", [package, "--ready-file", "ready"])
+    config, directory, ready = server._load_config()
+    defaults = yaml.safe_load((project_dir / package / "default.yaml").read_text())
+    defaults = {key: value for key, value in defaults.items() if value is not None}
+    assert config == defaults
+    assert (directory / config["model_cache"]).resolve() == (_REPO_ROOT / "models").resolve()
+    assert ready == Path("ready")
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(directory / "default.yaml")])
+    assert server._load_config() == (defaults, directory, None)
+
+    explicit = tmp_path / "custom.yaml"
+    explicit.write_text("port: 9876\nmodel_cache: cache\n")
+    monkeypatch.setattr(sys, "argv", [package, f"--config={explicit}"])
+    merged = defaults | {"port": 9876, "model_cache": "cache"}
+    assert server._load_config() == (merged, tmp_path, None)
+
+    config_dir = tmp_path / "profiles"
+    config_dir.mkdir()
+    config_path = config_dir / "partial.yaml"
+    config_path.write_text("port: 9876\n")
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(config_path), "--ready-file=ready"])
+    config, directory, ready = server._load_config()
+    assert directory == config_dir and ready == Path("ready")
+    assert config == defaults | {"port": 9876, "model_cache": str(_REPO_ROOT / "models")}
+
+    config_path.write_text("{}")
+    config, directory, ready = server._load_config()
+    assert config == defaults | {"model_cache": str(_REPO_ROOT / "models")}
+    monkeypatch.setattr(sys, "argv", [package, "--config", "missing.yaml"])
+    with pytest.raises(SystemExit, match="2"):
+        server._load_config()
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
+@pytest.mark.parametrize("config, expected", [
+    pytest.param(None, "docker", id="packaged"),
+    pytest.param({}, "docker", id="omitted-backend"),
+    pytest.param({"vllm_backend": "docker"}, "docker", id="explicit-docker"),
+    pytest.param({"vllm_backend": "pip"}, "pip", id="explicit-pip"),
+])
+def test_vllm_cli_selects_backend(project, package, config, expected, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services" / project))
+    monkeypatch.chdir(tmp_path)
+    server = importlib.import_module(f"{package}.__main__")
+    argv = [package]
+    if config is not None:
+        (tmp_path / "custom.yaml").write_text(yaml.safe_dump(config))
+        argv += ["--config", "custom.yaml"]
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(server, "setup_logging", lambda *_a, **_kw: None)
+    monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
+    monkeypatch.setattr(server, "setup_hf_env", lambda *_a: None)
+    if hasattr(server, "gpu_compute_major"):
+        monkeypatch.setattr(server, "gpu_compute_major", lambda: 12)
+    if hasattr(server, "gpu_is_dgx_spark"):
+        monkeypatch.setattr(server, "gpu_is_dgx_spark", lambda: False)
+    if package == "nemotron3_nano_llm_server":
+        (tmp_path / "nano_v3_reasoning_parser.py").touch()
+        monkeypatch.setenv("CUDA_HOME", str(tmp_path))
+        monkeypatch.setenv("MAX_JOBS", "1")
+    backends = []
+    monkeypatch.setattr(server, "serve", lambda **kwargs: backends.append(kwargs["backend"]))
+
+    server.run()
+
+    assert backends == [expected]
+
+
+def test_vlm_override_replaces_the_entire_mapping(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services/vlm-server"))
+    server = importlib.import_module("vlm_server.__main__")
+    override = tmp_path / "custom.yaml"
+    override.write_text("hf_overrides: {custom: true}\n")
+    monkeypatch.setattr(sys, "argv", ["vlm_server", "--config", str(override)])
+    config, _, _ = server._load_config()
+    assert config["hf_overrides"] == {"custom": True}
+    assert config["max_images_per_prompt"] == 4
+
+
+@pytest.mark.parametrize("project, package", _VLLM_PROJECTS)
+@pytest.mark.parametrize("contents, diagnostic", [
+    ("[", "could not read config"),
+    ("[]", "must contain a YAML mapping"),
+    ("null", "must contain a YAML mapping"),
+    ("bad_setting: yes", "unknown settings: bad_setting"),
+    ("model_cache: []", "model_cache must be a non-empty string"),
+    ("port: true", "port must be an integer"),
+    ("vllm_backend: unknown", "vllm_backend must be"),
+    ("vllm_image: []", "vllm_image must be a non-empty string"),
+    ("served_model_name: ' '", "served_model_name must be a non-empty string"),
+])
+def test_vllm_rejects_invalid_config_before_serving(
+    project, package, contents, diagnostic, tmp_path, monkeypatch, capsys,
+):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services" / project))
+    server = importlib.import_module(f"{package}.__main__")
+    override = tmp_path / "invalid.yaml"
+    override.write_text(contents)
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(override)])
+    monkeypatch.setattr(server, "setup_logging", lambda *_a, **_kw: pytest.fail("started setup"))
+    monkeypatch.setattr(server, "serve", lambda **_kw: pytest.fail("must not start a server"))
+    with pytest.raises(SystemExit, match="2"):
+        server.run()
+    assert diagnostic in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("project, package, contents, diagnostic", [
+    ("nemotron-omni-llm", "nemotron_omni_llm_server", "extra_pip: [5]", "extra_pip must be a list"),
+    ("nemotron-omni-llm", "nemotron_omni_llm_server", "model_bf16: []", "model_bf16 must be a non-empty string"),
+    ("nemotron3-nano-llm", "nemotron3_nano_llm_server", "parser_url: false", "parser_url must be a non-empty string"),
+    ("nemotron3-nano-llm", "nemotron3_nano_llm_server", "model_ada: null", "model_ada must be a non-empty string"),
+    ("embedding-server", "embedding_server", "model: ' '", "model must be a non-empty string"),
+    ("vlm-server", "vlm_server", "hf_overrides: []", "hf_overrides must be a YAML mapping"),
+])
+def test_vllm_checks_service_options_before_setup(
+    project, package, contents, diagnostic, tmp_path, monkeypatch, capsys,
+):
+    monkeypatch.syspath_prepend(str(_REPO_ROOT / "services" / project))
+    server = importlib.import_module(f"{package}.__main__")
+    override = tmp_path / "invalid.yaml"
+    override.write_text(contents)
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(override)])
+    monkeypatch.setattr(server, "setup_logging", lambda *_a, **_kw: pytest.fail("started setup"))
+    with pytest.raises(SystemExit, match="2"):
+        server.run()
+    assert diagnostic in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("moe_backend", ["cutlass", None])
 def test_omni_only_forwards_configured_moe_backend(
     monkeypatch: pytest.MonkeyPatch,
@@ -65,8 +229,8 @@ def test_omni_only_forwards_configured_moe_backend(
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
-        "load_config",
-        lambda _parser: (
+        "_load_config",
+        lambda: (
             {"moe_backend": moe_backend} if moe_backend is not None else {},
             Path("."),
             None,
@@ -104,8 +268,8 @@ def test_omni_applies_spark_sequence_default(
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
-        "load_config",
-        lambda _parser: ({}, Path("."), None),
+        "_load_config",
+        lambda: ({}, Path("."), None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
@@ -136,12 +300,8 @@ def test_nano_standalone_applies_spark_sequence_default(
     expected_seqs: str,
 ) -> None:
     captured: dict[str, object] = {}
-    monkeypatch.syspath_prepend(str(_NANO_PATH.parent.parent))
-    config, config_dir = load_overlay("nemotron3_nano_llm_server", None)
+    monkeypatch.setattr(sys, "argv", ["server"])
     monkeypatch.setattr(_nano, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        _nano, "load_config", lambda _parser: (config, config_dir, None)
-    )
     monkeypatch.setattr(_nano, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_nano, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_nano, "gpu_compute_major", lambda: compute_major)
@@ -160,17 +320,14 @@ def test_nano_standalone_applies_spark_sequence_default(
 
 
 @pytest.mark.parametrize("spark_uma", [False, True])
-def test_omni_forwards_explicit_memory_settings(monkeypatch, spark_uma):
+def test_omni_forwards_explicit_memory_settings(monkeypatch, tmp_path, spark_uma):
     captured = {}
-    monkeypatch.syspath_prepend(str(_OMNI_PATH.parent.parent))
-    config, config_dir = load_overlay("nemotron_omni_llm_server", None)
-    config.update(kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(yaml.safe_dump({
+        "kv_cache_memory_bytes": 123456789, "gpu_memory_utilization": 0.31, "spark_uma": spark_uma,
+    }))
+    monkeypatch.setattr(sys, "argv", ["omni", "--config", str(config_path)])
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        _omni,
-        "load_config",
-        lambda _parser: (config, config_dir, None),
-    )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_omni, "gpu_compute_major", lambda: 12)
@@ -187,25 +344,6 @@ def test_omni_forwards_explicit_memory_settings(monkeypatch, spark_uma):
     assert captured["spark_uma"] is spark_uma
 
 
-@pytest.mark.parametrize("value", [True, 0, -1, "invalid"])
-def test_omni_rejects_invalid_explicit_kv_cache(
-    monkeypatch: pytest.MonkeyPatch,
-    value: object,
-) -> None:
-    monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        _omni,
-        "load_config",
-        lambda _parser: ({"kv_cache_memory_bytes": value}, Path("."), None),
-    )
-    monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
-    monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
-    monkeypatch.setattr(_omni, "gpu_compute_major", lambda: 12)
-
-    with pytest.raises(SystemExit, match="2"):
-        _omni.run()
-
-
 def test_embedding_default_cache_tracks_service_depth(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -219,7 +357,7 @@ def test_embedding_default_cache_tracks_service_depth(
         return path
 
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(_embedding, "load_config", lambda _parser: ({}, project, None))
+    monkeypatch.setattr(_embedding, "_load_config", lambda: ({}, project, None))
     monkeypatch.setattr(_embedding, "resolve_model_cache", resolve_cache)
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
@@ -240,7 +378,7 @@ def test_embedding_only_forwards_configured_attention_backend(
     if attention_backend is not None:
         config["attention_backend"] = attention_backend
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(_embedding, "load_config", lambda _parser: (config, Path("."), None))
+    monkeypatch.setattr(_embedding, "_load_config", lambda: (config, Path("."), None))
     monkeypatch.setattr(_embedding, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
@@ -257,14 +395,8 @@ def test_embedding_only_forwards_configured_attention_backend(
 
 def test_embedding_launches_default_model_with_existing_endpoint(monkeypatch):
     captured = {}
-    monkeypatch.syspath_prepend(str(_EMBEDDING_PATH.parent.parent))
-    config, config_dir = load_overlay("embedding_server", None)
+    monkeypatch.setattr(sys, "argv", ["server"])
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        _embedding,
-        "load_config",
-        lambda _parser: (config, config_dir, None),
-    )
     monkeypatch.setattr(
         _embedding,
         "resolve_model_cache",
@@ -282,12 +414,16 @@ def test_embedding_launches_default_model_with_existing_endpoint(monkeypatch):
 
 
 _SAMPLES = {
-    "conversation-example": ("speaker-stt", "tts", "omni", "vlm", "clef"),
-    "procedure-capture-guide": ("stt", "tts", "omni", "vlm"),
-    "simple-vlm-example": ("speaker-stt", "tts", "vlm"),
-    "lab-instrument-monitoring": ("speaker-stt", "tts", "omni", "vlm"),
-    "tea-making-sample": ("speaker-stt", "tts", "omni", "clef", "embedding"),
-    "xr-render-demo": ("speaker-stt", "tts", "omni", "vlm"),
+    "conversation-example": (
+        "speaker_stt", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server", "clef_server",
+    ),
+    "procedure-capture-guide": ("stt_server", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server"),
+    "simple-vlm-example": ("speaker_stt", "pocket_tts_server", "vlm_server"),
+    "lab-instrument-monitoring": ("speaker_stt", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server"),
+    "tea-making-sample": (
+        "speaker_stt", "pocket_tts_server", "nemotron_omni_llm_server", "clef_server", "embedding_server",
+    ),
+    "xr-render-demo": ("speaker_stt", "pocket_tts_server", "nemotron_omni_llm_server", "vlm_server"),
 }
 
 
@@ -296,182 +432,56 @@ _SAMPLES = {
     for sample in _SAMPLES
     for profile in profile_names(_REPO_ROOT / "agent-samples" / sample / "model-servers")
 ])
-def test_sample_profiles_match_deployment(tmp_path, sample, profile):
-    services = _SAMPLES[sample]
+def test_sample_profiles_match_deployment(sample, profile, monkeypatch):
+    commands = _SAMPLES[sample]
     base = _REPO_ROOT / "agent-samples" / sample / "model-servers"
-    spec = importlib.util.spec_from_file_location("sample_models", base / "main.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module._SERVICES == services
-    configs = _stack._configs(base, module._SERVICES, profile)
-    processes = _stack._processes(configs, tmp_path, _REPO_ROOT)
-    assert tuple(process.name for process in processes) == services
+    root = profile_root(base)
+    profile_data = yaml.safe_load((root / f"{profile}.yaml").read_text(encoding="utf-8"))
+    configs = []
+    launched = []
+
+    def inspect(processes):
+        launched.extend(processes)
+        assert tuple(process.name for process in processes) == commands
+        assert tuple(process.command.name for process in processes) == commands
+        assert all(process.launch_mode == "own" for process in processes)
+        for process in processes:
+            overrides = profile_data.get(process.name, {})
+            if overrides:
+                assert process.config.name == f"{process.name}.yaml"
+                assert yaml.safe_load(process.config.read_text()) == overrides
+            else:
+                assert process.config is None
+            configs.append({**model_service_defaults(process.name), **overrides})
+
+    inspect_model_launch(base, profile, monkeypatch, inspect)
+    assert all(process.config is None or not process.config.exists() for process in launched)
+    ports = {config["port"] for config in configs}
+    assert len(ports) == len(launched)
     model_file = "models.local.json" if sample == "tea-making-sample" else "models.json"
     models = load_models_config(base.parent / "yaml" / model_file)
-    ports = {config["port"] for config in configs.values()}
     for spec in models.entries.values():
         endpoint = urlsplit(spec.endpoint.base_url)
         assert endpoint.hostname in {"localhost", "127.0.0.1"}
         assert endpoint.port in ports
-    for process in processes:
-        assert (Path(process.project) / "pyproject.toml").is_file()
-        assert process.launch_mode == "persist"
-        config = yaml.safe_load(Path(process.config).read_text())
-        assert config["model_cache"] == str((_REPO_ROOT / "models").resolve())
-        assert process.port == config["port"]
-
-
-@pytest.fixture
-def custom_profile(tmp_path):
-    base = tmp_path / "agent-samples/example/model-servers"
-    (base / "yaml").mkdir(parents=True)
-    (base / "yaml/custom.yaml").write_text("speaker-stt: {}\ntts: {}\nvlm: {}\n")
-    return base
-
-
-_CUSTOM_SERVICES = ("speaker-stt", "tts", "vlm")
-
-
-def test_start_materializes_configs_through_readiness_and_does_not_stop(monkeypatch, custom_profile):
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: "custom")
-    credentials = []
-    monkeypatch.setattr(_stack, "require_credentials", lambda name: credentials.append(name))
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda *_a: pytest.fail("start must not sweep servers"))
-    launched = []
-    def launch(processes, root, *, exit_after_ready):
-        assert root == custom_profile
-        assert exit_after_ready is True
-        assert [p.name for p in processes] == ["speaker-stt", "tts", "vlm"]
-        for process in processes:
-            assert Path(process.config).is_file()
-            launched.append(Path(process.config))
-    monkeypatch.setattr(_stack, "run_stack", launch)
-    run_model_stack(custom_profile, _CUSTOM_SERVICES)
-    assert credentials == ["HF_TOKEN"]
-    assert launched and not any(path.exists() for path in launched)
-
-
-def test_stop_failure_is_reported(monkeypatch, custom_profile):
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda *_a: False)
-    with pytest.raises(RuntimeError, match="could not be stopped"):
-        run_model_stack(custom_profile, _CUSTOM_SERVICES, stop=True, gpu_profile="custom")
-
-
-def test_default_stop_needs_no_gpu_or_credentials(monkeypatch, custom_profile):
-    from xr_ai_launcher import GPUInventoryError
-
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    def failed_inventory():
-        raise GPUInventoryError("nvidia-smi unavailable")
-    monkeypatch.setattr(_stack, "detect_gpu_config", failed_inventory)
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_a: pytest.fail("stop required credentials"))
-    monkeypatch.setattr(_stack, "run_stack", lambda *_a, **_kw: pytest.fail("stop launched servers"))
-    stopped = []
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    run_model_stack(custom_profile, _CUSTOM_SERVICES, stop=True)
-    assert stopped == [("speaker-stt", 8102), ("tts", 8105), ("vlm", 8100)]
-
-
-def test_failed_readiness_retains_private_merged_configs_without_credentials(monkeypatch, capsys, custom_profile):
-    from xr_ai_launcher._failure import FailureContext, emit_failure_summary
-
-    (custom_profile / "yaml/custom.yaml").write_text(
-        "speaker-stt: {}\ntts: {}\nvlm: {hf_token: inline-credential}\n",
-    )
-    monkeypatch.setenv("HF_TOKEN", "environment-credential")
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_a: None)
-    captured = []
-    def fail(processes, *_a, **_kw):
-        captured.extend(Path(process.config) for process in processes)
-        vlm = processes[-1]
-        path = Path(vlm.config)
-        assert yaml.safe_load(path.read_text())["hf_token"] == "inline-credential"
-        emit_failure_summary(FailureContext(vlm.name, ("server", "--config", str(path)),
-                                           Path(vlm.project), path), "readiness", returncode=1)
-        raise SystemExit(1)
-    monkeypatch.setattr(_stack, "run_stack", fail)
-    with pytest.raises(SystemExit, match="1"):
-        run_model_stack(custom_profile, _CUSTOM_SERVICES, gpu_profile="custom")
-    assert captured
-    for path in captured:
-        assert path.is_file()
-        assert path.parent.parent.name == "logs"
-        assert path.parent.stat().st_mode & 0o777 == 0o700
-        assert path.stat().st_mode & 0o777 == 0o600
-        text = path.read_text()
-        assert "credential" not in text
-        config = yaml.safe_load(text)
-        assert config["port"] in {8100, 8102, 8105}
-    assert str(captured[-1]) in capsys.readouterr().err
-
-
-def test_override_paths_and_ports_are_used_for_stop(monkeypatch, tmp_path):
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: pytest.fail("explicit stop detected GPU"))
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_a: pytest.fail("stop required credentials"))
-    (tmp_path / "yaml").mkdir()
-    (tmp_path / "yaml/custom.yaml").write_text('stt:\n  port: 9213\n  model_cache: ../cache\n')
-    config = _stack._configs(tmp_path, ("stt",), "custom")["stt"]
-    assert config["model_cache"] == str(tmp_path / "cache")
-    stopped = []
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    run_model_stack(tmp_path, ("stt",), stop=True, gpu_profile="custom")
-    assert stopped == [("stt", 9213)]
-
-
-def test_clef_is_selected_with_service_defaults(tmp_path):
-    base = tmp_path / "model-servers"
-    (base / "yaml").mkdir(parents=True)
-    (base / "yaml/custom.yaml").write_text("clef: {device: cuda:1, port: 9210}\n")
-    processes = _stack._processes(_stack._configs(base, ("clef",), "custom"), tmp_path, _REPO_ROOT)
-    assert [(p.name, p.command, p.port, p.launch_mode) for p in processes] == [
-        ("clef", "clef_server", 9210, "persist"),
-    ]
-    assert Path(processes[0].project) == _REPO_ROOT / "services/clef-server"
-    config = yaml.safe_load(Path(processes[0].config).read_text())
-    assert config["model_cache"] == str((_REPO_ROOT / "models").resolve())
-    assert config["device"] == "cuda:1"
-
-
-@pytest.mark.parametrize("profile,port", [(None, 8120), ("custom", 9210)])
-def test_clef_stop_uses_selected_port(monkeypatch, tmp_path, profile, port):
-    (tmp_path / "yaml").mkdir()
-    (tmp_path / "yaml/custom.yaml").write_text("clef: {port: 9210}\n")
-    monkeypatch.setattr(_stack, "detect_gpu_config", lambda: pytest.fail("stop detected GPU"))
-    monkeypatch.setattr(_stack, "require_credentials", lambda *_a: pytest.fail("stop required credentials"))
-    stopped = []
-    monkeypatch.setattr(_stack, "stop_persistent_servers", lambda targets: stopped.extend(targets) or True)
-    run_model_stack(tmp_path, ("clef",), stop=True, gpu_profile=profile)
-    assert stopped == [("clef", port)]
-
-
-@pytest.mark.parametrize("body", [
-    "{}", "stt: []", "stt: {port: 0}", "stt: {port: true}",
-    "stt: {port: 65536}", "stt: [", "stt: {model_cache: null}",
-])
-def test_invalid_profile_fails_before_any_lifecycle_action(tmp_path, body):
-    (tmp_path / "yaml").mkdir()
-    (tmp_path / "yaml/custom.yaml").write_text(body)
-    with pytest.raises(ValueError):
-        _stack._configs(tmp_path, ("stt",), "custom")
-
-
-def test_unknown_profile_reports_choices(custom_profile):
-    with pytest.raises(ValueError, match="unknown GPU profile.*available: custom"):
-        _stack._configs(custom_profile, _CUSTOM_SERVICES, "../custom")
 
 
 @pytest.mark.parametrize("sample", _SAMPLES)
-@pytest.mark.parametrize("argv,code", [(["--help"], 0), (["--models", "x"], 2), (["--allow-anonymous"], 2)])
+@pytest.mark.parametrize("argv,code", [
+    (["--help"], 0),
+    (["--stop"], 2),
+    (["--models", "x"], 2),
+    (["--allow-anonymous"], 2),
+    (["--gpu", "dual_48G_ada"], 2),
+    (["--gpu-profile", "../dual_48G_ada"], 2),
+])
 def test_cli_help_and_removed_options_do_not_touch_servers(monkeypatch, sample, argv, code):
-    spec = importlib.util.spec_from_file_location(
-        "sample_models", _REPO_ROOT / "agent-samples" / sample / "model-servers/main.py",
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(module, "run_model_stack", lambda *_a, **_k: pytest.fail("must not touch services"))
+    launcher = load_model_launcher(_REPO_ROOT / "agent-samples" / sample / "model-servers")
+    monkeypatch.setattr(launcher, "run_stack", lambda *_a, **_kw: pytest.fail("must not touch services"))
+    monkeypatch.setattr(launcher, "detect_gpu_config", lambda: pytest.fail("must not detect GPU"))
     monkeypatch.setattr(sys, "argv", ["models", *argv])
     with pytest.raises(SystemExit) as error:
-        module.run()
+        launcher.run_with_signal_shutdown(launcher.main())
     assert error.value.code == code
 
 
@@ -519,3 +529,184 @@ def test_repository_yaml_paths_exclude_apps_and_virtual_environments(
         path.write_text("enabled: true\n")
 
     assert _repository_yaml_paths(tmp_path) == sorted((included, nested_apps))
+
+
+def test_magpie_source_stack_shuts_down_its_live_listener(tmp_path, monkeypatch):
+    import asyncio
+
+    from xr_ai_launcher import Process, run_stack
+
+    from _helpers_subprocess import health_ok, pick_free_port, port_is_free
+
+    port = pick_free_port()
+    config = tmp_path / "magpie.yaml"
+    config.write_text(yaml.safe_dump({
+        "host": "127.0.0.1", "port": port, "device": "cpu",
+        "model": "local", "model_cache": "cache",
+    }))
+    (tmp_path / "torch.py").touch()
+    models = tmp_path / "nemo/collections/tts/models"
+    models.mkdir(parents=True)
+    (models / "magpietts.py").write_text(
+        "class MagpieTTSModel:\n"
+        "    @classmethod\n"
+        "    def from_pretrained(cls, name): return cls()\n"
+        "    def eval(self): pass\n"
+    )
+    executable_dir = tmp_path / "bin"
+    executable_dir.mkdir()
+    executable = executable_dir / "magpie_tts_server"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "from magpie_tts_server.__main__ import run\n"
+        "run()\n"
+    )
+    executable.chmod(0o755)
+    paths = [str(tmp_path), str(_REPO_ROOT / "services/magpie-tts"), os.environ.get("PYTHONPATH", "")]
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, paths)))
+
+    async def launch():
+        async with run_stack([Process("magpie_tts_server", command=str(executable), config=config)]):
+            assert health_ok(port)
+
+    asyncio.run(launch())
+    assert port_is_free(port)
+
+
+@pytest.mark.parametrize("sample", _SAMPLES)
+@pytest.mark.parametrize("explicit", [True, False])
+def test_sample_passes_only_nonempty_overrides(tmp_path, monkeypatch, explicit, sample):
+    launcher = load_model_launcher(_REPO_ROOT / "agent-samples" / sample / "model-servers")
+    commands = _SAMPLES[sample]
+    overrides = {"model_cache": "../models", "custom": {"typed": [False, "001", 1.5]}}
+    profile = {commands[-1]: overrides, commands[0]: {}}
+    (tmp_path / "local.yaml").write_text(yaml.safe_dump(profile, sort_keys=False))
+    monkeypatch.setattr(launcher, "_PROFILES", tmp_path)
+    monkeypatch.setattr(launcher, "setup_logging", lambda *_a, **_k: None)
+    monkeypatch.setattr(launcher, "require_credentials", lambda *_a: None)
+
+    def detect():
+        if explicit:
+            pytest.fail("explicit profile must bypass detection")
+        return "local"
+
+    def launch(processes):
+        assert [p.command.name for p in processes] == list(commands)
+        assert all(p.config is None for p in processes[:-1])
+        config = processes[-1].config
+        assert config.is_absolute()
+        assert config.name == f"{commands[-1]}.yaml"
+        assert yaml.safe_load(config.read_text()) == {
+            **overrides, "model_cache": str(tmp_path.parent / "models"),
+        }
+        files.append(config)
+
+    files = []
+    monkeypatch.setattr(launcher, "detect_gpu_config", detect)
+    monkeypatch.setattr(launcher, "run_stack", foreground_stack_stub(launch))
+    run_model_inspection(launcher, ["--gpu-profile", "local"] if explicit else [])
+    assert len(files) == 1 and not files[0].parent.exists()
+
+
+@pytest.mark.parametrize(("body", "message"), [
+    ("- speaker_stt", "expected a mapping"),
+    ("[", "could not read model profile"),
+    ("speaker_stt: []", "overrides must be a mapping"),
+    ("speaker_stt: null", "overrides must be a mapping"),
+    ("speaker_stt: {model_cache: false}", "model_cache must be a non-empty path"),
+    ("speaker_stt: {}\nspeaker_stt: {}", "duplicate service"),
+    ("7: {}", "service names must be strings"),
+    ("../outside: {}", "unknown model services"),
+])
+def test_invalid_profile_is_rejected_before_startup(body, message, tmp_path, monkeypatch, capsys):
+    base = _REPO_ROOT / "agent-samples" / "simple-vlm-example" / "model-servers"
+    launcher = load_model_launcher(base)
+    (tmp_path / "local.yaml").write_text(body)
+    monkeypatch.setattr(launcher, "_PROFILES", tmp_path)
+    monkeypatch.setattr(launcher, "setup_logging", lambda *_a, **_kw: pytest.fail("must not start logging"))
+    monkeypatch.setattr(launcher, "require_credentials", lambda *_a: pytest.fail("must not check credentials"))
+    monkeypatch.setattr(launcher, "run_stack", lambda *_a: pytest.fail("must not touch services"))
+    monkeypatch.setattr(sys, "argv", ["models", "--gpu-profile", "local"])
+
+    with pytest.raises(SystemExit, match="2"):
+        launcher.run_with_signal_shutdown(launcher.main())
+    assert message in capsys.readouterr().err
+
+
+def test_profile_override_files_are_removed_on_stack_exception(tmp_path):
+    from xr_ai_launcher import Process
+
+    (tmp_path / "local.yaml").write_text("depth: {port: 8123}")
+    processes = (Process("depth", command="/opt/example/serve-depth"),)
+    with (
+        pytest.raises(RuntimeError, match="service failed"),
+        temporary_service_configs(tmp_path, "local", processes) as launched,
+    ):
+        config = launched[0].config
+        assert config.name == "depth.yaml" and config.is_file()
+        raise RuntimeError("service failed")
+    assert not config.parent.exists()
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
+def test_profile_override_files_are_removed_when_model_startup_is_interrupted(tmp_path, signum):
+    (tmp_path / "local.yaml").write_text("depth: {port: 8123}")
+    script = """
+import asyncio
+import signal
+import sys
+from pathlib import Path
+
+from xr_ai_sample_helpers.service_config_overrides import temporary_service_configs
+from xr_ai_sample_helpers.shutdown import run_with_signal_shutdown
+from xr_ai_launcher import Process
+
+signum = int(sys.argv[2])
+
+async def start_models():
+    services = (Process("depth", command="/opt/example/serve-depth"),)
+    with temporary_service_configs(Path(sys.argv[1]), "local", services) as processes:
+        config = processes[0].config
+        assert config.is_file()
+        print(config.parent, flush=True)
+        try:
+            signal.raise_signal(signum)
+            await asyncio.Future()
+        finally:
+            signal.raise_signal(signum)
+            await asyncio.sleep(0.01)
+            print("finished cleanup", flush=True)
+
+run_with_signal_shutdown(start_models())
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script, str(tmp_path), str(int(signum))],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    config_dir, cleanup = result.stdout.splitlines()
+    assert cleanup == "finished cleanup"
+    assert not Path(config_dir).exists()
+
+
+@pytest.mark.parametrize("name", ["../outside", "/usr/bin/service"])
+def test_profile_rejects_paths_as_service_names(tmp_path, name):
+    from xr_ai_launcher import Process
+
+    (tmp_path / "local.yaml").write_text("{}")
+    with pytest.raises(ValueError, match="safe filenames"):
+        with temporary_service_configs(tmp_path, "local", (Process(name, command="/opt/serve-depth"),)):
+            pytest.fail("unsafe names cannot select a profile override file")
+
+
+def test_profile_cannot_select_a_symbolic_link(tmp_path):
+    path = tmp_path / "profiles"
+    path.mkdir()
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("{}")
+    (path / "linked.yaml").symlink_to(outside)
+    with pytest.raises(ValueError, match="unknown GPU profile"):
+        with temporary_service_configs(path, "linked", ()):
+            pytest.fail("symlink profile must not be opened")

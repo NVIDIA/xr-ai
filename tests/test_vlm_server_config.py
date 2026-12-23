@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
-from _xr_ai_service_config import load_overlay
+import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SERVER_MAIN = _REPO_ROOT / "services" / "vlm-server" / "vlm_server" / "__main__.py"
@@ -21,11 +22,10 @@ def no_real_gpu_probe(monkeypatch):
     monkeypatch.setattr("xr_ai_vllm.gpu_compute_major", lambda: 0)
 
 
-@pytest.fixture
-def vlm_defaults(monkeypatch):
-    monkeypatch.syspath_prepend(str(_SERVER_MAIN.parent.parent))
-    config, _ = load_overlay("vlm_server", None)
-    return config
+def _configure(monkeypatch, tmp_path, **overrides):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(overrides))
+    monkeypatch.setattr(sys, "argv", ["vlm_server", "--config", str(path)])
 
 
 def _load_server_module():
@@ -66,14 +66,11 @@ def _load_server_module():
         (8, {"attention_backend": "triton_attn"}, "TRITON_ATTN", None),
     ],
 )
-def test_attention_defaults_and_explicit_overrides(
-    monkeypatch, vlm_defaults, tmp_path, major, overrides, decoder, encoder,
-):
+def test_attention_defaults_and_explicit_overrides(monkeypatch, tmp_path, major, overrides, decoder, encoder):
     server = _load_server_module()
-    cfg = vlm_defaults | overrides
+    _configure(monkeypatch, tmp_path, **overrides)
     captured = {}
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda _parser: (cfg, _SERVER_MAIN.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr(server, "setup_hf_env", lambda *_a: None)
     monkeypatch.setattr(server, "gpu_compute_major", lambda: major)
@@ -99,20 +96,16 @@ def test_attention_defaults_and_explicit_overrides(
     ],
 )
 def test_attention_probe_and_launch_share_gpu_selection(
-    monkeypatch, vlm_defaults, tmp_path, inherited, configured, selected, major,
+    monkeypatch, tmp_path, inherited, configured, selected, major,
 ):
     from xr_ai_vllm._config import gpu_compute_major
 
     server = _load_server_module()
-    cfg = vlm_defaults
+    _configure(monkeypatch, tmp_path, cuda_visible_devices=configured)
     if inherited is None:
         monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     else:
         monkeypatch.setenv("CUDA_VISIBLE_DEVICES", inherited)
-    if configured is not None:
-        cfg["cuda_visible_devices"] = configured
-    else:
-        cfg.pop("cuda_visible_devices", None)
     captured = {}
     queries = []
 
@@ -121,7 +114,6 @@ def test_attention_probe_and_launch_share_gpu_selection(
         return f"{major}.0\n"
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda _parser: (cfg, _SERVER_MAIN.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr(server, "gpu_compute_major", gpu_compute_major)
     monkeypatch.setattr("xr_ai_vllm._config.subprocess.check_output", query)
@@ -145,30 +137,22 @@ def test_attention_probe_and_launch_share_gpu_selection(
 
 
 @pytest.mark.parametrize("key", ["attention_backend", "mm_encoder_attn_backend"])
-@pytest.mark.parametrize("value", [None, "", " ", True, 1, []])
-def test_invalid_normalized_attention_override_fails_before_launch(monkeypatch, vlm_defaults, tmp_path, key, value):
+@pytest.mark.parametrize("value", ["", " ", True, 1, []])
+def test_invalid_attention_override_fails_before_launch(monkeypatch, tmp_path, capsys, key, value):
     server = _load_server_module()
-    cfg = vlm_defaults | {key: value}
-    monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda _parser: (cfg, _SERVER_MAIN.parent, None))
-    monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
-    monkeypatch.setattr(server, "setup_hf_env", lambda *_a: None)
-    monkeypatch.setattr(server, "serve", lambda **_kw: pytest.fail("invalid config launched vLLM"))
-    with pytest.raises(ValueError, match=key):
+    _configure(monkeypatch, tmp_path, **{key: value})
+    monkeypatch.setattr(server, "setup_logging", lambda _name: pytest.fail("started setup"))
+    with pytest.raises(SystemExit, match="2"):
         server.run()
+    assert key in capsys.readouterr().err
 
 
-def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, vlm_defaults, tmp_path) -> None:
+def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, tmp_path) -> None:
     server = _load_server_module()
-    cfg = vlm_defaults
+    monkeypatch.setattr(sys, "argv", ["vlm_server"])
     captured = {}
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(
-        server,
-        "load_config",
-        lambda _parser: (cfg, _SERVER_MAIN.parent, None),
-    )
     monkeypatch.setattr(
         server,
         "resolve_model_cache",
@@ -197,18 +181,12 @@ def test_default_cosmos3_service_uses_reasoner_only_path(monkeypatch, vlm_defaul
 
 
 @pytest.mark.parametrize("spark_uma", [False, True])
-def test_vlm_forwards_explicit_memory_settings(monkeypatch, vlm_defaults, tmp_path, spark_uma):
+def test_vlm_forwards_explicit_memory_settings(monkeypatch, tmp_path, spark_uma):
     server = _load_server_module()
-    cfg = vlm_defaults
-    cfg.update(kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
+    _configure(monkeypatch, tmp_path, kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
     captured = {}
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(
-        server,
-        "load_config",
-        lambda _parser: (cfg, _SERVER_MAIN.parent, None),
-    )
     monkeypatch.setattr(
         server,
         "resolve_model_cache",
@@ -227,36 +205,11 @@ def test_vlm_forwards_explicit_memory_settings(monkeypatch, vlm_defaults, tmp_pa
     assert captured["spark_uma"] is spark_uma
 
 
-@pytest.mark.parametrize("value", [True, 0, -1, "invalid"])
-def test_vlm_rejects_invalid_explicit_kv_cache(
-    monkeypatch, vlm_defaults, value: object,
-) -> None:
+def test_cosmos3_rejects_missing_reasoner_override(monkeypatch, tmp_path) -> None:
     server = _load_server_module()
-    cfg = vlm_defaults
-    cfg["kv_cache_memory_bytes"] = value
+    _configure(monkeypatch, tmp_path, hf_overrides=None)
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(
-        server,
-        "load_config",
-        lambda _parser: (cfg, _SERVER_MAIN.parent, None),
-    )
-
-    with pytest.raises(SystemExit, match="2"):
-        server.run()
-
-
-def test_cosmos3_rejects_missing_reasoner_override(monkeypatch, vlm_defaults, tmp_path) -> None:
-    server = _load_server_module()
-    cfg = vlm_defaults
-    del cfg["hf_overrides"]
-
-    monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(
-        server,
-        "load_config",
-        lambda _parser: (cfg, _SERVER_MAIN.parent, None),
-    )
     monkeypatch.setattr(
         server,
         "resolve_model_cache",

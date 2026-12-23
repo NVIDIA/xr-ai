@@ -45,6 +45,11 @@ through scaffolding, startup, and hardware-free verification.
 
 ## Samples
 
+For Conversation Example, run `uv run python main.py` in
+`agent-samples/conversation-example/model-servers/`. Once the models are
+ready, run the same command in `agent-samples/conversation-example/` in a
+second terminal. The app and local model stack stop independently.
+
 | Sample | Purpose |
 |---|---|
 | Model servers beside each agent sample | Convenience launchers for each sample’s required local models; refer to the [workflow](https://nvidia.github.io/xr-ai/latest/guides/customizing-model-servers.html) |

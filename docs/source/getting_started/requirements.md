@@ -43,7 +43,7 @@ NVDEC.
 |---|---|---|
 | OS | Linux | Ubuntu 22.04 or 24.04 recommended; WSL2 is not officially supported (refer to [Windows (WSL2)](#windows-wsl2) below) |
 | Python | 3.11 through 3.14 | the non-GPU test suite covers this range; CloudXR runtime, OpenXR service, and Magpie TTS stop at 3.13, and each project's `requires-python` declaration is authoritative |
-| [uv](https://docs.astral.sh/uv/) | latest | dependency manager used by all samples |
+| [uv](https://docs.astral.sh/uv/) | latest | required for source samples, checkout service commands and the bundled Hub runtime |
 | NVIDIA driver | 580+ | CUDA 13.x minor-version compatibility floor, including 13.5; PTX and newer CUDA features can require a newer driver (refer to the qualification note below); also required for DeviceIOHub hardware codecs |
 | Docker | 24+ | required by the checked-in model-server profiles, which use vLLM containers from NGC and Docker Hub |
 | NVIDIA Container Toolkit | latest | required, with the `nvidia` runtime registered in Docker; refer to {ref}`docker-host-setup` |
@@ -56,8 +56,9 @@ establish that the NGC 26.11 release works on driver 580 for every model or
 GPU. Qualify the CUDA 13.5 image on the deployment driver; upgrade the driver
 if its PTX or feature requirements exceed minor-version compatibility.
 
-`uv` handles all Python dependencies per-sample — no global `pip install` or
-virtual-environment setup needed. If you do not have it:
+For local development, `uv` prepares the sample
+and each selected service in separate environments. Install required
+system libraries and runtimes for your hardware. To install `uv`:
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -150,9 +151,10 @@ runtime, refer to {doc}`/guides/troubleshooting`.
 
 On DGX Spark, run `sudo apt install python3-dev` before `uv sync`.
 
-All GPU profiles default to `vllm_backend: docker`, so the vLLM container ships
-nvcc + FlashInfer. If you switch a profile to `vllm_backend: pip`, refer to the
-troubleshooting guide for the host CUDA toolchain prerequisite.
+All bundled GPU profiles inherit the vLLM services' Docker default. The
+container includes nvcc and FlashInfer. If you set `vllm_backend: pip` for a
+service, refer to {doc}`/guides/troubleshooting` for the host CUDA toolchain
+prerequisite.
 
 If `uv sync` or the VLM fails on first run, refer to the troubleshooting guide.
 
@@ -200,9 +202,10 @@ setups:
 
 ## Running on other GPUs
 
-A profile (`agent-samples/<sample>/model-servers/yaml/<profile>.yaml`) is a convenience preset
-that pins the memory policy for each model server so the stack fits a known
-configuration:
+A GPU profile selects placement and memory settings for a hardware configuration.
+Each sample keeps `model-servers/yaml/<profile>.yaml` with one section per installed
+service command. Each model service supplies the defaults for any settings
+omitted from its section. The key settings are
 
 - `cuda_visible_devices` — which physical GPU each server runs on (for example,
   a profile for two GPUs can place some servers on GPU `0` and others on GPU `1`).
@@ -215,8 +218,9 @@ configuration:
   deterministic. This intentionally bounds capacity; it is not a cap on the
   model server's total GPU memory use.
 
-To run on a GPU that is not one of the presets, copy the closest sample profile YAML
-and adjust those knobs to your hardware:
+To run on a GPU that is not one of the presets, copy the closest profile
+YAML file in the sample source, give it a new name and adjust its settings.
+The launcher reads the profile from the sample directory at startup.
 
 1. Set `cuda_visible_devices` in each server entry to your GPU index, or spread
    the servers across the GPUs you have.
@@ -234,10 +238,12 @@ and adjust those knobs to your hardware:
    concurrency, and cold-start the full profile on the target hardware. On
    lower-memory GPUs, running fewer models concurrently may also be necessary.
 
-Then select the reviewed profile explicitly:
+Then select the reviewed profile explicitly. For example, from
+the repository root:
 
 ```bash
-uv run --project agent-samples/simple-vlm-example/model-servers simple_vlm_example_model_servers \
+cd agent-samples/simple-vlm-example/model-servers
+uv run python main.py \
   --gpu-profile <profile-name>
 ```
 

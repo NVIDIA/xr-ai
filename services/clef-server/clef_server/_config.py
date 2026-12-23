@@ -31,7 +31,7 @@ class ServerConfig:
 
 
 def identity(config: ServerConfig) -> dict[str, str]:
-    """Return the exact, non-secret runtime identity used for safe reuse."""
+    """Return the non-secret runtime identity reported by the health endpoint."""
     configuration = {
         "model_name": config.model_name,
         "model_revision": config.model_revision,
@@ -57,46 +57,46 @@ def identity(config: ServerConfig) -> dict[str, str]:
     }
 
 
-def load_config(path: Path | None = None) -> ServerConfig:
-    """Apply user settings to the packaged Clef configuration."""
-    raw, base = load_overlay(__package__, path)
+def load_config(path: Path | None) -> ServerConfig:
+    """Overlay the supplied YAML on the packaged defaults."""
+    raw, base = load_overlay(__file__, path, package_name=__package__)
 
     def resolve_path(value: str) -> Path:
         result = Path(value).expanduser()
         return (base / result).resolve() if not result.is_absolute() else result.resolve()
 
-    model_name = _string(raw, "model_name")
-    revision = _string(raw, "model_revision")
+    model_name = _string(raw, "model_name", DEFAULT_MODEL)
+    revision = _string(raw, "model_revision", DEFAULT_REVISION)
 
     return ServerConfig(
         model_name=model_name,
         model_revision=revision,
-        model_cache=resolve_path(_string(raw, "model_cache")),
-        host=_string(raw, "host"),
-        port=_integer(raw, "port", minimum=1, maximum=65535),
-        device=_string(raw, "device"),
-        dtype=_enum(raw, "dtype", {"bfloat16", "float16", "float32"}),
-        max_length=_integer(raw, "max_length", minimum=256, maximum=32768),
-        max_body_bytes=_integer(raw, "max_body_bytes", minimum=1024, maximum=16_777_216),
+        model_cache=resolve_path(_string(raw, "model_cache", "../../models")),
+        host=_string(raw, "host", "127.0.0.1"),
+        port=_integer(raw, "port", 8120, minimum=1, maximum=65535),
+        device=_string(raw, "device", "cuda:0"),
+        dtype=_enum(raw, "dtype", "bfloat16", {"bfloat16", "float16", "float32"}),
+        max_length=_integer(raw, "max_length", 4096, minimum=256, maximum=32768),
+        max_body_bytes=_integer(raw, "max_body_bytes", 1_048_576, minimum=1024, maximum=16_777_216),
     )
 
 
-def _string(values: dict[str, Any], key: str) -> str:
-    value = values[key]
+def _string(values: dict[str, Any], key: str, default: str) -> str:
+    value = values.get(key, default)
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{key} must be a non-empty string")
     return value.strip()
 
 
-def _enum(values: dict[str, Any], key: str, allowed: set[str]) -> str:
-    value = _string(values, key)
+def _enum(values: dict[str, Any], key: str, default: str, allowed: set[str]) -> str:
+    value = _string(values, key, default)
     if value not in allowed:
         raise ValueError(f"{key} must be one of {', '.join(sorted(allowed))}")
     return value
 
 
-def _integer(values: dict[str, Any], key: str, *, minimum: int, maximum: int) -> int:
-    value = values[key]
+def _integer(values: dict[str, Any], key: str, default: int, *, minimum: int, maximum: int) -> int:
+    value = values.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{key} must be an integer")
     if not minimum <= value <= maximum:
