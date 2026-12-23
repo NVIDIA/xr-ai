@@ -83,21 +83,27 @@ _DEFAULT_FRAMES  = 256
 _CONTAINER_NAME = "xr-ai-vllm-nemotron-omni-llm-server"
 
 
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    return _overlay(defaults | {"max_model_len": _DEFAULT_CTX, "video_num_frames": _DEFAULT_FRAMES}, overrides)
+
+
 def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
+    cfg, directory = load_overlay(__package__, args.config, merge=_merge_config)
     _validate_backend(cfg["vllm_backend"])
-    require_strings(cfg, "host", "model_cache", "vllm_image")
+    require_strings(cfg, "host", "model_cache")
+    if cfg["vllm_backend"] == "docker":
+        require_strings(cfg, "vllm_image")
+        packages = cfg.get("extra_pip", [])
+        if not isinstance(packages, list) or any(
+            not isinstance(item, str) or not item.strip() for item in packages
+        ):
+            raise ValueError("extra_pip must be a list of package specifications")
     if "served_model_name" in cfg:
         require_strings(cfg, "served_model_name")
     require_strings(cfg, "model_blackwell", "model_ada")
     if "model_bf16" in cfg:
         require_strings(cfg, "model_bf16")
-    packages = cfg.get("extra_pip", [])
-    if not isinstance(packages, list) or any(
-        not isinstance(item, str) or not item.strip() for item in packages
-    ):
-        raise ValueError("extra_pip must be a list of package specifications")
     return cfg, directory, args.ready_file
 
 

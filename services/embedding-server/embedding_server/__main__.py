@@ -64,11 +64,17 @@ _DEFAULT_EAGER       = False
 _CONTAINER_NAME = "xr-ai-vllm-embedding-server"
 
 
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    return _overlay(defaults | {"enforce_eager": _DEFAULT_EAGER}, overrides)
+
+
 def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
+    cfg, directory = load_overlay(__package__, args.config, merge=_merge_config)
     _validate_backend(cfg["vllm_backend"])
-    require_strings(cfg, "host", "model_cache", "vllm_image")
+    require_strings(cfg, "host", "model_cache")
+    if cfg["vllm_backend"] == "docker":
+        require_strings(cfg, "vllm_image")
     if "served_model_name" in cfg:
         require_strings(cfg, "served_model_name")
     require_strings(cfg, "model")

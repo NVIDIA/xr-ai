@@ -246,3 +246,57 @@ def test_vlm_optional_null_retains_hardware_default(monkeypatch, tmp_path):
 
     args = captured.vllm["extra_serve_args"]
     assert args[args.index("--attention-backend") + 1] == "TRITON_ATTN"
+
+
+def test_pocket_standalone_config_without_device_falls_back_to_cpu(monkeypatch, tmp_path):
+    module, entry_point = _entry_point(monkeypatch, "pocket-tts", "pocket_tts_server")
+    config = tmp_path / "pocket.yaml"
+    config.write_text("voice: bill_boerst\n")
+    loaded = []
+
+    def load_model(*, language):
+        loaded.append(language)
+        return SimpleNamespace(
+            has_voice_cloning=False,
+            sample_rate=24000,
+            get_state_for_audio_prompt=lambda _: object(),
+        )
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)))
+    monkeypatch.setitem(sys.modules, "pocket_tts", SimpleNamespace(TTSModel=SimpleNamespace(load_model=load_model)))
+    monkeypatch.setattr(module, "_cached_artifacts", lambda *_: None)
+    monkeypatch.setattr(module, "setup_logging", lambda _: None)
+
+    async def run(cfg, directory, ready_file):
+        _, backend = module._build_app(cfg, tmp_path)
+        backend._ensure_loaded()
+
+    monkeypatch.setattr(module, "_run", run)
+    _invoke(monkeypatch, entry_point, "pocket_tts_server", config)
+    assert len(loaded) == 1
+
+
+def test_embedding_pip_ignores_docker_image(monkeypatch, tmp_path):
+    package = "embedding_server"
+    module, entry_point = _entry_point(monkeypatch, "embedding-server", package)
+    captured = _capture_startup(monkeypatch, module, package, 8109)
+    config = tmp_path / "embedding.yaml"
+    config.write_text("vllm_backend: pip\nvllm_image: null\n")
+
+    _invoke(monkeypatch, entry_point, package, config)
+
+    assert captured.vllm
+
+
+def test_clef_resolves_relative_cache_from_config_symlink_target(monkeypatch, tmp_path):
+    module, entry_point = _entry_point(monkeypatch, "clef-server", "clef_server")
+    captured = _capture_startup(monkeypatch, module, "clef_server", 8120)
+    target = tmp_path / "configs" / "clef.yaml"
+    target.parent.mkdir()
+    target.write_text("model_cache: ./weights\n")
+    link = tmp_path / "linked.yaml"
+    link.symlink_to(target)
+
+    _invoke(monkeypatch, entry_point, "clef_server", link)
+
+    assert captured.cache == target.parent / "weights"

@@ -673,6 +673,11 @@ async def _run(
     logger.info("Stopped.")
 
 
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    # Existing standalone configs use CPU when their device is unset and CUDA is unavailable.
+    return defaults | {"device": "auto"} | overrides
+
+
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
@@ -680,7 +685,7 @@ def run() -> None:
     parser = cli_parser(__doc__, managed=True)
     ns = parser.parse_args()
     try:
-        cfg, yaml_dir = load_overlay(__package__, ns.config)
+        cfg, yaml_dir = load_overlay(__package__, ns.config, merge=_merge_config)
         port = parse_port(cfg["port"])
         require_strings(cfg, "voice", "language", "model_cache")
         if "host" in cfg:

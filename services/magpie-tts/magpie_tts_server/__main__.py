@@ -255,7 +255,7 @@ async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> Non
 
 def _merge_config(defaults: dict, overrides: dict) -> dict:
     config = defaults | overrides
-    if config["model"] != defaults["model"] and "model_revision" not in overrides:
+    if "model_revision" not in overrides:
         config.pop("model_revision", None)
     return config
 

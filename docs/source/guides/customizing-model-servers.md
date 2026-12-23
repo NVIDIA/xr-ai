@@ -233,9 +233,11 @@ Pass `--config PATH` to override top-level settings with a service YAML mapping.
 Each service's packaged `default.yaml` lists its accepted keys. Optional settings
 shown as `null` stay unset unless you supply a value. Unknown keys cause the
 command to exit before startup.
+
 A relative cache path in the supplied YAML is resolved from that file's directory.
-The packaged cache path points to the shared `models/` directory in a checkout
-and to `~/.cache/xr-ai/models` in an installed wheel.
+Clef follows a symlink to the configuration file before resolving a relative
+cache path. Without `--config`, the service uses the shared `models/` directory
+in a checkout or `~/.cache/xr-ai/models` in an installed wheel.
 
 The packaged vLLM defaults select Docker. An explicit vLLM config that omits
 `vllm_backend` retains the pip fallback. GPU selection belongs in service YAML

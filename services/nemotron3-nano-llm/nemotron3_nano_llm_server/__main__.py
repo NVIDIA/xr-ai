@@ -88,7 +88,9 @@ def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
     cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
     _validate_backend(cfg["vllm_backend"])
-    require_strings(cfg, "host", "model_cache", "vllm_image")
+    require_strings(cfg, "host", "model_cache")
+    if cfg["vllm_backend"] == "docker":
+        require_strings(cfg, "vllm_image")
     if "served_model_name" in cfg:
         require_strings(cfg, "served_model_name")
     require_strings(cfg, "model_blackwell", "model_ada")
