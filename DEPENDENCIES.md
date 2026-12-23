@@ -304,6 +304,16 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands: none
 
+#### `xr-ai-service-config` — [`utils/xr-ai-service-config/`](utils/xr-ai-service-config/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `pyyaml>=6.0`
+- Optional dependency groups: none
+- Commands: none
+
 #### `xr-ai-vad` — [`utils/xr-ai-vad/`](utils/xr-ai-vad/)
 
 - Python: `>=3.11,<3.15`
@@ -353,7 +363,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `fastapi>=0.115.0`
   - `huggingface-hub>=0.32.0`
   - `pillow>=10.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `safetensors>=0.4.5`
   - `torch>=2.11.0`
   - `torchvision>=0.28.0`
@@ -429,7 +439,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
   - `pillow>=13.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -460,7 +470,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `uvicorn[standard]>=0.29`
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
 - Optional dependency groups: none
 - Commands:
@@ -485,7 +495,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
   - `pillow>=13.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -513,7 +523,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
   - `pillow>=13.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -556,6 +566,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
 - Optional dependency groups: none
 - Commands:
@@ -593,7 +604,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `uvicorn[standard]>=0.34.0`
   - `anyio>=4.8.0`
   - `numpy>=1.24`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
@@ -626,7 +637,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `python-multipart>=0.0.9`
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
 - Optional dependency groups: none
 - Commands:
@@ -668,7 +679,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `protobuf==7.36.1; platform_machine == 's390x'`
   - `mcp>=2.2.0`
   - `pillow>=13.0.0`
-  - `pyyaml>=6.0`
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `huggingface-hub>=0.32.0`
   - `hf-xet>=1.1.2,<2.0.0`
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
@@ -957,6 +968,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
   - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
   - `xr-ai-vllm` → [`xr-ai-vllm`](utils/xr-ai-vllm/) (local, editable)
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
   - `xr-render-demo-eval` → [`xr-render-demo-eval`](agent-samples/xr-render-demo/eval/) (local, editable)
   - `xr-render-demo` → [`xr-render-demo`](agent-samples/xr-render-demo/) (local, editable)
   - `xr-render-scene` → [`xr-render-scene`](agent-samples/xr-render-demo/scene/) (local, editable)

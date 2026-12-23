@@ -32,7 +32,7 @@ dependencies = [
     # CVE-2026-59951: reclaim stateful Streamable HTTP sessions.
     "mcp>=2.2.0",
     "pillow>=13.0.0",
-    "pyyaml>=6.0",
+    "xr-ai-service-config",
     "huggingface-hub>=0.32.0",
     "hf-xet>=1.1.2,<2.0.0",
     "xr-ai-logging",
@@ -43,6 +43,7 @@ dependencies = [
 embedding_server = "embedding_server.__main__:run"
 
 [tool.uv.sources]
+xr-ai-service-config = { path = "../../utils/xr-ai-service-config", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 xr-ai-vllm    = { path = "../../utils/xr-ai-vllm",    editable = true }
 

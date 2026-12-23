@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
+from _xr_ai_service_config import load_overlay
 
 DEFAULT_MODEL = "Cloudflare/clef-flash"
 DEFAULT_REVISION = "17f0b0ad64efb65d273590632833508766b2aae6"
@@ -57,53 +57,48 @@ def identity(config: ServerConfig) -> dict[str, str]:
     }
 
 
-def load_config(path: Path) -> ServerConfig:
-    """Read a YAML config and resolve its filesystem paths against that file."""
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
-        raise ValueError(f"could not read config {path}: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise ValueError("config must contain a YAML mapping")
-
-    base = path.resolve().parent
+def load_config(path: Path | None = None) -> ServerConfig:
+    """Apply user settings to the packaged Clef configuration."""
+    raw, base = load_overlay(__package__, path)
+    if path is not None:
+        base = path.resolve().parent
 
     def resolve_path(value: str) -> Path:
         result = Path(value).expanduser()
         return (base / result).resolve() if not result.is_absolute() else result.resolve()
 
-    model_name = _string(raw, "model_name", DEFAULT_MODEL)
-    revision = _string(raw, "model_revision", DEFAULT_REVISION)
+    model_name = _string(raw, "model_name")
+    revision = _string(raw, "model_revision")
 
     return ServerConfig(
         model_name=model_name,
         model_revision=revision,
-        model_cache=resolve_path(_string(raw, "model_cache", "../../models")),
-        host=_string(raw, "host", "127.0.0.1"),
-        port=_integer(raw, "port", 8120, minimum=1, maximum=65535),
-        device=_string(raw, "device", "cuda:0"),
-        dtype=_enum(raw, "dtype", "bfloat16", {"bfloat16", "float16", "float32"}),
-        max_length=_integer(raw, "max_length", 4096, minimum=256, maximum=32768),
-        max_body_bytes=_integer(raw, "max_body_bytes", 1_048_576, minimum=1024, maximum=16_777_216),
+        model_cache=resolve_path(_string(raw, "model_cache")),
+        host=_string(raw, "host"),
+        port=_integer(raw, "port", minimum=1, maximum=65535),
+        device=_string(raw, "device"),
+        dtype=_enum(raw, "dtype", {"bfloat16", "float16", "float32"}),
+        max_length=_integer(raw, "max_length", minimum=256, maximum=32768),
+        max_body_bytes=_integer(raw, "max_body_bytes", minimum=1024, maximum=16_777_216),
     )
 
 
-def _string(values: dict[str, Any], key: str, default: str) -> str:
-    value = values.get(key, default)
+def _string(values: dict[str, Any], key: str) -> str:
+    value = values[key]
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{key} must be a non-empty string")
     return value.strip()
 
 
-def _enum(values: dict[str, Any], key: str, default: str, allowed: set[str]) -> str:
-    value = _string(values, key, default)
+def _enum(values: dict[str, Any], key: str, allowed: set[str]) -> str:
+    value = _string(values, key)
     if value not in allowed:
         raise ValueError(f"{key} must be one of {', '.join(sorted(allowed))}")
     return value
 
 
-def _integer(values: dict[str, Any], key: str, default: int, *, minimum: int, maximum: int) -> int:
-    value = values.get(key, default)
+def _integer(values: dict[str, Any], key: str, *, minimum: int, maximum: int) -> int:
+    value = values[key]
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{key} must be an integer")
     if not minimum <= value <= maximum:

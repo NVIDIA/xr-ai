@@ -19,7 +19,7 @@ dependencies = [
     "fastapi>=0.115.0",
     "huggingface-hub>=0.32.0",
     "pillow>=10.0.0",
-    "pyyaml>=6.0",
+    "xr-ai-service-config",
     "safetensors>=0.4.5",
     "torch>=2.11.0",
     "torchvision>=0.28.0",
@@ -33,6 +33,7 @@ dependencies = [
 clef_server = "clef_server.__main__:run"
 
 [tool.uv.sources]
+xr-ai-service-config = { path = "../../utils/xr-ai-service-config", editable = true }
 xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 

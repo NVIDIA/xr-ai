@@ -47,6 +47,7 @@ from pathlib import Path
 
 from . import _docker, _pip
 from ._config import (
+    _validate_backend,
     gpu_compute_major,
     gpu_is_dgx_spark,
     load_config,
@@ -124,6 +125,7 @@ def serve(
     Docker lifecycle option, preserving the one-field backend switch used by
     the service YAML files.
     """
+    _validate_backend(backend)
     vllm_argv: list[str] = [
         "vllm", "serve", model,
         "--host", host,
@@ -140,7 +142,7 @@ def serve(
             port=port,
             ready_file=ready_file,
         )
-    elif backend == "docker":
+    else:
         _docker.run(
             image=image,
             container_name=container_name,
@@ -155,10 +157,6 @@ def serve(
             extra_pip=extra_pip,
             ready_file=ready_file,
             spark_uma=spark_uma,
-        )
-    else:
-        raise ValueError(
-            f"unknown vllm_backend: {backend!r} (expected 'pip' or 'docker')"
         )
 
 

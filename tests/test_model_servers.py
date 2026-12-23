@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import pytest
 import yaml
 from _helpers_model_servers import profile_names
+from _xr_ai_service_config import load_overlay
 from xr_ai_model_server_stack import _stack, run_model_stack
 from xr_ai_models import load_models_config
 
@@ -65,7 +66,7 @@ def test_omni_only_forwards_configured_moe_backend(
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda: (
+        lambda _parser: (
             {"moe_backend": moe_backend} if moe_backend is not None else {},
             Path("."),
             None,
@@ -104,7 +105,7 @@ def test_omni_applies_spark_sequence_default(
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda: ({}, Path("."), None),
+        lambda _parser: ({}, Path("."), None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
@@ -135,14 +136,11 @@ def test_nano_standalone_applies_spark_sequence_default(
     expected_seqs: str,
 ) -> None:
     captured: dict[str, object] = {}
-    config_path = (
-        _REPO_ROOT
-        / "services/nemotron3-nano-llm/nemotron3_nano_llm_server.yaml"
-    )
-    config = yaml.safe_load(config_path.read_text())
+    monkeypatch.syspath_prepend(str(_NANO_PATH.parent.parent))
+    config, config_dir = load_overlay("nemotron3_nano_llm_server", None)
     monkeypatch.setattr(_nano, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
-        _nano, "load_config", lambda: (config, config_path.parent, None)
+        _nano, "load_config", lambda _parser: (config, config_dir, None)
     )
     monkeypatch.setattr(_nano, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_nano, "setup_hf_env", lambda *_a, **_k: None)
@@ -164,14 +162,14 @@ def test_nano_standalone_applies_spark_sequence_default(
 @pytest.mark.parametrize("spark_uma", [False, True])
 def test_omni_forwards_explicit_memory_settings(monkeypatch, spark_uma):
     captured = {}
-    config_path = _OMNI_PATH.parent.parent / "nemotron_omni_llm_server.yaml"
-    config = yaml.safe_load(config_path.read_text())
+    monkeypatch.syspath_prepend(str(_OMNI_PATH.parent.parent))
+    config, config_dir = load_overlay("nemotron_omni_llm_server", None)
     config.update(kv_cache_memory_bytes=123456789, gpu_memory_utilization=0.31, spark_uma=spark_uma)
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda: (config, config_path.parent, None),
+        lambda _parser: (config, config_dir, None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
@@ -198,13 +196,13 @@ def test_omni_rejects_invalid_explicit_kv_cache(
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda: ({"kv_cache_memory_bytes": value}, Path("."), None),
+        lambda _parser: ({"kv_cache_memory_bytes": value}, Path("."), None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_omni, "gpu_compute_major", lambda: 12)
 
-    with pytest.raises(SystemExit, match="1"):
+    with pytest.raises(SystemExit, match="2"):
         _omni.run()
 
 
@@ -221,7 +219,7 @@ def test_embedding_default_cache_tracks_service_depth(
         return path
 
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(_embedding, "load_config", lambda: ({}, project, None))
+    monkeypatch.setattr(_embedding, "load_config", lambda _parser: ({}, project, None))
     monkeypatch.setattr(_embedding, "resolve_model_cache", resolve_cache)
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
@@ -242,7 +240,7 @@ def test_embedding_only_forwards_configured_attention_backend(
     if attention_backend is not None:
         config["attention_backend"] = attention_backend
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(_embedding, "load_config", lambda: (config, Path("."), None))
+    monkeypatch.setattr(_embedding, "load_config", lambda _parser: (config, Path("."), None))
     monkeypatch.setattr(_embedding, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
@@ -259,13 +257,13 @@ def test_embedding_only_forwards_configured_attention_backend(
 
 def test_embedding_launches_default_model_with_existing_endpoint(monkeypatch):
     captured = {}
-    config_path = _EMBEDDING_PATH.parent.parent / "embedding_server.yaml"
-    config = yaml.safe_load(config_path.read_text())
+    monkeypatch.syspath_prepend(str(_EMBEDDING_PATH.parent.parent))
+    config, config_dir = load_overlay("embedding_server", None)
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _embedding,
         "load_config",
-        lambda: (config, config_path.parent, None),
+        lambda _parser: (config, config_dir, None),
     )
     monkeypatch.setattr(
         _embedding,

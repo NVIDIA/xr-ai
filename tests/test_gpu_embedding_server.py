@@ -30,7 +30,7 @@ from _helpers_subprocess import pick_free_port
 ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE = ROOT / "agent-samples/tea-making-sample"
 _PROFILES = _SAMPLE / "model-servers/yaml"
-_EMBEDDING_DEFAULTS = ROOT / "services/embedding-server/embedding_server.yaml"
+_EMBEDDING_DEFAULTS = ROOT / "services/embedding-server/embedding_server/default.yaml"
 
 # A retrieved hit must contain both values for the requested tea, not merely share
 # the document filename with a different tea's instructions.

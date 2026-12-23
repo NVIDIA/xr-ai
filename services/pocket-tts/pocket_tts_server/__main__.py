@@ -26,10 +26,10 @@ Config keys
     port:         int   HTTP port (default: 8105)
     host:         str   Bind address (default: "0.0.0.0")
     startup_timeout_s: float  Seconds allowed for a cold start (default: 600)
-    model_cache:  str   Hugging Face cache path, resolved relative to this YAML.
-                        Default: ../../models
+    model_cache:  str   Model weight cache. An explicit relative path is resolved
+                        from the supplied YAML. Inherited defaults use the checkout
+                        models/ directory or ~/.cache/xr-ai/models in a wheel.
 """
-import argparse
 import asyncio
 import http.client
 import io
@@ -47,6 +47,7 @@ from pathlib import Path
 
 import anyio
 import yaml
+from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
 from loguru import logger
 from xr_ai_logging import setup_logging
 
@@ -183,6 +184,14 @@ def _cached_artifacts(language: str, voice: str) -> tuple[dict, Path, bool] | No
     return None
 
 
+def _validate_voice_and_device(voice: str, device: str) -> None:
+    if voice not in _SUPPORTED_VOICES:
+        choices = ", ".join(sorted(_SUPPORTED_VOICES))
+        raise ValueError(f"unsupported Pocket TTS voice {voice!r}; this release supports: {choices}")
+    if device not in ("auto", "cpu", "cuda"):
+        raise ValueError("Pocket TTS device must be 'cpu', 'cuda', or 'auto'")
+
+
 class _PocketTTSBackend:
     """Thread-safe Pocket TTS voice loader and synthesizer."""
 
@@ -202,12 +211,7 @@ class _PocketTTSBackend:
         with self._load_lock:
             if self._model is not None:
                 return
-            if self._voice_name not in _SUPPORTED_VOICES:
-                choices = ", ".join(sorted(_SUPPORTED_VOICES))
-                raise ValueError(
-                    f"unsupported Pocket TTS voice {self._voice_name!r}; "
-                    f"this release supports: {choices}"
-                )
+            _validate_voice_and_device(self._voice_name, self._requested_device)
 
             import torch
             from pocket_tts import TTSModel
@@ -215,8 +219,6 @@ class _PocketTTSBackend:
             device = self._requested_device
             if device == "auto":
                 device = "cuda" if torch.cuda.is_available() else "cpu"
-            if device not in {"cpu", "cuda"}:
-                raise ValueError("Pocket TTS device must be 'cpu', 'cuda', or 'auto'")
             if device == "cuda" and not torch.cuda.is_available():
                 raise RuntimeError("Pocket TTS requested CUDA, but CUDA is unavailable")
 
@@ -671,25 +673,28 @@ async def _run(
     logger.info("Stopped.")
 
 
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    # Existing standalone configs use CPU when their device is unset and CUDA is unavailable.
+    return defaults | {"device": "auto"} | overrides
+
+
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    parser = cli_parser(__doc__, managed=True)
+    ns = parser.parse_args()
+    try:
+        cfg, yaml_dir = load_overlay(__package__, ns.config, merge=_merge_config)
+        port = parse_port(cfg["port"])
+        require_strings(cfg, "voice", "language", "model_cache")
+        if "host" in cfg:
+            require_strings(cfg, "host")
+        _validate_voice_and_device(cfg["voice"], cfg["device"])
+        startup_timeout_s = _parse_startup_timeout(cfg["startup_timeout_s"])
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
     setup_logging("tts-pocket")
-
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    p.add_argument("--_serve",     action="store_true",
-                   help=argparse.SUPPRESS)
-    ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
-        yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
     if ns._serve:
         try:
@@ -698,14 +703,7 @@ def run() -> None:
             raise SystemExit(f"[pocket_tts_server] {exc}") from None
         return
 
-    port = int(cfg.get("port", _DEFAULT_PORT))
     probe_host = _probe_host(str(cfg.get("host", "0.0.0.0")))
-    try:
-        startup_timeout_s = _parse_startup_timeout(
-            cfg.get("startup_timeout_s", _DEFAULT_STARTUP_TIMEOUT_S)
-        )
-    except ValueError as exc:
-        raise SystemExit(f"[pocket_tts_server] {exc}") from exc
     health_url = _health_url(probe_host, port)
 
     if _health_url_ok(health_url):

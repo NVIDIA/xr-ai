@@ -12,8 +12,7 @@ on Blackwell and FP8 on earlier supported GPU architectures and serves port
 Run this command from the repository root:
 
 ```bash
-uv run --project services/nemotron3-nano-llm nemotron3_nano_llm_server \
-  --config services/nemotron3-nano-llm/nemotron3_nano_llm_server.yaml
+uv run --project services/nemotron3-nano-llm nemotron3_nano_llm_server
 ```
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
@@ -27,5 +26,5 @@ uv run --project services/nemotron3-nano-llm nemotron3_nano_llm_server \
 
 Refer to [AI inference servers](https://nvidia.github.io/xr-ai/latest/components/ai-services.html#per-server-notes)
 for model selection, tool calling, reasoning, hardware, persistence, and runtime
-guidance. The adjacent YAML and its comments define the standalone
+guidance. The packaged `nemotron3_nano_llm_server/default.yaml` defines the standalone
 configuration.

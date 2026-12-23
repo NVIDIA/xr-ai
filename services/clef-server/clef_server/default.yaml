@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Hugging Face model repository. The pinned snapshot is cached at first launch.
+model_name: Cloudflare/clef-flash
+# Hugging Face revision to load from that repository.
+model_revision: 17f0b0ad64efb65d273590632833508766b2aae6
+# Model snapshot cache. Resolve an explicit relative path from its YAML file.
+# Hugging Face kernels download to model_cache/kernels unless KERNELS_CACHE is set.
+model_cache: ../../../models
+
+# HTTP bind address. 127.0.0.1 limits access to this machine.
+host: 127.0.0.1
+# HTTP port (1–65535). Clef uses 8120, outside the other model services' 810x ports.
+# Port inventory: docs/source/components/ai-services.md.
+port: 8120
+# PyTorch device for inference, for example cuda:0.
+device: cuda:0
+# Model dtype. Accepted values are bfloat16, float16, and float32.
+dtype: bfloat16
+# Maximum model input length in tokens (256–32768).
+max_length: 4096
+# Maximum HTTP request body size in bytes (1024–16777216).
+max_body_bytes: 1048576

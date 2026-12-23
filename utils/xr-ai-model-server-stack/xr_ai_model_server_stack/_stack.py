@@ -50,8 +50,8 @@ def _configs(base: Path, services: tuple[str, ...], profile: str | None) -> dict
     for service in services:
         if service not in _SERVICES:
             raise ValueError(f"unknown model service {service!r}")
-        project, _, basename = _SERVICES[service]
-        common_path = _SERVICES_DIR / project / f"{basename}.yaml"
+        project, package, _ = _SERVICES[service]
+        common_path = _SERVICES_DIR / project / package / "default.yaml"
         config = _read_yaml(common_path)
         override = overrides.get(service, {})
         if not isinstance(override, dict):
@@ -108,8 +108,8 @@ def run_model_stack(
     ``services`` selects from ``speaker-stt``, ``stt``, ``tts``, ``omni``, ``vlm``,
     ``clef``, and ``embedding``. The selected ``base/yaml/<gpu_profile>.yaml`` must contain
     exactly those server mappings. Each mapping overrides the corresponding
-    service's own YAML in ``services/``. Launch order is speaker ASR, batch STT, TTS,
-    Omni, VLM, Clef, then embedding, omitting unselected services.
+    service's packaged ``default.yaml``. Launch order is speaker ASR, batch STT,
+    TTS, Omni, VLM, Clef, then embedding, omitting unselected services.
 
     ``gpu_profile`` selects a checked-in profile by filename stem; ``None``
     detects the hardware automatically for startup. ``stop=False`` requires ``HF_TOKEN``,

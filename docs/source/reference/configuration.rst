@@ -18,11 +18,14 @@ Configuration catalog
 This reference is generated directly from configuration files under each
 top-level sample's ``yaml/`` and ``model-servers/yaml/`` directories in
 ``agent-samples/``, and from configuration files beside a direct capability
-subproject. Adding a file in these locations enrolls it automatically. The
-catalog also includes service YAML files under ``services/<service>/`` that
-declare ``model_cache``; these supply the shared model-server defaults. Values are sample- and hardware-specific examples, not
-universal defaults. Keep field guidance beside the value as a source comment;
-the generated page preserves those comments verbatim.
+subproject. Adding a file in these locations enrolls it automatically.
+
+Under **Model-server defaults**, each service's packaged
+``services/<service>/<package>/default.yaml`` lists the keys accepted by
+``--config`` and the values the service starts with. A ``null`` value marks an
+optional key that the service leaves unset by default. Keep field guidance
+beside the value as a YAML comment. The generated catalog shows the complete
+file, including its comments, on every documentation build.
 
 Refer to the generated
 :doc:`Python API reference <python/xr_ai_models/index>` for public typed model

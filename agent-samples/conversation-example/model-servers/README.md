@@ -15,9 +15,9 @@ for startup, shutdown, switching samples, and configuration composition.
 
 `yaml/<gpu-profile>.yaml` contains sample-specific placement and workload budgets.
 For example, edit `cuda_visible_devices` for a server in `yaml/dual_48G_ada.yaml`
-to change its GPU placement. Service defaults live in each server's project under
-`services/`. Use `--gpu-profile NAME` for an explicit profile on both start and
-stop.
+to change its GPU placement. Each server ships a `default.yaml` inside its Python
+package under `services/`. Use `--gpu-profile NAME` for an explicit profile on both
+start and stop.
 
 Refer to the
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html)

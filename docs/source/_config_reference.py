@@ -62,12 +62,16 @@ def load_config_catalog(repository_root: Path) -> tuple[SampleConfig, ...]:
                     content=content,
                 )
             )
-    for path in sorted((repository_root / "services").glob("*/*.yaml")):
+    services = repository_root / "services"
+    services_root = services.resolve()
+    for path in sorted(services.glob("*/*/default.yaml")):
+        if not path.resolve().is_relative_to(services_root):
+            raise ValueError(f"{path}: service configuration escapes the services directory")
+        if path.is_symlink():
+            raise ValueError(f"{path}: service configurations must not be symbolic links")
         content = path.read_text(encoding="utf-8")
         if "model_cache:" not in content:
             continue
-        if path.is_symlink():
-            raise ValueError(f"{path}: service configurations must not be symbolic links")
         configs.append(SampleConfig(
             sample="Model-server defaults",
             path=path.relative_to(repository_root),
@@ -84,7 +88,11 @@ def _directive_type():
         has_content = False
 
         def run(self):
-            repository_root = Path(self.state.document.settings.env.srcdir).parents[1]
+            env = self.state.document.settings.env
+            # The catalog uses globs outside the Sphinx source tree. Re-read the
+            # page so incremental builds also pick up newly added config files.
+            env.note_reread()
+            repository_root = Path(env.srcdir).parents[1]
             by_sample: dict[str, list[SampleConfig]] = {}
             for config in load_config_catalog(repository_root):
                 by_sample.setdefault(config.sample, []).append(config)
