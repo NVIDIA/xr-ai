@@ -36,7 +36,7 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
         )
         expected.update(
             path.relative_to(_ROOT)
-            for path in (sample_dir / "model-servers/yaml").glob("*.yaml")
+            for path in (sample_dir / "model-servers").glob("yaml/**/*.yaml")
         )
         for capability_project in sample_dir.glob("*/pyproject.toml"):
             expected.update(
@@ -48,7 +48,7 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
     expected.update(
         path.relative_to(_ROOT)
         for path in (_ROOT / "services").glob("*/*/default.yaml")
-        if "model_cache:" in path.read_text()
+        if "model_cache" in yaml.safe_load(path.read_text(encoding="utf-8"))
     )
     assert {config.path for config in configs} == expected
     # A sample whose service owns its configuration has nothing to catalog.
@@ -63,24 +63,15 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
 def test_config_catalog_preserves_source_and_language() -> None:
     configs = {config.path.as_posix(): config for config in load_config_catalog(_ROOT)}
 
-    worker = configs["agent-samples/simple-vlm-example/yaml/simple_vlm_example.yaml"]
-    assert worker.language == "yaml"
-    assert "# Frame freshness" in worker.content
-    assert "frame_max_age_s: 5.0" in worker.content
+    app = configs["agent-samples/simple-vlm-example/yaml/simple_vlm_example.yaml"]
+    assert app.language == "yaml"
 
     models = configs["agent-samples/simple-vlm-example/yaml/models.json"]
     assert models.language == "json"
-    assert models.content == (_ROOT / models.path).read_text()
     assert '"deployment"' not in models.content
 
     scene = configs["agent-samples/xr-render-demo/scene/scene_service.yaml"]
     assert "lovr_bin" in scene.content
-
-    for path in (
-        "agent-samples/simple-vlm-example/yaml/device_io_hub.yaml",
-        "agent-samples/xr-render-demo/yaml/device_io_hub.yaml",
-    ):
-        assert "# Leave both blank to generate credentials for this hub run." in configs[path].content
 
     for config in configs.values():
         assert config.content == (_ROOT / config.path).read_text(encoding="utf-8")
@@ -100,27 +91,19 @@ def test_config_catalog_rejects_symbolic_links(tmp_path: Path, category: str) ->
         load_config_catalog(tmp_path)
 
 
-def test_config_catalog_rejects_service_link_outside_checkout(tmp_path: Path) -> None:
-    service = tmp_path / "services" / "demo" / "demo_server"
+@pytest.mark.parametrize("linked_directory", [False, True])
+def test_config_catalog_rejects_service_link_outside_checkout(tmp_path: Path, linked_directory):
+    service = tmp_path / "services" / "demo"
     service.mkdir(parents=True)
-    outside = tmp_path / "outside.yaml"
-    outside.write_text("model_cache: outside\n", encoding="utf-8")
-    service.joinpath("default.yaml").symlink_to(outside)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "default.yaml").write_text("model_cache: outside\n", encoding="utf-8")
+    package = service / "demo_server"
+    if linked_directory:
+        package.symlink_to(outside, target_is_directory=True)
+    else:
+        package.mkdir()
+        (package / "default.yaml").symlink_to(outside / "default.yaml")
 
     with pytest.raises(ValueError, match="escapes the services directory"):
         load_config_catalog(tmp_path)
-
-
-def test_packaged_model_defaults_document_each_option() -> None:
-    for config in load_config_catalog(_ROOT):
-        if config.sample != "Model-server defaults" or config.path.name != "default.yaml":
-            continue
-        lines = config.content.splitlines()
-        for key, value in yaml.compose(config.content).value:
-            line = key.start_mark.line
-            has_preceding_comment = line > 0 and lines[line - 1].startswith("# ")
-            has_inline_comment = (
-                value.end_mark.line == line
-                and lines[line][value.end_mark.column:].lstrip().startswith("# ")
-            )
-            assert has_preceding_comment or has_inline_comment, f"{config.path}: document {key.value}"

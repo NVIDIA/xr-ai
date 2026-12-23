@@ -32,13 +32,15 @@ from .supervisor import SceneSupervisor
 from .xr_session import XRSessionController
 
 
-async def run_app(
+async def run_xr_demo(
     config: AppConfig,
     *,
     ready_file: Path | None = None,
+    _log_file: Path | None = None,
 ) -> None:
     """Run the render sample until the runtime exits."""
-    setup_logging("worker")
+    if _log_file is None:
+        setup_logging("app")
     models = load_models_config(config.models_config)
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
     llm = make_llm(models, "llm")
@@ -132,13 +134,13 @@ async def run_app(
             on_failure=_render_failed,
         ).attach()
 
-        logger.info("xr-render-demo application starting")
+        logger.info("xr-render-demo app starting")
         async with runtime:
             try:
                 await voice.run(runtime)
             finally:
                 await render.stop()
-        logger.info("xr-render-demo application stopped")
+        logger.info("xr-render-demo app stopped")
     finally:
         await close_clients(scene, tracking, video)
 

@@ -38,19 +38,24 @@ Before starting the sample, follow the ONNX Runtime telemetry guidance in
 apply its environment opt-out before launching the process.
 
 Before launch, follow `docs/source/guides/customizing-model-servers.md` for
-existing services, reuse requirements, replacement behavior, and shutdown
-scope. Reuse a compatible running demo; obtain permission before replacing
-existing services.
+startup and shutdown. Connect to verified compatible existing endpoints
+through the sample's configuration. If starting a local model stack encounters
+an occupied port or container name, identify the existing service and obtain
+permission before stopping it.
 
-Execute the Simple VLM procedure in
-`docs/source/getting_started/quickstart.md`. For hosted inference, use the
-endpoint configuration validated during setup and skip local model startup.
+Follow the Simple VLM procedure in `docs/source/getting_started/quickstart.md`
+to prepare the host. Run `uv run python main.py` in
+`agent-samples/simple-vlm-example/model-servers/`. When the models are ready,
+run the same command in `agent-samples/simple-vlm-example/` in a second terminal.
+For hosted inference,
+use the endpoint configuration validated during setup and skip the local
+model launcher.
 
-Keep the sample alive in a managed terminal task. Record its directory,
-commands, GPU profile, stop handle, logs, and preexisting services, using reuse
-messages and startup logs as evidence. Wait for readiness per the quickstart.
-For failures, follow `docs/source/guides/troubleshooting.md` and the model-server
-guide, recording retained services. Report actionable blockers.
+Keep the sample and any local foreground model launcher alive in separate
+managed terminal tasks. Record each task's directory, command, stop handle,
+and logs, plus the model launcher's GPU profile when applicable. Wait for
+readiness per the quickstart. For failures, follow
+`docs/source/guides/troubleshooting.md` and the model-server guide.
 
 ## Connect and verify
 
@@ -71,7 +76,6 @@ user. In the stop instructions, identify the recorded launcher task or PID and
 explain how to send it Ctrl+C (SIGINT) or SIGTERM so it cleans up its children
 when the user is finished.
 
-Give model shutdown instructions from the model-server guide using the launch
-checkout and GPU profile, explaining their whole-stack scope. If services
-predate this run or ownership is uncertain, leave models running unless the
-user authorizes that shutdown.
+For a model stack started by this run, identify its separate launcher task or
+PID. Send Ctrl+C or SIGTERM to that launcher after stopping the sample. Existing
+external model deployments remain under their operator's control.

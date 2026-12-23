@@ -56,10 +56,10 @@ connectivity, deployment ownership, credentials, and model-specific wire
 details remain inside that package. Refer to {doc}`ai-services` for deployment and
 operational guidance.
 
-When given the worker's ready file, `VoiceAgent` signals process readiness
-after its private media transport initializes; DeviceIOHub separately owns
-client readiness. `VoiceAgent` also owns hub transport, voice gating, its
-private media pipeline, signal handling, and cleanup. Its transcript
+When a sample enables its optional readiness endpoint, it passes a ready
+file to `VoiceAgent`, which creates it after its media transport starts.
+DeviceIOHub manages client readiness. `VoiceAgent` also owns hub transport,
+voice gating, its private media pipeline, and voice cleanup. Its transcript
 publication follows the active mode and ASR backend's policy, so only selected
 final pre-gate transcripts are published separately from gate-accepted user
 queries. It can also publish typed participant lifecycle events and consumes

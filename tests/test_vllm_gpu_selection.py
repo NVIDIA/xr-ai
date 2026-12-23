@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
-from _xr_ai_service_config import load_overlay
+from xr_ai_vllm import _docker
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,8 +35,8 @@ def test_nemotron_model_and_docker_use_selected_gpu(
     assert spec is not None and spec.loader is not None
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)
-    monkeypatch.syspath_prepend(str(path.parent.parent))
-    defaults, _ = load_overlay(module_name, None)
+    monkeypatch.setattr(sys, "argv", [module_name])
+    defaults, _, _ = server._load_config()
     cfg = defaults | {
         "spark_uma": False,
         "model_blackwell": "test/nvfp4", "model_ada": "test/fp8",
@@ -60,12 +61,23 @@ def test_nemotron_model_and_docker_use_selected_gpu(
         return {"0": "8.9\n", "1": "12.0\n", "GPU-blackwell": "12.0\n"}[selected]
 
     monkeypatch.setattr(server, "setup_logging", lambda _name: None)
-    monkeypatch.setattr(server, "load_config", lambda _parser: (cfg, path.parent, None))
+    monkeypatch.setattr(server, "_load_config", lambda: (cfg, path.parent, None))
     monkeypatch.setattr(server, "resolve_model_cache", lambda *_a, **_kw: tmp_path)
     monkeypatch.setattr("xr_ai_vllm._config.subprocess.check_output", query)
-    monkeypatch.setattr("xr_ai_vllm._docker.run_container", lambda **kwargs: captured.update(kwargs))
+    class StartupCaptured(Exception):
+        pass
 
-    server.run()
+    build = _docker.build_create_argv
 
-    assert captured["diagnostic_argv"][2] == model
+    def capture_argv(**kwargs):
+        captured.update(kwargs)
+        captured["argv"] = build(**kwargs)
+        raise StartupCaptured
+
+    monkeypatch.setattr(_docker, "build_create_argv", capture_argv)
+
+    with pytest.raises(StartupCaptured):
+        server.run()
+
+    assert captured["vllm_argv"][2] == model
     assert f"NVIDIA_VISIBLE_DEVICES={device}" in captured["argv"]

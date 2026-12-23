@@ -9,21 +9,23 @@ do not pull in the dependency chain of the processes they manage.
 
 Typical usage::
 
-    from xr_ai_launcher import Parallel, Process, run_stack
-
-    _BASE = Path(__file__).resolve().parent
+    import xr_ai_services
+    from xr_ai_launcher import Parallel, Process, run_stack, run_with_signal_shutdown
 
     PROCESSES = [
-        Process("hub",    "../../services/device-io-hub", "device_io_hub"),
+        Process("hub", xr_ai_services.device_io_hub()),
         Parallel([
-            Process("stt", "../../services/stt-server", "stt_server"),
-            Process("tts", "../../services/pocket-tts",  "pocket_tts_server"),
+            Process("stt", xr_ai_services.stt_server()),
+            Process("tts", xr_ai_services.pocket_tts_server()),
         ]),
-        Process("worker", "worker", "my_agent_worker"),
     ]
 
-    def run() -> None:
-        run_stack(PROCESSES, _BASE)
+    async def run() -> None:
+        async with run_stack(PROCESSES):
+            await run_my_app()
+
+    if __name__ == "__main__":
+        run_with_signal_shutdown(run())
 """
 
 from xr_ai_gpu import GPUInventoryError
@@ -46,6 +48,7 @@ from ._gpu import detect_gpu_config
 from ._models import ModelDeployment, load_deployment_profile, load_model_deployment
 from ._ownership import has_ownership_marker, pid_on_port_checked
 from ._processes import ManagedProcess
+from ._shutdown import run_with_signal_shutdown
 from ._stack import Parallel, Process, run_stack
 
 __all__ = [
@@ -57,5 +60,5 @@ __all__ = [
     "ModelDeployment", "load_deployment_profile", "load_model_deployment",
     "has_ownership_marker", "pid_on_port_checked",
     "ManagedProcess",
-    "Parallel", "Process", "run_stack",
+    "Parallel", "Process", "run_stack", "run_with_signal_shutdown",
 ]

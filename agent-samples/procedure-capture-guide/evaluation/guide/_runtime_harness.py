@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import sys
-import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -159,11 +158,9 @@ async def run_evaluation(
             stream.write(json.dumps(event) + "\n")
         print(json.dumps(event), flush=True)
 
-    with tempfile.TemporaryDirectory(prefix="guide-eval-config-") as temporary:
-        request = Path(temporary) / "request.json"
-        request.write_text(json.dumps({"worker_config": str(_SAMPLE / "yaml/procedure_capture_guide.yaml"),
-                                       "mode": "guide", "guide_path": str(guide.path.resolve())}))
-        settings = load_config(request)
+    settings = load_config(
+        _SAMPLE / "yaml/procedure_capture_guide.yaml", mode="guide", guide_path=str(guide.path.resolve())
+    )
     models = xr_ai_models.load_models_config(settings.models_config)
     llm, vlm = xr_ai_models.make_llm(models, "llm"), xr_ai_models.make_vlm(models, "vlm")
     chat = llm.chat

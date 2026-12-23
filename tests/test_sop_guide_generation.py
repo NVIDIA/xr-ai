@@ -4,7 +4,6 @@
 """Offline contract tests for direct, model-authored guide YAML, not generation."""
 
 import copy
-import os
 import re
 import shutil
 import subprocess
@@ -43,12 +42,27 @@ def test_installed_skill_workflow_resolves_children_and_shared_references(tmp_pa
         assert f"]({child}/SKILL.md)" in entrypoint
 
 
-def test_packet_entry_point_imports_without_example_or_test_helpers(tmp_path):
-    scripts = tmp_path / "sample/evaluation/guide"
-    shutil.copytree(_SAMPLE / "evaluation/guide", scripts)
+@pytest.mark.parametrize("module", [
+    "evaluation.capture.evaluate_captions",
+    "evaluation.guide.evaluate_recorded_packet",
+])
+def test_evaluator_migration_commands(module):
+    migrations = _SAMPLE.parents[1] / "docs/source/reference/migrations.md"
+    assert f"uv run python -m {module} --help" in migrations.read_text()
     result = subprocess.run(
-        [sys.executable, str(scripts / "evaluate_recorded_packet.py"), "--help"],
-        cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(_SAMPLE)},
+        [sys.executable, "-E", "-m", module, "--help"], cwd=_SAMPLE, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--output" in result.stdout
+
+
+def test_packet_entry_point_imports_without_example_or_test_helpers(tmp_path):
+    sample = tmp_path / "sample"
+    shutil.copytree(_SAMPLE / "evaluation/guide", sample / "evaluation/guide")
+    shutil.copytree(_SAMPLE / "procedure_capture_guide", sample / "procedure_capture_guide")
+    result = subprocess.run(
+        [sys.executable, "-E", "-m", "evaluation.guide.evaluate_recorded_packet", "--help"],
+        cwd=sample,
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -375,14 +389,13 @@ def test_module_cli_exit_code_and_read_only_behavior(tmp_path, visual):
     path = tmp_path / "guide.yaml"
     path.write_text(yaml.safe_dump(visual))
     before = path.read_bytes()
-    env = {**os.environ, "PYTHONPATH": str(_SAMPLE)}
-    command = [sys.executable, "-m", "procedure_capture_guide._validate_guide", str(path)]
-    success = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    command = [sys.executable, "-E", "-m", "procedure_capture_guide._validate_guide", str(path)]
+    success = subprocess.run(command, cwd=_SAMPLE, capture_output=True, text=True, timeout=30)
     assert success.returncode == 0, success.stderr
     assert "draft, 2 steps" in success.stdout
     assert path.read_bytes() == before
     path.write_text("not: a guide")
-    failure = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    failure = subprocess.run(command, cwd=_SAMPLE, capture_output=True, text=True, timeout=30)
     assert failure.returncode == 1
     assert "invalid:" in failure.stderr
     assert "Traceback" not in failure.stderr

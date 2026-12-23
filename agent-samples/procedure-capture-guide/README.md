@@ -42,56 +42,53 @@ for commands, coverage, and result interpretation.
 
 ## Run
 
-Run all commands from `agent-samples/procedure-capture-guide/`. Start the sample's model
-servers and wait for them to report ready:
+Configure model credentials, then start the local models in
+`agent-samples/procedure-capture-guide/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers procedure_capture_guide_model_servers
+uv run python main.py
 ```
 
-Then start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/procedure-capture-guide/`.
 
 ```bash
-uv sync
-uv run main.py
+uv run python main.py --mode capture
 ```
 
-Capture is the default mode; `--mode capture` selects it explicitly.
-Alternatively, use the installed entry point:
-
-```bash
-uv run procedure_capture_guide --mode capture
-```
+Capture is the default mode.
 
 Open the authenticated web-client URL printed by the hub and connect. Enable
 the microphone and use live video or on-demand image capture. Say **start
 capture**, narrate the demonstration, then say **stop capture**. Repeat
-these commands to record another task without reconnecting. The worker announces
+these commands to record another task without reconnecting. The app announces
 "Capture started." and "Capture stopped." Media-quality notifications can be
 spoken during recording; finalization is silent.
 Before recording, optionally say **check setup** for a spoken frame-rate
 and resolution report. See the
 [media-check reference](https://nvidia.github.io/xr-ai/latest/reference/procedure-capture-guide.html#optional-setup-check-and-recording-alerts).
-On connection, the worker explains the commands once.
+On connection, the app explains the commands once.
 Other speech while idle does not trigger a reply.
 
-Recorded procedures are saved under
-`artifacts/sessions/<session-id>/` (frames, captions,
-transcript, and summary). To choose another location, launch with
-`uv run main.py --mode capture --output-root PATH`.
+The capture YAML’s `artifacts_dir` sets the output root. By default, the app
+saves frames, captions, transcript and summary in `artifacts/sessions/<session-id>/`.
+To override the location for a run, launch with
+`uv run python main.py --mode capture --output-root PATH`.
 
-To test guide mode with the included chamomile tea example:
+From the sample directory, test guide mode with the included chamomile tea example.
 
 ```bash
-uv run main.py --mode guide example-guides/tea-making/guide.yaml
+uv run python main.py --mode guide example-guides/tea-making/guide.yaml
 ```
 
 Use tea labeled chamomile, boiling water, a five-minute steep, and a kettle
 or thermometer that shows the current water temperature. For another locally
 reviewed guide, pass its YAML file path, such as `assemble-toy-guide/guide.yaml`,
 or a directory containing exactly one top-level YAML file.
-Relative paths resolve from this sample directory; absolute paths are also
-supported. Quote paths containing spaces. Generated guides and their review
+Relative guide paths resolve from the sample directory. Relative `--output-root`
+paths resolve from the launch directory. Use an absolute path to select a file elsewhere. Quote paths
+containing spaces.
+Generated guides and their review
 artifacts stay in local `<name>-guide/` directories; checked-in examples live
 under `example-guides/`.
 The guide must have `task.status: approved`. Guide mode uses the same model servers;
@@ -104,26 +101,23 @@ To also record the whole participant session in either mode, independently of
 spoken capture or guide commands, use:
 
 ```bash
-uv run main.py --mode capture --session-recording
-uv run main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
+uv run python main.py --mode capture --session-recording
+uv run python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
 ```
 
 In capture mode, this flag can also be combined with `--output-root PATH`. Refer to the
 [session recording guide](https://nvidia.github.io/xr-ai/latest/reference/procedure-capture-guide.html#session-recording)
 for output locations and encoding requirements.
 
-Stop the sample with Ctrl+C. The shared models remain running; stop them with:
-
-```bash
-uv run --project model-servers procedure_capture_guide_model_servers --stop
-```
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 ## Configure
 
 | File | Common settings |
 |---|---|
 | `yaml/procedure_capture_guide.yaml` | Shared frame and speech detection settings; capture configuration path |
-| `yaml/capture-agent-config.yaml` | Task output directory, sampling rate, caption interval, and media-alert repeat interval |
+| `yaml/capture-agent-config.yaml` | Sampling rate, caption interval, and media-alert repeat interval |
 | `yaml/guide-agent-config.yaml` | Visual verification timeout |
 | `yaml/media_capture.yaml` | Opt-in session recording output and rendering profile |
 | `yaml/models.json` | Client adapters and endpoints for batch STT, LLM, VLM, and acknowledgement TTS |

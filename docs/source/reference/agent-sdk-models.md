@@ -145,7 +145,7 @@ refer to {ref}`consumer-model-readiness`.
 The Cosmos adapter capability describes the supported request shape, but the
 server controls whether video input is enabled. Every checked-in `vlm-server`
 profile sets `max_videos_per_prompt: 0` to avoid reserving unused activation
-memory. Set it to at least `1` and restart the persistent VLM server before
+memory. Set it to at least `1` and restart the VLM server before
 sending a video request.
 
 (agent-sdk-models-thinking)=
