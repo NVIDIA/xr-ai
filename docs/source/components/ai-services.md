@@ -44,6 +44,29 @@ weights in this repository. Every `models/` tree is excluded from version
 control. The model-servers profiles share `models/` at the repository root;
 the exact layout per launch style is below.
 
+## Launch a service from a checkout
+
+On Linux, run `services/<project>/bin/<command>` with `python3` and `uv` on
+your `PATH`. Use the service directory and command from the table above for
+inference and typed capability services. DeviceIOHub also provides
+`services/device-io-hub/bin/device_io_hub` and
+`services/device-io-hub/bin/device_io_capture`. The XR runtime commands are
+`services/cloudxr-runtime/bin/cloudxr_runtime` and
+`services/openxr-service/bin/openxr_service`.
+
+The command works from any working directory. The following Clef invocation
+uses a configuration path relative to the caller's working directory.
+
+```bash
+/path/to/xr-ai/services/clef-server/bin/clef_server --config ./clef.yaml
+```
+
+Each invocation uses the checkout's uv policy to sync the service's own
+`.venv`, then replaces the bootstrap process with the installed console
+command. Arguments, the caller's working directory, and the console
+command's exit status are preserved. During dependency setup, SIGINT or
+SIGTERM stops the provisioning process group before the bootstrap exits.
+
 (ocr-serving)=
 
 ## OCR serving
