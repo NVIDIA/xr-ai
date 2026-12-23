@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+services=${0%/*}/../..
+project=$services/openxr-service
+exec python3 -I -B "$services/launch_service.py" "$project" openxr_service "$@"
