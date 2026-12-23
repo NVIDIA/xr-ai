@@ -23,10 +23,10 @@ Config keys
     port:           int   HTTP port (default: 8104)
     host:           str   Bind address (default: "0.0.0.0")
     sample_rate:    int   Output sample rate Hz (default: 22050)
-    model_cache:    str   NeMo + HF weight cache.  Resolved relative to this YAML.
-                          Default: ../../models
+    model_cache:    str   Model weight cache. An explicit relative path is resolved
+                          from the supplied YAML. Inherited defaults use the checkout
+                          models/ directory or ~/.cache/xr-ai/models in a wheel.
 """
-import argparse
 import asyncio
 import io
 import os
@@ -34,7 +34,7 @@ import sys
 import threading
 from pathlib import Path, PurePosixPath
 
-import yaml
+from _xr_ai_service_config import cli_parser, load_overlay, parse_port, require_strings
 from loguru import logger
 from xr_ai_logging import setup_logging
 
@@ -253,23 +253,30 @@ async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> Non
     logger.info("Stopped.")
 
 
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    config = defaults | overrides
+    if config["model"] != defaults["model"] and "model_revision" not in overrides:
+        config.pop("model_revision", None)
+    return config
+
+
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
+    parser = cli_parser(__doc__)
+    ns = parser.parse_args()
+    try:
+        cfg, yaml_dir = load_overlay(__package__, ns.config, merge=_merge_config)
+        cfg["port"] = parse_port(cfg["port"])
+        require_strings(cfg, "model", "host", "model_cache")
+        if cfg["device"] not in ("auto", "cpu", "cuda"):
+            raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
+        if int(cfg["sample_rate"]) <= 0:
+            raise ValueError("sample_rate must be positive")
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
     setup_logging("tts-magpie")
-
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    yaml_dir  = Path.cwd()
-    if ns.config and ns.config.exists():
-        yaml_dir = ns.config.parent.resolve()
-        with open(ns.config) as f:
-            cfg = yaml.safe_load(f) or {}
 
     asyncio.run(_run(cfg, yaml_dir, ready_file=ns.ready_file))
 

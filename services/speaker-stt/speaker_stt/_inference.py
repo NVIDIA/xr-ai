@@ -58,6 +58,12 @@ class _CompletedStream:
     text: str
 
 
+def _validate_precision(value: str) -> str:
+    if value not in ("bf16", "float32"):
+        raise ValueError("precision must be bf16 or float32")
+    return value
+
+
 class _Models:
     def __init__(self, cfg: dict) -> None:
         import torch
@@ -70,9 +76,7 @@ class _Models:
         from omegaconf import OmegaConf
 
         self.device = torch.device(cfg.get("device", "cuda"))
-        self.precision = cfg.get("precision", "bf16")
-        if self.precision not in {"bf16", "float32"}:
-            raise ValueError("precision must be bf16 or float32")
+        self.precision = _validate_precision(cfg.get("precision", "bf16"))
         self.asr = ASRModel.from_pretrained(cfg["asr_model"]).eval().to(self.device)
         if not hasattr(self.asr, "set_speaker_targets"):
             raise ValueError("ASR model must support speaker conditioning")

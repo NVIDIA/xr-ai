@@ -9,6 +9,7 @@ from pathlib import Path
 from runpy import run_path
 
 import pytest
+import yaml
 
 _ROOT = Path(__file__).resolve().parents[1]
 _CONFIG_REFERENCE = run_path(str(_ROOT / "docs" / "source" / "_config_reference.py"))
@@ -46,7 +47,7 @@ def test_config_catalog_covers_every_top_level_sample() -> None:
 
     expected.update(
         path.relative_to(_ROOT)
-        for path in (_ROOT / "services").glob("*/*.yaml")
+        for path in (_ROOT / "services").glob("*/*/default.yaml")
         if "model_cache:" in path.read_text()
     )
     assert {config.path for config in configs} == expected
@@ -97,3 +98,29 @@ def test_config_catalog_rejects_symbolic_links(tmp_path: Path, category: str) ->
 
     with pytest.raises(ValueError, match="symbolic links"):
         load_config_catalog(tmp_path)
+
+
+def test_config_catalog_rejects_service_link_outside_checkout(tmp_path: Path) -> None:
+    service = tmp_path / "services" / "demo" / "demo_server"
+    service.mkdir(parents=True)
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("model_cache: outside\n", encoding="utf-8")
+    service.joinpath("default.yaml").symlink_to(outside)
+
+    with pytest.raises(ValueError, match="escapes the services directory"):
+        load_config_catalog(tmp_path)
+
+
+def test_packaged_model_defaults_document_each_option() -> None:
+    for config in load_config_catalog(_ROOT):
+        if config.sample != "Model-server defaults" or config.path.name != "default.yaml":
+            continue
+        lines = config.content.splitlines()
+        for key, value in yaml.compose(config.content).value:
+            line = key.start_mark.line
+            has_preceding_comment = line > 0 and lines[line - 1].startswith("# ")
+            has_inline_comment = (
+                value.end_mark.line == line
+                and lines[line][value.end_mark.column:].lstrip().startswith("# ")
+            )
+            assert has_preceding_comment or has_inline_comment, f"{config.path}: document {key.value}"

@@ -29,6 +29,7 @@ dependencies = [
     "xr-ai-vad",
     "xr-ai-voicegate",
     "xr-ai-vllm",
+    "xr-ai-service-config",
     "xr-render-demo-eval",
     "xr-render-demo",
     "xr-render-scene",
@@ -68,6 +69,7 @@ xr-ai-launcher        = { path = "../utils/xr-ai-launcher",             editable
 xr-ai-logging         = { path = "../utils/xr-ai-logging",              editable = true }
 xr-ai-vad             = { path = "../utils/xr-ai-vad",                  editable = true }
 xr-ai-voicegate       = { path = "../utils/xr-ai-voicegate",            editable = true }
+xr-ai-service-config  = { path = "../utils/xr-ai-service-config", editable = true }
 xr-ai-vllm            = { path = "../utils/xr-ai-vllm",                 editable = true }
 xr-render-demo-eval   = { path = "../agent-samples/xr-render-demo/eval",   editable = true }
 xr-render-demo = { path = "../agent-samples/xr-render-demo", editable = true }
@@ -83,7 +85,7 @@ asyncio_mode = "auto"
 testpaths    = ["."]
 # Inference services are on pythonpath rather than dependencies so synthetic
 # endpoint and routing tests do not install the NeMo inference environments.
-pythonpath   = ["../services/openxr-service", "../services/stt-server", "../services/speaker-stt"]
+pythonpath   = ["../services/pocket-tts", "../services/openxr-service", "../services/stt-server", "../services/speaker-stt"]
 markers = [
     "gpu: requires local GPU / Docker / NVENC; skipped in CI",
     "integration: spawns a real server subprocess (CPU-only); runs in CI",

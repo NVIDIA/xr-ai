@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Pocket TTS server reference configuration.
+# Voice preset. This release accepts only bill_boerst, whose source recording is CC0.
+voice:       bill_boerst
+# Pocket TTS language/model variant, such as english.
+language:    english
+# cuda, cpu, or auto (cuda when available, otherwise cpu).
+device:      cuda
+# HTTP port (1–65535).
+port:        8105
+# Maximum time in seconds to wait for the model to become ready. Use a positive finite number.
+startup_timeout_s: 600
+# Pocket TTS weight, tokenizer, and voice artifact cache. Resolve an explicit relative path from its YAML file.
+model_cache: ../../../models
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.
+cuda_visible_devices: null
+# HTTP bind address. Leave null to listen on all IPv4 interfaces (0.0.0.0).
+host: null

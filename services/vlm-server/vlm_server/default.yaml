@@ -8,36 +8,48 @@
 # The architecture override selects the Reasoner runtime; rationale and loader
 # details: docs/source/components/ai-services.md#per-server-notes.
 
+# Hugging Face multimodal model ID.
 model: nvidia/Cosmos3-Nano
+# Hugging Face configuration overrides. Keep this architecture for the Cosmos3 Reasoner.
 hf_overrides:
   architectures:
     - Cosmos3ForConditionalGeneration
 
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
 host: "0.0.0.0"
+# HTTP port (1–65535).
 port: 8100
 # Optional. HF_TOKEN in the environment takes priority over this value. Only
 # needed for gated models or to lift HF download rate limits. See
 # docs/source/getting_started/credentials.md.
 hf_token: ""
 
-# Shared weight cache — resolves relative to this YAML.
-model_cache: ../../models
+# Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+# The packaged path resolves to the checkout's shared models/ directory.
+model_cache: ../../../models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
-# Unset to use all GPUs visible to the process.
-# cuda_visible_devices: "0"
+# Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.
+# Example: cuda_visible_devices: "0"
+cuda_visible_devices: null
 
-# vLLM knobs — VLMs are more memory-intensive than text-only LLMs.
+# Maximum number of sequences vLLM can schedule concurrently.
 max_num_seqs:           4
+# Number of GPUs across which vLLM shards the model.
 tensor_parallel_size:   1
+# Maximum context length in tokens. Use -1 for vLLM to select it automatically.
 max_model_len:          8192
+# Fraction of GPU memory available to vLLM (greater than 0 and at most 1).
 gpu_memory_utilization: 0.85
 # Optional fixed KV-cache size in bytes per GPU. When this is set, vLLM still
 # uses gpu_memory_utilization for its initial free-memory admission check.
-# kv_cache_memory_bytes: 1610612736
+# Example: kv_cache_memory_bytes: 1610612736
+kv_cache_memory_bytes: null
+# Set true to skip CUDA graph capture.
 enforce_eager:          true
-# Recommended by NVIDIA for the Cosmos3 Reasoner vLLM path.
+# Enable vLLM asynchronous scheduling, as recommended for the Cosmos3 Reasoner.
 async_scheduling:       true
+# Multimodal encoder tensor-parallel mode. data uses data parallelism.
 mm_encoder_tp_mode:     data
 
 # Optional attention overrides. When omitted, Cosmos3 on SM12 GPUs (RTX
@@ -45,8 +57,10 @@ mm_encoder_tp_mode:     data
 # decoder and vision attention to reduce cold-start latency. Other GPUs,
 # custom images, and pip mode retain vLLM defaults.
 # Set either to auto to opt back into vLLM's selection for that component.
-# attention_backend: TRITON_ATTN
-# mm_encoder_attn_backend: TRITON_ATTN
+# Decoder attention backend, for example TRITON_ATTN.
+attention_backend: null
+# Vision encoder attention backend, for example TRITON_ATTN.
+mm_encoder_attn_backend: null
 
 # Max images accepted per request.
 # Raise max_model_len as needed for larger multi-image prompts.
@@ -57,9 +71,9 @@ max_images_per_prompt:  4
 # feature size. Leave at 0 unless your worker sends video_url content blocks.
 max_videos_per_prompt:  0
 
-# vLLM runtime. If this key is omitted, the wrapper falls back to pip;
-# the checked-in configuration below selects the NGC Docker container.
-#   pip     — vllm CLI from this wrapper's venv (today's behavior)
+# vLLM runtime. The packaged configuration selects Docker.
+# An explicit --config file that omits vllm_backend selects pip.
+#   pip     — vllm CLI from this service's Python environment
 #   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
 # Both honor the same config keys above; only the runtime hosting vllm differs.
 # docker mode requires Docker Engine + NVIDIA Container Toolkit. NVIDIA's
@@ -70,3 +84,10 @@ vllm_backend: docker
 # Container image used when vllm_backend: docker.  Override to pin a different
 # tag, an internal mirror, or a custom build.
 vllm_image: nvcr.io/nvidia/vllm:26.11-py3
+
+# Optional settings. Leave null to use the service's runtime defaults.
+# Model name exposed in /v1/models. Leave null to use vlm.
+served_model_name: null
+# Set true to enable DGX Spark unified-memory startup safeguards in Docker mode.
+# Leave null to keep the safeguards disabled.
+spark_uma: null

@@ -10,34 +10,43 @@
 #   Ada, Hopper, Ampere → model_ada        (FP8,   --kv-cache-dtype fp8)
 #   use_bf16: true     → model_bf16       (BF16,  no kv-cache quantisation)
 
+# Hugging Face model ID for Blackwell (NVFP4).
 model_blackwell: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4
+# Hugging Face model ID for pre-Blackwell GPUs (FP8).
 model_ada:       nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8
+# Hugging Face model ID used when use_bf16 is true.
 model_bf16:      nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16
 
 # Set to true to force BF16 regardless of GPU (highest quality, most VRAM).
 use_bf16: false
 
+# HTTP bind address. 0.0.0.0 listens on all IPv4 interfaces.
 host: "0.0.0.0"
+# HTTP port (1–65535).
 port: 8108
 # Optional. HF_TOKEN in the environment takes priority over this value.
 hf_token: ""
 
-# Weight cache — resolves relative to this YAML.
-model_cache: ../../models
+# Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
+# The packaged path resolves to the checkout's shared models/ directory.
+model_cache: ../../../models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
-# Unset to use all GPUs visible to the process.
-# cuda_visible_devices: "0"
+# Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.
+# Example: cuda_visible_devices: "0"
+cuda_visible_devices: null
 
-# vLLM knobs.
-# The launcher defaults to 384 sequences, or 4 for the NVFP4 model when
-# spark_uma is enabled. Set max_num_seqs to override that hardware-aware default.
+# Number of GPUs across which vLLM shards the model.
 tensor_parallel_size:   1
+# Maximum context length in tokens. Use -1 for vLLM to select it automatically.
 max_model_len:          32768
+# Fraction of GPU memory available to vLLM (greater than 0 and at most 1).
 gpu_memory_utilization: 0.85
 # Optional fixed KV-cache size in bytes per GPU. When this is set, vLLM still
 # uses gpu_memory_utilization for its initial free-memory admission check.
-# kv_cache_memory_bytes: 2147483648
+# Example: kv_cache_memory_bytes: 2147483648
+kv_cache_memory_bytes: null
+# Set true to skip CUDA graph capture.
 enforce_eager:          false
 
 # Video input — controls how video frames are sampled and pruned.
@@ -45,9 +54,9 @@ video_pruning_rate: 0.5   # fraction of redundant video tokens to drop
 video_fps:          2     # FPS for video sampling
 video_num_frames:   64    # max frames per video clip
 
-# vLLM runtime. If this key is omitted, the wrapper falls back to pip;
-# the checked-in configuration below selects the NGC Docker container.
-#   pip     — vllm CLI from this wrapper's venv (today's behavior)
+# vLLM runtime. The packaged configuration selects Docker.
+# An explicit --config file that omits vllm_backend selects pip.
+#   pip     — vllm CLI from this service's Python environment
 #   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
 # Both honor the same config keys above; only the runtime hosting vllm differs.
 # docker mode requires Docker Engine + NVIDIA Container Toolkit and a
@@ -58,5 +67,15 @@ vllm_backend: docker
 # tag, an internal mirror, or a custom build.
 vllm_image: nvcr.io/nvidia/vllm:26.11-py3
 
-# DGX Spark is detected automatically to select the documented four-sequence
-# limit and unified-memory cold-start safeguards. Set spark_uma to override.
+# Optional settings. Leave null to use the service's runtime defaults.
+# List of additional pip requirements to install inside the Docker container.
+extra_pip: null
+# Maximum concurrent sequences. Leave null for 384, or 4 for NVFP4 with Spark enabled.
+max_num_seqs: null
+# vLLM mixture-of-experts backend. Leave null to let vLLM choose.
+moe_backend: null
+# Model name exposed in /v1/models. Leave null to use llm.
+served_model_name: null
+# Enable DGX Spark unified-memory startup safeguards and the Spark sequence limit.
+# Leave null to detect DGX Spark automatically.
+spark_uma: null

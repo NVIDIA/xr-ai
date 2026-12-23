@@ -4,7 +4,7 @@
 """Repository contracts for the final reusable-service layout."""
 import ast
 import importlib.util
-import os.path
+import os
 import subprocess
 import sys
 import tomllib
@@ -117,43 +117,6 @@ def _load_module(name: str, relative: str):
     return module
 
 
-def _model_cache_default(package: Path) -> str:
-    defaults: list[str] = []
-
-    for node in (
-        node
-        for path in package.rglob("*.py")
-        for node in ast.walk(ast.parse(path.read_text()))
-    ):
-        if not isinstance(node, ast.Call):
-            continue
-        if isinstance(node.func, ast.Name) and node.func.id == "resolve_model_cache":
-            defaults.extend(
-                ast.literal_eval(keyword.value)
-                for keyword in node.keywords
-                if keyword.arg == "default"
-            )
-        elif (
-            isinstance(node.func, ast.Attribute)
-            and node.func.attr == "get"
-            and len(node.args) >= 2
-            and isinstance(node.args[0], ast.Constant)
-            and node.args[0].value == "model_cache"
-        ):
-            defaults.append(ast.literal_eval(node.args[1]))
-        elif (
-            isinstance(node.func, ast.Name)
-            and node.func.id == "_string"
-            and len(node.args) >= 3
-            and isinstance(node.args[1], ast.Constant)
-            and node.args[1].value == "model_cache"
-        ):
-            defaults.append(ast.literal_eval(node.args[2]))
-
-    assert len(defaults) == 1, f"expected one model_cache default in {package}"
-    return defaults[0]
-
-
 def test_retired_agent_sdk_surfaces_are_absent() -> None:
     for relative in _RETIRED_AGENT_SDK_PATHS:
         assert not (_ROOT / relative).exists(), relative
@@ -174,7 +137,7 @@ def test_reusable_services_are_direct_children() -> None:
         if project.is_dir()
         and any(
             "model_cache" in (yaml.safe_load(config.read_text()) or {})
-            for config in project.glob("*.yaml")
+            for config in project.glob("*/default.yaml")
         )
     }
     assert _MODEL_SERVICES.keys() == discovered
@@ -396,17 +359,15 @@ def test_model_service_projects_preserve_their_public_contracts() -> None:
     for directory, (package, command, port) in _MODEL_SERVICES.items():
         project = _ROOT / "services" / directory
         metadata = tomllib.loads((project / "pyproject.toml").read_text())
-        config = yaml.safe_load((project / f"{command}.yaml").read_text())
+        default = project / command / "default.yaml"
 
         assert metadata["project"]["name"] == package
         assert command in metadata["project"]["scripts"]
+        assert default.is_file() and not default.is_symlink()
+        config = yaml.safe_load(default.read_text())
         assert config["port"] == port
-        assert Path(os.path.normpath(project / config["model_cache"])) == _ROOT / "models", (
-            f"{directory}: model_cache must target the repo models directory"
-        )
-        default = _model_cache_default(project / command)
-        assert Path(os.path.normpath(project / default)) == _ROOT / "models", (
-            f"{directory}: default model cache must target the repo models directory"
+        assert (default.parent / config["model_cache"]).resolve() == (_ROOT / "models").resolve(), (
+            f"{directory}: packaged model_cache must target the repo models directory"
         )
 
 

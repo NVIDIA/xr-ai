@@ -36,11 +36,12 @@ dependencies = [
     "uvicorn[standard]>=0.29",
     "huggingface-hub>=0.32.0",
     "hf-xet>=1.1.2,<2.0.0",
-    "pyyaml>=6.0",
+    "xr-ai-service-config",
     "xr-ai-logging",
 ]
 
 [tool.uv.sources]
+xr-ai-service-config = { path = "../../utils/xr-ai-service-config", editable = true }
 # PyPI has the `lightning` umbrella package quarantined as of 2026-04-30,
 # blocking NeMo's [asr]/[tts] extras.  Pull `lightning` straight from the
 # upstream tag (it builds from the same Lightning AI mono-repo as
