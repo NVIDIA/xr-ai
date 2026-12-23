@@ -174,9 +174,9 @@ present in the previous 2.29.7 wheel.
 
 ### Speaker enrollment runtime and models
 
-The optional `services/speaker-stt` inference environment uses NVIDIA NeMo
-Speech at commit `1688cc3d6a9ade854f544987810c53f605dc86fc` under Apache-2.0,
-and its required Lhotse `2.0.0a6` release under Apache-2.0. The Lhotse wheel
+The optional `services/speaker-stt` inference environment uses
+[NVIDIA NeMo Speech 3.1.0 from PyPI](https://pypi.org/project/nemo-toolkit/3.1.0/)
+and its required Lhotse `2.0.0a6` release, both under Apache-2.0. The Lhotse wheel
 SHA-256 is `15145bd072a3d6c5f6b52b07e40f0425f7189ec3a409fedd416c04331422cac3`.
 No upstream implementation source or model weights are redistributed in XR AI.
 

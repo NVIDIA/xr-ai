@@ -469,6 +469,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
   - `nemo-toolkit[tts]>=3.1,<3.2`
+  - `peft>=0.18.1`
   - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `lhotse==2.0.0a6`
   - `soundfile>=0.12`
