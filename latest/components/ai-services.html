@@ -579,6 +579,28 @@ weights in this repository. Every <code class="docutils literal notranslate"><sp
 control. The model-servers profiles share <code class="docutils literal notranslate"><span class="pre">models/</span></code> at the repository root;
 the exact layout per launch style is below.</p>
 </section>
+<section id="launch-a-service-from-a-checkout">
+<h2>Launch a service from a checkout<a class="headerlink" href="#launch-a-service-from-a-checkout" title="Link to this heading">#</a></h2>
+<p>On Linux, run <code class="docutils literal notranslate"><span class="pre">services/&lt;project&gt;/bin/&lt;command&gt;</span></code> with <code class="docutils literal notranslate"><span class="pre">python3</span></code> and <code class="docutils literal notranslate"><span class="pre">uv</span></code> on
+your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. For table entries with a console command, use the listed
+service directory and command. For OCR, follow the container instructions
+in <a class="reference internal" href="#ocr-serving"><span class="std std-ref">OCR serving</span></a>. DeviceIOHub also provides
+<code class="docutils literal notranslate"><span class="pre">services/device-io-hub/bin/device_io_hub</span></code> and
+<code class="docutils literal notranslate"><span class="pre">services/device-io-hub/bin/device_io_capture</span></code>. The XR runtime commands are
+<code class="docutils literal notranslate"><span class="pre">services/cloudxr-runtime/bin/cloudxr_runtime</span></code> and
+<code class="docutils literal notranslate"><span class="pre">services/openxr-service/bin/openxr_service</span></code>.</p>
+<p>The command works from any working directory. The following Clef invocation
+uses a configuration path relative to the caller’s working directory.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>/path/to/xr-ai/services/clef-server/bin/clef_server<span class="w"> </span>--config<span class="w"> </span>./clef.yaml
+</pre></div>
+</div>
+<p>Each invocation uses the checkout’s uv policy to sync the service’s own
+<code class="docutils literal notranslate"><span class="pre">.venv</span></code> and keeps extra packages already installed there. The bootstrap then
+replaces itself with the installed console command. Arguments, the caller’s
+working directory, and the console command’s exit status are preserved. During
+dependency setup, SIGINT or SIGTERM stops the provisioning process group
+before the bootstrap exits.</p>
+</section>
 <section id="ocr-serving">
 <span id="id1"></span><h2>OCR serving<a class="headerlink" href="#ocr-serving" title="Link to this heading">#</a></h2>
 <p>The reusable <code class="docutils literal notranslate"><span class="pre">services/ocr-server</span></code> provides multilingual Nemotron OCR v2 in
@@ -1463,6 +1485,7 @@ consume the resulting endpoints through their models JSON.</p></li>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#available-services">Available services</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#launch-a-service-from-a-checkout">Launch a service from a checkout</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ocr-serving">OCR serving</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#speaker-conditioned-stt">Speaker-conditioned STT</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-huggingface-cache-roots">Two HuggingFace cache roots</a></li>
