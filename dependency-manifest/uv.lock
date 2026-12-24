@@ -544,7 +544,6 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "pillow" },
     { name = "pydantic" },
-    { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch" },
     { name = "torchvision" },
@@ -552,6 +551,7 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
 ]
 
 [package.metadata]
@@ -563,7 +563,6 @@ requires-dist = [
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "safetensors", specifier = ">=0.4.5" },
     { name = "torch", specifier = ">=2.11.0" },
     { name = "torchvision", specifier = ">=0.28.0" },
@@ -571,6 +570,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
     { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
 ]
 
 [[package]]
@@ -676,32 +676,6 @@ name = "conversation-example"
 version = "0.1.0"
 source = { editable = "../agent-samples/conversation-example" }
 dependencies = [
-    { name = "xr-ai-launcher" },
-    { name = "xr-ai-logging" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-]
-
-[[package]]
-name = "conversation-example-model-servers"
-version = "0.1.0"
-source = { editable = "../agent-samples/conversation-example/model-servers" }
-dependencies = [
-    { name = "xr-ai-model-server-stack" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "conversation-example-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/conversation-example/worker" }
-dependencies = [
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pyyaml" },
@@ -709,6 +683,7 @@ dependencies = [
     { name = "xr-ai-conversation" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-routing", extra = ["runtime"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -726,6 +701,7 @@ requires-dist = [
     { name = "xr-ai-conversation", editable = "../agent-sdk/xr-ai-conversation" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-routing", extras = ["runtime"], editable = "../agent-sdk/xr-ai-routing" },
@@ -733,6 +709,17 @@ requires-dist = [
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
 ]
+
+[[package]]
+name = "conversation-example-model-servers"
+version = "0.1.0"
+source = { editable = "../agent-samples/conversation-example/model-servers" }
+dependencies = [
+    { name = "xr-ai-model-server-stack" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
 
 [[package]]
 name = "coverage"
@@ -1253,11 +1240,11 @@ dependencies = [
     { name = "protobuf", version = "7.36.2", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 's390x' and extra == 'extra-25-xr-ai-dependency-manifest-vllm') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "pydantic" },
     { name = "pyjwt" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "vllm" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-vllm" },
 ]
 
@@ -1275,11 +1262,11 @@ requires-dist = [
     { name = "protobuf", marker = "platform_machine == 's390x'", specifier = "==7.36.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "vllm", specifier = "==0.33.0" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
 ]
 
@@ -2182,32 +2169,6 @@ name = "lab-instrument-monitoring"
 version = "0.1.0"
 source = { editable = "../agent-samples/lab-instrument-monitoring" }
 dependencies = [
-    { name = "xr-ai-launcher" },
-    { name = "xr-ai-logging" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-]
-
-[[package]]
-name = "lab-instrument-monitoring-model-servers"
-version = "0.1.0"
-source = { editable = "../agent-samples/lab-instrument-monitoring/model-servers" }
-dependencies = [
-    { name = "xr-ai-model-server-stack" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "lab-instrument-monitoring-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/lab-instrument-monitoring/worker" }
-dependencies = [
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pillow" },
@@ -2216,6 +2177,7 @@ dependencies = [
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-tools", extra = ["frames", "marker-tracking", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -2234,6 +2196,7 @@ requires-dist = [
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "marker-tracking", "vision"], editable = "../agent-sdk/xr-ai-tools" },
@@ -2241,6 +2204,17 @@ requires-dist = [
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
 ]
+
+[[package]]
+name = "lab-instrument-monitoring-model-servers"
+version = "0.1.0"
+source = { editable = "../agent-samples/lab-instrument-monitoring/model-servers" }
+dependencies = [
+    { name = "xr-ai-model-server-stack" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
 
 [[package]]
 name = "lark"
@@ -2538,13 +2512,13 @@ dependencies = [
     { name = "peft" },
     { name = "pydantic" },
     { name = "pytorch-lightning" },
-    { name = "pyyaml" },
     { name = "soundfile" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "werkzeug" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
 ]
 
 [package.metadata]
@@ -2564,13 +2538,13 @@ requires-dist = [
     { name = "peft", specifier = ">=0.18.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pytorch-lightning", specifier = ">=2.6.6,<2.7" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "soundfile", specifier = ">=0.12" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
     { name = "werkzeug", specifier = ">=3.1.9" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
 ]
 
 [[package]]
@@ -3119,11 +3093,11 @@ dependencies = [
     { name = "protobuf", version = "7.36.2", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 's390x' and extra == 'extra-25-xr-ai-dependency-manifest-vllm') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "pydantic" },
     { name = "pyjwt" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "vllm" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-vllm" },
 ]
 
@@ -3141,11 +3115,11 @@ requires-dist = [
     { name = "protobuf", marker = "platform_machine == 's390x'", specifier = "==7.36.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "vllm", specifier = "==0.33.0" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
 ]
 
@@ -3166,11 +3140,11 @@ dependencies = [
     { name = "protobuf", version = "7.36.2", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 's390x' and extra == 'extra-25-xr-ai-dependency-manifest-vllm') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "pydantic" },
     { name = "pyjwt" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "vllm" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-vllm" },
 ]
 
@@ -3188,11 +3162,11 @@ requires-dist = [
     { name = "protobuf", marker = "platform_machine == 's390x'", specifier = "==7.36.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "vllm", specifier = "==0.33.0" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
 ]
 
@@ -4425,6 +4399,7 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
 ]
 
 [package.metadata]
@@ -4442,6 +4417,7 @@ requires-dist = [
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
 ]
 
 [[package]]
@@ -4472,32 +4448,6 @@ name = "procedure-capture-guide"
 version = "0.1.0"
 source = { editable = "../agent-samples/procedure-capture-guide" }
 dependencies = [
-    { name = "xr-ai-launcher" },
-    { name = "xr-ai-logging" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-]
-
-[[package]]
-name = "procedure-capture-guide-model-servers"
-version = "0.1.0"
-source = { editable = "../agent-samples/procedure-capture-guide/model-servers" }
-dependencies = [
-    { name = "xr-ai-model-server-stack" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "procedure-capture-guide-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/procedure-capture-guide/worker" }
-dependencies = [
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pydantic" },
@@ -4505,6 +4455,7 @@ dependencies = [
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-tools", extra = ["frames", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -4521,12 +4472,24 @@ requires-dist = [
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "vision"], editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
 ]
+
+[[package]]
+name = "procedure-capture-guide-model-servers"
+version = "0.1.0"
+source = { editable = "../agent-samples/procedure-capture-guide/model-servers" }
+dependencies = [
+    { name = "xr-ai-model-server-stack" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
 
 [[package]]
 name = "prometheus-client"
@@ -5626,38 +5589,13 @@ name = "simple-vlm-example"
 version = "0.1.0"
 source = { editable = "../agent-samples/simple-vlm-example" }
 dependencies = [
-    { name = "xr-ai-launcher" },
-    { name = "xr-ai-logging" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-]
-
-[[package]]
-name = "simple-vlm-example-model-servers"
-version = "0.1.0"
-source = { editable = "../agent-samples/simple-vlm-example/model-servers" }
-dependencies = [
-    { name = "xr-ai-model-server-stack" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "simple-vlm-example-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/simple-vlm-example/worker" }
-dependencies = [
     { name = "loguru" },
     { name = "nemo-relay" },
     { name = "pyyaml" },
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-tools", extra = ["frames", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -5673,12 +5611,24 @@ requires-dist = [
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "vision"], editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
 ]
+
+[[package]]
+name = "simple-vlm-example-model-servers"
+version = "0.1.0"
+source = { editable = "../agent-samples/simple-vlm-example/model-servers" }
+dependencies = [
+    { name = "xr-ai-model-server-stack" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
 
 [[package]]
 name = "six"
@@ -5844,12 +5794,12 @@ dependencies = [
     { name = "pydantic" },
     { name = "python-multipart" },
     { name = "pytorch-lightning" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "werkzeug" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
 ]
 
 [package.metadata]
@@ -5868,12 +5818,12 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "pytorch-lightning", specifier = ">=2.6.6,<2.7" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
     { name = "werkzeug", specifier = ">=3.1.9" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
 ]
 
 [[package]]
@@ -5911,32 +5861,6 @@ name = "tea-making-sample"
 version = "0.1.0"
 source = { editable = "../agent-samples/tea-making-sample" }
 dependencies = [
-    { name = "xr-ai-launcher" },
-    { name = "xr-ai-logging" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-]
-
-[[package]]
-name = "tea-making-sample-model-servers"
-version = "0.1.0"
-source = { editable = "../agent-samples/tea-making-sample/model-servers" }
-dependencies = [
-    { name = "xr-ai-model-server-stack" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "tea-making-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/tea-making-sample/worker" }
-dependencies = [
     { name = "httpx" },
     { name = "loguru" },
     { name = "nemo-relay" },
@@ -5945,6 +5869,7 @@ dependencies = [
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-interaction" },
+    { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-tools", extra = ["frames", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
@@ -5963,6 +5888,7 @@ requires-dist = [
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
+    { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
@@ -5970,6 +5896,17 @@ requires-dist = [
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
 ]
+
+[[package]]
+name = "tea-making-sample-model-servers"
+version = "0.1.0"
+source = { editable = "../agent-samples/tea-making-sample/model-servers" }
+dependencies = [
+    { name = "xr-ai-model-server-stack" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
 
 [[package]]
 name = "tenacity"
@@ -6595,11 +6532,11 @@ dependencies = [
     { name = "protobuf", version = "7.36.2", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine != 's390x' and extra == 'extra-25-xr-ai-dependency-manifest-vllm') or (extra == 'extra-25-xr-ai-dependency-manifest-repository' and extra == 'extra-25-xr-ai-dependency-manifest-vllm')" },
     { name = "pydantic" },
     { name = "pyjwt" },
-    { name = "pyyaml" },
     { name = "transformers" },
     { name = "urllib3" },
     { name = "vllm" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-vllm" },
 ]
 
@@ -6617,11 +6554,11 @@ requires-dist = [
     { name = "protobuf", marker = "platform_machine == 's390x'", specifier = "==7.36.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "transformers", specifier = ">=5.17.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "vllm", specifier = "==0.33.0" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
 ]
 
@@ -6956,23 +6893,18 @@ repository = [
     { name = "cloudxr-runtime" },
     { name = "conversation-example" },
     { name = "conversation-example-model-servers" },
-    { name = "conversation-example-worker" },
     { name = "device-io-hub" },
     { name = "lab-instrument-monitoring" },
     { name = "lab-instrument-monitoring-model-servers" },
-    { name = "lab-instrument-monitoring-worker" },
     { name = "magpie-tts-server" },
     { name = "pocket-tts-server" },
     { name = "procedure-capture-guide" },
     { name = "procedure-capture-guide-model-servers" },
-    { name = "procedure-capture-guide-worker" },
     { name = "simple-vlm-example" },
     { name = "simple-vlm-example-model-servers" },
-    { name = "simple-vlm-example-worker" },
     { name = "stt-server" },
     { name = "tea-making-sample" },
     { name = "tea-making-sample-model-servers" },
-    { name = "tea-making-worker" },
     { name = "xr-ai-agent-runtime" },
     { name = "xr-ai-conversation" },
     { name = "xr-ai-gpu" },
@@ -6983,6 +6915,7 @@ repository = [
     { name = "xr-ai-model-server-stack" },
     { name = "xr-ai-models", extra = ["riva", "speaker"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-routing", extra = ["runtime"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-tests" },
     { name = "xr-ai-tools", extra = ["capture", "frames", "image-editing", "marker-tracking", "relay", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-vad" },
@@ -6995,7 +6928,6 @@ repository = [
     { name = "xr-render-demo" },
     { name = "xr-render-demo-eval" },
     { name = "xr-render-demo-model-servers" },
-    { name = "xr-render-demo-worker" },
     { name = "xr-render-scene" },
     { name = "xr-video-memory-service" },
 ]
@@ -7012,26 +6944,21 @@ requires-dist = [
     { name = "cloudxr-runtime", marker = "extra == 'repository'", editable = "../services/cloudxr-runtime" },
     { name = "conversation-example", marker = "extra == 'repository'", editable = "../agent-samples/conversation-example" },
     { name = "conversation-example-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/conversation-example/model-servers" },
-    { name = "conversation-example-worker", marker = "extra == 'repository'", editable = "../agent-samples/conversation-example/worker" },
     { name = "device-io-hub", marker = "extra == 'repository'", editable = "../services/device-io-hub" },
     { name = "embedding-server", marker = "extra == 'vllm'", editable = "../services/embedding-server" },
     { name = "lab-instrument-monitoring", marker = "extra == 'repository'", editable = "../agent-samples/lab-instrument-monitoring" },
     { name = "lab-instrument-monitoring-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/lab-instrument-monitoring/model-servers" },
-    { name = "lab-instrument-monitoring-worker", marker = "extra == 'repository'", editable = "../agent-samples/lab-instrument-monitoring/worker" },
     { name = "magpie-tts-server", marker = "extra == 'repository'", editable = "../services/magpie-tts" },
     { name = "nemotron-omni-llm-server", marker = "extra == 'vllm'", editable = "../services/nemotron-omni-llm" },
     { name = "nemotron3-nano-llm-server", marker = "extra == 'vllm'", editable = "../services/nemotron3-nano-llm" },
     { name = "pocket-tts-server", marker = "extra == 'repository'", editable = "../services/pocket-tts" },
     { name = "procedure-capture-guide", marker = "extra == 'repository'", editable = "../agent-samples/procedure-capture-guide" },
     { name = "procedure-capture-guide-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/procedure-capture-guide/model-servers" },
-    { name = "procedure-capture-guide-worker", marker = "extra == 'repository'", editable = "../agent-samples/procedure-capture-guide/worker" },
     { name = "simple-vlm-example", marker = "extra == 'repository'", editable = "../agent-samples/simple-vlm-example" },
     { name = "simple-vlm-example-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/simple-vlm-example/model-servers" },
-    { name = "simple-vlm-example-worker", marker = "extra == 'repository'", editable = "../agent-samples/simple-vlm-example/worker" },
     { name = "stt-server", marker = "extra == 'repository'", editable = "../services/stt-server" },
     { name = "tea-making-sample", marker = "extra == 'repository'", editable = "../agent-samples/tea-making-sample" },
     { name = "tea-making-sample-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/tea-making-sample/model-servers" },
-    { name = "tea-making-worker", marker = "extra == 'repository'", editable = "../agent-samples/tea-making-sample/worker" },
     { name = "vlm-server", marker = "extra == 'vllm'", editable = "../services/vlm-server" },
     { name = "xr-ai-agent-runtime", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-runtime" },
     { name = "xr-ai-conversation", marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-conversation" },
@@ -7043,6 +6970,7 @@ requires-dist = [
     { name = "xr-ai-model-server-stack", marker = "extra == 'repository'", editable = "../utils/xr-ai-model-server-stack" },
     { name = "xr-ai-models", extras = ["riva", "speaker"], marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-routing", extras = ["runtime"], marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-routing" },
+    { name = "xr-ai-service-config", marker = "extra == 'repository'", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-tests", marker = "extra == 'repository'", editable = "../tests" },
     { name = "xr-ai-tools", extras = ["capture", "frames", "image-editing", "marker-tracking", "relay", "services", "vision"], marker = "extra == 'repository'", editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-vad", marker = "extra == 'repository'", editable = "../utils/xr-ai-vad" },
@@ -7055,7 +6983,6 @@ requires-dist = [
     { name = "xr-render-demo", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo" },
     { name = "xr-render-demo-eval", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo/eval" },
     { name = "xr-render-demo-model-servers", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo/model-servers" },
-    { name = "xr-render-demo-worker", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo/worker" },
     { name = "xr-render-scene", marker = "extra == 'repository'", editable = "../agent-samples/xr-render-demo/scene" },
     { name = "xr-video-memory-service", marker = "extra == 'repository'", editable = "../services/video-memory-service" },
 ]
@@ -7191,6 +7118,17 @@ requires-dist = [
 provides-extras = ["runtime"]
 
 [[package]]
+name = "xr-ai-service-config"
+version = "0.1.0"
+source = { editable = "../utils/xr-ai-service-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]
+
+[[package]]
 name = "xr-ai-tests"
 version = "0.1.0"
 source = { editable = "../tests" }
@@ -7217,6 +7155,7 @@ dependencies = [
     { name = "xr-ai-model-server-stack" },
     { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-routing" },
+    { name = "xr-ai-service-config" },
     { name = "xr-ai-tools", extra = ["frames", "image-editing", "marker-tracking", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
     { name = "xr-ai-vad" },
     { name = "xr-ai-vllm" },
@@ -7224,8 +7163,8 @@ dependencies = [
     { name = "xr-ai-voicegate" },
     { name = "xr-ai-web-events" },
     { name = "xr-rag-service" },
+    { name = "xr-render-demo" },
     { name = "xr-render-demo-eval" },
-    { name = "xr-render-demo-worker" },
     { name = "xr-render-scene" },
     { name = "xr-video-memory-service" },
 ]
@@ -7253,6 +7192,7 @@ requires-dist = [
     { name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" },
     { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-routing", editable = "../agent-sdk/xr-ai-routing" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
     { name = "xr-ai-tools", extras = ["frames", "image-editing", "marker-tracking", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
     { name = "xr-ai-vad", editable = "../utils/xr-ai-vad" },
     { name = "xr-ai-vllm", editable = "../utils/xr-ai-vllm" },
@@ -7260,8 +7200,8 @@ requires-dist = [
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
     { name = "xr-rag-service", editable = "../services/rag-service" },
+    { name = "xr-render-demo", editable = "../agent-samples/xr-render-demo" },
     { name = "xr-render-demo-eval", editable = "../agent-samples/xr-render-demo/eval" },
-    { name = "xr-render-demo-worker", editable = "../agent-samples/xr-render-demo/worker" },
     { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
     { name = "xr-video-memory-service", editable = "../services/video-memory-service" },
 ]
@@ -7485,15 +7425,35 @@ version = "0.1.0"
 source = { editable = "../agent-samples/xr-render-demo" }
 dependencies = [
     { name = "loguru" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "xr-ai-agent-runtime" },
+    { name = "xr-ai-hub-client" },
+    { name = "xr-ai-interaction" },
     { name = "xr-ai-launcher" },
     { name = "xr-ai-logging" },
+    { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
+    { name = "xr-ai-tools", extra = ["frames", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
+    { name = "xr-ai-voice" },
+    { name = "xr-ai-voicegate" },
+    { name = "xr-render-scene" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "loguru", specifier = ">=0.7" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
+    { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
+    { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
     { name = "xr-ai-launcher", editable = "../utils/xr-ai-launcher" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
+    { name = "xr-ai-tools", extras = ["frames", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
+    { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
+    { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
+    { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
 ]
 
 [[package]]
@@ -7504,7 +7464,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "xr-ai-models" },
     { name = "xr-ai-tools", extra = ["frames", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
-    { name = "xr-render-demo-worker" },
+    { name = "xr-render-demo" },
     { name = "xr-render-scene" },
 ]
 
@@ -7513,7 +7473,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "xr-ai-models", editable = "../agent-sdk/xr-ai-models" },
     { name = "xr-ai-tools", extras = ["frames", "vision", "services"], editable = "../agent-sdk/xr-ai-tools" },
-    { name = "xr-render-demo-worker", editable = "../agent-samples/xr-render-demo/worker" },
+    { name = "xr-render-demo", editable = "../agent-samples/xr-render-demo" },
     { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
 ]
 
@@ -7527,39 +7487,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "xr-ai-model-server-stack", editable = "../utils/xr-ai-model-server-stack" }]
-
-[[package]]
-name = "xr-render-demo-worker"
-version = "0.1.0"
-source = { editable = "../agent-samples/xr-render-demo/worker" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "pyyaml" },
-    { name = "xr-ai-agent-runtime" },
-    { name = "xr-ai-hub-client" },
-    { name = "xr-ai-interaction" },
-    { name = "xr-ai-logging" },
-    { name = "xr-ai-models", extra = ["riva"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
-    { name = "xr-ai-tools", extra = ["frames", "services", "vision"], marker = "extra == 'extra-25-xr-ai-dependency-manifest-repository'" },
-    { name = "xr-ai-voice" },
-    { name = "xr-ai-voicegate" },
-    { name = "xr-render-scene" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
-    { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
-    { name = "xr-ai-interaction", editable = "../agent-sdk/xr-ai-interaction" },
-    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
-    { name = "xr-ai-models", extras = ["riva"], editable = "../agent-sdk/xr-ai-models" },
-    { name = "xr-ai-tools", extras = ["frames", "services", "vision"], editable = "../agent-sdk/xr-ai-tools" },
-    { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
-    { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
-    { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
-]
 
 [[package]]
 name = "xr-render-scene"
