@@ -51,6 +51,10 @@ not a claim that all packages can be installed together. Refer to
 [`DEPENDENCIES.md`](https://github.com/NVIDIA/xr-ai/blob/main/DEPENDENCIES.md)
 for snapshot refresh rules and dependency boundaries.
 
+The Python snapshot resolves for Python 3.12 and 3.13. Packages and versions
+that resolve only on Python 3.11 are outside this SBOM, including dependencies
+of Voice and vLLM projects that still support Python 3.11.
+
 The inventory covers locked third-party Python runtime dependencies, including
 registry and git sources, web runtime and development dependencies, and Android
 application and buildscript dependencies recorded in those locks. Python editable workspace members and the virtual

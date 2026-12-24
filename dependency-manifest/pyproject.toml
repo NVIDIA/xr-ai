@@ -11,31 +11,25 @@
 name = "xr-ai-dependency-manifest"
 version = "0.0.0"
 description = "Repository-wide resolved dependency manifest."
-requires-python = ">=3.11.4,<3.14"
+requires-python = ">=3.12,<3.14"
 dependencies = []
 
 [project.optional-dependencies]
 repository = [
     "conversation-example",
     "conversation-example-model-servers",
-    "conversation-example-worker",
     "lab-instrument-monitoring",
     "lab-instrument-monitoring-model-servers",
-    "lab-instrument-monitoring-worker",
     "procedure-capture-guide",
     "procedure-capture-guide-model-servers",
-    "procedure-capture-guide-worker",
     "simple-vlm-example",
     "simple-vlm-example-model-servers",
-    "simple-vlm-example-worker",
     "tea-making-sample",
     "tea-making-sample-model-servers",
-    "tea-making-worker",
     "xr-render-demo",
     "xr-render-demo-eval",
     "xr-render-demo-model-servers",
     "xr-render-scene",
-    "xr-render-demo-worker",
     "xr-ai-conversation",
     "xr-ai-hub-client",
     "xr-ai-interaction",
@@ -59,6 +53,7 @@ repository = [
     "xr-ai-launcher",
     "xr-ai-logging",
     "xr-ai-model-server-stack",
+    "xr-ai-service-config",
     "xr-ai-vad",
     "xr-ai-vllm",
     "xr-ai-voicegate",
@@ -77,24 +72,18 @@ conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
 [tool.uv.sources]
 "conversation-example"                    = { path = "../agent-samples/conversation-example", editable = true }
 "conversation-example-model-servers"      = { path = "../agent-samples/conversation-example/model-servers", editable = true }
-"conversation-example-worker"             = { path = "../agent-samples/conversation-example/worker", editable = true }
 "lab-instrument-monitoring"               = { path = "../agent-samples/lab-instrument-monitoring", editable = true }
 "lab-instrument-monitoring-model-servers" = { path = "../agent-samples/lab-instrument-monitoring/model-servers", editable = true }
-"lab-instrument-monitoring-worker"        = { path = "../agent-samples/lab-instrument-monitoring/worker", editable = true }
 "procedure-capture-guide"                 = { path = "../agent-samples/procedure-capture-guide", editable = true }
 "procedure-capture-guide-model-servers"   = { path = "../agent-samples/procedure-capture-guide/model-servers", editable = true }
-"procedure-capture-guide-worker"          = { path = "../agent-samples/procedure-capture-guide/worker", editable = true }
 "simple-vlm-example"                      = { path = "../agent-samples/simple-vlm-example", editable = true }
 "simple-vlm-example-model-servers"        = { path = "../agent-samples/simple-vlm-example/model-servers", editable = true }
-"simple-vlm-example-worker"               = { path = "../agent-samples/simple-vlm-example/worker", editable = true }
 "tea-making-sample"                       = { path = "../agent-samples/tea-making-sample", editable = true }
 "tea-making-sample-model-servers"         = { path = "../agent-samples/tea-making-sample/model-servers", editable = true }
-"tea-making-worker"                       = { path = "../agent-samples/tea-making-sample/worker", editable = true }
 "xr-render-demo"                          = { path = "../agent-samples/xr-render-demo", editable = true }
 "xr-render-demo-eval"                     = { path = "../agent-samples/xr-render-demo/eval", editable = true }
 "xr-render-demo-model-servers"            = { path = "../agent-samples/xr-render-demo/model-servers", editable = true }
 "xr-render-scene"                         = { path = "../agent-samples/xr-render-demo/scene", editable = true }
-"xr-render-demo-worker"                   = { path = "../agent-samples/xr-render-demo/worker", editable = true }
 "xr-ai-conversation"                      = { path = "../agent-sdk/xr-ai-conversation", editable = true }
 "xr-ai-hub-client"                        = { path = "../agent-sdk/xr-ai-hub", editable = true }
 "xr-ai-interaction"                       = { path = "../agent-sdk/xr-ai-interaction", editable = true }
@@ -122,6 +111,7 @@ conflicts = [[{ extra = "repository" }, { extra = "vllm" }]]
 "xr-ai-launcher"                          = { path = "../utils/xr-ai-launcher", editable = true }
 "xr-ai-logging"                           = { path = "../utils/xr-ai-logging", editable = true }
 "xr-ai-model-server-stack"                = { path = "../utils/xr-ai-model-server-stack", editable = true }
+"xr-ai-service-config"                    = { path = "../utils/xr-ai-service-config", editable = true }
 "xr-ai-vad"                               = { path = "../utils/xr-ai-vad", editable = true }
 "xr-ai-vllm"                              = { path = "../utils/xr-ai-vllm", editable = true }
 "xr-ai-voicegate"                         = { path = "../utils/xr-ai-voicegate", editable = true }

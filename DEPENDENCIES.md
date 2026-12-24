@@ -21,6 +21,10 @@ derived from project metadata.
 
 ## Python version
 
+The NeMo STT, Magpie TTS, and speaker STT services require Python 3.12 or newer.
+The aggregate inventory covers Python 3.12–3.13; individual project ranges
+remain authoritative for their supported interpreters.
+
 Most repository Python projects require Python 3.11 through 3.14. CloudXR
 runtime, OpenXR service, and Magpie TTS stop at Python 3.13 because their
 native dependencies do not publish Python 3.14 wheels. The generated inventory
@@ -64,8 +68,8 @@ dependency refresh because it can change unrelated Python and web packages.
 Committed lockfiles live only under `dependency-manifest/`. The Python one is
 `dependency-manifest/uv.lock`: the manifest aggregates repository projects except
 those explicitly listed in the generator's `EXCLUDED_PROJECTS`. Speaker STT is
-excluded because its pinned NeMo Speech revision and lhotse artifact conflict
-with the other ASR services' sources; validate its local lock separately. The
+qualified separately as a Linux-only CUDA 13 environment with an explicit
+Torch index and Lhotse wheel source; validate its local lock separately. The
 committed lock records the resolved runtime dependency set at the qualification
 cutoff for dependency analysis tooling. Build-system requirements such as
 `hatchling` are not part of a uv lock. Regenerate and commit the manifest and lock
@@ -450,20 +454,24 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
-- Python: `>=3.11,<3.14`
+- Python: `>=3.12,<3.14`
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `hydra-core>=1.3.8,<1.4`
+  - `fsspec>=2026.7.0`
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
-  - `pytorch-lightning>=2.6.6`
+  - `pytorch-lightning>=2.6.6,<2.7`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
-  - `nemo_toolkit[tts]>=2.5`
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `nemo-toolkit[tts]>=3.1,<3.2`
+  - `peft>=0.18.1`
+  - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
+  - `lhotse==2.0.0a6`
   - `soundfile>=0.12`
   - `numpy>=1.24`
   - `fastapi>=0.111`
@@ -594,12 +602,14 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `hydra-core>=1.3.8,<1.4`
+  - `fsspec>=2026.7.0`
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
-  - `pytorch-lightning>=2.6.6`
+  - `pytorch-lightning>=2.6.6,<2.7`
   - `fastapi>=0.115.0`
   - `uvicorn[standard]>=0.34.0`
   - `anyio>=4.8.0`
@@ -609,8 +619,8 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `torch` (index: `pytorch-cu132`)
-  - `nemo-toolkit[asr,cu13]` (source: `https://github.com/NVIDIA-NeMo/Speech, rev=1688cc3d6a9ade854f544987810c53f605dc86fc`)
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `nemo-toolkit[asr,cu13]>=3.1,<3.2`
+  - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
   - `lhotse==2.0.0a6` (source: `https://files.pythonhosted.org/packages/18/ae/8ba7ee0b1db7fadf8de8f58121723a6b1ae3d88bdb0a1ffeee165b62d4ba/lhotse-2.0.0a6-py3-none-any.whl`)
 - Optional dependency groups: none
 - Commands:
@@ -618,20 +628,23 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `stt-server` — [`services/stt-server/`](services/stt-server/)
 
-- Python: `>=3.11,<3.15`
+- Python: `>=3.12,<3.15`
 - Build dependencies:
   - `hatchling`
 - Runtime dependencies:
+  - `hydra-core>=1.3.8,<1.4`
+  - `fsspec>=2026.7.0`
   - `opentelemetry-api>=1.45.2`
   - `opentelemetry-sdk>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
   - `werkzeug>=3.1.9`
-  - `pytorch-lightning>=2.6.6`
+  - `pytorch-lightning>=2.6.6,<2.7`
   - `urllib3>=2.8.0`
   - `transformers>=5.17.0`
-  - `nemo_toolkit[asr]>=2.5`
-  - `lightning>2.2.1,<=2.4.0` (source: `https://github.com/Lightning-AI/pytorch-lightning, tag=2.4.0`)
+  - `nemo-toolkit[asr]>=3.1,<3.2`
+  - `lightning>=2.6.6,<2.7` (source: `https://github.com/Lightning-AI/pytorch-lightning, rev=771017e4f39b314b49abd4a1d65905c74268d248`)
+  - `lhotse==2.0.0a6`
   - `fastapi>=0.111`
   - `uvicorn[standard]>=0.29`
   - `python-multipart>=0.0.9`
@@ -991,31 +1004,25 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 #### `xr-ai-dependency-manifest` — [`dependency-manifest/`](dependency-manifest/)
 
-- Python: `>=3.11.4,<3.14`
+- Python: `>=3.12,<3.14`
 - Build dependencies: none
 - Runtime dependencies: none
 - Optional dependency groups:
   - `repository`:
     - `conversation-example` → [`conversation-example`](agent-samples/conversation-example/) (local, editable)
     - `conversation-example-model-servers` → [`conversation-example-model-servers`](agent-samples/conversation-example/model-servers/) (local, editable)
-    - `conversation-example-worker`
     - `lab-instrument-monitoring` → [`lab-instrument-monitoring`](agent-samples/lab-instrument-monitoring/) (local, editable)
     - `lab-instrument-monitoring-model-servers` → [`lab-instrument-monitoring-model-servers`](agent-samples/lab-instrument-monitoring/model-servers/) (local, editable)
-    - `lab-instrument-monitoring-worker`
     - `procedure-capture-guide` → [`procedure-capture-guide`](agent-samples/procedure-capture-guide/) (local, editable)
     - `procedure-capture-guide-model-servers` → [`procedure-capture-guide-model-servers`](agent-samples/procedure-capture-guide/model-servers/) (local, editable)
-    - `procedure-capture-guide-worker`
     - `simple-vlm-example` → [`simple-vlm-example`](agent-samples/simple-vlm-example/) (local, editable)
     - `simple-vlm-example-model-servers` → [`simple-vlm-example-model-servers`](agent-samples/simple-vlm-example/model-servers/) (local, editable)
-    - `simple-vlm-example-worker`
     - `tea-making-sample` → [`tea-making-sample`](agent-samples/tea-making-sample/) (local, editable)
     - `tea-making-sample-model-servers` → [`tea-making-sample-model-servers`](agent-samples/tea-making-sample/model-servers/) (local, editable)
-    - `tea-making-worker`
     - `xr-render-demo` → [`xr-render-demo`](agent-samples/xr-render-demo/) (local, editable)
     - `xr-render-demo-eval` → [`xr-render-demo-eval`](agent-samples/xr-render-demo/eval/) (local, editable)
     - `xr-render-demo-model-servers` → [`xr-render-demo-model-servers`](agent-samples/xr-render-demo/model-servers/) (local, editable)
     - `xr-render-scene` → [`xr-render-scene`](agent-samples/xr-render-demo/scene/) (local, editable)
-    - `xr-render-demo-worker`
     - `xr-ai-conversation` → [`xr-ai-conversation`](agent-sdk/xr-ai-conversation/) (local, editable)
     - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
     - `xr-ai-interaction` → [`xr-ai-interaction`](agent-sdk/xr-ai-interaction/) (local, editable)
@@ -1039,6 +1046,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
     - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
     - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
     - `xr-ai-model-server-stack` → [`xr-ai-model-server-stack`](utils/xr-ai-model-server-stack/) (local, editable)
+    - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
     - `xr-ai-vad` → [`xr-ai-vad`](utils/xr-ai-vad/) (local, editable)
     - `xr-ai-vllm` → [`xr-ai-vllm`](utils/xr-ai-vllm/) (local, editable)
     - `xr-ai-voicegate` → [`xr-ai-voicegate`](utils/xr-ai-voicegate/) (local, editable)
