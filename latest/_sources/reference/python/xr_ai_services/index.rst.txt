@@ -1,0 +1,126 @@
+xr_ai_services
+==============
+
+.. py:module:: xr_ai_services
+
+.. autoapi-nested-parse::
+
+   Absolute paths to built-in XR AI service executables.
+
+   Functions locate a command without starting it. They raise FileNotFoundError
+   for services absent from this checkout or bundle and PermissionError when
+   the file lacks execute permission. Resolution is independent of the working
+   directory and PATH. A source checkout uses ``services/<project>/bin/<command>``;
+   an installed package uses that layout under ``xr_ai_services/_bundle/``.
+   An ordinary wheel contains no service payloads.
+
+   Example::
+
+       import xr_ai_services
+
+       hub_path = xr_ai_services.device_io_hub()
+
+   These functions do not start services, read configuration, or select GPUs.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   xr_ai_services.clef_server
+   xr_ai_services.cloudxr_runtime
+   xr_ai_services.device_io_capture
+   xr_ai_services.device_io_hub
+   xr_ai_services.embedding_server
+   xr_ai_services.magpie_tts_server
+   xr_ai_services.nemotron3_nano_llm_server
+   xr_ai_services.nemotron_omni_llm_server
+   xr_ai_services.openxr_service
+   xr_ai_services.pocket_tts_server
+   xr_ai_services.rag_service
+   xr_ai_services.speaker_stt
+   xr_ai_services.stt_server
+   xr_ai_services.video_memory_service
+   xr_ai_services.vlm_server
+
+
+Package Contents
+----------------
+
+.. py:function:: clef_server() -> pathlib.Path
+
+   Return the absolute path to the Clef model server executable.
+
+
+.. py:function:: cloudxr_runtime() -> pathlib.Path
+
+   Return the absolute path to the CloudXR runtime executable.
+
+
+.. py:function:: device_io_capture() -> pathlib.Path
+
+   Return the absolute path to the DeviceIOHub capture service executable.
+
+
+.. py:function:: device_io_hub() -> pathlib.Path
+
+   Return the absolute path to the DeviceIOHub executable.
+
+
+.. py:function:: embedding_server() -> pathlib.Path
+
+   Return the absolute path to the embedding server executable.
+
+
+.. py:function:: magpie_tts_server() -> pathlib.Path
+
+   Return the absolute path to the Magpie TTS server executable.
+
+
+.. py:function:: nemotron3_nano_llm_server() -> pathlib.Path
+
+   Return the absolute path to the Nemotron 3 Nano server executable.
+
+
+.. py:function:: nemotron_omni_llm_server() -> pathlib.Path
+
+   Return the absolute path to the Nemotron Omni server executable.
+
+
+.. py:function:: openxr_service() -> pathlib.Path
+
+   Return the absolute path to the OpenXR service executable.
+
+
+.. py:function:: pocket_tts_server() -> pathlib.Path
+
+   Return the absolute path to the Pocket TTS server executable.
+
+
+.. py:function:: rag_service() -> pathlib.Path
+
+   Return the absolute path to the RAG service executable.
+
+
+.. py:function:: speaker_stt() -> pathlib.Path
+
+   Return the absolute path to the speaker STT server executable.
+
+
+.. py:function:: stt_server() -> pathlib.Path
+
+   Return the absolute path to the batch STT server executable.
+
+
+.. py:function:: video_memory_service() -> pathlib.Path
+
+   Return the absolute path to the video memory service executable.
+
+
+.. py:function:: vlm_server() -> pathlib.Path
+
+   Return the absolute path to the vision-language model server executable.
+
+
