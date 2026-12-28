@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xr-ai-services"
+version = "0.1.0"
+description = "Paths to the service executables included in an XR AI installation"
+requires-python = ">=3.11,<3.15"
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["xr_ai_services"]
