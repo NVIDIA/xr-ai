@@ -388,7 +388,6 @@ def test_utility_and_service_path_packages_are_enrolled() -> None:
         "xr_ai_launcher",
         "xr_ai_services",
         "xr_ai_gpu",
-        "xr_ai_model_server_stack",
         "xr_ai_logging",
         "xr_ai_vad",
         "xr_ai_vllm",

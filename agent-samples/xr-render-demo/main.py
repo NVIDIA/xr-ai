@@ -2,60 +2,47 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-xr-render-demo orchestrator. Runs the process stack for this sample.
+Run the XR Render application and its services.
 
 Architecture (per AGENTS.md + the Agentic AI for XR design doc):
 
-  Web client ── LiveKit ──► DeviceIOHub ──IPC──► worker (this sample's agent)
+  Web client ── LiveKit ──► DeviceIOHub ──IPC──► XR Render agent
                                       └─IPC──► session recording (with --session-recording)
   Web client ── WebRTC ──► cloudxr-runtime
-                        worker ──native tool──► scene ──► LOVR (OpenXR)
+                        XR Render agent ──native tool──► scene ──► LOVR (OpenXR)
 
-The worker receives voice queries from the hub and routes them through a
+The agent receives voice queries from the hub and routes them through a
 supervisor plus five focused subagents (placement, appearance, object,
 vision, memory). Each subagent calls sample-local scene tools to read and
 mutate the XR scene. The scene process owns LOVR and scene state. CloudXR
 runs alongside as its own stream; neither stack passes through the other.
 
-Prerequisites
--------------
-All model services must already be running before this demo starts. The sample
-never starts or stops them. The sample model stack includes Pocket TTS:
-
-    uv run --project agent-samples/xr-render-demo/model-servers xr_render_demo_model_servers
-
-How to run (from the repo root or any directory):
-    uv run --project agent-samples/xr-render-demo xr_render_demo
-
-On first run the orchestrator auto-downloads LOVR v0.18.0 to deps/lovr/ inside
-the repo and, for WebRTC device profiles, builds the web vendor bundle
-(requires npm + network). Native CloudXR profiles never load the web page, so
-the vendor build is skipped and the hub serves only its signaling endpoints.
-Both steps are skipped once their current-version outputs exist.
-
-To use a custom LOVR build instead of the auto-downloaded one:
-    export LOVR_BIN=/path/to/your/lovr      # or set lovr_bin: in scene/scene_service.yaml
-
-Then open https://<host>:8080, click "Start Mic", click "Launch XR" (or the
-WebXR DevUI on desktop). Speak a scene command; the agent interprets it and
-mutates the XR scene (move, recolor, add, remove, etc.).
-
-The CloudXR EULA is accepted via cloudxr_runtime.yaml (see ``accept_eula``).
+The sample consumes model endpoints that are started separately. Run
+``uv run python main.py`` from the sample directory.
+Set ``LOVR_BIN`` to use an existing LÖVR installation. Otherwise the sample
+uses a cached release or downloads it on the supported platform.
 """
+
 from __future__ import annotations
 
 import argparse
+import asyncio
+import ctypes
+import fcntl
 import json
 import os
 import platform
-import re
 import shutil
+import signal
 import subprocess
 import sys
-import urllib.request
-from collections.abc import Sequence
+import sysconfig
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager, ExitStack, suppress
 from pathlib import Path
 
+import xr_ai_services
+import yaml
 from loguru import logger
 from xr_ai_launcher import (
     Process,
@@ -64,119 +51,157 @@ from xr_ai_launcher import (
     run_stack,
 )
 from xr_ai_logging import setup_logging
+from xr_ai_sample_helpers.readiness import serve_readiness
+from xr_ai_sample_helpers.shutdown import run_with_signal_shutdown
 
 _BASE = Path(__file__).resolve().parent
+_APP_CONFIG = _BASE / "yaml/xr_render_demo.yaml"
+_CLOUDXR_CONFIG = _BASE / "yaml/cloudxr_runtime.yaml"
+_HUB_CONFIG = _BASE / "yaml/device_io_hub.yaml"
 
-_WORKER_CONFIG = "yaml/xr_render_demo.yaml"
-_CLOUDXR_CONFIG = "yaml/cloudxr_runtime.yaml"
+_LOVR_CACHE = (_BASE / "../../deps/lovr").resolve()
+_LOVR_VERSION = "0.18.0"
+_LOVR_BASE_URL = f"https://github.com/bjornbytes/lovr/releases/download/v{_LOVR_VERSION}"
 
-# Must match _config_loader.NO_WEB_CLIENT_ENV.
-_NO_WEB_CLIENT_ENV = "DEVICE_IO_HUB_NO_WEB_CLIENT"
-
-
-# ── Process stack ─────────────────────────────────────────────────────────────
-#
-_CAPTURE_PROCESS = Process(
-    "capture",
-    "../../services/device-io-hub",
-    "device_io_capture",
-    config="yaml/media_capture.yaml",
-)
+# (sys.platform, platform.machine().lower()) → release asset filename
+_LOVR_ASSETS: dict[tuple[str, str], str] = {
+    ("linux", "x86_64"): f"lovr-v{_LOVR_VERSION}-x86_64.AppImage",
+}
 
 
-def _parser() -> argparse.ArgumentParser:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Conversational agent for a live CloudXR scene.",
     )
     parser.add_argument(
         "--session-recording",
         action="store_true",
-        help=(
-            "enable session recording of participant video, bidirectional audio, "
-            "and data-channel traffic"
-        ),
+        help=("enable session recording of participant video, bidirectional audio, and data-channel traffic"),
     )
-    parser.add_argument("--hub-config", type=Path, metavar="PATH",
-                        help="use hub YAML instead of the sample default (relative to launch directory)")
-    parser.add_argument("--health-port", type=int, metavar="PORT",
-                        help="serve stack process health on loopback PORT (1–65535; disabled by default)")
-    return parser
+    parser.add_argument(
+        "--hub-config",
+        type=Path,
+        metavar="PATH",
+        help="use hub YAML instead of the sample default (relative to launch directory)",
+    )
+    parser.add_argument(
+        "--health-port",
+        type=int,
+        metavar="PORT",
+        help="serve sample readiness on loopback PORT (1–65535; disabled by default)",
+    )
+    return parser.parse_args(argv)
 
 
-def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    return _parser().parse_args(sys.argv[1:] if argv is None else argv)
+async def run_sample(
+    args: argparse.Namespace,
+    log_file: Path,
+    app_ready: Callable[[], AbstractAsyncContextManager[Path | None]],
+) -> None:
+    with ExitStack() as stack:
+        hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
+        await _ensure_lovr_bin()
+        if hub_config is None:
+            if is_native_profile(read_device_profile(_CLOUDXR_CONFIG)):
+                # Keep signaling active and resolve assets relative to the original Hub YAML.
+                key = "DEVICE_IO_HUB_NO_WEB_CLIENT"
+                if key in os.environ:
+                    stack.callback(os.environ.__setitem__, key, os.environ[key])
+                else:
+                    stack.callback(os.environ.pop, key, None)
+                os.environ[key] = "1"
+            else:
+                clients = _BASE.parents[1] / "client-samples"
+                await _ensure_web_vendor(clients / "web-xr-build/build.sh", clients / "web-xr/vendor")
+        processes = [
+            Process("hub", command=xr_ai_services.device_io_hub(), config=hub_config or _HUB_CONFIG),
+        ]
+        if args.session_recording:
+            processes.append(
+                Process("capture", command=xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml")
+            )
+        processes.extend([
+            Process("cloudxr", command=xr_ai_services.cloudxr_runtime(), config=_CLOUDXR_CONFIG),
+            Process(
+                "video-memory",
+                command=xr_ai_services.video_memory_service(),
+                config=_BASE / "yaml/video_memory_service.yaml",
+            ),
+            Process(
+                "scene",
+                command=Path(sysconfig.get_path("scripts")) / "xr_render_scene",
+                config=_BASE / "scene/scene_service.yaml",
+            ),
+            Process(
+                "openxr-service",
+                command=xr_ai_services.openxr_service(),
+                config=_BASE / "yaml/openxr_service.yaml",
+                quiet_native_output=True,
+            ),
+        ])
+        async with run_stack(processes), app_ready() as ready_file:
+            from xr_render_demo.app import run_xr_demo
+            from xr_render_demo.config import load_config
+
+            config = load_config(_APP_CONFIG)
+            await run_xr_demo(config, ready_file=ready_file, _log_file=log_file)
 
 
-def _build_processes(*, capture: bool = False, hub_config: Path | None = None) -> list[Process]:
-    processes = [
-        Process("hub",        "../../services/device-io-hub",                "device_io_hub",
-                config=hub_config or "yaml/device_io_hub.yaml"),
-        Process("cloudxr",    "../../services/cloudxr-runtime",               "cloudxr_runtime",
-                config="yaml/cloudxr_runtime.yaml"),
-        Process("video-memory", "../../services/video-memory-service", "video_memory_service",
-                config="yaml/video_memory_service.yaml"),
-        Process("scene",      "scene",                                "xr_render_scene",
-                config="scene/scene_service.yaml"),
-        Process("openxr-service", "../../services/openxr-service",  "openxr_service",
-                config="yaml/openxr_service.yaml",
-                quiet_native_output=True),
-        Process("worker",     ".",                              "xr_render_demo_worker",
-                config=_WORKER_CONFIG),
-    ]
-    if capture:
-        hub_index = next(
-            index for index, process in enumerate(processes) if process.name == "hub"
-        )
-        processes.insert(hub_index + 1, _CAPTURE_PROCESS)
-    return processes
+async def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
+    log_file = setup_logging("app", namespace="xr-render-demo")
+    with serve_readiness(args.health_port) as app_ready:
+        await run_sample(args, log_file, app_ready)
 
 
-# Match an uncommented `lovr_bin:` line with a non-empty value.
-_LOVR_BIN_LINE = re.compile(r"^\s*lovr_bin\s*:\s*\S")
-
-# ── LOVR auto-download ────────────────────────────────────────────────────────
-
-_LOVR_VERSION  = "0.18.0"
-_LOVR_CACHE    = (_BASE / "../../deps/lovr").resolve()
-_LOVR_BASE_URL = f"https://github.com/bjornbytes/lovr/releases/download/v{_LOVR_VERSION}"
-
-# (sys.platform, platform.machine().lower()) → release asset filename
-_LOVR_ASSETS: dict[tuple[str, str], str] = {
-    ("linux",  "x86_64"): f"lovr-v{_LOVR_VERSION}-x86_64.AppImage",
-}
-
-
-def _dl_progress(block_num: int, block_size: int, total_size: int) -> None:
-    # Carriage-return progress is intentionally still raw print() — loguru
-    # records are line-oriented and would emit a fresh line per update,
-    # defeating the in-place spinner.  The "downloading…" log line is
-    # emitted via logger before urlretrieve begins, providing the file-log
-    # context the spinner doesn't.
-    if total_size > 0:
-        pct = min(100, block_num * block_size * 100 // total_size)
-        print(f"\r  [setup]   {pct}%   ", end="", flush=True)
-    else:
-        mb = block_num * block_size // (1024 * 1024)
-        print(f"\r  [setup]   {mb} MB  ", end="", flush=True)
+async def _stop_setup(child: subprocess.Popen) -> None:
+    # Keep the leader unreaped until escalation to reserve its group ID.
+    with suppress(ProcessLookupError):
+        os.killpg(child.pid, signal.SIGTERM)
+    try:
+        await asyncio.sleep(0.5)
+    finally:
+        with suppress(ProcessLookupError):
+            os.killpg(child.pid, signal.SIGKILL)
+        async with asyncio.timeout(2):
+            while child.poll() is None:
+                await asyncio.sleep(0.01)
+            # npm can outlive the shell. Reap only descendants of this setup group.
+            with suppress(ChildProcessError):
+                while True:
+                    if os.waitpid(-child.pid, os.WNOHANG)[0] == 0:
+                        await asyncio.sleep(0.01)
 
 
-def _ensure_lovr_bin() -> None:
-    """Resolve, download if needed, and expose the LOVR binary via $LOVR_BIN.
+async def _run_setup(command: list[str], *, cwd: Path) -> int:
+    """Run a setup command before the service stack starts, keeping cancellation responsive."""
+    # On Linux adopt orphaned build children only for the duration of setup.
+    libc = ctypes.CDLL(None, use_errno=True)
+    previous = ctypes.c_int()
+    get_subreaper, set_subreaper = 37, 36
+    if libc.prctl(get_subreaper, ctypes.byref(previous), 0, 0, 0) or libc.prctl(set_subreaper, 1, 0, 0, 0):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+    try:
+        child = subprocess.Popen(command, cwd=cwd, start_new_session=True)
+        try:
+            while child.poll() is None:
+                await asyncio.sleep(0.05)
+            return child.returncode
+        finally:
+            if child.returncode is None:
+                await _stop_setup(child)
+    finally:
+        libc.prctl(set_subreaper, previous.value, 0, 0, 0)
 
-    Resolution order:
-      1. $LOVR_BIN env var (already set by caller or shell)
-      2. lovr_bin: in scene/scene_service.yaml (scene reads it directly)
-      3. Cached AppImage under deps/lovr/ inside the repo
-      4. Auto-download from GitHub releases into the cache, then chmod +x
-    """
+
+async def _ensure_lovr_bin() -> None:
+    """Resolve or download the LÖVR binary and expose it via $LOVR_BIN."""
     if os.environ.get("LOVR_BIN"):
         return
-
-    yaml_path = (_BASE / "scene/scene_service.yaml").resolve()
-    if yaml_path.exists():
-        for line in yaml_path.read_text().splitlines():
-            if _LOVR_BIN_LINE.match(line):
-                return
+    scene = yaml.safe_load((_BASE / "scene/scene_service.yaml").read_text(encoding="utf-8"))
+    if scene.get("lovr_bin"):
+        return
 
     key = (sys.platform, platform.machine().lower())
     asset = _LOVR_ASSETS.get(key)
@@ -190,51 +215,48 @@ def _ensure_lovr_bin() -> None:
             f"\n"
             f"  Then set one of:\n"
             f"    export LOVR_BIN=/path/to/lovr\n"
-            f"    lovr_bin: /path/to/lovr   (in scene/scene_service.yaml)\n"
         )
 
     cached = _LOVR_CACHE / asset
-    if not cached.exists():
-        url = f"{_LOVR_BASE_URL}/{asset}"
-        logger.info("LOVR v{} not found — downloading from {}", _LOVR_VERSION, url)
-        _LOVR_CACHE.mkdir(parents=True, exist_ok=True)
-        partial = cached.with_suffix(cached.suffix + ".partial")
-        try:
-            urllib.request.urlretrieve(url, partial, _dl_progress)
-            print()  # end progress line (paired with _dl_progress's \r updates)
-            partial.rename(cached)
-        except Exception as exc:
-            partial.unlink(missing_ok=True)
-            sys.exit(f"\n  [setup] LOVR download failed: {exc}\n")
-        cached.chmod(cached.stat().st_mode | 0o111)
-        logger.info("LOVR saved to {}", cached)
-    else:
-        logger.info("Using cached LOVR: {}", cached)
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    with (cached.parent / "download.lock").open("a", encoding="utf-8") as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                await asyncio.sleep(0.05)
+        if not cached.exists():
+            url = f"{_LOVR_BASE_URL}/{asset}"
+            logger.info("LOVR v{} not found — downloading from {}", _LOVR_VERSION, url)
+            partial = cached.with_suffix(cached.suffix + ".partial")
+            try:
+                downloader = _BASE / "xr_render_demo/_download_lovr.py"
+                status = await _run_setup(
+                    [sys.executable, "-I", str(downloader), url, str(partial)], cwd=cached.parent
+                )
+                if status:
+                    sys.exit(status if status > 0 else 128 - status)
+                partial.chmod(partial.stat().st_mode | 0o111)
+                partial.rename(cached)
+            except OSError as exc:
+                sys.exit(f"\n  [setup] LOVR download failed: {exc}\n")
+            finally:
+                partial.unlink(missing_ok=True)
+            logger.info("LOVR saved to {}", cached)
+        else:
+            logger.info("Using cached LOVR: {}", cached)
 
     os.environ["LOVR_BIN"] = str(cached)
 
 
 # ── Web vendor bundle ─────────────────────────────────────────────────────────
 
-def _ensure_web_vendor() -> None:
-    """Build the web vendor bundle when outputs are missing or out of date.
 
-    Runs client-samples/web-xr-build/build.sh, which downloads the CloudXR SDK
-    from NGC and produces vendor/cloudxr-sdk.esm.mjs and livekit-client.esm.mjs.
-    Requires npm on PATH. Skipped when both outputs carry the CloudXR and
-    LiveKit dependency versions selected by web-xr-build.
-    """
-    vendor_dir   = (_BASE / "../../client-samples/web-xr/vendor").resolve()
-    cloudxr_out  = vendor_dir / "cloudxr-sdk.esm.mjs"
-    livekit_out  = vendor_dir / "livekit-client.esm.mjs"
-    build_sh = (_BASE / "../../client-samples/web-xr-build/build.sh").resolve()
-    if not build_sh.exists():
-        logger.warning(
-            "web vendor bundle missing or stale and {} not found — skipping",
-            build_sh,
-        )
-        return
-
+async def _ensure_web_vendor(build_sh: Path, vendor_dir: Path) -> None:
+    """Build the sample's web vendor bundle when outputs are missing or out of date."""
+    cloudxr_out = vendor_dir / "cloudxr-sdk.esm.mjs"
+    livekit_out = vendor_dir / "livekit-client.esm.mjs"
     sdk_version_path = build_sh.parent / ".sdk-version"
     package_json_path = build_sh.parent / "package.json"
     version_marker = vendor_dir / ".cloudxr-sdk-version"
@@ -256,9 +278,7 @@ def _ensure_web_vendor() -> None:
     except OSError:
         built_version = ""
     try:
-        built_livekit_version = livekit_version_marker.read_text(
-            encoding="utf-8"
-        ).strip()
+        built_livekit_version = livekit_version_marker.read_text(encoding="utf-8").strip()
     except OSError:
         built_livekit_version = ""
     if (
@@ -287,12 +307,9 @@ def _ensure_web_vendor() -> None:
         livekit_version,
         build_sh,
     )
-    result = subprocess.run([str(build_sh)], cwd=str(build_sh.parent))
-    if result.returncode != 0:
-        sys.exit(
-            f"\n  [setup] build.sh failed (exit {result.returncode}).\n"
-            f"  Check the output above, then re-run.\n"
-        )
+    status = await _run_setup(["bash", str(build_sh)], cwd=build_sh.parent)
+    if status:
+        sys.exit(f"\n  [setup] build.sh failed (exit {status}).\n  Check the output above, then re-run.\n")
     missing = [path.name for path in (cloudxr_out, livekit_out) if not path.exists()]
     if missing:
         sys.exit(
@@ -305,35 +322,13 @@ def _ensure_web_vendor() -> None:
     except OSError:
         built_version = ""
     try:
-        built_livekit_version = livekit_version_marker.read_text(
-            encoding="utf-8"
-        ).strip()
+        built_livekit_version = livekit_version_marker.read_text(encoding="utf-8").strip()
     except OSError:
         built_livekit_version = ""
     if built_version != sdk_version or built_livekit_version != livekit_version:
-        sys.exit(
-            "\n  [setup] build.sh completed without recording the requested "
-            "vendor versions.\n"
-        )
+        sys.exit("\n  [setup] build.sh completed without recording the requested vendor versions.\n")
     logger.info("Web vendor bundle ready")
 
 
-# ── Entry point ───────────────────────────────────────────────────────────────
-
-def run(argv: Sequence[str] | None = None) -> None:
-    args = _parse_args(argv)
-    hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
-    setup_logging("orchestrator", namespace="xr-render-demo")
-    if hub_config is None:
-        if is_native_profile(read_device_profile(_BASE / _CLOUDXR_CONFIG)):
-            os.environ[_NO_WEB_CLIENT_ENV] = "1"
-            logger.info("native device profile: web client page disabled, skipping vendor build")
-        else:
-            _ensure_web_vendor()
-    _ensure_lovr_bin()
-    run_stack(_build_processes(capture=args.session_recording, hub_config=hub_config), _BASE,
-              health_port=args.health_port)
-
-
 if __name__ == "__main__":
-    run()
+    run_with_signal_shutdown(main())

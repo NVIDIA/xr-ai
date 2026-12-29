@@ -10,7 +10,9 @@ name = "xr-render-demo-eval"
 version = "0.1.0"
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    "xr-render-demo",
+    "xr-ai-hub-client",
+    "loguru>=0.7",
+    "pydantic>=2.14.4",
     "xr-render-scene",
     "xr-ai-models",
     "xr-ai-tools[frames,vision,services]",
@@ -18,7 +20,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-xr-render-demo = { path = "..", editable = true }
+xr-ai-hub-client = { path = "../../../agent-sdk/xr-ai-hub", editable = true }
 xr-render-scene = { path = "../scene", editable = true }
 xr-ai-models = { path = "../../../agent-sdk/xr-ai-models", editable = true }
 xr-ai-tools = { path = "../../../agent-sdk/xr-ai-tools", editable = true }
@@ -33,6 +35,10 @@ xr_render_demo_live_manip = "xr_render_demo_eval.live_manip:run"
 xr_render_demo_live_garble = "xr_render_demo_eval.live_garble:run"
 xr_render_demo_live_explore = "xr_render_demo_eval.live_explore:run"
 xr_render_demo_live_perception = "xr_render_demo_eval.live_perception:run"
+
+[tool.hatch.build]
+# Editable evaluation commands also import the app from the sample source.
+dev-mode-dirs = [".", ".."]
 
 [tool.hatch.build.targets.wheel]
 packages = ["xr_render_demo_eval"]

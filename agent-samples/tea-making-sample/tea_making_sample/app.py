@@ -107,21 +107,27 @@ def _append_relay_events(path: Path, lines: tuple[str, ...]) -> None:
         sink.writelines(lines)
 
 
-async def run_app(config: AppConfig, *, ready_file: Path | None = None) -> None:
-    """Run the native multi-agent application until its voice session stops."""
+async def run_tea_workflow(
+    config: AppConfig,
+    *,
+    ready_file: Path | None = None,
+    _log_file: Path | None = None,
+) -> None:
+    """Run the native multi-agent app until its voice session stops."""
 
-    setup_logging("worker")
+    if _log_file is None:
+        setup_logging("app")
     models = load_models_config(config.models_config)
     workflow = load_workflow(config.workflow_config)
     decisions = _make_observation_decisions(workflow, models)
     try:
-        await _run_agent(config, models, workflow, decisions, ready_file)
+        await _run_session(config, models, workflow, decisions, ready_file)
     finally:
         if decisions is not None:
             await decisions.close()
 
 
-async def _run_agent(
+async def _run_session(
     config: AppConfig,
     models: ModelsConfig,
     workflow: Workflow,
@@ -281,6 +287,3 @@ async def _run_agent(
                     await images.stop()
                     await files.stop()
     logger.info("tea-making stopped")
-
-
-__all__ = ["run_app"]

@@ -5,123 +5,76 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
-import json
 import logging
 import os
-import sys
+import signal
+import socket
+from contextlib import suppress
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
 
 import uvicorn
-from _xr_ai_service_config import cli_parser
-from loguru import logger
-from xr_ai_launcher import has_ownership_marker, pid_on_port_checked
 from xr_ai_logging import setup_logging
 
-from ._config import identity, load_config
+from ._config import ServerConfig, load_config
 from ._service import create_app
-
-_MARKER = "XR_AI_VLLM"
 
 
 def run() -> None:
-    parser = cli_parser(__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--config", type=Path, help="YAML settings to override the packaged defaults.")
+    parser.add_argument("--ready-file", type=Path)
     args = parser.parse_args()
     try:
         config = load_config(args.config)
     except ValueError as exc:
         parser.error(str(exc))
+    setup_logging("clef-server")
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    # Uvicorn replays captured signals after shutdown. Keep TERM in Python so
+    # cancellation unwinds the listener and readiness-file cleanup.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        markers = {f"{_MARKER}_MANAGED": "1", f"{_MARKER}_PORT": str(config.port)}
-        if any(os.environ.get(key) != value for key, value in markers.items()):
-            # /proc/<pid>/environ records the exec-time environment. Re-exec so
-            # ownership remains independently verifiable after the launcher exits.
-            os.execvpe(
-                sys.executable,
-                [sys.executable, "-m", "clef_server", *sys.argv[1:]],
-                os.environ | markers,
-            )
-        setup_logging("clef-server")
-        logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
-        if _reuse_ready_server(config):
-            if args.ready_file is not None:
-                args.ready_file.parent.mkdir(parents=True, exist_ok=True)
-                args.ready_file.touch()
-            logger.info(
-                "Reusing ready Clef model {} at revision {} on port {}",
-                config.model_name,
-                config.model_revision,
-                config.port,
-            )
-            return
         asyncio.run(_serve(config, args.ready_file))
-    except Exception:
-        logger.exception("Clef server failed to start or stopped unexpectedly")
-        raise
-
-
-async def _serve(config, ready_file: Path | None) -> None:
-    server = uvicorn.Server(
-        uvicorn.Config(
-            create_app(config),
-            host=config.host,
-            port=config.port,
-            log_config=None,
-        )
-    )
-    task = asyncio.create_task(server.serve())
-    try:
-        while not server.started:
-            if task.done():
-                await task
-                raise RuntimeError("Clef HTTP server stopped before becoming ready")
-            await asyncio.sleep(0.05)
-        if ready_file is not None:
-            ready_file.parent.mkdir(parents=True, exist_ok=True)
-            ready_file.touch()
-        await task
+    except KeyboardInterrupt:
+        pass
+    except OSError as exc:
+        raise SystemExit(f"[clef_server] {exc}") from None
     finally:
-        if ready_file is not None:
-            ready_file.unlink(missing_ok=True)
-        if not task.done():
-            server.should_exit = True
-            await task
+        signal.signal(signal.SIGTERM, previous)
 
 
-def _reuse_ready_server(config) -> bool:
-    """Reuse only an owned listener with the exact requested configuration."""
-    pid, checked, listening = pid_on_port_checked(config.port)
-    if not checked or (listening and pid is None):
-        raise RuntimeError(f"cannot inspect ownership of port {config.port}")
-    if not listening:
-        return False
-    assert pid is not None
-    if not has_ownership_marker(pid, config.port, _MARKER):
-        raise RuntimeError(
-            f"port {config.port} belongs to an unmanaged listener; stop it before launching"
-        )
-    probe_host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(config.host, config.host)
-    url_host = f"[{probe_host}]" if ":" in probe_host else probe_host
-    try:
-        with urlopen(f"http://{url_host}:{config.port}/health", timeout=1.0) as response:
-            payload = response.read(16_384)
-    except (OSError, URLError) as exc:
-        raise RuntimeError(
-            f"managed listener on port {config.port} has no usable Clef health endpoint"
-        ) from exc
-    try:
-        health = json.loads(payload)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"port {config.port} returned invalid health data") from exc
-    if health != identity(config):
-        raise RuntimeError(
-            f"port {config.port} serves a different Clef configuration"
-        )
-    if pid_on_port_checked(config.port) != (pid, True, True):
-        raise RuntimeError(f"listener on port {config.port} changed during inspection")
-    return True
+async def _serve(config: ServerConfig, ready_file: Path | None) -> None:
+    family = socket.AF_INET6 if ":" in config.host else socket.AF_INET
+    with socket.create_server((config.host, config.port), family=family) as listener:
+        listener.setblocking(False)
+        server = uvicorn.Server(uvicorn.Config(create_app(config), log_config=None))
+
+        marker = None
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        try:
+            while not server.started:
+                if task.done():
+                    await task
+                    if server.should_exit and not server.lifespan.should_exit:
+                        return
+                    raise RuntimeError("HTTP server stopped before becoming ready")
+                await asyncio.sleep(0.05)
+            if ready_file is not None and not server.should_exit:
+                ready_file.parent.mkdir(parents=True, exist_ok=True)
+                marker = ready_file.open("x")
+            await asyncio.shield(task)
+        finally:
+            try:
+                if marker is not None:
+                    with marker, suppress(FileNotFoundError):
+                        if os.path.samestat(os.fstat(marker.fileno()), ready_file.lstat()):
+                            ready_file.unlink()
+            finally:
+                if not task.done():
+                    server.should_exit = True
+                    await task
 
 
 if __name__ == "__main__":

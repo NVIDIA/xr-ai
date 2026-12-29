@@ -50,7 +50,7 @@ class XRSessionController:
             return
         # The hub endpoint treats callback exceptions as fatal; a scene RPC
         # or launch failure must degrade to a failed session, not kill the
-        # worker.
+        # app.
         try:
             await self._handle_start(message)
         except Exception:

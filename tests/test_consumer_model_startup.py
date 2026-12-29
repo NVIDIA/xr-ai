@@ -12,15 +12,15 @@ import yaml
 from xr_ai_voicegate import VoiceGateConfig
 
 
-@pytest.mark.parametrize("sample, package, expected_probes", [
-    ("simple-vlm-example", "simple_vlm_example", {"vlm"}),
-    ("lab-instrument-monitoring", "lab_instrument_monitoring", set()),
-    ("tea-making-sample", "tea_making_sample", {"rag"}),
-    ("tea-making-sample", "tea_making_sample", {"rag", "clef"}),
-    ("xr-render-demo", "xr_render_demo", {"llm"}),
+@pytest.mark.parametrize("sample, package, entry_point, expected_probes", [
+    ("simple-vlm-example", "simple_vlm_example", "answer_visual_questions", {"vlm"}),
+    ("lab-instrument-monitoring", "lab_instrument_monitoring", "monitor_instruments", set()),
+    ("tea-making-sample", "tea_making_sample", "run_tea_workflow", {"rag"}),
+    ("tea-making-sample", "tea_making_sample", "run_tea_workflow", {"rag", "clef"}),
+    ("xr-render-demo", "xr_render_demo", "run_xr_demo", {"llm"}),
 ])
 async def test_sample_does_not_register_model_health_probes(
-    sample, package, expected_probes, monkeypatch, tmp_path,
+    sample, package, entry_point, expected_probes, monkeypatch, tmp_path,
 ):
     root = Path(__file__).resolve().parents[1]
     monkeypatch.syspath_prepend(str(root / "agent-samples" / sample))
@@ -83,7 +83,7 @@ async def test_sample_does_not_register_model_health_probes(
 
     monkeypatch.setattr(app, "VoiceAgent", SimpleNamespace(from_models=capture_voice))
     with pytest.raises(WiringComplete):
-        await app.run_app(config)
+        await getattr(app, entry_point)(config)
     probes = options.get("probes", {})
     assert set(probes) == expected_probes
     for probe in probes.values():
@@ -125,7 +125,7 @@ async def test_tea_startup_requires_clef_for_water_and_immersion(step_id, monkey
     monkeypatch.setattr(app, "setup_logging", Mock())
     config = SimpleNamespace(workflow_config=workflow_path, models_config=tmp_path / "models.json")
     with pytest.raises(ValueError, match=f"{step_id or 'fill_water'}.*start_steeping.*requires? .*Clef.*decision"):
-        await app.run_app(config)
+        await app.run_tea_workflow(config)
 
 
 async def test_tea_temperature_startup_requires_declared_vlm_schema_support(monkeypatch):
@@ -138,7 +138,7 @@ async def test_tea_temperature_startup_requires_declared_vlm_schema_support(monk
     models.vlm("vlm").adapter.capabilities.pop("json_schema")
     workflow = app.load_workflow(sample / "yaml/workflow.yaml")
     with pytest.raises(ValueError, match="vlm.*json_schema"):
-        await app._run_agent(None, models, workflow, None, None)
+        await app._run_session(None, models, workflow, None, None)
 
 
 async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeypatch, tmp_path):
@@ -160,13 +160,13 @@ async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeyp
         app._make_observation_decisions(app.load_workflow(path), models)
 
 
-@pytest.mark.parametrize("sample, package, preset", [
-    (sample, package, preset.name)
-    for sample, package in (
-        ("simple-vlm-example", "simple_vlm_example"),
-        ("lab-instrument-monitoring", "lab_instrument_monitoring"),
-        ("tea-making-sample", "tea_making_sample"),
-        ("xr-render-demo", "xr_render_demo"),
+@pytest.mark.parametrize("sample, package, entry_point, preset", [
+    (sample, package, entry_point, preset.name)
+    for sample, package, entry_point in (
+        ("simple-vlm-example", "simple_vlm_example", "answer_visual_questions"),
+        ("lab-instrument-monitoring", "lab_instrument_monitoring", "monitor_instruments"),
+        ("tea-making-sample", "tea_making_sample", "run_tea_workflow"),
+        ("xr-render-demo", "xr_render_demo", "run_xr_demo"),
     )
     for preset in sorted(
         (Path(__file__).resolve().parents[1] / "agent-samples" / sample / "yaml").glob("voice_gate*.yaml")
@@ -174,7 +174,7 @@ async def test_temperature_only_tea_workflow_requires_a_decision_backend(monkeyp
 ])
 @pytest.mark.parametrize("optional_batch_entry", [False, True])
 async def test_shipped_speaker_mode_never_constructs_batch_client(
-    sample, package, preset, optional_batch_entry, monkeypatch, tmp_path,
+    sample, package, entry_point, preset, optional_batch_entry, monkeypatch, tmp_path,
 ):
     from xr_ai_models import load_models_config
     from xr_ai_voice import VoiceAgent, _runtime
@@ -223,4 +223,4 @@ async def test_shipped_speaker_mode_never_constructs_batch_client(
         text_memory_dir=tmp_path, video_history_enabled=False,
     )
     with pytest.raises(WiringComplete):
-        await app.run_app(config)
+        await getattr(app, entry_point)(config)

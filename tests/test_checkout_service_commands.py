@@ -195,6 +195,23 @@ def offline_uv(tmp_path, monkeypatch):
     monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
 
 
+@pytest.mark.parametrize("build_args", [(), ("--wheel",)], ids=["from-sdist", "direct"])
+def test_hub_wheel_packages_web_client(tmp_path, offline_uv, build_args):
+    # Use the test environment's Hatchling so this also works without an index.
+    subprocess.run(
+        ["uv", "build", "--no-build-isolation", "--python", sys.executable,
+         "--out-dir", str(tmp_path), *build_args, str(_REPO / "services/device-io-hub")],
+        cwd=tmp_path, check=True, timeout=30,
+    )
+    wheel, = tmp_path.glob("device_io_hub-*.whl")
+    with ZipFile(wheel) as archive:
+        assert archive.read("device_io_hub/device_io_hub.yaml") == (
+            _REPO / "services/device-io-hub/device_io_hub/device_io_hub.yaml"
+        ).read_bytes()
+        for asset in ("index.html", "App/app.js", "StreamKit/index.js"):
+            assert archive.read(f"device_io_hub/web/{asset}") == (_REPO / "client-samples/web" / asset).read_bytes()
+
+
 def test_checkout_service_fresh_uv_env_and_exec(checkout, tmp_path, monkeypatch, offline_uv):
     repo, wrapper = checkout
     project = wrapper.parent.parent

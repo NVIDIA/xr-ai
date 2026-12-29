@@ -63,6 +63,12 @@ async def _wait_with_progress(
     return False
 
 
+async def _watch_runtime(runtime_proc: subprocess.Popen[bytes]) -> None:
+    while (status := runtime_proc.poll()) is None:
+        await asyncio.sleep(0.25)
+    raise RuntimeError(f"CloudXR native runtime stopped unexpectedly (exit {status})")
+
+
 def _load_config(path: Path) -> dict:
     with open(path) as f:
         return yaml.safe_load(f) or {}
@@ -182,15 +188,18 @@ async def _run(
         if not stop.done():
             stop.set_result(None)
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, _on_signal)
-
-    runtime_proc = start_service(layout, sdk)
-
-    logger.info("CloudXR {}", SDK_VERSION)
-    logger.info("Waiting for CloudXR runtime…")
+    installed_signals = []
+    runtime_proc = None
+    tasks = []
 
     try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, _on_signal)
+            installed_signals.append(sig)
+        profile = read_device_profile(config_path)
+        runtime_proc = start_service(layout, sdk)
+        logger.info("CloudXR {}", SDK_VERSION)
+        logger.info("Waiting for CloudXR runtime…")
         ready = await _wait_with_progress(runtime_proc, stop, layout.ready_sentinel)
         if not ready:
             if stop.done():
@@ -216,41 +225,63 @@ async def _run(
         cxr_log = latest_runtime_log(layout) or logs_dir
         logger.info("CloudXR runtime:   ready  log: {}", cxr_log)
         logger.info("Activate CloudXR environment: source {}", layout.env_file)
-        if ready_file:
-            ready_file.touch()
 
         # Native-transport profiles connect directly; only WebRTC profiles need
         # the WSS signaling proxy.
-        profile = read_device_profile(config_path)
+        def publish_ready() -> None:
+            if runtime_proc.poll() is not None:
+                raise RuntimeError("CloudXR native runtime stopped before completing startup")
+            if ready_file is not None:
+                ready_file.touch()
+
+        if stop.done():
+            return
+        native_task = asyncio.create_task(_watch_runtime(runtime_proc), name="cloudxr-native-watch")
+        tasks.append(native_task)
         if is_native_profile(profile):
             logger.info("native device profile {}, skipping WSS proxy", profile)
-            await stop
+            publish_ready()
+            foreground = stop
         else:
-            await _wss.run(layout.install_dir / "certs", stop)
+            foreground = asyncio.create_task(
+                _wss.run(layout.install_dir / "certs", stop, ready=publish_ready),
+                name="cloudxr-wss",
+            )
+            tasks.append(foreground)
+        done, _ = await asyncio.wait((foreground, native_task), return_when=asyncio.FIRST_COMPLETED)
+        if not stop.done() and native_task in done:
+            native_task.result()
+        if foreground in done:
+            foreground.result()
     finally:
-        stop_service(runtime_proc)
+        try:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if runtime_proc is not None:
+                stop_service(runtime_proc)
+        finally:
+            for sig in installed_signals:
+                loop.remove_signal_handler(sig)
 
     logger.info("Stopped.")
 
 
 def run() -> None:
+    parser = argparse.ArgumentParser(description="Run the CloudXR runtime and signaling proxy", allow_abbrev=False)
+    parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("--ready-file", type=Path, default=None)
+    args = parser.parse_args()
+
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
 
     setup_logging("cloudxr")
 
-    p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--config",     type=Path, default=None)
-    p.add_argument("--ready-file", type=Path, default=None)
-    our_ns, _ = p.parse_known_args()
-
-    cfg: dict = {}
-    if our_ns.config:
-        cfg = _load_config(our_ns.config)
-
     try:
+        cfg = _load_config(args.config) if args.config else {}
         layout, sdk = _prepare(cfg)
-        asyncio.run(_run(layout, sdk, ready_file=our_ns.ready_file, config_path=our_ns.config))
+        asyncio.run(_run(layout, sdk, ready_file=args.ready_file, config_path=args.config))
     except (RuntimeError, OSError) as exc:
         logger.error("CloudXR runtime failed: {}", exc)
         sys.exit(1)

@@ -4,9 +4,8 @@
 """
 LiveKit server Docker lifecycle.
 
-Runs the container as a foreground subprocess so Python owns the process
-directly — no detach, no 'docker compose down' race.  Stopping is just
-SIGTERM → wait → SIGKILL fallback, which is always reliable.
+Runs Docker in the foreground and records the new container's ID to scope
+shutdown to the container started by this invocation.
 
 Failure surfaces
 ----------------
@@ -26,8 +25,9 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import contextlib
 import os
-import signal
+import re
 import subprocess
 import tempfile
 from collections import deque
@@ -55,7 +55,7 @@ room:
   auto_create: true
 """
 
-_STOP_TIMEOUT = 10.0          # seconds to wait for graceful SIGTERM before SIGKILL
+_STOP_TIMEOUT = 5.0          # seconds to wait for graceful SIGTERM before SIGKILL
 _READY_TIMEOUT = 30.0         # seconds to wait for the LiveKit port to open
 _OUTPUT_CAPTURE_BYTES = 4096  # how much subprocess output to retain for diagnostics
 _BANNER = "━" * 56
@@ -98,26 +98,27 @@ class LiveKitDocker:
         cfg_path = Path(self._tmpdir.name) / "livekit.yaml"
         _write_livekit_config(cfg_path, self._cfg)
 
-        # Remove any stale container from a previous crashed run. This is
-        # safe only because the hub's instance lock (device_io_hub._instance)
-        # proves no live hub is using the container.
-        subprocess.run(
-            ["docker", "rm", "-f", _CONTAINER_NAME],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-
         logger.info("Starting LiveKit container (port {})…", self._cfg.lk_port_ws)
+        cancelled = False
         try:
-            self._proc = await asyncio.create_subprocess_exec(
+            spawn = asyncio.create_task(asyncio.create_subprocess_exec(
                 "docker", "run", "--rm",
                 "--name", _CONTAINER_NAME,
+                "--cidfile", str(cfg_path.with_name("container.cid")),
                 "--network", "host",
                 "-v", f"{cfg_path}:/etc/livekit.yaml:ro",
                 _LIVEKIT_IMAGE,
                 "--config", "/etc/livekit.yaml",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
-            )
+            ))
+            try:
+                self._proc = await asyncio.shield(spawn)
+            except asyncio.CancelledError:
+                # The Docker command can start a container before asyncio
+                # hands back its process. Retain ownership through startup.
+                self._proc = await spawn
+                cancelled = True
         except FileNotFoundError:
             self._cleanup_tmpdir()
             raise _docker_missing() from None
@@ -125,72 +126,103 @@ class LiveKitDocker:
         # Belt-and-suspenders: kill the container if Python exits without stop().
         atexit.register(self._atexit_kill)
 
-        self._log_task = asyncio.create_task(self._drain_logs(), name="livekit-logs")
-        try:
-            await self._wait_ready(self._cfg.lk_port_ws)
-        except StartupError:
-            # Make sure the subprocess is reaped and the tmpdir cleaned up
-            # even though the lifecycle never completed.
-            await self._teardown_failed_start()
-            raise
+        self._log_task = asyncio.create_task(self._drain_logs(self._proc), name="livekit-logs")
+        if cancelled:
+            raise asyncio.CancelledError
+        await self._wait_ready(self._cfg.lk_port_ws)
         logger.info(
             "LiveKit container ready on port {}  pid={}",
             self._cfg.lk_port_ws, self._proc.pid,
         )
 
-    async def stop(self) -> None:
+    async def _wait_for_exit(self) -> None:
         if self._proc is None:
-            return
-        proc = self._proc
-        self._proc = None
+            raise RuntimeError("LiveKit container was not started")
+        status = await self._proc.wait()
+        raise RuntimeError(f"LiveKit container exited unexpectedly (status {status})")
 
-        if proc.returncode is not None:
-            logger.info("LiveKit container already exited (rc={})", proc.returncode)
-            await self._cancel_log_task()
-            self._cleanup_tmpdir()
-            return
-
-        logger.info("Stopping LiveKit container (pid={})…", proc.pid)
-        # docker stop sends SIGTERM to the container's PID 1 then waits;
-        # this is reliable even if the docker run process is also killed
-        # externally (e.g. by the launcher's killpg).
-        try:
-            await asyncio.get_running_loop().run_in_executor(
-                None,
-                lambda: subprocess.run(
-                    ["docker", "stop", "--time", str(int(_STOP_TIMEOUT)), _CONTAINER_NAME],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                ),
-            )
-            logger.info("LiveKit container stopped")
-        except Exception:
-            logger.opt(exception=True).warning("docker stop failed — killing docker run directly")
+    async def stop(self) -> None:
+        if self._proc is not None:
             try:
-                proc.kill()
-            except ProcessLookupError:
-                pass
-        try:
-            await asyncio.wait_for(proc.wait(), timeout=5.0)
-        except (asyncio.TimeoutError, Exception):
-            pass
-
-        await self._cancel_log_task()
+                await self._stop_owned(self._proc)
+            finally:
+                await self._cancel_log_task()
+        # Keep the CID file and atexit fallback if removal failed.
+        self._proc = None
+        atexit.unregister(self._atexit_kill)
         self._cleanup_tmpdir()
+
+    async def _stop_owned(self, proc: asyncio.subprocess.Process) -> None:
+        container_id = self._owned_id()
+        if container_id is not None and proc.returncode is None:
+            logger.info("Stopping LiveKit container (pid={})…", proc.pid)
+            try:
+                await asyncio.to_thread(
+                    subprocess.run,
+                    ["docker", "stop", "--time", str(int(_STOP_TIMEOUT)), container_id],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=_STOP_TIMEOUT + 2, check=True,
+                )
+                await asyncio.wait_for(proc.wait(), timeout=2.0)
+            except (subprocess.SubprocessError, TimeoutError, OSError):
+                logger.warning("Docker stop failed; cleaning up the LiveKit client and owned container")
+            else:
+                return
+
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+        await asyncio.wait_for(proc.wait(), timeout=1.0)
+        # Creation may have written the ID after the initial check. The
+        # attached client exiting does not prove the container stopped.
+        container_id = self._owned_id()
+        if container_id is None:
+            return
+        for attempt in range(2):
+            try:
+                await asyncio.to_thread(
+                    subprocess.run, ["docker", "rm", "-f", container_id],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                    timeout=2.0, check=True,
+                )
+                return
+            except (subprocess.SubprocessError, OSError) as exc:
+                # --rm may have already removed the container.
+                if isinstance(exc, subprocess.CalledProcessError) and "No such container" in (exc.stderr or ""):
+                    return
+                if attempt:
+                    raise RuntimeError(f"Could not remove owned LiveKit container {container_id}") from exc
+                logger.warning("Retrying removal of LiveKit container {}: {}", container_id, exc)
+
+    def _owned_id(self) -> str | None:
+        if self._tmpdir is None:
+            return None
+        try:
+            value = (Path(self._tmpdir.name) / "container.cid").read_bytes().strip()
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            logger.warning("Could not read the LiveKit container ID: {}", exc)
+            return None
+        if re.fullmatch(rb"[0-9a-f]{64}", value) is not None:
+            return value.decode("ascii")
+        return None
 
     # ── internals ─────────────────────────────────────────────────────────────
 
-    async def _drain_logs(self) -> None:
+    async def _drain_logs(self, proc: asyncio.subprocess.Process) -> None:
         """
-        Forward container output to the Python logger and retain the first
+        Forward container output to the Python logger and retain the last
         ``_OUTPUT_CAPTURE_BYTES`` for diagnostics if startup fails.
         """
-        if self._proc is None or self._proc.stdout is None:
+        if proc.stdout is None:
             return
         try:
-            async for line in self._proc.stdout:
-                if self._output_size < _OUTPUT_CAPTURE_BYTES:
-                    self._output.append(line)
-                    self._output_size += len(line)
+            async for line in proc.stdout:
+                self._output.append(line[-_OUTPUT_CAPTURE_BYTES:])
+                self._output_size += len(self._output[-1])
+                while self._output_size - len(self._output[0]) >= _OUTPUT_CAPTURE_BYTES:
+                    self._output_size -= len(self._output.popleft())
                 logger.debug("[livekit] {}", line.decode(errors="replace").rstrip())
         except asyncio.CancelledError:
             raise
@@ -208,37 +240,21 @@ class LiveKitDocker:
                 # we read the captured buffer.
                 await asyncio.sleep(0.1)
                 raise _docker_exited_early(self._proc.returncode, self._captured())
-            try:
-                _, writer = await asyncio.open_connection("127.0.0.1", port)
-                writer.close()
-                await writer.wait_closed()
-                return
-            except OSError:
-                if loop.time() >= deadline:
-                    raise _docker_ready_timeout(_READY_TIMEOUT, port, self._captured())
-                await asyncio.sleep(0.5)
+            if self._owned_id() is not None:
+                with contextlib.suppress(OSError):
+                    _, writer = await asyncio.open_connection("127.0.0.1", port)
+                    writer.close()
+                    await writer.wait_closed()
+                    return
+            if loop.time() >= deadline:
+                raise _docker_ready_timeout(_READY_TIMEOUT, port, self._captured())
+            await asyncio.sleep(0.5)
 
     def _captured(self) -> str:
         if not self._output:
             return "(no output captured)"
-        text = b"".join(self._output).decode("utf-8", errors="replace").rstrip()
+        text = b"".join(self._output)[-_OUTPUT_CAPTURE_BYTES:].decode("utf-8", errors="replace").rstrip()
         return text or "(empty output)"
-
-    async def _teardown_failed_start(self) -> None:
-        """Kill the subprocess (if still alive) and free the temp dir."""
-        proc = self._proc
-        self._proc = None
-        if proc is not None and proc.returncode is None:
-            try:
-                proc.kill()
-            except ProcessLookupError:
-                pass
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=_STOP_TIMEOUT)
-            except asyncio.TimeoutError:
-                pass
-        await self._cancel_log_task()
-        self._cleanup_tmpdir()
 
     async def _cancel_log_task(self) -> None:
         """Cancel and await the log drainer task so no output lines are leaked."""
@@ -262,12 +278,12 @@ class LiveKitDocker:
 
     def _atexit_kill(self) -> None:
         """Last-resort synchronous stop registered with atexit."""
-        if self._proc is None or self._proc.returncode is not None:
+        container_id = self._owned_id()
+        if container_id is None:
             return
-        # docker stop is reliable even under SIGKILL to docker run itself.
         subprocess.run(
-            ["docker", "stop", "--time", "5", _CONTAINER_NAME],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            ["docker", "stop", "--time", "5", container_id],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=7.0,
         )
 
 
@@ -297,8 +313,9 @@ def _docker_exited_early(rc: int | None, output: str) -> StartupError:
         "  LiveKit container failed to start",
         _BANNER,
         f"  Exit code : {rc}",
+        f"  Container : {_CONTAINER_NAME}",
         "",
-        "  docker output (verbatim, first %d bytes):" % _OUTPUT_CAPTURE_BYTES,
+        "  docker output (verbatim, last %d bytes):" % _OUTPUT_CAPTURE_BYTES,
         _indent(output),
         _BANNER,
     ]

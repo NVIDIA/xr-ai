@@ -37,20 +37,21 @@ ownership, and event composition are reusable.
 
 ## Quick start
 
-Run commands from `agent-samples/tea-making-sample/`. The tea sample reuses all
-model services, so start the sample's model stack, including Pocket TTS and
-Clef, first:
+Install the application dependencies and services as described in the
+{doc}`quickstart </getting_started/quickstart>`. From the repository root, start the model stack. It includes Pocket
+TTS and Clef.
 
 ```bash
-uv run --project model-servers tea_making_sample_model_servers
+cd agent-samples/tea-making-sample/model-servers
+uv run python main.py
 ```
 
-Wait for the model launcher to report readiness and return. Then launch the
-sample from the same terminal:
+Wait for model readiness. Keep the model launcher running and start the sample
+in a second terminal.
 
 ```bash
-uv sync
-uv run tea_making_sample
+cd agent-samples/tea-making-sample
+uv run python main.py
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -83,8 +84,8 @@ conversation. Backend selection is independent of these modes. Refer to
 The live event viewer is available at `http://127.0.0.1:8092` on the XR-AI
 host. With `--expose-web-events`, use `http://<xr-host>:8092` from a trusted
 development network and restrict TCP port 8092 accordingly. Durable JSONL
-records remain under `agent-samples/tea-making-sample/artifacts/`; the viewer
-is only a bounded view of the current worker process.
+records remain under `agent-samples/tea-making-sample/artifacts/`, and the viewer
+is only a bounded view of the current application run.
 
 ## Architecture
 
@@ -120,7 +121,7 @@ accepted speech or typed query         ├─> GuidanceAgent observation loop
 `VoiceAgent` publishes participant-scoped queries, transcripts, and lifecycle
 events. The runtime fans typed events out to peer agents. Agents call peer
 tools directly, and each background agent owns its participant tasks.
-The worker uses native `xr_ai_runtime` agents and `xr_ai_tools` instances; it
+The app uses native `xr_ai_runtime` agents and `xr_ai_tools` instances; it
 does not use NVIDIA Agent Toolkit, PydanticAI, MCP clients, or MCP servers.
 The sample accepts speech without a wake phrase during an active conversation;
 callers can enable its configured wake phrases. Every spoken response is also
@@ -179,8 +180,8 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run tea_making_sample --session-recording`
-from `agent-samples/tea-making-sample/` to start `device_io_capture`
+Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/tea-making-sample/`
+to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
 combined with `--expose-web-events`.
@@ -193,7 +194,7 @@ AAC-LC audio. Raw media and the exact data timeline are retained. Demo encoding
 requires an NVIDIA GPU with NVENC support and `ffmpeg` on `PATH`.
 
 Capture uses bounded queues and drops pending capture frames if encoding falls
-behind, so recording does not backpressure the hub or worker. Omit `--session-recording`
+behind, so recording does not backpressure the hub or app. Omit `--session-recording`
 when the deployment must not retain device media. Refer to
 {doc}`../components/server-runtime` for the capture bundle and renderer contract.
 
@@ -205,10 +206,9 @@ raw bundle separately.
 
 ## Configuration
 
-Run and edit the sample from `agent-samples/tea-making-sample/`. The
-orchestrator reads the checked-in files on every start and materializes a
-temporary worker configuration with absolute paths. Edit the files under
-`yaml/`, not the temporary copy named in the logs.
+Edit the files under `agent-samples/tea-making-sample/yaml/`.
+The application loads these files at startup and resolves relative settings
+from the configuration files that declare them.
 
 | File | Owns |
 |---|---|
@@ -221,15 +221,14 @@ temporary worker configuration with absolute paths. Edit the files under
 
 Set the interaction mode directly in `voice_gate.yaml`; `voice_gate_yaml` in
 `tea_making_sample.yaml` selects that file. Change observation and summary frequency in that
-worker file, retrieval behavior in `rag_service.yaml`, and the procedure itself
+app file, retrieval behavior in `rag_service.yaml`, and the procedure itself
 in `workflow.yaml`. Relative paths declared in each configuration file resolve
 from that file's directory. Workflow state and step references are validated at
 startup, so an invalid contract fails before a participant session begins.
 
-Restart `tea_making_sample` after an edit; configuration is not hot-reloaded.
-The `--expose-web-events` option intentionally overrides `web_events_host` in
-the runtime copy. Changing `models.local.json` changes the endpoints used by
-the worker and RAG service but not the persistent servers. Refer to
+Restart `uv run python main.py` from `agent-samples/tea-making-sample/` after an edit; configuration is not hot-reloaded.
+The `--expose-web-events` option intentionally overrides `web_events_host` in memory. Changing `models.local.json` changes the endpoints used by
+the app and RAG service. The model launcher runs separately. Refer to
 {doc}`/guides/customizing-model-servers` for a server-side model, GPU, port, or
 memory change, then restart the sample's model stack.
 
@@ -329,7 +328,7 @@ temperature with the active brewing target through the native temperature
 tool. Set `agent.mode: temperature` to select this check. The step writes
 `heating_started` and requires it to be true for completion. The configured
 current-view request uses a JSON schema for the displayed value and unit.
-The tea worker sends that request directly to the configured VLM. Heat still
+The tea app sends that request directly to the configured VLM. Heat still
 records workflow trigger outcomes and produces no Relay image-query event.
 The VLM model must declare `json_schema` support. When the caption contains
 unit text, Clef classifies it as Celsius, Fahrenheit, absent, or unusable.
@@ -359,19 +358,19 @@ for a choice-only decision, `tools` for the LLM observation tool loop, or
 The shipped water and immersion steps use `clef`. Clef receives the fresh
 VLM caption and the requirement from the step's `agent.prompt`. Edit the
 prompt to change what visual evidence meets the requirement, then restart the
-worker to load it. Clef returns a positive, negative, or unknown decision.
-The worker applies it through the existing revision-checked workflow commit
+app to load it. Clef returns a positive, negative, or unknown decision.
+The app applies it through the existing revision-checked workflow commit
 using the step's configured state patch and evidence rule.
 
 Clef updates only writable fields from `complete_when`. Read-only
 completion prerequisites must already be satisfied to earn a hit or apply a
 patch. When a Clef step declares the integer `steeping_started_at_us` in
-`writes`, the worker supplies it at accepted completion. Keep that field
+`writes`, the app supplies it at accepted completion. Keep that field
 out of `complete_when`.
 
 A workflow with a `clef` or `temperature` observation step requires a configured
 Clef model entry named `decision`. If Clef becomes unavailable during a check,
-the worker retains the current evidence count and retries on a later observation.
+the app retains the current evidence count and retries on a later observation.
 Other model-judged steps use their configured observation prompt and tools.
 
 Unavailable frames, invalid observations, and service failures record an error
@@ -409,7 +408,7 @@ conversation history or taking ownership of the response.
 
 ## Live inspection and durable output
 
-The worker starts a generic loopback event viewer before it announces voice
+The app starts a generic loopback event viewer before it announces voice
 readiness. Open `http://127.0.0.1:8092` on the XR-AI host, or pass
 `--expose-web-events` to bind all IPv4 interfaces and browse
 `http://<xr-host>:8092` from a trusted development network.
@@ -418,11 +417,11 @@ foreground, guidance, background, transcript, video-log, and participant
 lifecycle topics and publishes compact `WebEvent` payloads. Visual panes show
 only application lifecycle and material `BackgroundFact` results; every-frame
 captions, no-change observations, unavailable frames, and errors remain in the
-durable records and worker log. There is no runtime wildcard subscription and
+durable records and app log. There is no runtime wildcard subscription and
 no file tailing.
 
 The viewer keeps only a bounded in-memory history for the current process. The
-participant JSONL files under `artifacts/` remain the durable record and include
+participant JSONL files under `agent-samples/tea-making-sample/artifacts/` are the durable record and include
 events that may not be selected for live presentation. The listener is
 read-only but has no authentication or TLS. Restrict TCP port 8092 to a trusted
 development network when `--expose-web-events` is enabled, or place the viewer
@@ -557,11 +556,11 @@ expected valid commit and check the effects declared for the case.
 
 The suite must maintain an 80 percent pass rate so occasional language-model
 variation remains visible without making the evaluation unusable.
-Start `model-servers` so the configured Omni and Clef endpoints on ports 8108
+Run `uv run python main.py` in `agent-samples/tea-making-sample/model-servers/` so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from `agent-samples/tea-making-sample/`:
 
 ```bash
-uv run python eval/eval.py
+uv run python -m eval.eval
 ```
 
 The command prints `PASS` or `MISS` for each case. It exits nonzero when the

@@ -71,7 +71,7 @@ class VisualAlertAgent(RoutableAgent):
     which races a direct Clef image decision against a Cosmos observation judged by Clef.
 
     Only an explicit new alert replaces a job. Rerouting does not cancel it.
-    Participant departure and worker shutdown cancel and drain owned work.
+    Participant departure and app shutdown cancel and drain owned work.
     Observations remain private to the job and never enter conversation context.
     """
 

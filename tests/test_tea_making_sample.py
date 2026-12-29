@@ -44,8 +44,7 @@ from xr_ai_web_events import WEB_EVENT_TOPIC, WebEvent, WebEventsAgent
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE = _ROOT / "agent-samples" / "tea-making-sample"
-_WORKER = _SAMPLE
-sys.path.insert(0, str(_WORKER))
+sys.path.insert(0, str(_SAMPLE))
 
 import tea_making_sample.foreground as foreground_module  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tea_making_sample.app import (  # noqa: E402  # pyright: ignore[reportMissingImports]
@@ -123,36 +122,11 @@ def test_omni_supplies_both_language_and_vision() -> None:
     assert "cosmos" not in json.dumps(models).lower()
 
 
-def test_materialized_config_stays_inside_runtime_dir(tmp_path: Path) -> None:
-    sample_main = _load_main()
-    runtime_dir = tmp_path / "runtime"
-    runtime_dir.mkdir()
-
-    assert sample_main._materialize_worker_config(runtime_dir) == runtime_dir / "tea_making_sample.yaml"
-
-    escaped = tmp_path / "escaped"
-    escaped.mkdir()
-    (escaped / "tea_making_sample.yaml").symlink_to(tmp_path / "elsewhere.yaml")
-    with pytest.raises(ValueError, match="is outside"):
-        sample_main._materialize_worker_config(escaped)
-
-
-def test_launcher_declares_only_sample_owned_processes(tmp_path: Path) -> None:
-    sample_main = _load_main()
-    worker_config = sample_main._materialize_worker_config(
-        tmp_path,
-    )
-    processes = sample_main._build_processes(worker_config)
-    names = [process.name for process in processes]
-
-    assert names == ["hub", "rag", "worker"]
-
-
 def test_launcher_only_exposes_web_events_override() -> None:
     sample_main = _load_main()
 
-    default = sample_main._parse_args([])
-    exposed = sample_main._parse_args(["--expose-web-events"])
+    default = sample_main.parse_args([])
+    exposed = sample_main.parse_args(["--expose-web-events"])
 
     assert default.expose_web_events is False
     assert exposed.expose_web_events is True
@@ -161,7 +135,6 @@ def test_launcher_only_exposes_web_events_override() -> None:
 
 def test_web_event_config_defaults_and_validation(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
 
@@ -180,29 +153,17 @@ def test_web_event_config_defaults_and_validation(
     with pytest.raises(ValueError, match="web_events_max_events"):
         load_config(invalid)
 
-    sample_main = _load_main()
-    exposed_config = sample_main._materialize_worker_config(
-        tmp_path,
-        expose_web_events=True,
-    )
-    assert load_config(exposed_config).web_events_host == "0.0.0.0"
-    assert (
-        load_config(exposed_config).voice_gate_yaml
-        == _SAMPLE / "yaml/voice_gate.yaml"
-    )
+    assert config.voice_gate_yaml == _SAMPLE / "yaml/voice_gate.yaml"
+    assert config.artifacts_dir == _SAMPLE / "artifacts"
 
-    custom_gate = tmp_path / "custom-voice.yaml"
-    custom_gate.write_text("mode: hybrid\nmagic_phrases: [hey assistant]\n", encoding="utf-8")
-    custom_source = tmp_path / "custom-worker.yaml"
+    custom_source = tmp_path / "custom-app.yaml"
     custom_source.write_text(
         (_SAMPLE / "yaml/tea_making_sample.yaml")
         .read_text()
         .replace("voice_gate.yaml", "custom-voice.yaml"),
         encoding="utf-8",
     )
-    monkeypatch.setattr(sample_main, "_WORKER_CONFIG", custom_source)
-    custom_config = sample_main._materialize_worker_config(tmp_path)
-    assert load_config(custom_config).voice_gate_yaml == custom_gate
+    assert load_config(custom_source).voice_gate_yaml == tmp_path / "custom-voice.yaml"
 
 
 @pytest.mark.asyncio
@@ -2855,7 +2816,7 @@ async def test_relay_event_log_buffers_and_excludes_stream_chunks(
 
 def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
     config = load_config(_SAMPLE / "yaml/tea_making_sample.yaml")
-    prompt_dir = _WORKER / "tea_making_sample/prompts"
+    prompt_dir = _SAMPLE / "tea_making_sample/prompts"
     current_view_prompt = (prompt_dir / "current_view.txt").read_text().strip()
     assert (
         config.foreground_prompt
@@ -2877,7 +2838,7 @@ def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
     assert "only visible evidence" in current_view_prompt
     assert "what am I looking at" not in current_view_prompt.lower()
 
-    override = tmp_path / "worker.yaml"
+    override = tmp_path / "app.yaml"
     override.write_text("foreground_prompt: Explicit override\n")
     assert load_config(override).foreground_prompt == "Explicit override"
 
@@ -2891,10 +2852,10 @@ def test_default_prompts_come_from_packaged_files(tmp_path: Path) -> None:
 def test_foreground_prompt_has_route_eval_cases() -> None:
     cases = yaml.safe_load((_SAMPLE / "eval/cases.yaml").read_text())
     common_prompt = (
-        _WORKER / "tea_making_sample/prompts/foreground_prompt.txt"
+        _SAMPLE / "tea_making_sample/prompts/foreground_prompt.txt"
     ).read_text()
     idle_prompt = (
-        _WORKER / "tea_making_sample/prompts/foreground_idle.txt"
+        _SAMPLE / "tea_making_sample/prompts/foreground_idle.txt"
     ).read_text()
     workflow = load_workflow(_SAMPLE / "yaml/workflow.yaml")
     active_prompt = "\n".join(
@@ -3162,7 +3123,7 @@ def test_foreground_route_appends_policy_through_constructor() -> None:
 
 
 def test_foreground_route_appends_policy_to_prompt_override(tmp_path: Path) -> None:
-    override = tmp_path / "worker.yaml"
+    override = tmp_path / "app.yaml"
     override.write_text("foreground_prompt: Explicit override\n")
     config = load_config(override)
     foreground = _foreground_for_route_test(config.foreground_prompt)

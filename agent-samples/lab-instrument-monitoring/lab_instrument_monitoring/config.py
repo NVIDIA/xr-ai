@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Typed configuration for the lab instrument monitoring application."""
+"""Typed configuration for the lab instrument monitoring app."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _read_config(path: Path | None) -> dict[str, Any]:
     with path.open(encoding="utf-8") as stream:
         data = yaml.safe_load(stream) or {}
     if not isinstance(data, dict):
-        raise ValueError(f"worker config must be a YAML mapping: {path}")
+        raise ValueError(f"app config must be a YAML mapping: {path}")
     return data
 
 

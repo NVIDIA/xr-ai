@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Compose shared SDK primitives into the conversation example application.
+"""Compose shared SDK primitives into the conversation example app.
 
-Only the application entry point, sample evaluator, and repository tests import this
+Only the app entry point, sample evaluator, and repository tests import this
 module.
 """
 
@@ -123,14 +123,15 @@ async def _relay_event_log(log_file: Path) -> AsyncIterator[Path]:
             nemo_relay.subscribers.deregister(subscriber)
 
 
-async def run_app(
+async def run_conversation(
     config: AppConfig,
     *,
     ready_file: Path | None = None,
+    _log_file: Path | None = None,
 ) -> None:
     """Compose services and destinations, then run until the voice session ends."""
 
-    log_file = setup_logging("worker")
+    log_file = _log_file if _log_file is not None else setup_logging("app")
     models = load_models_config(config.models_config)
     voice_gate = load_voice_gate_config(config.voice_gate_yaml)
 
@@ -150,7 +151,7 @@ async def run_app(
         config, models, voice_gate, transport, tts=tts, llm=llm, decisions=decisions, vlm=vlm, ready_file=ready_file
     )
 
-    # Current images remain on the hub path; the application receives image references.
+    # Current images remain on the hub path; the app receives image references.
     runtime = AgentRuntime()
     images = ImageRegistry()
     frames = CurrentFrameTool(

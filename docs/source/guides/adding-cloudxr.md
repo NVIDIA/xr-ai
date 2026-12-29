@@ -16,13 +16,21 @@ For the broader orchestrator pattern, refer to {doc}`adding-a-sample`.
 ## 1 — Add the process to the orchestrator
 
 ```python
-PROCESSES = [
-    Process("hub",     "../../services/device-io-hub",  "device_io_hub"),
-    Process("cloudxr", "../../services/cloudxr-runtime", "cloudxr_runtime",
-            config="yaml/cloudxr_runtime.yaml"),  # ← add this
-    Process("worker",  ".",                "my_agent_worker"),
+from pathlib import Path
+
+import xr_ai_services
+from xr_ai_launcher import Process
+
+sample_dir = Path(__file__).resolve().parent
+processes = [
+    Process("hub", xr_ai_services.device_io_hub()),
+    Process("cloudxr", xr_ai_services.cloudxr_runtime(),
+            config=sample_dir / "yaml/cloudxr_runtime.yaml"),
 ]
 ```
+
+Keep the application coroutine inside the `async with run_stack(processes)`
+scope in the sample's `main.py`.
 
 (add-cloudxr-runtime-yaml-to-the-sample-root)=
 ## 2 — Add `cloudxr_runtime.yaml` to the sample's `yaml/` directory

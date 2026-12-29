@@ -19,9 +19,9 @@ mechanics shared with other samples, refer to
 
 ## Process stack
 
-The orchestrator (`xr_render_demo`, via `xr-ai-launcher`) declares and starts
+The application (`uv run python main.py` from `agent-samples/xr-render-demo/`) declares and starts
 only its application processes, serially; each process touches its ready file
-before the next starts. The worker connects to shared model endpoints configured
+before the next starts. The app connects to shared model endpoints configured
 in `yaml/models.json`. `run_stack` is fail-fast: any owned process exit terminates
 the application stack. The table includes both application processes and their
 shared model services.
@@ -38,21 +38,20 @@ shared model services.
 | video-memory | sample | `services/video-memory-service/` | `video_memory_service` | 8310 (recorded-video typed RPC) |
 | scene | sample | `agent-samples/xr-render-demo/scene/` | `xr_render_scene` | 8320 (typed RPC) |
 | openxr-service | sample | `services/openxr-service/` | `openxr_service` | 8330 (typed RPC) |
-| worker | sample | `agent-samples/xr-render-demo/` | `xr_render_demo_worker` | — |
 
 Before starting the stack, the orchestrator runs two setup steps:
 
-- **Web vendor bundle** — builds the CloudXR and LiveKit ESM bundle via
-  `client-samples/web-xr-build/build.sh` (skipped if already present;
-  requires `npm`). Built only for WebRTC device profiles; native profiles
-  never serve the web page, so the build (and its npm dependency) is skipped.
-- **LOVR binary** — auto-downloads LOVR v0.18.0 AppImage to `deps/lovr/` if
-  not present and sets `$LOVR_BIN`. Resolution order: `$LOVR_BIN` env var →
-  `lovr_bin:` in `scene/scene_service.yaml` → cached AppImage → fresh download.
+- **Web vendor bundle**. For WebRTC profiles, the launcher uses the source
+  files in `client-samples/web-xr/` and `client-samples/web-xr-build/` with npm
+  to prepare the CloudXR and LiveKit ESM modules under
+  `client-samples/web-xr/vendor/`. Native profiles skip this build.
+- **LÖVR binary**. Set `LOVR_BIN` to use an existing executable. On Linux x86_64,
+  the launcher otherwise uses the cached v0.18.0 AppImage or downloads it into
+  `deps/lovr/` at the repository root.
 
 ## Source map and extension points
 
-`main.py` is the orchestrator. `xr_render_demo/app.py` composes
+`main.py` runs the application. `xr_render_demo/app.py` composes
 the SDK tools and `RenderAgent`; `agent.py` receives participant turns;
 `supervisor.py` owns the top-level tool loop; and `scene.py` owns snapshots,
 diffs, and move history. The `agents/` packages contain placement, appearance,
@@ -63,7 +62,7 @@ To add a subagent, create a package under `agents/`, return its model-visible
 `Tool` from a `make_<name>_agent()` factory, export it, compose it into the
 supervisor, and add component eval cases. Add shared capability groups to
 `xr-ai-tools` once two applications need them; otherwise keep a sample-specific
-group with the worker and inject it into the relevant subagent.
+group with the app and inject it into the relevant subagent.
 
 Prompt-only changes need no rebuild. Edit the supervisor or subagent prompt in
 place and add a corresponding eval case without copying the worked example's
@@ -72,11 +71,11 @@ specific vocabulary into the fixture.
 ## Selecting the client type (WebRTC vs native)
 
 `NV_DEVICE_PROFILE` selects which XR clients can connect. For the native iOS
-and visionOS apps, set it to `auto-native`. Run from
-`agent-samples/xr-render-demo/`:
+and visionOS apps, set it to `auto-native` when launching from the repository root.
 
 ```bash
-NV_DEVICE_PROFILE=auto-native uv run xr_render_demo
+cd agent-samples/xr-render-demo
+NV_DEVICE_PROFILE=auto-native uv run python main.py
 ```
 
 The environment value takes precedence over YAML. The `cloudxr_env` value in
@@ -105,17 +104,15 @@ If `nvidia-smi` is missing, fails, reports no GPUs, or does not list the
 requested index, the wrapper logs a warning and skips pinning rather than
 failing startup.
 
-The model-side fields live in the services' own YAML under `services/` and
-`agent-samples/xr-render-demo/model-servers/yaml/`. Set them
-to different GPUs so
-the XR compositor and the agentic LLM do not share a card.
+Model GPU settings live under their command names in
+`model-servers/yaml/<gpu-profile>.yaml`. Assign the
+XR compositor and the agentic LLM to different GPUs.
 
 (worker-configuration)=
 ## Configuration
 
-Run and edit the sample from `agent-samples/xr-render-demo/`. Each process
-receives its checked-in configuration directly. Edit the owning file and
-restart `xr_render_demo` to apply a change.
+The application includes the configuration from `agent-samples/xr-render-demo/`.
+Edit the owning configuration file and restart the sample to apply the change. The scene service loads its packaged defaults.
 
 | File | Owns |
 |---|---|
@@ -144,7 +141,7 @@ Each default `models.json` entry maps a logical role (`llm`, `tts`,
 or `vlm`) to an adapter and endpoint. Editing it changes which
 operator-owned endpoint the demo consumes; it does not reconfigure or restart
 the shared model. Refer to {doc}`/guides/customizing-model-servers` for
-server-side model, port, GPU, or memory changes, then restart the persistent
+server-side model, port, GPU, or memory changes, then restart the
 model stack.
 
 Refer to the generated {doc}`configuration <configuration>` reference for exact
@@ -152,7 +149,7 @@ fields, checked-in values, and adjacent YAML comments.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run xr_render_demo --session-recording` to start
+Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/xr-render-demo/` to start
 `device_io_capture` immediately after DeviceIOHub. Capture subscribes to
 normalized media-hub IPC rather than LiveKit, so the recording contract stays
 the same if the device transport changes. It requests video pixels through the
@@ -210,11 +207,9 @@ raw bundle separately.
 ### Nemotron-3-Nano-Omni-30B-A3B-Reasoning — port 8108
 
 A small Python wrapper reads YAML configuration, sets the model environment,
-and starts vLLM through the selected `pip` or Docker backend. The vLLM process
-or container runs in a separate session so the shared model remains available
-across stack restarts; the wrapper monitors its health and reports readiness.
-The sample's model-server stack reuses a healthy instance and replaces one whose
-launch configuration changed.
+and starts vLLM through the selected `pip` or Docker backend. The wrapper
+reports readiness once vLLM is serving and shuts down the backend it owns
+when the foreground model launcher stops.
 
 `vllm serve` uses `--tool-call-parser qwen3_coder` and
 `--reasoning-parser nemotron_v3`. The launcher selects NVFP4 on Blackwell and
@@ -250,13 +245,13 @@ Recorded selection requires all of the following settings:
   `/dev/shm/xr-ai/recordings`.
 - Enable `video_history_enabled` in `yaml/xr_render_demo.yaml`.
 
-Omitting `video_history_enabled` enables history. The checked-in worker YAML
+Omitting `video_history_enabled` enables history. The checked-in app YAML
 sets it to `false` because the sample hub disables recording. With history
 disabled, perception uses current frames only.
 
-Start the sample's model-server stack and wait for its launcher to return before
-starting the sample. Server wrappers check model loading and service reuse.
-The worker waits for required speaker ASR; it does not poll batch STT or TTS
+Start the sample's model-server stack, wait for readiness, and keep it running
+while starting the sample in a separate terminal.
+The app waits for required speaker ASR; it does not poll batch STT or TTS
 health endpoints. It retains a tool-shaped LLM
 inference warmup before announcing readiness so that LLM memory settles before
 LOVR creates its Vulkan device. This explicit warmup also runs for hosted LLMs.
@@ -265,9 +260,9 @@ LOVR creates its Vulkan device. This explicit warmup also runs for hosted LLMs.
 
 ## Speech recognition
 
-The default requires speaker ASR on port 8102 before worker readiness and sends
+The default requires speaker ASR on port 8102 before app readiness and sends
 continuous audio to its private streaming endpoint. Enrollment selects which
-speaker may submit queries. The worker does not create a batch-STT client in
+speaker may submit queries. The app does not create a batch-STT client in
 this mode. Refer to {ref}`speaker-enrollment` for the stream and enrollment
 contract, and {doc}`/guides/customizing-model-servers` for explicit batch setup.
 
@@ -366,11 +361,11 @@ Mutation intent is read from the supervisor loop's own tool-call record
 (which subagents were delegated) and the utterance's action verbs; the
 scene diff decides whether the verification pass runs.
 
-At worker startup, `app.py` composes the five subagent tools from the scene,
+At app startup, `app.py` composes the five subagent tools from the scene,
 XR-tracking, spatial-math, vision, video-memory, and text-memory `Tool`
 instances provided by `xr_ai_tools`. Video-memory tools are wired only when
-worker `video_history_enabled` is enabled. Lifecycle tools (`start_xr`,
-`get_health`) remain worker-managed and are not exposed to the supervisor.
+app `video_history_enabled` is enabled. Lifecycle tools (`start_xr`,
+`get_health`) remain app-managed and are not exposed to the supervisor.
 
 Final messages are also persisted through native
    text memory without model scratch output or tool traces.
@@ -386,7 +381,7 @@ not launch or call MCP adapters.
 
 ### Spatial tool surface
 
-The worker composes XR tracking with shared spatial-math tools. This
+The app composes XR tracking with shared spatial-math tools. This
 offloads vector arithmetic the LLM is bad at while keeping pose-dependent math
 in one place:
 
@@ -441,10 +436,10 @@ a streaming client connects. LOVR cannot start before then.
 ```
 1. User opens https://<host>:8080, grants microphone and XR permissions
 2. User clicks "Launch XR"
-3. Client sends `xr.session.started` data message → hub IPC → worker
-4. Worker invokes native `start_xr`
+3. Client sends `xr.session.started` data message → hub IPC → app
+4. Application invokes native `start_xr`
    → scene process spawns LOVR and waits for CloudXR in a background task
-5. Worker polls `get_health` every 500 ms (up to 120s)
+5. Application polls `get_health` every 500 ms (up to 120s)
    lovr_started: true  → send `render.ready` to client → XR session unlocked
    spawn_error: "..."  → send `render.failed` to client and report failure
 6. On reconnect or refresh: `xr.session.started` arrives again
@@ -454,7 +449,7 @@ a streaming client connects. LOVR cannot start before then.
 
 ## Eval harness
 
-The evaluation project derives schemas from the worker's native tools. Offline
+The evaluation project derives schemas from the app's native tools. Offline
 tiers call the live agent LLM but apply tool effects to deterministic fixtures,
 so they do not mutate the LOVR scene.
 
@@ -468,7 +463,7 @@ so they do not mutate the LOVR scene.
 | Live manipulation | `xr_render_demo_live_manip` | Running demo stack and real scene state | Minutes |
 | Live speech noise | `xr_render_demo_live_garble` | Running demo stack with noisy utterances | Minutes |
 | Live exploration | `xr_render_demo_live_explore` | Running demo stack with novel prompts | Minutes |
-| Live perception routing | `xr_render_demo_live_perception` | Running demo stack and the worker's transcript store | Minutes |
+| Live perception routing | `xr_render_demo_live_perception` | Running demo stack and the app's transcript store | Minutes |
 
 Run all commands from `agent-samples/xr-render-demo/eval/`:
 
@@ -528,7 +523,7 @@ phrasing and scores intent invariants. Promote any violation into a permanent
 tier case before fixing it.
 
 `xr_render_demo_live_perception` builds real multi-turn history, then sends
-perception utterances and judges the reply text read back from the worker's
+perception utterances and judges the reply text read back from the app's
 transcript store. The live stack publishes no camera track, so a correctly
 routed perception turn must report an honest inability, recite no scene
 object, and leave the scene unchanged; one case also injects cross-session
@@ -573,7 +568,7 @@ precision tiers before completing a tuning round.
 
 ### Prompt and evaluation overlap audit
 
-The harness audits every worker prompt against every tier's inputs at startup.
+The harness audits every app prompt against every tier's inputs at startup.
 It warns when:
 
 1. a case utterance appears verbatim in a prompt;
@@ -585,7 +580,7 @@ lavender, magenta, or turquoise and shapes such as cone, cylinder, capsule, or
 torus in worked examples. A case that passes only while its vocabulary appears
 in the prompt measures recall rather than capability.
 
-Offline tiers do not cover the live worker's voice pipeline, real LOVR effects,
+Offline tiers do not cover the live app's voice pipeline, real LOVR effects,
 or real camera perception. Use a live tier for those boundaries.
 
 ## Tracing and debugging
@@ -595,10 +590,10 @@ Every turn carries a `trace_id` derived from the runtime's `message_id`
 logged at supervisor entry:
 
 ```
-[worker] DEBUG supervisor turn participant=alice trace=<uuid> transcript="make a red sphere"
+[app] DEBUG supervisor turn participant=alice trace=<uuid> transcript="make a red sphere"
 ```
 
-To trace one complete turn, filter worker logs by `trace=<uuid>` or by
+To trace one complete turn, filter app logs by `trace=<uuid>` or by
 `participant=<id>` and `timestamp_us=<value>` when the trace id is
 unavailable (e.g. in offline eval). Key log landmarks:
 

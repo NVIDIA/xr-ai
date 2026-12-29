@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Typed scene operations served to the xr-render worker."""
+"""Typed scene operations served to the XR Render app."""
 
 import asyncio
 

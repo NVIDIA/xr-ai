@@ -5,7 +5,7 @@
 
 Read the visual verification timeout from guide-agent-config.yaml and accept
 the guide path resolved by the launcher. Shared voice, frame,
-and model settings remain in the worker's config.py.
+and model settings remain in the app's config.py.
 """
 
 from dataclasses import dataclass

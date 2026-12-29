@@ -220,9 +220,17 @@ class SceneDispatcher:
                 "xr-render-scene: starting LOVR  bin={}  app={}", cfg.lovr_bin, cfg.xr_app_dir,
             )
             launch_stack = contextlib.AsyncExitStack()
-            lovr_proc = await launch_stack.enter_async_context(
-                ManagedProcess("lovr", lovr_cmd, cwd=cfg.xr_app_dir)
+            spawn = asyncio.create_task(
+                launch_stack.enter_async_context(ManagedProcess("lovr", lovr_cmd, cwd=cfg.xr_app_dir)),
             )
+            try:
+                lovr_proc = await asyncio.shield(spawn)
+            except asyncio.CancelledError:
+                # Shutdown may race with subprocess creation. Recover the
+                # completed launch context before releasing that ownership.
+                async with launch_stack:
+                    await spawn
+                    raise
             self._launch_stack = launch_stack
 
             async def _watch() -> None:
