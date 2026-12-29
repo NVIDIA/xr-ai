@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xr-ai-sample-helpers"
+version = "0.1.0"
+description = "Private source helpers for the XR AI samples."
+requires-python = ">=3.11,<3.15"
+
+[project.optional-dependencies]
+profiles = ["pyyaml>=6.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["xr_ai_sample_helpers"]

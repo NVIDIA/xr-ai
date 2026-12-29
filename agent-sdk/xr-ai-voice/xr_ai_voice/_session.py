@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import signal
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -147,25 +146,8 @@ class _VoiceSession:
             use_speaker_asr=use_speaker_asr,
         )
         self._io_processor = io_processor
-        loop = asyncio.get_running_loop()
-        cancel_requested = False
-
-        def request_cancel() -> None:
-            nonlocal cancel_requested
-            if cancel_requested:
-                return
-            cancel_requested = True
-            asyncio.create_task(task.cancel())
-
-        installed: list[signal.Signals] = []
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            try:
-                loop.add_signal_handler(sig, request_cancel)
-            except NotImplementedError:
-                continue
-            installed.append(sig)
         runner_task = asyncio.create_task(
-            PipelineRunner().run(task),
+            PipelineRunner(handle_sigint=False, handle_sigterm=False).run(task),
             name="voice-session-pipeline",
         )
         started_task = asyncio.create_task(
@@ -189,7 +171,7 @@ class _VoiceSession:
                 _reannounce_status(self.transport),
                 name="voice-session-status",
             )
-            _ = await runner_task
+            _ = await asyncio.shield(runner_task)
         except BaseException:
             if not runner_task.done():
                 await task.cancel()
@@ -206,8 +188,6 @@ class _VoiceSession:
             with contextlib.suppress(asyncio.CancelledError):
                 _ = await started_task
             self._io_processor = None
-            for sig in installed:
-                loop.remove_signal_handler(sig)
 
     async def enqueue_query(
         self,

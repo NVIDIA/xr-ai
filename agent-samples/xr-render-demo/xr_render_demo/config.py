@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""xr-render-demo application configuration."""
+"""xr-render-demo app configuration."""
 from __future__ import annotations
 
 import pathlib

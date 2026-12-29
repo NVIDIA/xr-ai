@@ -14,7 +14,7 @@ import huggingface_hub
 import pytest
 from _helpers_hf import COMMIT, block_network, cache_file, use_hub_cache
 from xr_ai_vllm import _docker, _hf_snapshot
-from xr_ai_vllm._docker import build_run_argv
+from xr_ai_vllm._docker import build_create_argv
 
 _REPO = "org/model"
 
@@ -102,10 +102,9 @@ class TestContainerCommand:
     """The bootstrap shell as Docker runs it, with stand-in executables."""
 
     def _command(self, tmp_path: Path, serve_args: list[str]) -> str:
-        return build_run_argv(
+        return build_create_argv(
             image="nvcr.io/nvidia/vllm:26.11-py3",
             container_name="xr-ai-vllm-test",
-            port=8100,
             model_cache=tmp_path / "models",
             hf_token=None,
             cuda_visible_devices=None,

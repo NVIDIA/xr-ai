@@ -26,8 +26,8 @@ Choose `run-demo` to try xr-ai. Paste this to your coding agent:
 
 `run-demo` handles preparation with `setup`, leaves the Simple VLM browser demo
 running, and returns its link, interaction verification status, and stop
-instructions. Local model servers remain running independently of the sample;
-model shutdown is a separate action.
+instructions. The local model stack and browser demo use separate foreground
+launchers, each with its own stop handle.
 
 The demo uses the deprecated Simple VLM sample, which remains available for
 trying the stack. For new voice-and-vision application work, use

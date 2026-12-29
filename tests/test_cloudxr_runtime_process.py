@@ -454,7 +454,7 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
             stop.set_result(None)
         return outcome != "early_exit"
 
-    async def proxy(*_):
+    async def proxy(*_, **_kwargs):
         calls.append("proxy")
         raise RuntimeError("half a TLS certificate pair")
 
@@ -470,9 +470,45 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
     elif outcome == "proxy_error":
         with pytest.raises(RuntimeError, match="half a TLS certificate pair"):
             await operation
+        assert not ready_file.exists()
     else:
         await operation
     assert calls == ["start", *(["proxy"] if outcome == "proxy_error" else []), ("stop", process)]
+
+
+@pytest.mark.asyncio
+async def test_webrtc_readiness_waits_for_proxy_and_native_exit_closes_it(tmp_path, monkeypatch):
+    from cloudxr_runtime import __main__ as main
+
+    ready_file = tmp_path / "ready"
+    layout = Layout(tmp_path)
+    layout.ready_sentinel.parent.mkdir()
+    layout.ready_sentinel.touch()
+    status = None
+    process = SimpleNamespace(poll=lambda: status)
+    calls = []
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "add_signal_handler", lambda *_: None)
+    monkeypatch.setattr(loop, "remove_signal_handler", lambda *_: None)
+    monkeypatch.setattr(main, "start_service", lambda *_: process)
+    monkeypatch.setattr(main, "stop_service", lambda child: calls.append(child))
+    monkeypatch.setattr(main, "read_device_profile", lambda *_: "auto-webrtc")
+
+    async def proxy(_certs, _stop, *, ready):
+        nonlocal status
+        assert not ready_file.exists()
+        ready()
+        assert ready_file.exists()
+        status = 9
+        try:
+            await asyncio.Event().wait()
+        finally:
+            calls.append("proxy closed")
+
+    monkeypatch.setattr(main._wss, "run", proxy)
+    with pytest.raises(RuntimeError, match="native runtime stopped unexpectedly.*exit 9"):
+        await asyncio.wait_for(main._run(layout, _sdk.SDK(tmp_path), ready_file=ready_file), timeout=2)
+    assert calls == ["proxy closed", process]
 
 
 def test_openssl_failure_surfaces_captured_stderr(tmp_path, monkeypatch):

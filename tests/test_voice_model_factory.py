@@ -114,7 +114,8 @@ async def test_documented_nim_switch_preserves_first_backup_and_restores_active_
     backup_dir = tmp_path / "local-backup"
     docs = (ROOT / "docs/source/guides/deploying-with-nim.md").read_text()
     code = re.search(r"python - <<'PYTHON'\n(.*?)\nPYTHON", docs, re.S).group(1)
-    restore = re.search(r"```bash\n(cp /tmp/simple-vlm.local-backup/.*?)\nuv run", docs, re.S).group(1)
+    restore = re.search(r"```bash\n(cp /tmp/simple-vlm.local-backup/.*?)\n```", docs, re.S).group(1)
+    assert all(line.startswith("cp /tmp/simple-vlm.local-backup/") for line in restore.splitlines())
     def adapt(text):
         return (text.replace("/tmp/models.nim.yaml", str(source))
                 .replace("/tmp/simple-vlm.local-backup", str(backup_dir))

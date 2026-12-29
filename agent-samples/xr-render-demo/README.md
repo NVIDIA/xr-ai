@@ -10,18 +10,19 @@ supervisor routes natural-language requests to focused subagents that inspect
 and modify scene objects, tracking, spatial state, and recorded visual context
 through native `xr-ai-tools` functions.
 
-The sample launches DeviceIOHub, the CloudXR runtime, the scene and capability
-services, and its worker. It reuses STT, Pocket TTS, Nemotron-3 Nano Omni, and
-Cosmos3 Nano Reasoner from the sample's local model stack. The default client is the
-browser-based Web-XR experience.
+The sample runs the app inline and launches DeviceIOHub, the CloudXR runtime,
+the scene, and capability services as separate processes. It reuses STT,
+Pocket TTS, Nemotron-3 Nano Omni, and Cosmos3 Nano Reasoner from the sample's
+local model stack. The default client is the browser-based Web-XR experience.
 
 ## Prerequisites
 
 Install the Vulkan loader and headers. For the default WebRTC profile, also make
 Node.js 20.19.0 or newer with npm available on `PATH`. On Linux x86_64, the first run
-downloads the pinned LOVR build; on other platforms, set `LOVR_BIN` or
-`lovr_bin` to a compatible build. The first WebRTC run also creates the Web-XR
-vendor bundle. Later runs reuse those files.
+downloads the pinned LÖVR build. Set `LOVR_BIN` to use an existing executable.
+The first WebRTC run builds the Web-XR vendor bundle in
+`client-samples/web-xr/vendor/`. Later runs reuse it and the LÖVR download in
+`deps/lovr/` at the repository root.
 
 ## Configure
 
@@ -58,32 +59,25 @@ every checked-in field and example value.
 
 ## Run
 
-Run all commands from `agent-samples/xr-render-demo/`. Start the local models
-first:
+Configure model credentials, then start the local models in
+`agent-samples/xr-render-demo/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers xr_render_demo_model_servers
+uv run python main.py
 ```
 
-Wait for the launcher to report that all processes are ready and return. Then
-start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/xr-render-demo/`.
 
 ```bash
-uv sync
-uv run xr_render_demo
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run xr_render_demo --session-recording
+uv run python main.py --session-recording
 ```
 
 Open the authenticated client URL printed by DeviceIOHub and connect. Press
@@ -94,8 +88,8 @@ the participant and wait for rendering to finish before stopping the stack;
 shutdown finalizes active raw bundles without starting new renders. The normal
 command writes no session recording.
 
-The local models remain running after the sample stops. From this directory,
-stop them with `uv run --project model-servers xr_render_demo_model_servers --stop`.
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 <!-- Compatibility anchors for headings consolidated into the documentation. -->
 <a id="file-map"></a><a id="composition-chain"></a><a id="how-to-extend"></a>

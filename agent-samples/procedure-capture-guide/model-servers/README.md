@@ -8,33 +8,28 @@
 This directory contains the sample's convenience launcher and GPU profiles for
 batch STT, TTS, Nemotron Omni LLM, and Cosmos VLM. Refer to the
 [model-server workflow](https://nvidia.github.io/xr-ai/latest/guides/customizing-model-servers.html)
-for startup, shutdown, and configuration composition.
+for startup, shutdown, and profile selection.
 
 ## Configure
 
-`yaml/<gpu-profile>.yaml` overrides shared server defaults. For example, edit
-`stt.cuda_visible_devices` in `yaml/dual_48G_ada.yaml` to change speech-model
-placement. Refer to the
+`yaml/<gpu-profile>.yaml` contains the sample's service overrides.
+Choose a profile with `--gpu-profile NAME` or let the launcher detect the GPU.
+For example, set `stt_server.cuda_visible_devices` in
+`yaml/dual_48G_ada.yaml` to change its GPU placement.
+Each service applies its own defaults and validates the overrides.
+
+Refer to the
 [configuration reference](https://nvidia.github.io/xr-ai/latest/reference/configuration.html)
-for the checked-in settings.
+for checked-in settings.
 
 ## Run
 
-Run all commands from `agent-samples/procedure-capture-guide/model-servers/`:
+Start the launcher in `agent-samples/procedure-capture-guide/model-servers/`.
+Each service prepares its own environment with `uv`.
 
 ```bash
-uv sync
-uv run procedure_capture_guide_model_servers
+uv run python main.py
 ```
 
-After synchronization, the source entry point also works:
-
-```bash
-uv run main.py
-```
-
-Stop the configured servers before switching samples or editing server settings:
-
-```bash
-uv run procedure_capture_guide_model_servers --stop
-```
+Leave this terminal running after readiness. Press Ctrl+C here to stop the
+model stack before switching samples or editing server settings.

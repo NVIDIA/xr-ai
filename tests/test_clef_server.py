@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -16,12 +15,10 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from xr_ai_launcher import _ownership, has_ownership_marker
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "services" / "clef-server"))
 
-import clef_server.__main__ as clef_main  # noqa: E402
 from clef_server._config import ServerConfig, identity, load_config  # noqa: E402
 from clef_server._images import _ImageLimits  # noqa: E402
 from clef_server._service import (  # noqa: E402
@@ -117,6 +114,15 @@ def test_config_resolves_model_cache_relative_to_yaml(tmp_path: Path) -> None:
     assert config.port == 8120
 
 
+def test_uses_packaged_config_from_another_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    default_config = load_config(None)
+
+    assert default_config.model_revision == REVISION
+    assert default_config.model_cache == (_REPO_ROOT / "models").resolve()
+
+
 def test_health_models_and_success_include_revision(tmp_path: Path) -> None:
     config = _config(tmp_path)
     backend = _Backend(config)
@@ -192,110 +198,6 @@ def test_body_limit_is_enforced(tmp_path: Path) -> None:
         )
 
     assert response.status_code == 413
-
-
-def _health_response(config: ServerConfig):
-    class _Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return False
-
-        def read(self, _size: int) -> bytes:
-            return json.dumps(identity(config)).encode()
-
-
-    return _Response()
-
-
-@pytest.mark.parametrize("host, url_host", [
-    ("127.0.0.1", "127.0.0.1"),
-    ("0.0.0.0", "127.0.0.1"),
-    ("::", "[::1]"),
-    ("::1", "[::1]"),
-    ("2001:db8::1", "[2001:db8::1]"),
-])
-def test_matching_owned_ready_listener_is_reused(tmp_path: Path, monkeypatch, host, url_host) -> None:
-    config = replace(_config(tmp_path), host=host)
-    monkeypatch.setattr(clef_main, "pid_on_port_checked", lambda _port: (1234, True, True))
-    monkeypatch.setattr(clef_main, "has_ownership_marker", lambda *_args: True)
-    urls = []
-
-    def probe(url, **_kwargs):
-        urls.append(url)
-        return _health_response(config)
-
-    monkeypatch.setattr(clef_main, "urlopen", probe)
-
-    assert clef_main._reuse_ready_server(config)
-    assert urls == [f"http://{url_host}:{config.port}/health"]
-
-
-def test_mismatched_configuration_is_not_reused(tmp_path: Path, monkeypatch) -> None:
-    config = _config(tmp_path)
-
-    class _Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return False
-
-        def read(self, _size: int) -> bytes:
-            mismatched = identity(config) | {"configuration_fingerprint": "other"}
-            return json.dumps(mismatched).encode()
-
-    monkeypatch.setattr(clef_main, "pid_on_port_checked", lambda _port: (1234, True, True))
-    monkeypatch.setattr(clef_main, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(clef_main, "urlopen", lambda *_args, **_kwargs: _Response())
-
-    with pytest.raises(RuntimeError, match="different Clef configuration"):
-        clef_main._reuse_ready_server(config)
-
-
-def test_unmanaged_listener_is_not_reused(tmp_path: Path, monkeypatch) -> None:
-    config = _config(tmp_path)
-    monkeypatch.setattr(clef_main, "pid_on_port_checked", lambda _port: (1234, True, True))
-    monkeypatch.setattr(clef_main, "has_ownership_marker", lambda *_args: False)
-    monkeypatch.setattr(
-        clef_main,
-        "urlopen",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("must not probe unmanaged listener")),
-    )
-
-    with pytest.raises(RuntimeError, match="unmanaged listener"):
-        clef_main._reuse_ready_server(config)
-
-
-def test_listener_replacement_during_reuse_fails_closed(tmp_path: Path, monkeypatch) -> None:
-    config = _config(tmp_path)
-    listeners = iter([(1234, True, True), (5678, True, True)])
-    monkeypatch.setattr(clef_main, "pid_on_port_checked", lambda _port: next(listeners))
-    monkeypatch.setattr(clef_main, "has_ownership_marker", lambda *_args: True)
-    monkeypatch.setattr(clef_main, "urlopen", lambda *_args, **_kwargs: _health_response(config))
-
-    with pytest.raises(RuntimeError, match="changed during inspection"):
-        clef_main._reuse_ready_server(config)
-
-
-def test_clef_ownership_uses_exact_environment_not_command_line(tmp_path: Path, monkeypatch) -> None:
-    proc_root = tmp_path / "proc" / "1234"
-    proc_root.mkdir(parents=True)
-    (proc_root / "cmdline").write_text("python\0unrelated.py\0/tmp/clef_server.yaml")
-    (proc_root / "environ").write_bytes(b"PATH=/bin\0")
-    monkeypatch.setattr(
-        _ownership,
-        "Path",
-        lambda raw: tmp_path / str(raw).removeprefix("/"),
-    )
-
-    assert not has_ownership_marker(1234, 8120, clef_main._MARKER)
-    (proc_root / "environ").write_bytes(
-        b"XR_AI_VLLM_MANAGED=1\0XR_AI_VLLM_PORT=8120\0"
-    )
-    assert has_ownership_marker(1234, 8120, clef_main._MARKER)
-    assert not has_ownership_marker(1234, 8121, clef_main._MARKER)
 
 
 @pytest.mark.asyncio

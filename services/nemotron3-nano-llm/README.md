@@ -25,6 +25,6 @@ uv run --project services/nemotron3-nano-llm nemotron3_nano_llm_server
 <a id="license"></a>
 
 Refer to [AI inference servers](https://nvidia.github.io/xr-ai/latest/components/ai-services.html#per-server-notes)
-for model selection, tool calling, reasoning, hardware, persistence, and runtime
-guidance. The packaged `nemotron3_nano_llm_server/default.yaml` defines the standalone
+for model selection, tool calling, reasoning, hardware, shutdown, and runtime
+guidance. The packaged `nemotron3_nano_llm_server/default.yaml` and its comments define the standalone
 configuration.

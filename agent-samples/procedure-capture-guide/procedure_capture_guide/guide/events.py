@@ -3,7 +3,7 @@
 
 """Define the runtime topics that connect voice input to the guide agent.
 
-The worker and GuideAgent use these topics for user requests, participant
+The app and GuideAgent use these topics for user requests, participant
 connections, and speech interruptions. Keeping the topic definitions together
 lets both sides share the same event contract, separate from capture narration.
 """

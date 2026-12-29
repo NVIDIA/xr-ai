@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# xr-render-demo worker configuration.
+# xr-render-demo app configuration.
 # Paths resolve relative to this file's directory.
 
 # ── Voice gate ────────────────────────────────────────────────────────────────
@@ -35,6 +35,6 @@ silero_threshold:  0.3
 # Auto-cancel the voice pipeline after this many seconds with no user/bot
 # speech. DISABLED by default (0 = off) — a quiet session stays connected
 # indefinitely, which is what XR sessions usually want. Set a positive value
-# (e.g. 300 for 5 min) to opt in; the worker then tears the pipeline down
+# (e.g. 300 for 5 min) to opt in; the app then tears the pipeline down
 # after that long idle. VoiceAgent owns the timeout.
 idle_timeout_secs: 0

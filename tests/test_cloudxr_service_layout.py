@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Repository contracts for the relocated CloudXR runtime service."""
-import runpy
 import subprocess
 import tomllib
 from pathlib import Path
@@ -31,19 +30,6 @@ def test_cloudxr_service_preserves_its_public_contract() -> None:
 
     for source in metadata["tool"]["uv"]["sources"].values():
         assert (_PROJECT / source["path"]).resolve().is_dir()
-
-
-def test_render_cloudxr_project_and_config_paths_resolve() -> None:
-    namespace = runpy.run_path(str(_RENDER_ROOT / "main.py"))
-    cloudxr = next(
-        process
-        for process in namespace["_build_processes"]()
-        if process.name == "cloudxr"
-    )
-
-    assert (_RENDER_ROOT / cloudxr.project).resolve() == _PROJECT
-    assert (_RENDER_ROOT / cloudxr.config).resolve().is_file()
-    assert cloudxr.command == "cloudxr_runtime"
 
 
 def test_cloudxr_environment_file_matches_the_runtime_install_dir() -> None:

@@ -84,12 +84,12 @@ async def _stats_loop() -> None:
         logger.debug("stats ─ {}", " │ ".join(parts))
 
 
-async def main(ready_file: Path | None = None) -> None:
+async def main(ready_file: Path | None = None, *, config_path: Path | None = None) -> None:
     global _recorder
 
     setup_logging("hub")
 
-    cfg = load_config()
+    cfg = load_config(config_path)
 
     hub = HubEndpoint(
         pull_addr=cfg.hub_push_addr,
@@ -110,7 +110,20 @@ async def main(ready_file: Path | None = None) -> None:
     connector_started = False
     installed_signals = []
     loop = asyncio.get_running_loop()
+    main_task = asyncio.current_task()
+    stopping = False
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            main_task.cancel()
+
     try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop)
+            installed_signals.append(sig)
+
         await asyncio.sleep(0)
         await connector.start()
         connector_started = True
@@ -148,20 +161,25 @@ async def main(ready_file: Path | None = None) -> None:
         if _recorder is not None:
             logger.info("Recording   : {}", rc.out_dir)
 
+        if hub_task.done():
+            hub_task.result()
+            raise RuntimeError("DeviceIOHub IPC stopped during startup")
         if ready_file:
             ready_file.touch()
-
-        stop = asyncio.Event()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, stop.set)
-            installed_signals.append(sig)
 
         logger.info("DeviceIOHub running — press Ctrl-C to exit")
         conn_task  = asyncio.create_task(connector.run(), name="connector")
         stats_task = asyncio.create_task(_stats_loop(),   name="stats")
         tasks.extend([conn_task, stats_task])
-        await stop.wait()
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+            raise RuntimeError(f"DeviceIOHub task {task.get_name()} stopped unexpectedly")
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
     finally:
+        stopping = True
         logger.info("Shutting down…")
         failure = sys.exception()
         try:
@@ -169,28 +187,34 @@ async def main(ready_file: Path | None = None) -> None:
                 if connector_started:
                     cleanup.push_async_callback(connector.stop)
                 cleanup.callback(hub.close)
-                for sig in installed_signals:
-                    loop.remove_signal_handler(sig)
                 hub.stop()
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
+                if _recorder is not None:
+                    recorder, _recorder = _recorder, None
+                    for participant in _participants | _frame_counts.keys():
+                        cleanup.callback(recorder.close_participant, participant)
         except (Exception, asyncio.CancelledError):
             if failure is None:
                 raise
             logger.exception("DeviceIOHub cleanup failed while handling an earlier failure")
+        finally:
+            for sig in installed_signals:
+                loop.remove_signal_handler(sig)
 
 
 def run() -> None:
-    p = argparse.ArgumentParser(add_help=False)
+    p = argparse.ArgumentParser(description="Run the DeviceIOHub media and IPC service", allow_abbrev=False)
+    p.add_argument("--config", type=Path, default=None)
     p.add_argument("--ready-file", type=Path, default=None)
-    ns, _ = p.parse_known_args()
+    ns = p.parse_args()
     try:
         # Taken before main() binds or starts anything; see _instance. Never
         # released here: the kernel drops it at process exit, after atexit
         # handlers such as the LiveKit container stop have run.
         acquire_instance_lock()
-        asyncio.run(main(ready_file=ns.ready_file))
+        asyncio.run(main(ready_file=ns.ready_file, config_path=ns.config))
     except StartupError as e:
         # The message is a pre-formatted banner; print it as-is and exit
         # cleanly so the operator isn't buried under a traceback.

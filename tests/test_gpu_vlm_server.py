@@ -4,11 +4,9 @@
 """GPU smoke test for services/vlm-server.
 
 Spawns the real ``vlm_server`` subprocess against a generated temp YAML, waits
-for the HTTP port to open, and requires the first 1280x720 image stream to
+for its readiness file, and requires the first 1280x720 image stream to
 complete within the sample's 120-second inference budget. A fresh managed
 container must not depend on a previous container's compilation cache.
-
-Skipped automatically when ``uv`` is missing.
 """
 from __future__ import annotations
 
@@ -16,9 +14,6 @@ import asyncio
 import io
 import os
 import re
-import shutil
-import signal
-import socket
 import sys
 import tempfile
 import time
@@ -29,7 +24,8 @@ import yaml
 from PIL import Image
 from xr_ai_models import load_models_config_from_dict, make_vlm
 
-from _helpers import kill_orphan_vllm
+from _helpers import stop_server
+from _helpers_subprocess import pick_free_port, port_is_free
 from _helpers_vlm_stream import require_complete_vlm_stream
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
@@ -42,64 +38,20 @@ _DEFAULT_WEIGHTS = Path("~/.cache/huggingface/hub/models--nvidia--Cosmos3-Nano")
 # Allow checkpoint downloads and cold backend initialization independently of
 # the bounded first-image inference check below.
 _STARTUP_TIMEOUT_S   = 1800.0
-_SHUTDOWN_TIMEOUT_S  = 30.0
 
-
-def _pick_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-async def _tcp_open(host: str, port: int, timeout: float = 0.5) -> bool:
-    try:
-        fut = asyncio.open_connection(host, port)
-        reader, writer = await asyncio.wait_for(fut, timeout=timeout)
-        writer.close()
-        try:
-            await writer.wait_closed()
-        # The probe only cares that the port accepted a connection; teardown errors are noise.
-        except Exception:
-            pass
-        return True
-    except (OSError, asyncio.TimeoutError):
-        return False
-
-
-async def _wait_for_port(host: str, port: int, deadline: float, proc: asyncio.subprocess.Process) -> None:
-    backoff = 0.5
+async def _wait_for_ready(ready_file: Path, proc: asyncio.subprocess.Process) -> None:
+    deadline = time.monotonic() + _STARTUP_TIMEOUT_S
     while time.monotonic() < deadline:
         if proc.returncode is not None:
             raise RuntimeError(f"vlm_server exited early with code {proc.returncode}")
-        if await _tcp_open(host, port):
+        if ready_file.exists():
             return
-        await asyncio.sleep(backoff)
-        backoff = min(backoff * 1.5, 4.0)
-    raise TimeoutError(f"vlm_server did not open {host}:{port} within {_STARTUP_TIMEOUT_S}s")
-
-
-async def _terminate(proc: asyncio.subprocess.Process) -> None:
-    if proc.returncode is not None:
-        return
-    proc.send_signal(signal.SIGTERM)
-    try:
-        await asyncio.wait_for(proc.wait(), timeout=_SHUTDOWN_TIMEOUT_S)
-        return
-    # SIGTERM didn't reap within the grace window; escalate to SIGKILL below.
-    except asyncio.TimeoutError:
-        pass
-    proc.kill()
-    try:
-        await asyncio.wait_for(proc.wait(), timeout=5.0)
-    # Best-effort reap after SIGKILL — nothing left to do if the wait still times out.
-    except asyncio.TimeoutError:
-        pass
+        await asyncio.sleep(0.5)
+    raise TimeoutError(f"vlm_server did not signal readiness within {_STARTUP_TIMEOUT_S}s")
 
 
 async def test_vlm_server_chat_completions_smoke(monkeypatch):
-    if shutil.which("uv") is None:
-        pytest.skip("uv not on PATH")
-    port = _pick_free_port()
+    port = pick_free_port()
 
     # Always point at the standard HF cache. vLLM uses cached weights if
     # present and otherwise downloads on first start; either way the test
@@ -136,8 +88,7 @@ async def test_vlm_server_chat_completions_smoke(monkeypatch):
 
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
         proc = await asyncio.create_subprocess_exec(
-            "uv", "run", "--directory", str(_VLM_SERVER_DIR),
-            "vlm_server",
+            sys.executable, str(_VLM_SERVER_DIR / "vlm_server" / "__main__.py"),
             "--config", str(cfg_yaml),
             "--ready-file", str(ready_file),
             stdout=sys.stdout, stderr=sys.stderr,
@@ -145,8 +96,7 @@ async def test_vlm_server_chat_completions_smoke(monkeypatch):
         )
 
         try:
-            deadline = time.monotonic() + _STARTUP_TIMEOUT_S
-            await _wait_for_port("127.0.0.1", port, deadline, proc)
+            await _wait_for_ready(ready_file, proc)
 
             image = io.BytesIO()
             Image.new("RGB", (1280, 720), color=(128, 128, 128)).save(image, format="JPEG", quality=90)
@@ -196,5 +146,5 @@ async def test_vlm_server_chat_completions_smoke(monkeypatch):
             finally:
                 await vlm.close()
         finally:
-            await _terminate(proc)
-            kill_orphan_vllm(port)
+            await stop_server(proc)
+        assert port_is_free(port), f"VLM service still listening on :{port}"

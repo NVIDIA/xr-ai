@@ -91,6 +91,42 @@ class _FakeManagedProcessCtx:
 
 
 @_asyncio
+async def test_lovr_launch_cancelled_during_spawn_closes_process_context(tmp_path, monkeypatch):
+    cfg = Config(
+        lovr_bin=_lovr_stub(tmp_path, "lovr.sh"),
+        xr_app_dir=tmp_path,
+        scene_socket=f"inproc://scene-{uuid.uuid4()}",
+        cloudxr_env_file=None,
+        endpoint=f"inproc://unused-{uuid.uuid4()}",
+    )
+    spawning = asyncio.Event()
+    release = asyncio.Event()
+
+    class SlowManagedProcess(_FakeManagedProcessCtx):
+        async def __aenter__(self) -> _FakeLovrProc:
+            spawning.set()
+            await release.wait()
+            return self.proc
+
+    managed = SlowManagedProcess()
+    monkeypatch.setattr("xr_render_scene.engine.ManagedProcess", lambda *a, **kw: managed)
+    async with contextlib.AsyncExitStack() as stack:
+        dispatcher = SceneDispatcher(cfg, stack)
+        task = asyncio.create_task(dispatcher.start_lovr_once())
+        try:
+            await asyncio.wait_for(spawning.wait(), timeout=1)
+            task.cancel()
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=1)
+            assert managed.exited
+        finally:
+            release.set()
+            await _cancel_task(task)
+            dispatcher.close()
+
+
+@_asyncio
 async def test_close_cancels_lovr_watch_task(tmp_path: Path, monkeypatch):
     """Closing the dispatcher cancels its child-process watch task."""
     sock_path = _unique_ipc(tmp_path)

@@ -19,7 +19,6 @@ class FailureContext:
 
     service: str
     command: tuple[str, ...]
-    project_path: Path
     config_path: Path | None
 
 
@@ -35,7 +34,6 @@ def emit_failure_summary(
         "─" * 78,
         f"Process failure: {context.service} ({phase})",
         f"Command: {shlex.join(context.command)}",
-        f"Project: {context.project_path}",
     ]
     if context.config_path is not None:
         lines.append(f"Config: {context.config_path}")
