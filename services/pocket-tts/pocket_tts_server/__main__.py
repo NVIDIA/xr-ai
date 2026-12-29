@@ -21,7 +21,7 @@ Config keys
 -----------
     voice:        str   Must be "bill_boerst" (required)
     language:     str   Pocket TTS language/model variant (default: "english")
-    device:       str   "cpu", "cuda", or "auto" (default: "auto")
+    device:       str   "cpu", "cuda", or "auto" (default: "cuda")
     cuda_visible_devices: str  CUDA device indices exposed to Pocket TTS.
     port:         int   HTTP port (default: 8105)
     host:         str   Bind address (default: "0.0.0.0")
@@ -350,7 +350,7 @@ def _build_app(cfg: dict, _model_cache: Path):
 
     voice_name = cfg["voice"]
     language = str(cfg.get("language", "english"))
-    device = str(cfg.get("device", "auto"))
+    device = cfg["device"]
     backend = _PocketTTSBackend(voice_name, language, device)
     generation_lock = asyncio.Lock()
 
@@ -673,11 +673,6 @@ async def _run(
     logger.info("Stopped.")
 
 
-def _merge_config(defaults: dict, overrides: dict) -> dict:
-    # Existing standalone configs use CPU when their device is unset and CUDA is unavailable.
-    return defaults | {"device": "auto"} | overrides
-
-
 def run() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
@@ -685,7 +680,7 @@ def run() -> None:
     parser = cli_parser(__doc__, managed=True)
     ns = parser.parse_args()
     try:
-        cfg, yaml_dir = load_overlay(__package__, ns.config, merge=_merge_config)
+        cfg, yaml_dir = load_overlay(__package__, ns.config)
         port = parse_port(cfg["port"])
         require_strings(cfg, "voice", "language", "model_cache")
         if "host" in cfg:

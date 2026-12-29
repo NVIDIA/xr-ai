@@ -12,8 +12,7 @@ downloads the nano_v3 reasoning-parser plugin once, and dispatches through
 Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
 
 See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
+The packaged configuration selects Docker. Set vllm_backend to pip to use the local CLI.
 
 Config keys
 -----------
@@ -53,7 +52,7 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
+from xr_ai_vllm._config import _bounded_float, _model_length, _positive_int, _validate_backend
 
 _MODEL_BLACKWELL  = "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4"
 _MODEL_ADA        = "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8"
@@ -86,7 +85,7 @@ def _ensure_reasoning_parser(model_cache: Path, url: str) -> Path:
 
 def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_overlay)
+    cfg, directory = load_overlay(__package__, args.config)
     _validate_backend(cfg["vllm_backend"])
     require_strings(cfg, "host", "model_cache")
     if cfg["vllm_backend"] == "docker":
@@ -117,7 +116,7 @@ def run() -> None:
             cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
         )
         parser_url = cfg.get("parser_url", _PARSER_URL_DEFAULT)
-        backend = cfg.get("vllm_backend", "pip")
+        backend = cfg["vllm_backend"]
         image = cfg.get("vllm_image", DEFAULT_IMAGE)
     except ValueError as exc:
         parser.error(str(exc))

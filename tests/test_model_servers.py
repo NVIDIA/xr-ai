@@ -56,10 +56,23 @@ _embedding = importlib.util.module_from_spec(_EMBEDDING_SPEC)
 _EMBEDDING_SPEC.loader.exec_module(_embedding)
 
 
+@pytest.fixture
+def omni_defaults(monkeypatch):
+    monkeypatch.syspath_prepend(str(_OMNI_PATH.parent.parent))
+    return load_overlay("nemotron_omni_llm_server", None)[0]
+
+
+@pytest.fixture
+def embedding_defaults(monkeypatch):
+    monkeypatch.syspath_prepend(str(_EMBEDDING_PATH.parent.parent))
+    return load_overlay("embedding_server", None)[0]
+
+
 @pytest.mark.parametrize("moe_backend", ["cutlass", None])
 def test_omni_only_forwards_configured_moe_backend(
     monkeypatch: pytest.MonkeyPatch,
     moe_backend: str | None,
+    omni_defaults,
 ) -> None:
     captured: dict[str, object] = {}
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
@@ -67,7 +80,7 @@ def test_omni_only_forwards_configured_moe_backend(
         _omni,
         "load_config",
         lambda _parser: (
-            {"moe_backend": moe_backend} if moe_backend is not None else {},
+            omni_defaults | {"moe_backend": moe_backend} if moe_backend is not None else omni_defaults,
             Path("."),
             None,
         ),
@@ -99,13 +112,14 @@ def test_omni_applies_spark_sequence_default(
     compute_major: int,
     spark_uma: bool,
     expected_seqs: str,
+    omni_defaults,
 ) -> None:
     captured: dict[str, object] = {}
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda _parser: ({}, Path("."), None),
+        lambda _parser: (omni_defaults, Path("."), None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
@@ -191,12 +205,13 @@ def test_omni_forwards_explicit_memory_settings(monkeypatch, spark_uma):
 def test_omni_rejects_invalid_explicit_kv_cache(
     monkeypatch: pytest.MonkeyPatch,
     value: object,
+    omni_defaults,
 ) -> None:
     monkeypatch.setattr(_omni, "setup_logging", lambda *_a, **_k: None)
     monkeypatch.setattr(
         _omni,
         "load_config",
-        lambda _parser: ({"kv_cache_memory_bytes": value}, Path("."), None),
+        lambda _parser: (omni_defaults | {"kv_cache_memory_bytes": value}, Path("."), None),
     )
     monkeypatch.setattr(_omni, "resolve_model_cache", lambda *_a, **_k: Path("models"))
     monkeypatch.setattr(_omni, "setup_hf_env", lambda *_a, **_k: None)
@@ -207,7 +222,7 @@ def test_omni_rejects_invalid_explicit_kv_cache(
 
 
 def test_embedding_default_cache_tracks_service_depth(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, embedding_defaults,
 ) -> None:
     resolved: list[Path] = []
     captured: dict[str, object] = {}
@@ -219,7 +234,7 @@ def test_embedding_default_cache_tracks_service_depth(
         return path
 
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(_embedding, "load_config", lambda _parser: ({}, project, None))
+    monkeypatch.setattr(_embedding, "load_config", lambda _parser: (embedding_defaults, project, None))
     monkeypatch.setattr(_embedding, "resolve_model_cache", resolve_cache)
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
@@ -233,10 +248,10 @@ def test_embedding_default_cache_tracks_service_depth(
 @pytest.mark.parametrize("backend", ["pip", "docker"])
 @pytest.mark.parametrize("attention_backend", [None, "TRITON_ATTN", "FLASH_ATTN"])
 def test_embedding_only_forwards_configured_attention_backend(
-    monkeypatch: pytest.MonkeyPatch, backend: str, attention_backend: str | None,
+    monkeypatch: pytest.MonkeyPatch, backend: str, attention_backend: str | None, embedding_defaults,
 ) -> None:
     captured: dict[str, object] = {}
-    config = {"vllm_backend": backend}
+    config = embedding_defaults | {"vllm_backend": backend}
     if attention_backend is not None:
         config["attention_backend"] = attention_backend
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)

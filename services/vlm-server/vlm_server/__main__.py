@@ -14,8 +14,7 @@ passed as base64 data URLs in the ``image_url`` content block.
 Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
 
 See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
+The packaged configuration selects Docker. Set vllm_backend to pip to use the local CLI.
 
 Config keys
 -----------
@@ -67,7 +66,7 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
+from xr_ai_vllm._config import _bounded_float, _model_length, _positive_int, _validate_backend
 
 _DEFAULT_PORT        = 8100
 _DEFAULT_HOST        = "0.0.0.0"
@@ -76,9 +75,6 @@ _DEFAULT_SEQS        = 4
 _DEFAULT_TP          = 1
 _DEFAULT_CTX         = 8192
 _DEFAULT_GPU_MEM     = 0.85
-_DEFAULT_EAGER       = False
-_DEFAULT_ASYNC       = False
-_DEFAULT_MAX_IMAGES  = 1
 _DEFAULT_MAX_VIDEOS  = 0
 _COSMOS3_NANO_MODEL = "nvidia/Cosmos3-Nano"
 _COSMOS3_REASONER_ARCHITECTURE = "Cosmos3ForConditionalGeneration"
@@ -89,12 +85,7 @@ _CONTAINER_NAME = "xr-ai-vllm-vlm-server"
 
 
 def _merge_config(defaults: dict, overrides: dict) -> dict:
-    config = _overlay(defaults | {
-        "enforce_eager": _DEFAULT_EAGER,
-        "async_scheduling": _DEFAULT_ASYNC,
-        "max_images_per_prompt": _DEFAULT_MAX_IMAGES,
-        "mm_encoder_tp_mode": None,
-    }, overrides)
+    config = defaults | overrides
     if config["model"] != defaults["model"] and "hf_overrides" not in overrides:
         config.pop("hf_overrides", None)
     return config
@@ -132,21 +123,17 @@ def run() -> None:
         kv_cache_memory_bytes = cfg.get("kv_cache_memory_bytes")
         if kv_cache_memory_bytes is not None:
             kv_cache_memory_bytes = _positive_int(kv_cache_memory_bytes, "kv_cache_memory_bytes")
-        enforce_eager = parse_config_bool(
-            cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
-        )
-        async_sched = parse_config_bool(
-            cfg.get("async_scheduling", _DEFAULT_ASYNC), "async_scheduling"
-        )
+        enforce_eager = parse_config_bool(cfg["enforce_eager"], "enforce_eager")
+        async_sched = parse_config_bool(cfg["async_scheduling"], "async_scheduling")
         hf_overrides = cfg.get("hf_overrides")
         mm_encoder_tp_mode = cfg.get("mm_encoder_tp_mode")
         max_images = _positive_int(
-            cfg.get("max_images_per_prompt", _DEFAULT_MAX_IMAGES), "max_images_per_prompt", minimum=0,
+            cfg["max_images_per_prompt"], "max_images_per_prompt", minimum=0,
         )
         max_videos = _positive_int(
             cfg.get("max_videos_per_prompt", _DEFAULT_MAX_VIDEOS), "max_videos_per_prompt", minimum=0,
         )
-        backend = cfg.get("vllm_backend", "pip")
+        backend = cfg["vllm_backend"]
         image = cfg.get("vllm_image", DEFAULT_IMAGE)
         spark_uma = parse_config_bool(cfg.get("spark_uma", False), "spark_uma")
     except ValueError as exc:

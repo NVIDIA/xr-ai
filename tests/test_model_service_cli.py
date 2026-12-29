@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import _xr_ai_service_config as service_config
 import pytest
 import yaml
 from xr_ai_model_server_stack import _stack
@@ -114,7 +115,7 @@ def _capture_startup(monkeypatch, module, package, port):
     if hasattr(module, "serve"):
         def serve(**opts):
             capture(opts["port"], opts["model_cache"])
-            captured.vllm = opts
+            captured.settings = opts
 
         monkeypatch.setattr(module, "serve", serve)
         monkeypatch.setattr(module, "setup_hf_env", lambda *_: None)
@@ -137,12 +138,14 @@ def _capture_startup(monkeypatch, module, package, port):
 
         def reuse(cfg):
             capture(cfg.port, cfg.model_cache)
+            captured.settings = vars(cfg)
             return True
 
         monkeypatch.setattr(module, "_reuse_ready_server", reuse)
     elif package == "speaker_stt":
         async def serve(cfg, ready_file):
             capture(cfg["port"], Path(cfg["model_cache"]))
+            captured.settings = cfg
 
         monkeypatch.setattr(module, "_serve", serve)
     else:
@@ -150,6 +153,7 @@ def _capture_startup(monkeypatch, module, package, port):
             with monkeypatch.context() as patch:
                 patch.setattr(Path, "mkdir", lambda *_args, **_kwargs: None)
                 capture(cfg["port"], module._resolve_model_cache(cfg, directory))
+                captured.settings = cfg
 
         monkeypatch.setattr(module, "_run", run)
     return captured
@@ -184,6 +188,81 @@ def test_service_config_reaches_startup(
     captured = _capture_startup(monkeypatch, module, package, port)
     _invoke(monkeypatch, entry_point, package, config)
     assert (captured.port, captured.cache) == (port, cache)
+
+
+@pytest.mark.parametrize("project,package,port,_invalid", _SERVICES)
+def test_port_override_changes_only_the_port(monkeypatch, tmp_path, project, package, port, _invalid):
+    module, entry_point = _entry_point(monkeypatch, project, package)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    path = tmp_path / "port.yaml"
+    path.write_text("port: 8190\n")
+
+    with monkeypatch.context() as patch:
+        defaults = _capture_startup(patch, module, package, port)
+        _invoke(patch, entry_point, package)
+
+    custom = _capture_startup(monkeypatch, module, package, 8190)
+    _invoke(monkeypatch, entry_point, package, path)
+    assert custom.cache == defaults.cache
+    assert custom.settings == defaults.settings | {"port": 8190}
+
+
+@pytest.mark.parametrize(("project", "package", "settings"), [
+    ("vlm-server", "vlm_server", {
+        "enforce_eager": False, "async_scheduling": False, "max_images_per_prompt": 1,
+        "mm_encoder_tp_mode": None,
+    }),
+    ("nemotron-omni-llm", "nemotron_omni_llm_server", {"max_model_len": 131072, "video_num_frames": 256}),
+    ("nemotron3-nano-llm", "nemotron3_nano_llm_server", {}),
+    ("embedding-server", "embedding_server", {"enforce_eager": False}),
+])
+def test_explicit_vllm_settings_override_packaged_defaults(monkeypatch, tmp_path, project, package, settings):
+    module, _ = _entry_point(monkeypatch, project, package)
+    monkeypatch.setattr(sys, "argv", [package])
+    defaults = module.load_config(service_config.cli_parser(module.__doc__))[0]
+    assert defaults["vllm_backend"] == "docker"
+
+    path = tmp_path / "custom.yaml"
+    explicit = settings | {"vllm_backend": "pip", "model_cache": "weights"}
+    path.write_text(yaml.safe_dump(explicit | {"cuda_visible_devices": None}))
+    monkeypatch.setattr(sys, "argv", [package, "--config", str(path)])
+    config, _, _ = module.load_config(service_config.cli_parser(module.__doc__))
+    assert config == defaults | explicit
+
+
+def test_changing_model_drops_only_inherited_model_specific_settings(monkeypatch, tmp_path):
+    path = tmp_path / "custom.yaml"
+    path.write_text("model: other/model\n")
+    vlm, _ = _entry_point(monkeypatch, "vlm-server", "vlm_server")
+    monkeypatch.setattr(sys, "argv", ["vlm_server", "--config", str(path)])
+    config, _, _ = vlm.load_config(service_config.cli_parser(vlm.__doc__))
+    assert "hf_overrides" not in config
+
+    module, entry_point = _entry_point(monkeypatch, "magpie-tts", "magpie_tts_server")
+    captured = _capture_startup(monkeypatch, module, "magpie_tts_server", 8104)
+    _invoke(monkeypatch, entry_point, "magpie_tts_server", path)
+    assert "model_revision" not in captured.settings
+    path.write_text("model: other/model\nmodel_revision: custom\n")
+    _invoke(monkeypatch, entry_point, "magpie_tts_server", path)
+    assert captured.settings["model_revision"] == "custom"
+    path.write_text("model_revision: null\n")
+    _invoke(monkeypatch, entry_point, "magpie_tts_server", path)
+    assert captured.settings["model_revision"] is None
+
+
+def test_installed_cache_uses_home_unless_overridden(monkeypatch, tmp_path):
+    package = tmp_path / "site-packages" / "vlm_server"
+    package.mkdir(parents=True)
+    source = _ROOT / "services/vlm-server/vlm_server/default.yaml"
+    (package / "default.yaml").write_bytes(source.read_bytes())
+    monkeypatch.setattr(service_config, "files", lambda _: package)
+    path = tmp_path / "custom.yaml"
+    path.write_text("port: 8190\n")
+    config, directory = service_config.load_overlay("vlm_server", path)
+    assert directory / config["model_cache"] == Path.home() / ".cache/xr-ai/models"
+    path.write_text("model_cache: weights\n")
+    config, directory = service_config.load_overlay("vlm_server", path)
+    assert directory / config["model_cache"] == tmp_path / "weights"
 
 
 def test_model_stack_materialized_config_reaches_service(monkeypatch, tmp_path):
@@ -227,12 +306,12 @@ def test_vlm_applies_spark_settings(monkeypatch, tmp_path, materialized):
 
     _invoke(monkeypatch, entry_point, "vlm_server", config)
 
-    options = captured.vllm
+    options = captured.settings
     args = options["extra_serve_args"]
     assert args[args.index("--gpu-memory-utilization") + 1] == "0.2"
     assert args[args.index("--kv-cache-memory-bytes") + 1] == "1610612736"
     assert options["spark_uma"] is True
-    assert options["backend"] == ("docker" if materialized else "pip")
+    assert options["backend"] == "docker"
 
 
 def test_vlm_optional_null_retains_hardware_default(monkeypatch, tmp_path):
@@ -244,14 +323,15 @@ def test_vlm_optional_null_retains_hardware_default(monkeypatch, tmp_path):
 
     _invoke(monkeypatch, entry_point, "vlm_server", config)
 
-    args = captured.vllm["extra_serve_args"]
+    args = captured.settings["extra_serve_args"]
     assert args[args.index("--attention-backend") + 1] == "TRITON_ATTN"
 
 
-def test_pocket_standalone_config_without_device_falls_back_to_cpu(monkeypatch, tmp_path):
+@pytest.mark.parametrize("device", ["auto", "cpu"])
+def test_pocket_explicit_device_without_cuda(monkeypatch, tmp_path, device):
     module, entry_point = _entry_point(monkeypatch, "pocket-tts", "pocket_tts_server")
     config = tmp_path / "pocket.yaml"
-    config.write_text("voice: bill_boerst\n")
+    config.write_text(f"device: {device}\n")
     loaded = []
 
     def load_model(*, language):
@@ -285,7 +365,7 @@ def test_embedding_pip_ignores_docker_image(monkeypatch, tmp_path):
 
     _invoke(monkeypatch, entry_point, package, config)
 
-    assert captured.vllm
+    assert captured.settings["backend"] == "pip"
 
 
 def test_clef_resolves_relative_cache_from_config_symlink_target(monkeypatch, tmp_path):

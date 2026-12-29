@@ -476,7 +476,7 @@ async def test_http_contract_and_error_mapping(monkeypatch, tmp_path) -> None:
     from fastapi import HTTPException
 
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     routes = {route.path: route for route in app.routes}
 
     async def run_inline(_executor, function, *args):
@@ -523,7 +523,7 @@ async def test_http_contract_and_error_mapping(monkeypatch, tmp_path) -> None:
 
 async def test_http_streams_pcm_chunks(tmp_path) -> None:
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     route = next(route for route in app.routes if route.path == "/v1/audio/speech")
     backend._model = SimpleNamespace(sample_rate=24000)
     backend.stream = Mock(
@@ -550,7 +550,7 @@ async def test_http_rejects_non_pcm_stream(tmp_path) -> None:
     from fastapi import HTTPException
 
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     route = next(route for route in app.routes if route.path == "/v1/audio/speech")
     request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
     speech_request = SimpleNamespace(
@@ -571,7 +571,7 @@ async def test_http_maps_stream_failure_before_response_headers(tmp_path) -> Non
     from fastapi import HTTPException
 
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     route = next(route for route in app.routes if route.path == "/v1/audio/speech")
     backend._model = SimpleNamespace(sample_rate=24000)
 
@@ -592,7 +592,7 @@ async def test_http_maps_stream_failure_before_response_headers(tmp_path) -> Non
 
 async def test_http_cancellation_under_load_does_not_deadlock(tmp_path) -> None:
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     route = next(route for route in app.routes if route.path == "/v1/audio/speech")
     backend._model = SimpleNamespace(sample_rate=24000)
     started = threading.Event()
@@ -652,7 +652,7 @@ async def test_asgi_disconnect_shields_blocked_stream_cleanup(
     monkeypatch,
 ) -> None:
     module = _load_main_module()
-    app, backend = module._build_app({"voice": "bill_boerst"}, tmp_path)
+    app, backend = module._build_app({"voice": "bill_boerst", "device": "cpu"}, tmp_path)
     backend._model = SimpleNamespace(sample_rate=24000)
     started = threading.Event()
     release = threading.Event()

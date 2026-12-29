@@ -8,6 +8,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from _xr_ai_service_config import load_overlay
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,8 +34,10 @@ def test_nemotron_model_and_docker_use_selected_gpu(
     assert spec is not None and spec.loader is not None
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)
-    cfg = {
-        "vllm_backend": "docker", "spark_uma": False,
+    monkeypatch.syspath_prepend(str(path.parent.parent))
+    defaults, _ = load_overlay(module_name, None)
+    cfg = defaults | {
+        "spark_uma": False,
         "model_blackwell": "test/nvfp4", "model_ada": "test/fp8",
     }
     if configured is not None:
