@@ -16,4 +16,5 @@ the change is not complete until required CI is green.
 Never launch models ad hoc (bare `vllm serve`, `from_pretrained` scripts).
 Start servers only through the repo entry points (sample orchestrators and
 the `services/` wrappers): those are the paths that must be tested, and they
-default the HuggingFace cache to the repo `models/` dir.
+inherit `model_cache: ~/.cache/xr-ai/models` from each service’s packaged YAML
+in both checkouts and installed wheels.

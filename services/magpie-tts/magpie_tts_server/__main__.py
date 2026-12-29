@@ -23,8 +23,10 @@ Config keys
     port:           int   HTTP port (default: 8104)
     host:           str   Bind address (default: "0.0.0.0")
     sample_rate:    int   Output sample rate Hz (default: 22050)
-    model_cache:    str   NeMo + HF weight cache.  Resolved relative to this YAML.
-                          Defaults to models/ in the checkout or ~/.cache/xr-ai/models in a wheel.
+    model_cache:    str   NeMo + Hugging Face weight cache.
+                          Explicit relative paths resolve beside this YAML.
+                          Omitted cache inherits packaged ~/.cache/xr-ai/models
+                          for both checkouts and installed wheels.
 """
 import asyncio
 import io

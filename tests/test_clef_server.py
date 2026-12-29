@@ -120,7 +120,7 @@ def test_uses_packaged_config_from_another_working_directory(tmp_path, monkeypat
     default_config = load_config(None)
 
     assert default_config.model_revision == REVISION
-    assert default_config.model_cache == (_REPO_ROOT / "models").resolve()
+    assert default_config.model_cache == (Path.home() / ".cache/xr-ai/models").resolve()
 
 
 def test_health_models_and_success_include_revision(tmp_path: Path) -> None:
