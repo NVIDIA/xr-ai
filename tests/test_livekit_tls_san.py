@@ -12,13 +12,14 @@ import stat
 import subprocess
 from pathlib import Path
 
+import _xr_ai_dev_tls as _tls
 import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from device_io_hub.transport.livekit import _tls, _web_server
+from device_io_hub.transport.livekit import _web_server
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from loguru import logger
 
@@ -254,7 +255,7 @@ def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     root_pem = Path(root_path).read_bytes()
     root_key_pem = Path(_tls._ROOT_KEY_FILE).read_bytes()
     Path(root_path).write_bytes(root_pem + root_key_pem)
-    exposed = _tls._read_public_root_ca(root_path)
+    exposed = _tls.read_public_root_ca(root_path)
 
     assert exposed == root_pem
     assert b"PRIVATE KEY" not in exposed
