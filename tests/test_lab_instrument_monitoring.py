@@ -219,9 +219,9 @@ def test_sample_uses_named_native_agents_and_shared_connection_client() -> None:
     assert "xr-ai-pipecat" not in dependencies
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
     hub = yaml.safe_load((_SAMPLE / "yaml" / "device_io_hub.yaml").read_text())
-    assert hub["enable_token_server"] is True
-    assert hub["enable_web_server"] is True
-    assert (_SAMPLE / "yaml" / hub["web_client_dir"]).resolve() == _REPO / "client-samples/web"
+    assert hub["lk_token_url"] == "https://127.0.0.1:7883/token"
+    web = yaml.safe_load((_SAMPLE / "yaml" / "web_frontend.yaml").read_text())
+    assert (_SAMPLE / "yaml" / web["assets"]).resolve() == _REPO / "client-samples/web"
     assert not any(path.name == "web" for path in _SAMPLE.iterdir())
     app_source = (package / "app.py").read_text()
     assert 'text_topic="agent.response"' in app_source

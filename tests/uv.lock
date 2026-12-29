@@ -616,22 +616,17 @@ name = "device-io-hub"
 version = "0.1.0"
 source = { editable = "../services/device-io-hub" }
 dependencies = [
-    { name = "fastapi" },
     { name = "httpx" },
     { name = "livekit" },
-    { name = "livekit-api" },
     { name = "multidict" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opentelemetry-api" },
     { name = "pydantic" },
-    { name = "pyjwt" },
     { name = "pynvvideocodec" },
     { name = "pyyaml" },
     { name = "pyzmq" },
     { name = "urllib3" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
     { name = "xr-ai-dev-tls" },
     { name = "xr-ai-hub-client" },
     { name = "xr-ai-logging" },
@@ -639,21 +634,16 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.111" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "livekit", specifier = ">=1.1.16" },
-    { name = "livekit-api", specifier = ">=1.0" },
     { name = "multidict", specifier = ">=6.9.1" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pynvvideocodec", specifier = ">=2.2" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "pyzmq", specifier = ">=27.0" },
     { name = "urllib3", specifier = ">=2.8.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
-    { name = "websockets", specifier = ">=12.0" },
     { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
     { name = "xr-ai-hub-client", editable = "../agent-sdk/xr-ai-hub" },
     { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
@@ -3853,6 +3843,7 @@ dependencies = [
     { name = "xr-ai-voice" },
     { name = "xr-ai-voicegate" },
     { name = "xr-ai-web-events" },
+    { name = "xr-ai-web-frontend" },
     { name = "xr-rag-service" },
     { name = "xr-render-demo-eval" },
     { name = "xr-render-scene" },
@@ -3894,6 +3885,7 @@ requires-dist = [
     { name = "xr-ai-voice", editable = "../agent-sdk/xr-ai-voice" },
     { name = "xr-ai-voicegate", editable = "../utils/xr-ai-voicegate" },
     { name = "xr-ai-web-events", editable = "../agent-sdk/xr-ai-web-events" },
+    { name = "xr-ai-web-frontend", editable = "../services/web-frontend" },
     { name = "xr-rag-service", editable = "../services/rag-service" },
     { name = "xr-render-demo-eval", editable = "../agent-samples/xr-render-demo/eval" },
     { name = "xr-render-scene", editable = "../agent-samples/xr-render-demo/scene" },
@@ -4053,6 +4045,29 @@ dependencies = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "xr-ai-agent-runtime", editable = "../agent-sdk/xr-ai-runtime" },
+]
+
+[[package]]
+name = "xr-ai-web-frontend"
+version = "0.1.0"
+source = { editable = "../services/web-frontend" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pyyaml" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "xr-ai-dev-tls" },
+    { name = "xr-ai-logging" },
+    { name = "xr-ai-service-config" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.111" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
+    { name = "xr-ai-dev-tls", editable = "../utils/xr-ai-dev-tls" },
+    { name = "xr-ai-logging", editable = "../utils/xr-ai-logging" },
+    { name = "xr-ai-service-config", editable = "../utils/xr-ai-service-config" },
 ]
 
 [[package]]

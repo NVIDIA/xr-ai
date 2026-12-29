@@ -74,6 +74,7 @@ async def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit
     expected = ["livekit", "hub"]
     if session_recording:
         expected.append("capture")
+    expected.append("frontend")
     launches = []
 
     @asynccontextmanager

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 import uvicorn
-from _xr_ai_dev_tls import read_public_root_ca
+from _xr_ai_dev_tls import monitor_development_leaf, read_public_root_ca
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
@@ -77,6 +77,9 @@ class LiveKitEndpoint:
         host = f"[{config.host}]" if ":" in config.host else config.host
         self._address = f"{host}:{config.port}"
         self._upstream = upstream
+        self._development_tls = bool(cfg._development_ca)
+        self._extra_sans = cfg.extra_sans
+        self._renewal: asyncio.Task | None = None
         self._server = _ManagedServer(config)
         self._task: asyncio.Task | None = None
         self._socket: socket.socket | None = None
@@ -135,6 +138,8 @@ class LiveKitEndpoint:
                     await asyncio.sleep(0.05)
         except TimeoutError as exc:
             raise StartupError(f"Timed out starting {self._name} at {self._address}") from exc
+        if self._development_tls and self._server.config.ssl is not None:
+            self._renewal = asyncio.create_task(monitor_development_leaf(self._server.config.ssl, self._extra_sans))
         logger.info("LiveKit signaling and token issuer ready on {}", self._address)
 
     async def wait(self) -> None:
@@ -143,6 +148,10 @@ class LiveKitEndpoint:
         raise StartupError(f"{self._name} endpoint at {self._address} exited unexpectedly")
 
     async def stop(self) -> None:
+        if self._renewal is not None:
+            self._renewal.cancel()
+            await asyncio.gather(self._renewal, return_exceptions=True)
+            self._renewal = None
         try:
             if self._task is not None:
                 if self._server.started:

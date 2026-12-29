@@ -19,10 +19,11 @@ ports. Open only the externally reachable ports required by the deployment.
 
 | Port | Protocol | Purpose |
 |------|----------|---------|
-| 7880 | TCP | Plaintext LiveKit signaling (used behind the hub's `/rtc` proxy; optional direct native-client debugging path) |
+| 7880 | TCP | Plaintext LiveKit signaling (local upstream for the LiveKit ingress) |
 | 7881 | TCP | LiveKit WebRTC TCP fallback (DTLS/SRTP — already encrypted) |
 | 7882 | UDP | LiveKit WebRTC UDP media (DTLS/SRTP — already encrypted) |
-| 8080 | TCP | Web client, token server, and `wss://` `/rtc` proxy (HTTPS; the normal LiveKit signaling entry point for shipped clients) |
+| 7883 | TCP | LiveKit HTTPS token issuer and WSS signaling |
+| 8080 | TCP | Static Web or WebXR frontend (HTTPS) |
 | 8092 | TCP | Optional live agent-event viewer (plain HTTP — bound to 127.0.0.1 by default; do not expose to an untrusted network) |
 | 48322 | TCP | CloudXR WSS proxy (WebRTC profiles; unused by native Apple clients) |
 
@@ -64,7 +65,8 @@ and [environment opt-out handling](https://github.com/microsoft/onnxruntime/blob
 ```bash
 sudo ufw allow 7881/tcp     # WebRTC TCP fallback
 sudo ufw allow 7882/udp     # WebRTC UDP media
-sudo ufw allow 8080/tcp     # https + wss entry point
+sudo ufw allow 7883/tcp     # LiveKit HTTPS and WSS
+sudo ufw allow 8080/tcp     # HTTPS frontend
 sudo ufw allow 48322/tcp    # CloudXR (xr-render-demo)
 sudo ufw reload
 ```
@@ -74,7 +76,7 @@ does not set `bind_addresses`, and the container uses host networking, so the
 plaintext listener can accept connections on the host's network interfaces.
 Merely omitting an allow rule protects it only when the host firewall and any
 cloud security group reject other inbound traffic. Browsers and mobile clients
-must use the same-origin `wss://<host>:8080/rtc` proxy.
+use the LiveKit service at `wss://<host>:7883`.
 
 The native C++ executable defaults to port 7880 for direct, insecure debugging.
 Keep that traffic on the XR AI host whenever possible. If a native client must
@@ -92,10 +94,9 @@ LiveKit bearer token authenticates a client but does not encrypt the transport.
 
 ## Cloud VMs behind NAT
 
-The signaling proxy on port 8080 does not proxy WebRTC media. LiveKit still
-needs to advertise an ICE address that clients can reach on ports 7881 and
+WebRTC media goes directly to LiveKit. LiveKit needs to advertise an ICE address that clients can reach on ports 7881 and
 7882. On a cloud VM whose network interface has only a private address, enable
-STUN-based public-IP discovery in the sample's `device_io_hub.yaml`:
+STUN-based public-IP discovery in the sample's `livekit_server.yaml`:
 
 ```yaml
 lk_use_external_ip: true
@@ -115,46 +116,35 @@ cloud firewall and host firewall allow 7881/TCP and 7882/UDP. Keep both options
 disabled for local and private-network deployments.
 
 NAT also affects the TLS certificate: clients dial the VM's public IP, which
-must be listed in the certificate's SAN via `web_server_extra_sans`. Refer to
+must be listed in the certificate's SAN via `extra_sans`. Refer to
 [TLS for the web client](#tls-for-the-web-client) below.
 
-## Deployment-owned hub configuration
+## Service configuration
 
-Keep host listener ports, networking, TLS, and browser assets in one
-customer-owned hub YAML. Application workers retain their own prompts, tools,
-and model-client settings. The sample's checked-in hub YAML remains a standalone
-convenience default.
+The samples start their bundled LiveKit service and serve the browser page when
+the sample profile uses one. The optional `--hub-config PATH` selects the
+DeviceIOHub YAML. LiveKit and the frontend continue to use their own sample
+configurations.
 
-Each shipped agent sample accepts `--hub-config PATH`. For example, from
-the repository root, after starting the sample’s required model services:
+For example, after starting Simple VLM’s model services:
 
 ```bash
 cd agent-samples/simple-vlm-example
 uv run --locked python main.py --hub-config /srv/xr-ai/hub.yaml
 ```
 
-The sample passes this file through `Process(config=...)` to DeviceIOHub's
-existing `--config` option. It replaces the sample hub YAML; it is not an
-overlay. Omit the option to use the sample default. A relative CLI filename
-resolves against the launch directory. Relative asset and certificate paths
-inside the selected YAML resolve against that file's directory. No tracked
-sample files are modified, and no separate validation rules or certificate
-restrictions apply to deployment-owned configuration.
+The selected file replaces the sample hub YAML. A relative CLI filename
+resolves against the launch directory.
 
-When selecting a deployment hub configuration for XR Render, supply its browser
-assets through that configuration. The launcher skips its sample-default web
-vendor preparation and automatic browser-page suppression in this mode.
-
-When URLs are omitted, DeviceIOHub derives `lk_internal_url` from `lk_port_ws`
-and the legacy token server's advertised `token_server_url` from
-`token_server_port`. Explicit URLs retain their scheme, host, port, and path.
-The normal web server's same-origin signaling behavior is unchanged.
+For an independently deployed LiveKit server, run DeviceIOHub as a standalone
+service. See {ref}`run-deviceiohub` for the token and signaling settings.
 
 ## RHEL, Fedora, or CentOS (`firewall-cmd`)
 
 ```bash
 sudo firewall-cmd --permanent --add-port=7881/tcp
 sudo firewall-cmd --permanent --add-port=7882/udp
+sudo firewall-cmd --permanent --add-port=7883/tcp
 sudo firewall-cmd --permanent --add-port=8080/tcp
 sudo firewall-cmd --permanent --add-port=48322/tcp
 sudo firewall-cmd --reload
@@ -209,82 +199,17 @@ viewer behind an authenticated TLS reverse proxy.
 (tls-for-the-web-client)=
 ## TLS for clients
 
-TLS is **on by default** — `web_server_tls: true` is the built-in default.
-The web server terminates HTTPS on `web_server_port` (8080 by default) and
-also exposes a same-origin `wss://<host>:8080/rtc` proxy that forwards
-LiveKit signaling to the internal plaintext port. Browsers and mobile clients
-use only this path. It is also the supported native C++ path when the executable
-runs with `--secure --port 8080`; the native executable's port 7880 default is
-an insecure debugging exception.
+The stock frontend serves HTTPS on port 8080. Clients fetch tokens and connect
+over WSS directly to LiveKit on port 7883. Both use a shared development CA and
+server leaf under `~/.local/share/xr-ai/`. Download only the public root from
+`/cert` and install it once on each client. This lets browsers trust both
+origins when they fetch tokens and connect to WSS.
 
-On first run DeviceIOHub generates a stable development root CA and a server
-leaf signed by that root under `~/.local/share/xr-ai/`:
-
-- `root-ca.crt` and `root-ca.key` are the stable trust anchor. Only the public
-  certificate is available from `/cert`; the private key never leaves the hub.
-- `web-server.crt` and `web-server.key` are the CA-signed server leaf and its
-  private key. The web server presents this leaf for HTTPS and WSS.
-
-To use your own certificate, set `cert_file` and `key_file` in
-`device_io_hub.yaml`. Externally managed TLS continues to work unchanged;
-`/cert` returns 404 because DeviceIOHub does not own that certificate's root.
-
-The generated leaf covers `localhost`, the hostname, and automatically
-discovered local IPv4 addresses. When clients dial an address that discovery
-misses, or one that is not local (the public IP of a NAT'd cloud VM such as Brev,
-a forwarding proxy's address, or a DNS name), list it in `device_io_hub.yaml` and
-the leaf is regenerated to include it on the next hub start:
-
-```yaml
-web_server_extra_sans:
-  - 203.0.113.7
-  - hub.example.com
-```
-
-Changing these addresses never rotates `root-ca.crt`, so clients do not need to
-reinstall the root after a Brev public-IP change.
-
-DeviceIOHub checks the generated certificates daily. It renews the server leaf
-30 days before expiration and reloads it for new HTTPS and WSS connections
-without restarting the hub; the root CA remains unchanged. Existing connections
-can finish using the certificate negotiated when they connected.
-
-If `root-ca.crt` or `root-ca.key` is missing, unreadable, mismatched, or within
-30 days of expiration, DeviceIOHub replaces the root and server leaf and logs a
-warning. Previously enrolled clients reject the new chain. Reinstall the new
-`root-ca.crt` on every client using the platform-specific steps below; `/cert`
-serves the current root after the replacement.
-
-To **disable** TLS for `localhost`-only dev where the certificate warning is
-noise, set `web_server_tls: false`. With TLS off, the same-origin proxy
-serves plain `ws://` instead of `wss://`, and `localhost` is the only
-context where camera and mic permissions are granted without HTTPS.
-
-To **trust the development root CA** so you stop seeing the warning:
-
-- **Chrome or Edge**: navigate to `https://<host>:8080`, click **Advanced →
-  Proceed to … (unsafe)**.
-- **Firefox**: click **Advanced → Accept the Risk and Continue**.
-- **Android**: tap **Install hub certificate** in the app's Connection
-  section (visible before the first connection). The app fetches the
-  public root CA from `https://<host>:<port>/cert` and opens the system install
-  dialog. After confirming, connect normally — the LiveKit SDK validates
-  against the system + user CA store automatically.
-
-- **iOS, iPadOS, and visionOS**: tap **Install hub certificate** in the
-  app's Connection section. This opens Safari at
-  `https://<host>:<port>/cert`. In Safari: tap **Show Details → visit
-  this website** past the certificate warning → **Download Configuration
-  Profile** → **Allow** → install via **Settings → General → VPN &
-  Device Management** → enable **Settings → General → About →
-  Certificate Trust Settings → Enable Full Trust** for the new certificate.
-
-```{warning}
-On iOS, this step is **mandatory**: the LiveKit Swift SDK's `URLSession`
-does not expose a server-trust auth-challenge hook, and ATS does not
-bypass certificate-chain validation regardless of `NSAllowsArbitraryLoads`.
-Until the certificate is trusted at the OS level, the wss handshake fails.
-```
+Set `cert_file` and `key_file` in each listener's YAML and disable
+`development_tls` to use an operator-managed certificate. For development
+names or addresses absent from the local interfaces, set `extra_sans` in
+LiveKit YAML and restart the sample. This can renew the shared leaf while
+retaining the development root.
 
 (linux-native-certificate-trust)=
 ### Linux native certificate trust
@@ -292,7 +217,7 @@ Until the certificate is trusted at the OS level, the wss handshake fails.
 The native C++ client validates the hub through the Linux system CA bundle.
 Before connecting, ensure the address passed to `--host` appears in the server
 leaf's subject alternative names. If the native client uses another IP address
-or DNS name, configure `web_server_extra_sans` and restart the hub to regenerate
+or DNS name, configure `extra_sans` and restart the sample to regenerate
 only the leaf and leaf key.
 
 Copy the resulting `~/.local/share/xr-ai/root-ca.crt` from the hub
@@ -309,5 +234,5 @@ Restart the native client after updating the bundle. Later SAN changes rotate
 only the server leaf and do not require another trust installation.
 
 For production deployments on any platform, replace the auto-generated
-certificate with one from a public CA by setting `cert_file` and `key_file` in
-`device_io_hub.yaml`.
+certificate with one from a public CA by setting `cert_file` and `key_file`
+in the LiveKit and frontend configurations.

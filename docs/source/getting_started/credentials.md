@@ -13,19 +13,14 @@ use; the sections below describe their sources and precedence.
 
 ## LiveKit credentials
 
-DeviceIOHub generates a random LiveKit API key and secret at startup when neither
-environment credential is set and both YAML values are missing or blank.
-Shipped hub YAML files leave both fields blank,
-so local LiveKit needs no manual setup or account. The generated
-pair configures the local LiveKit server and token endpoint and changes on
-each restart. Clients use the connection token supplied by DeviceIOHub.
+The LiveKit service generates a random signing key and secret on startup. It
+uses them for the container and development token issuer. Stock samples need
+no credential setup. Clients and the Hub request room tokens from the issuer.
 
-For a fixed pair, set `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the launch
-environment, or supply `api_key` and `api_secret` in a private
-`device_io_hub.yaml`. If either environment variable is set, both must contain
-non-blank values; the environment pair replaces the YAML pair together. Partial
-pairs fail at startup, and blank environment values do not trigger credential
-generation. Never commit credentials.
+For a fixed pair, set `credentials_file` in the LiveKit service YAML to a
+private YAML file containing `api_key` and `api_secret`. The path is relative
+to the service YAML. The file must be owned by the service user, with no
+group or other permissions.
 
 <a id="managing-saved-tokens"></a>
 

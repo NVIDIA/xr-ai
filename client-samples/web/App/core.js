@@ -134,7 +134,7 @@ function sampleEndpoint(name, schemes, location) {
   const setting = globalThis.document?.querySelector(`meta[name="xr-ai-${name}"]`)?.content?.trim();
   if (!setting) return null;
   try {
-    const endpoint = new URL(setting, location.origin);
+    const endpoint = new URL(setting.replaceAll('{host}', location.hostname), location.origin);
     if (schemes.includes(endpoint.protocol) && !endpoint.username && !endpoint.password && !endpoint.hash) {
       return endpoint;
     }

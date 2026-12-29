@@ -369,19 +369,16 @@ client reports an empty reply.
 HTTPS is enabled by default. Check the URL scheme against the hub's launch
 output.
 
-**Fix:** open the full URL printed by DeviceIOHub, including `https://` and the
-configured web-server port. For example, the default HTTPS listener uses
-`https://<host>:8080`. Refer to {ref}`tls-for-the-web-client` for trusting the
-development certificate on the client device. If the configured URL still
-fails, inspect the hub's log using the failed-run procedure above.
+**Fix:** open the sample frontend at `https://<host>:8080`. Refer to
+{ref}`tls-for-the-web-client` for trusting the development certificate.
+Check the frontend log if the page does not load.
 
 ### Browser client connects but no audio or no video
 
 **Most common cause:** firewall blocking WebRTC media on UDP 7882 (LiveKit).
 
 **Fix:** open ports per {doc}`/getting_started/networking`. The web client
-will appear to connect (signaling through the port 8080 proxy succeeds) but
-media frames are silently dropped without 7882.
+can connect to signaling on port 7883 even when the firewall blocks media.
 
 **Audio-only cause:** the browser's autoplay policy blocked the remote audio
 track. Use the **Connect** button to open the session. If the session is already
@@ -393,15 +390,9 @@ playback from a user gesture.
 **Symptom:** the LiveKit JS SDK logs a mixed-content error connecting to
 `ws://<host>:7880/…` from an HTTPS page.
 
-**Cause:** a stale client build (or a hand-rolled configuration) is pointing at
-LiveKit's native 7880 instead of the same-origin `wss://<host>:8080/rtc`
-proxy the DeviceIOHub exposes.
-
-**Fix:** rebuild against the current `client-samples/web` or `web-xr` —
-both auto-detect the page's protocol and use the wss proxy. If you're
-holding a `LiveKitConfig` directly, set `port` to the hub's
-`web_server_port` (8080) and let the SDK build `wss://host:8080`. Android,
-iOS, and visionOS use wss only; there is no `secure` toggle.
+**Cause:** the client is trying plaintext signaling from an HTTPS page.
+Stock browser clients get the correct `wss://<host>:7883` endpoint from the
+frontend. Check the configured signaling URL if you serve the app separately.
 
 ### Android — connection fails with TLS or certificate errors
 
@@ -459,21 +450,14 @@ local IPv4 addresses via a UDP-connect probe and auto-regenerates only the leaf
 whenever the SAN is missing one (logged as `TLS: generated server leaf …`); just
 restart the hub. The already installed root remains valid. If the dialed address
 is absent from the leaf,
-add it to `web_server_extra_sans` in `device_io_hub.yaml` and restart. Refer to
+add it to `extra_sans` in `livekit_server.yaml` and restart. Refer to
 {doc}`Networking </getting_started/networking>` for details.
 To force leaf regeneration, delete `~/.local/share/xr-ai/web-server.crt` and
 `web-server.key` before restarting. Do not delete `root-ca.crt` or `root-ca.key`
 unless you intend to reinstall the root on every client.
 
-If the certificate is trusted (no `-1202`) but the room connection still fails
-with HTTP 401 or "no permissions to access the room", the hub's `/rtc` WSS
-proxy is dropping the `Authorization: Bearer <token>` header the Swift
-SDK sends. Update to the latest DeviceIOHub and restart; the proxy
-forwards the `Authorization` header on `/rtc/validate` and the WebSocket.
-
-Repeat the install step per hub host, or replace the auto-generated certificate
-with a public-CA certificate via `cert_file` and `key_file` in `device_io_hub.yaml`
-for production.
+If the TLS connection succeeds but the room rejects the token, check that
+the token comes from the same LiveKit deployment the app is connecting to.
 
 ### iOS and visionOS — microphone or camera is interrupted
 

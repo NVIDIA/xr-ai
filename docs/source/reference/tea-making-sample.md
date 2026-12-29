@@ -217,7 +217,9 @@ from the configuration files that declare them.
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/rag_service.yaml` | Document path, model configuration, cache, chunking, embedding dimensions, and score threshold |
 | `yaml/models.local.json` | Model adapters and shared endpoints, including RAG embeddings and the Clef decision endpoint |
-| `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 
 Set the interaction mode directly in `voice_gate.yaml`; `voice_gate_yaml` in
 `tea_making_sample.yaml` selects that file. Change observation and summary frequency in that

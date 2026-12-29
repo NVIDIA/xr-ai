@@ -123,7 +123,9 @@ models, press Ctrl+C in the model terminal.
 | `yaml/models.json` | Client adapters and endpoints for batch STT, LLM, VLM, and acknowledgement TTS |
 | `model-servers/yaml/<gpu-profile>.yaml` | Local model-server GPU placement and workload budgets |
 | `yaml/voice_gate.yaml` | Shared wake-word-free speech input for capture and guide |
-| `yaml/device_io_hub.yaml` | Room, ports, and web client |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 
 For example, change the minimum interval between audio alerts for the same media
 condition in `yaml/capture-agent-config.yaml`:

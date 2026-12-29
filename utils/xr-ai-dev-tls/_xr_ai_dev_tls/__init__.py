@@ -4,11 +4,13 @@
 """Generate a stable development root CA and a signed TLS server leaf."""
 from __future__ import annotations
 
+import asyncio
 import datetime
 import fcntl
 import ipaddress
 import pathlib
 import socket
+import ssl
 from collections.abc import Sequence
 
 from cryptography import x509
@@ -407,3 +409,17 @@ def _ensure_cached_certificates(extra_sans: Sequence[str]) -> tuple[str, str, st
     _CERT_FILE.chmod(0o644)
 
     return str(_CERT_FILE), str(_KEY_FILE), str(_ROOT_CERT_FILE)
+
+
+
+async def monitor_development_leaf(
+    context: ssl.SSLContext, extra_sans: Sequence[str] = (),
+) -> None:
+    """Reload the shared leaf for new connections while a listener is active."""
+    while True:
+        await asyncio.sleep(24 * 60 * 60)
+        try:
+            cert, key, _ = await asyncio.to_thread(ensure_development_certificates, extra_sans)
+            context.load_cert_chain(cert, key)
+        except (OSError, ValueError) as exc:
+            logger.warning("TLS: could not refresh the development leaf: {}", exc)

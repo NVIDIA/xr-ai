@@ -5,6 +5,23 @@
 
 # Release migration
 
+## Static sample frontend and direct LiveKit signaling
+
+Stock samples serve the Web or WebXR page on HTTPS port 8080. The page
+gets its token and signaling defaults from the frontend. The browser and
+native clients fetch tokens from the LiveKit service and use its WSS listener
+on port 7883. Android and Apple clients should use 7883 for the stock setup,
+including when downloading the development CA. Existing clients can enter
+that port explicitly. WebRTC media still connects to LiveKit on UDP 7882
+or TCP 7881, and the WebXR CloudXR stream still uses its own WSS port 48322.
+
+Sample configurations no longer start the Hub's token and signaling listener
+on 8000. Update callers of that listener to the LiveKit service URL. The
+stock frontend serves assets and connection defaults without forwarding
+signaling or issuing tokens. When deploying your own LiveKit server, point
+the Hub at its internal signaling URL and token issuer, and configure the
+browser and native clients with the reachable HTTPS and WSS endpoints.
+
 ## Overview
 
 Required changes when upgrading from `v0.4.0-beta` to the checked-out version.

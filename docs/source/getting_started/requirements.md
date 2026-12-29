@@ -180,25 +180,15 @@ setups:
   virtual subnet that other devices on the LAN cannot reach, and Windows'
   NAT port forwarding (`netsh portproxy`) is TCP-only, so external clients
   (headset, phone) have no WebRTC media path into a NAT-mode WSL VM.
-  Reaching them would require mirrored networking (untested with this stack,
-  and subject to the port-8000 collision below).
+  Reaching them would require mirrored networking (untested with this stack).
 - **For that same-machine browser under NAT, localhost forwarding is TCP
   only**: signaling works via `localhost` but WebRTC media silently fails.
   Open the web client at the WSL distribution's `eth0` address instead (note
   it can change across reboots). Microphone capture needs a secure context.
-  Prefer the hub's default HTTPS web server (`https://<eth0-ip>:8080`): an HTTPS
-  origin is a secure context once you trust the hub's development root CA
-  (download it from `https://<eth0-ip>:8080/cert`, or copy
-  `~/.local/share/xr-ai/root-ca.crt` out of the WSL filesystem via
-  `\\wsl$\`, then install it into the Windows certificate store) or click through
-  the browser warning. On a plain-HTTP path (the legacy token server, or
-  `web_server_tls: false`), the report's verified workaround is
-  whitelisting the exact origin in
-  `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; the HTTPS route
-  was not exercised in the report.
-- **Mirrored networking collides with the token server**: Windows' IP Helper
-  service occupies port 8000. Refer to the `token_server_port` note in
-  `services/device-io-hub/device_io_hub.yaml`.
+  Open the frontend at `https://<eth0-ip>:8080`. Install the development root
+  CA in the Windows certificate store to trust the separate LiveKit HTTPS
+  and WSS endpoint on port 7883. Download the public CA from the frontend's
+  `/cert` route or copy `~/.local/share/xr-ai/root-ca.crt` out of WSL.
 
 ## Running on other GPUs
 

@@ -11,10 +11,10 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from device_io_hub.transport.livekit import _lk_proxy
-from device_io_hub.transport.livekit._lk_proxy import mount_rtc_proxy
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from livekit_server import _signaling as _lk_proxy
+from livekit_server._signaling import mount_rtc_proxy
 from starlette.websockets import WebSocketDisconnect
 
 

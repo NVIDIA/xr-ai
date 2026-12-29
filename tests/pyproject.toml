@@ -24,6 +24,7 @@ dependencies = [
     "device-io-hub",
     "xr-ai-dev-tls",
     "xr-ai-livekit-server",
+    "xr-ai-web-frontend",
     "xr-ai-launcher",
     "xr-ai-sample-helpers[profiles]",
     "xr-ai-services",
@@ -59,6 +60,7 @@ dependencies = [
 
 [tool.uv.sources]
 xr-ai-livekit-server = { path = "../services/livekit-server", editable = true }
+xr-ai-web-frontend = { path = "../services/web-frontend", editable = true }
 xr-ai-dev-tls = { path = "../utils/xr-ai-dev-tls", editable = true }
 xr-ai-sample-helpers = { path = "../agent-samples/sample-helpers", editable = true }
 xr-ai-service-config  = { path = "../utils/xr-ai-service-config", editable = true }

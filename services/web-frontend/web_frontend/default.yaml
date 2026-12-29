@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+host: 0.0.0.0
+port: 8080
+development_tls: true
+signaling_url: "wss://{host}:7883"
+token_url: "https://{host}:7883/token"
+assets: null
+cert_file: null
+key_file: null

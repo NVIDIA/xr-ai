@@ -1000,7 +1000,9 @@ cannot cancel its own response.
 | `yaml/models.json` | Shared batch STT, LLM, VLM, and TTS services and endpoints |
 | `yaml/media_capture.yaml` | Opt-in session recording output, profile, and participant lifetime |
 | `yaml/voice_gate.yaml` | Shared wake-word-free speech input; each mode handles its own commands |
-| `yaml/device_io_hub.yaml` | Room and web server |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 
 `procedure_capture_guide.yaml` selects the capture YAML through `capture_config`, resolved relative
 to the app YAML. `artifacts_dir` resolves relative to the selected capture YAML,

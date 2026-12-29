@@ -144,7 +144,7 @@ def test_checkout_manifest_commands_have_wrappers():
         for path in (manifest.parent / "bin").glob("*")
         if os.access(path, os.X_OK)
     }
-    assert len(actual) == 16
+    assert len(actual) == 17
     assert actual == set(_service_wrappers())
 
 

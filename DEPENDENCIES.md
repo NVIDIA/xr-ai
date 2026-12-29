@@ -377,17 +377,12 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `opentelemetry-api>=1.45.2`
   - `pydantic>=2.14.4`
   - `multidict>=6.9.1`
-  - `pyjwt>=2.15.1`
   - `urllib3>=2.8.0`
   - `xr-ai-hub-client` → [`xr-ai-hub-client`](agent-sdk/xr-ai-hub/) (local, editable)
   - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
   - `pyzmq>=27.0`
   - `livekit>=1.1.16`
-  - `livekit-api>=1.0`
-  - `fastapi>=0.111`
-  - `uvicorn[standard]>=0.29`
   - `httpx>=0.27`
-  - `websockets>=12.0`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
   - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
@@ -687,6 +682,22 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Commands:
   - `vlm_server` → `vlm_server.__main__:run`
 
+#### `xr-ai-web-frontend` — [`services/web-frontend/`](services/web-frontend/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `pyyaml>=6.0`
+  - `uvicorn[standard]>=0.29`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `web_frontend` → `web_frontend.__main__:run`
+
 #### `xr-ai-services` — [`services/xr-ai-services/`](services/xr-ai-services/)
 
 - Python: `>=3.11,<3.15`
@@ -984,6 +995,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
   - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
   - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
+  - `xr-ai-web-frontend` → [`xr-ai-web-frontend`](services/web-frontend/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-sample-helpers[profiles]` → [`xr-ai-sample-helpers`](agent-samples/sample-helpers/) (local, editable)
   - `xr-ai-services` → [`xr-ai-services`](services/xr-ai-services/) (local, editable)

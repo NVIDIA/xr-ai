@@ -1548,6 +1548,7 @@ async def test_cli_selects_guide_with_independent_session_recording(
     expected = ["livekit", "hub"]
     if session_recording:
         expected.append("capture")
+    expected.append("frontend")
     if external:
         expected_path = write_guide(tmp_path, document, "external guide.yaml")
         selected = str(expected_path)

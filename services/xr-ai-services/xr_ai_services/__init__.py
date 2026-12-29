@@ -39,6 +39,7 @@ __all__ = [
     "stt_server",
     "video_memory_service",
     "vlm_server",
+    "web_frontend",
 ]
 
 
@@ -138,3 +139,8 @@ def video_memory_service() -> Path:
 def vlm_server() -> Path:
     """Return the absolute path to the vision-language model server executable."""
     return _executable("vlm-server/bin/vlm_server")
+
+
+def web_frontend() -> Path:
+    """Return the absolute path to the web frontend executable."""
+    return _executable("web-frontend/bin/web_frontend")
