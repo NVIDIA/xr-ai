@@ -85,7 +85,7 @@ the `dependency-manifest` workflow repeats each step and fails on drift:
   sample resolves unbounded and may install newer versions. An exact transitive
   pin published after the cutoff fails the resolve rather than floating.
 
-For machine-readable SPDX and CycloneDX inventories of the committed snapshots,
+For SPDX and CycloneDX inventories of project locks and client snapshots,
 refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 ## Generated Python project inventory

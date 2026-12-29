@@ -6,7 +6,8 @@
 # Software bill of materials
 
 The `sbom` GitHub Actions workflow generates a software bill of materials (SBOM)
-from the committed `dependency-manifest/` snapshots. It runs on pushes to
+from committed Python project locks and the web/Android snapshots under
+`dependency-manifest/`. It runs on pushes to
 `main`, version tags, pull requests that change its inputs or tooling, and manual
 dispatch. Download `xr-ai-sbom-<commit>` from the workflow run's artifacts:
 
@@ -34,27 +35,29 @@ without installing their packages or resolving newer versions. It includes web
 development dependencies and both Android application and buildscript locks.
 The generator checks every in-scope locked package name and version against
 the native inventory and fails if a package is missing or unexpected.
-The snapshots and `dependency-manifest/qualification.toml` must match `HEAD`; generation rejects uncommitted
-input changes. Provenance hashes include `dependency-manifest/qualification.toml` and record both the global
-cutoff and package-specific cutoff overrides.
+Project locks, their adjacent Python metadata, and client snapshots must match
+`HEAD`; generation rejects uncommitted input changes. Provenance hashes every
+input, including `dependency-manifest/qualification.toml`. Its cutoff and
+exceptions record historical qualification policy. They do not constrain project
+locks. The archived aggregate Python lock is not an installation or SBOM input.
 CI also validates the SPDX document with `spdx-tools`. npm's local SDK download
 reference is preserved as source information and represented as `NOASSERTION`
 in SPDX's absolute download-location field.
 
 ## Coverage
 
-This SBOM describes the **qualified dependency snapshot**, which changes during
-qualification refreshes and targeted security updates. Ordinary project changes
-can precede the next snapshot refresh. The Python lock includes mutually
-exclusive environments and platform alternatives; their union is an inventory,
-not a claim that all packages can be installed together. Refer to
+The Python inventory combines locks for sample apps, model launchers,
+standalone services, evaluation environments and tests. Shared library
+dependencies appear through the environments that consume them. Client inventories follow the qualified web and Android snapshots.
+The inventory combines alternative versions, extras, and platforms.
+This does not imply that all packages can be installed together. Refer to
 [`DEPENDENCIES.md`](https://github.com/NVIDIA/xr-ai/blob/main/DEPENDENCIES.md)
 for snapshot refresh rules and dependency boundaries.
 
-The inventory covers locked third-party Python runtime dependencies, including
+The inventory covers locked third-party Python dependencies, including
 registry and git sources, web runtime and development dependencies, and Android
-application and buildscript dependencies recorded in those locks. Python editable workspace members and the virtual
-manifest root are excluded from all three inventories; they are not assigned
+application and buildscript dependencies recorded in those locks. Editable and virtual Python
+projects are excluded from all three inventories and are not assigned
 PyPI identities. License fields are limited to metadata in the inputs;
 generation does not fetch license texts or establish license compliance. The SBOM does not
 replace `THIRD_PARTY_NOTICES.md` or `third_party_licenses/`.
