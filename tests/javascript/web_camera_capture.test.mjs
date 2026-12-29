@@ -27,6 +27,7 @@ const { ConnectionState } = await import(
 );
 const {
   createBaseModel,
+  resolvedTokenURL,
   disconnect: disconnectApp,
   setCameraMode,
   startCamera: startAppCamera,
@@ -191,6 +192,35 @@ function installAppBrowser(model) {
   };
   return { previewCard, video };
 }
+
+test('stock connection defaults follow the page origin', (t) => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('sample defaults require no fetch'));
+  globalThis.window = { location: new URL('https://sample.example:8080/') };
+  const model = createBaseModel();
+  assert.equal(model.host, 'sample.example');
+  assert.equal(model.port, 8080);
+  assert.equal(model.secure, true);
+  assert.equal(resolvedTokenURL(model), 'https://sample.example:8080/token');
+});
+
+test('the sample may configure signaling and token URLs independently', () => {
+  const previousDocument = globalThis.document;
+  globalThis.window = { location: new URL('https://sample.example:8080/') };
+  const endpoints = {
+    'meta[name="xr-ai-livekit-url"]': 'wss://rtc.example:7883/',
+    'meta[name="xr-ai-token-url"]': 'https://issuer.example/room-token',
+  };
+  globalThis.document = { querySelector: selector => ({ content: endpoints[selector] }) };
+  try {
+    const model = createBaseModel();
+    assert.equal(model.host, 'rtc.example');
+    assert.equal(model.port, 7883);
+    assert.equal(model.secure, true);
+    assert.equal(resolvedTokenURL(model), 'https://issuer.example/room-token');
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
 
 test('primes remote audio on connect and retries before sending', async (t) => {
   const { backend, room } = await connectedBackend(t, async () => {});
