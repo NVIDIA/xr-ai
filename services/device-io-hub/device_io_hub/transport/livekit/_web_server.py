@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from . import _lk_proxy
+from ._room_token import request_room_token
 from ._token import make_client_token
 from ._token_server import _proxy_client_lifespan, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
@@ -79,7 +80,11 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
             lk_url = f"wss://{host}:{cfg.web_server_port}"
         else:
             lk_url = f"ws://{host}:{cfg.lk_port_ws}"
-        token = make_client_token(cfg, identity=identity, ttl=None)
+        token = (
+            await request_room_token(cfg, identity)
+            if cfg.lk_token_url
+            else make_client_token(cfg, identity=identity, ttl=None)
+        )
         return {"token": token, "room": cfg.room_name, "url": lk_url}
 
     _lk_proxy.mount_rtc_proxy(

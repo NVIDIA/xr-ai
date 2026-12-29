@@ -218,7 +218,7 @@ def main_runtime(monkeypatch, tmp_path):
         hub_file_sub_addr="ipc://unused-file-out",
         incoming_file_ipc_hwm=2, incoming_file_max_bytes=16 * 1024 * 1024,
         video_recording={}, web_server_tls=False, enable_web_server=False,
-        lk_port_ws=7880, room_name="test",
+        lk_port_ws=7880, room_name="test", lk_token_url=None,
     )
     monkeypatch.setattr(hub_main, "setup_logging", lambda _name: None)
     monkeypatch.setattr(hub_main, "load_config", lambda: config)

@@ -26,6 +26,7 @@ from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from device_io_hub.video import VideoRecorderConfig
 
 DEFAULT_CONFIG_NAME = "device_io_hub.yaml"
+_DEFAULT_LIVEKIT_TOKEN_URL = "https://127.0.0.1:7883/token"
 LIVEKIT_API_KEY_ENV = "LIVEKIT_API_KEY"
 LIVEKIT_API_SECRET_ENV = "LIVEKIT_API_SECRET"
 
@@ -74,7 +75,8 @@ def load_config() -> LiveKitConnectorConfig:
     If either environment credential is set, require a complete, non-blank
     environment pair instead of YAML credentials. Otherwise, use the YAML pair
     or generate a fresh pair when both YAML values are missing or blank.
-    A partial pair remains an error. With no --config flag, a missing
+    A partial pair remains an error. The Hub executable defaults to the bundled
+    LiveKit issuer when no token URL is supplied. With no --config flag, a missing
     device_io_hub.yaml in CWD uses configuration defaults. An empty YAML
     document also uses defaults. Unknown top-level and video_recording keys
     are ignored with a warning.
@@ -91,7 +93,7 @@ def load_config() -> LiveKitConnectorConfig:
         logger.info("No {} found; using defaults. Supply --config <path> to load a configuration", config_path)
         data: dict = {"enable_web_server": False, "web_client_dir": ""}
         _apply_env_credentials(data)
-        return LiveKitConnectorConfig(**data)
+        return _with_default_issuer(LiveKitConnectorConfig(**data))
 
     logger.info("Loading config from {}", config_path)
     base = config_path.parent
@@ -115,7 +117,12 @@ def load_config() -> LiveKitConnectorConfig:
             raise ValueError(f"{config_path}: video_recording must be a YAML mapping")
         recording_keys = {f.name for f in dataclasses.fields(VideoRecorderConfig)} | {"enabled"}
         _warn_unknown_keys(recording, recording_keys, config_path, "video_recording")
-    _apply_env_credentials(data)
+    if not data.get("lk_token_url"):
+        data.pop("lk_token_url", None)
+        _apply_env_credentials(data)
+    else:
+        data.setdefault("api_key", "")
+        data.setdefault("api_secret", "")
 
     if _web_client_disabled():
         data["web_client_dir"] = ""
@@ -137,4 +144,10 @@ def load_config() -> LiveKitConnectorConfig:
 
     filtered = {k: v for k, v in data.items() if k in valid}
 
-    return LiveKitConnectorConfig(**filtered)
+    return _with_default_issuer(LiveKitConnectorConfig(**filtered))
+
+
+def _with_default_issuer(cfg: LiveKitConnectorConfig) -> LiveKitConnectorConfig:
+    if cfg.lk_token_url is None:
+        return dataclasses.replace(cfg, lk_token_url=_DEFAULT_LIVEKIT_TOKEN_URL)
+    return cfg

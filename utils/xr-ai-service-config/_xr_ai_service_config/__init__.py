@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Private configuration mechanics shared by the model service entry points."""
+"""Private configuration mechanics shared by service entry points."""
 
 from __future__ import annotations
 
@@ -24,14 +24,13 @@ def _read_mapping(path: Path | Traversable) -> dict:
     return value
 
 
-def load_overlay(
+def _load_yaml_overlay(
     module_file: str,
     override: Path | None,
     *,
     package_name: str | None = None,
     merge: Callable[[dict, dict], dict] = dict.__or__,
-) -> tuple[dict, Path]:
-    """Load a service's packaged YAML and apply a shallow user overlay."""
+) -> tuple[dict, Path, dict, Path]:
     package = Path(module_file).resolve().parent
     resource_dir = files(package_name) if package_name else package
     defaults = _read_mapping(resource_dir.joinpath("default.yaml"))
@@ -44,9 +43,29 @@ def load_overlay(
     # A null in the packaged YAML declares a setting with a runtime default.
     # A copy of that file must behave the same as omitting the optional key.
     config = {key: value for key, value in config.items() if value is not None or defaults[key] is not None}
+    directory = override.parent.resolve() if override is not None else package
+    return config, directory, values, package
+
+
+def load_yaml_overlay(module_file: str, override: Path | None) -> tuple[dict, Path]:
+    """Load packaged defaults and the service's optional override file."""
+    config, directory, _, _ = _load_yaml_overlay(module_file, override)
+    return config, directory
+
+
+def load_overlay(
+    module_file: str,
+    override: Path | None,
+    *,
+    package_name: str | None = None,
+    merge: Callable[[dict, dict], dict] = dict.__or__,
+) -> tuple[dict, Path]:
+    """Load model-service settings and resolve the inherited cache path."""
+    config, directory, values, package = _load_yaml_overlay(
+        module_file, override, package_name=package_name, merge=merge,
+    )
     require_strings(config, "host", "model_cache")
     _validate_port(config)
-    directory = override.parent.resolve() if override is not None else package
     cache = Path(config["model_cache"]).expanduser()
     if "model_cache" not in values:
         # An inherited cache path belongs to the packaged defaults.

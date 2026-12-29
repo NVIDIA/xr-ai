@@ -28,6 +28,7 @@ __all__ = [
     "device_io_capture",
     "device_io_hub",
     "embedding_server",
+    "livekit_server",
     "magpie_tts_server",
     "nemotron3_nano_llm_server",
     "nemotron_omni_llm_server",
@@ -82,6 +83,11 @@ def device_io_hub() -> Path:
 def embedding_server() -> Path:
     """Return the absolute path to the embedding server executable."""
     return _executable("embedding-server/bin/embedding_server")
+
+
+def livekit_server() -> Path:
+    """Return the absolute path to the LiveKit server executable."""
+    return _executable("livekit-server/bin/livekit_server")
 
 
 def magpie_tts_server() -> Path:

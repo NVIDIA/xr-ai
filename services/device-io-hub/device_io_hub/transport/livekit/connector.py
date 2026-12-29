@@ -65,7 +65,7 @@ _CLIENT_CLEANUP_TIMEOUT_S = 4.0
 class LiveKitConnector:
     def __init__(self, cfg: LiveKitConnectorConfig) -> None:
         self._cfg    = cfg
-        self._docker = LiveKitDocker(self._cfg)
+        self._docker = None if self._cfg.lk_token_url else LiveKitDocker(self._cfg)
         self._token  = TokenServer(self._cfg) if self._cfg.enable_token_server else None
         self._web    = WebServer(self._cfg)    if self._cfg.enable_web_server   else None
         self._ep     = ConnectorEndpoint(
@@ -106,7 +106,8 @@ class LiveKitConnector:
         """
         try:
             require_nvidia_video_codecs()
-            await self._docker.start()
+            if self._docker is not None:
+                await self._docker.start()
             if self._token:
                 await self._token.start()
             if self._web:
@@ -141,10 +142,11 @@ class LiveKitConnector:
     async def run(self) -> None:
         """Supervise the owned LiveKit server alongside IPC and room traffic."""
         tasks = [
-            asyncio.create_task(self._docker._wait_for_exit(), name="livekit-server"),
             asyncio.create_task(self._ep.run(), name="ipc-return"),
             asyncio.create_task(self._room_client.run(), name="room-client"),
         ]
+        if self._docker is not None:
+            tasks.insert(0, asyncio.create_task(self._docker._wait_for_exit(), name="livekit-server"))
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in tasks:
@@ -171,7 +173,8 @@ class LiveKitConnector:
             # The outer stack retains client errors as exception context.
             # Registered first, executed last: keep LiveKit available until
             # media cleanup and room disconnection have finished.
-            server_cleanup.push_async_callback(self._docker.stop)
+            if self._docker is not None:
+                server_cleanup.push_async_callback(self._docker.stop)
             if self._token:
                 cleanup.push_async_callback(stop_client, self._token.stop)
             if self._web:

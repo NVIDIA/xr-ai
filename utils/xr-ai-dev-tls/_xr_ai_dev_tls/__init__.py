@@ -7,8 +7,6 @@ from __future__ import annotations
 import datetime
 import fcntl
 import ipaddress
-import json
-import os
 import pathlib
 import socket
 from collections.abc import Sequence
@@ -25,6 +23,7 @@ _ROOT_CERT_FILE = _CERT_DIR / "root-ca.crt"
 _ROOT_KEY_FILE = _CERT_DIR / "root-ca.key"
 _CERT_FILE = _CERT_DIR / "web-server.crt"
 _KEY_FILE = _CERT_DIR / "web-server.key"
+_CACHE_LOCK_NAME = "development-tls.lock"
 
 _ROOT_COMMON_NAME = "XR AI Development Root CA"
 _INSTALL_PROFILE_MSG = (
@@ -309,21 +308,13 @@ def _generate_leaf(
     return cert, key
 
 
-def prepared_development_certificates() -> tuple[str, str, str] | None:
-    """Read the leaf, key and public CA paths supplied by the sample launcher."""
-    value = os.environ.get("_XR_AI_PREPARED_DEV_TLS")
-    if value is None:
+def read_cached_development_root_ca() -> bytes | None:
+    """Read the public development root without provisioning TLS material."""
+    if not _ROOT_CERT_FILE.exists():
         return None
-    try:
-        paths = json.loads(value)
-    except ValueError as exc:
-        raise ValueError("Invalid prepared development TLS paths") from exc
-    if not isinstance(paths, list) or len(paths) != 3 or not all(
-        isinstance(path, str) and pathlib.Path(path).is_absolute() for path in paths
-    ):
-        raise ValueError("Invalid prepared development TLS paths")
-    cert, key, root_ca = paths
-    return cert, key, root_ca
+    with (_CERT_DIR / _CACHE_LOCK_NAME).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        return read_public_root_ca(str(_ROOT_CERT_FILE))
 
 
 def ensure_development_certificates(
@@ -338,7 +329,7 @@ def ensure_development_certificates(
     # mkdir starts at most 0700. chmod repairs existing or umask-narrowed modes.
     _CERT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     _CERT_DIR.chmod(0o700)
-    with (_CERT_DIR / "development-tls.lock").open("a") as lock:
+    with (_CERT_DIR / _CACHE_LOCK_NAME).open("a") as lock:
         # Provisioning and renewal may run in different processes.
         fcntl.flock(lock, fcntl.LOCK_EX)
         return _ensure_cached_certificates(extra_sans)

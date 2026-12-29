@@ -287,7 +287,10 @@ def _startup_settings(monkeypatch, package, config):
         return asdict(settings) if package == "clef_server" else settings
 
 
-@pytest.mark.parametrize("package", sorted(p.parent.name for p in (_ROOT / "services").glob("*/*/default.yaml")))
+@pytest.mark.parametrize("package", sorted(
+    path.parent.name for path in (_ROOT / "services").glob("*/*/default.yaml")
+    if "model_cache" in yaml.safe_load(path.read_text(encoding="utf-8"))
+))
 def test_port_override_changes_only_the_port(monkeypatch, tmp_path, package):
     path = tmp_path / "port.yaml"
     path.write_text("port: 8190\n")

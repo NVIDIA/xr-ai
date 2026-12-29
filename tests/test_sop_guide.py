@@ -1545,7 +1545,9 @@ async def test_cli_selects_guide_with_independent_session_recording(
     run_app = AsyncMock()
     monkeypatch.setattr(app, "capture_or_guide", run_app)
     extra = ["--session-recording"] if session_recording else []
-    expected = ["hub", "capture"] if session_recording else ["hub"]
+    expected = ["livekit", "hub"]
+    if session_recording:
+        expected.append("capture")
     if external:
         expected_path = write_guide(tmp_path, document, "external guide.yaml")
         selected = str(expected_path)
@@ -1561,7 +1563,7 @@ async def test_cli_selects_guide_with_independent_session_recording(
     async def launch(processes):
         assert [p.name for p in processes] == expected
         if session_recording:
-            recorder = processes[1]
+            recorder = next(p for p in processes if p.name == "capture")
             assert recorder.command.name == "device_io_capture"
             settings = yaml.safe_load((_SAMPLE / recorder.config).read_text())
             assert settings["session_mode"] == "participant"

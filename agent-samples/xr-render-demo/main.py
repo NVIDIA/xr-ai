@@ -102,19 +102,19 @@ async def run_sample(
     with ExitStack() as stack:
         hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
         await _ensure_lovr_bin()
-        if hub_config is None:
-            if is_native_profile(read_device_profile(_CLOUDXR_CONFIG)):
-                # Keep signaling active and resolve assets relative to the original Hub YAML.
-                key = "DEVICE_IO_HUB_NO_WEB_CLIENT"
-                if key in os.environ:
-                    stack.callback(os.environ.__setitem__, key, os.environ[key])
-                else:
-                    stack.callback(os.environ.pop, key, None)
-                os.environ[key] = "1"
+        if is_native_profile(read_device_profile(_CLOUDXR_CONFIG)):
+            # Keep signaling active and resolve assets relative to the original Hub YAML.
+            key = "DEVICE_IO_HUB_NO_WEB_CLIENT"
+            if key in os.environ:
+                stack.callback(os.environ.__setitem__, key, os.environ[key])
             else:
-                clients = _BASE.parents[1] / "client-samples"
-                await _ensure_web_vendor(clients / "web-xr-build/build.sh", clients / "web-xr/vendor")
+                stack.callback(os.environ.pop, key, None)
+            os.environ[key] = "1"
+        else:
+            clients = _BASE.parents[1] / "client-samples"
+            await _ensure_web_vendor(clients / "web-xr-build/build.sh", clients / "web-xr/vendor")
         processes = [
+            Process("livekit", command=xr_ai_services.livekit_server()),
             Process("hub", command=xr_ai_services.device_io_hub(), config=hub_config or _HUB_CONFIG),
         ]
         if args.session_recording:

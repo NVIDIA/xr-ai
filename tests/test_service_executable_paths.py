@@ -19,7 +19,7 @@ _COMMANDS = {path.name: path for path in (_REPO / "services").glob("*/bin/*") if
 
 
 def test_named_paths_match_service_declarations_outside_checkout(tmp_path, monkeypatch):
-    assert len(_COMMANDS) == 15
+    assert len(_COMMANDS) == 16
     assert set(xr_ai_services.__all__) == set(_COMMANDS)
     # Check that the files used as inventory are actual native service commands.
     for name, command in _COMMANDS.items():
@@ -100,7 +100,7 @@ def test_ordinary_wheel_outside_checkout(tmp_path):
     run(str(python), "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps",
         "--disable-pip-version-check", str(wheel))
     expected = {name: str(path.relative_to(_REPO / "services")) for name, path in _COMMANDS.items()}
-    assert len(expected) == 15
+    assert len(expected) == 16
     run(str(python), "-I", "-c", r"""
 import importlib.metadata
 import json

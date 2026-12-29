@@ -489,16 +489,17 @@ def test_device_io_hub_preserves_its_package_and_command() -> None:
 @pytest.mark.parametrize("sample_name", sorted(_SAMPLES))
 async def test_sample_processes_use_installed_commands_and_sample_configs(sample_name, monkeypatch):
     expected = {
-        "conversation-example": ["hub", "capture"],
-        "lab-instrument-monitoring": ["hub", "capture"],
-        "procedure-capture-guide": ["hub", "capture"],
-        "simple-vlm-example": ["hub", "capture"],
-        "tea-making-sample": ["hub", "capture", "rag"],
-        "xr-render-demo": ["hub", "capture", "cloudxr", "video-memory", "scene", "openxr-service"],
+        "conversation-example": ["livekit", "hub", "capture"],
+        "lab-instrument-monitoring": ["livekit", "hub", "capture"],
+        "procedure-capture-guide": ["livekit", "hub", "capture"],
+        "simple-vlm-example": ["livekit", "hub", "capture"],
+        "tea-making-sample": ["livekit", "hub", "capture", "rag"],
+        "xr-render-demo": ["livekit", "hub", "capture", "cloudxr", "video-memory", "scene", "openxr-service"],
     }
     root = _ROOT / "agent-samples" / sample_name
     sample = _load_module("service_layout_sample", f"agent-samples/{sample_name}/main.py")
     commands = {
+        "livekit": _ROOT / "services/livekit-server/bin/livekit_server",
         "hub": _HUB_PROJECT / "bin/device_io_hub",
         "capture": _HUB_PROJECT / "bin/device_io_capture",
         "rag": _ROOT / "services/rag-service/bin/rag_service",
@@ -661,7 +662,7 @@ async def test_sample_run_passes_capture_and_preserves_web_event_option(
     await sample.main(["--session-recording", "--expose-web-events"])
     processes = launches.pop()
     assert app.await_args.args[0].web_events_host == "0.0.0.0"
-    assert [process.name for process in processes][:2] == ["hub", "capture"]
+    assert [process.name for process in processes][:3] == ["livekit", "hub", "capture"]
     await sample.main([])
     processes = launches.pop()
     assert app.await_args.args[0].web_events_host == "127.0.0.1"
@@ -689,7 +690,7 @@ async def test_sample_selects_deployment_hub_config(sample_name, extra, relative
     sample = _load_module(f"hub_selection_{sample_name.replace('-', '_')}", f"agent-samples/{sample_name}/main.py")
     selected = tmp_path / "customer" / "hub.yaml"
     selected.parent.mkdir()
-    selected.write_text("web_server_port: 9443\n")
+    selected.write_text("hub_push_addr: ipc:///tmp/custom-hub\n")
     original = (sample._BASE / "yaml/device_io_hub.yaml").read_bytes()
     launches = []
     monkeypatch.chdir(tmp_path)
@@ -708,11 +709,9 @@ async def test_sample_selects_deployment_hub_config(sample_name, extra, relative
     default_hub = next(p for p in defaults if p.name == "hub")
     assert default_hub.config == sample._BASE / "yaml/device_io_hub.yaml"
     assert next(p for p in configured if p.name == "hub").config == selected
-    assert [(p.name, p.command) for p in configured] == [
-        (p.name, p.command) for p in defaults
-    ]
+    assert [p for p in configured if p.name != "hub"] == [p for p in defaults if p.name != "hub"]
     assert (sample._BASE / "yaml/device_io_hub.yaml").read_bytes() == original
-    assert selected.read_text() == "web_server_port: 9443\n"
+    assert selected.read_text() == "hub_push_addr: ipc:///tmp/custom-hub\n"
 
 
 @pytest.mark.parametrize("sample_name, extra", [
@@ -778,25 +777,6 @@ async def test_sample_passes_explicit_health_port(sample_name, extra, port, monk
     assert events == [
         "health started", "services ready", "app ran", "readiness cleared", "services stopped", "health stopped",
     ]
-
-
-async def test_render_custom_hub_keeps_browser_assets_deployment_owned(tmp_path, monkeypatch):
-    sample = _load_module("render_deployment_assets", "agent-samples/xr-render-demo/main.py")
-    monkeypatch.setattr(sample, "setup_logging", lambda *args, **kwargs: None)
-    _stub_app(sample, monkeypatch)
-    monkeypatch.delenv("DEVICE_IO_HUB_NO_WEB_CLIENT", raising=False)
-    config_path = tmp_path / "hub.yaml"
-    config_path.write_text("enable_web_server: true\nweb_client_dir: portal\n")
-
-    def launch(processes):
-        assert processes[0].config == config_path
-        assert Path(load_hub_config(config_path).web_client_dir) == tmp_path / "portal"
-
-    _stub_stack(sample, monkeypatch, launch)
-    monkeypatch.setattr(sample, "_ensure_lovr_bin", AsyncMock())
-    monkeypatch.setattr(sample, "read_device_profile", lambda _: pytest.fail("deployment owns browser configuration"))
-    monkeypatch.setattr(sample, "_ensure_web_vendor", lambda *_: pytest.fail("unexpected browser build"))
-    await sample.main(["--hub-config", str(config_path)])
 
 
 def test_hub_configuration_web_client_paths_resolve(monkeypatch) -> None:
