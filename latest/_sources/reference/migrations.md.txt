@@ -53,6 +53,24 @@ You can also pass the packaged checkout file explicitly at
 `services/<service>/<package>/default.yaml`. Keep passing `--config` for your
 own service YAML files.
 
+Partial service YAMLs now inherit omitted settings from the packaged file.
+If your custom configuration relied on earlier fallbacks, set those values
+explicitly when upgrading.
+
+| Applies to | Inherited setting | To keep the previous behavior |
+|---|---|---|
+| All nine services | Checkout `models/` or installed `~/.cache/xr-ai/models` | `model_cache: ../../models` relative to your YAML |
+| All four vLLM services | Docker | `vllm_backend: pip` |
+| VLM and embedding | Eager execution | `enforce_eager: false` |
+| VLM | Async scheduling, four images and data parallel encoding | `async_scheduling: false`, `max_images_per_prompt: 1`, `mm_encoder_tp_mode: null` |
+| Nemotron Omni | 32768 tokens and 64 video frames | `max_model_len: 131072`, `video_num_frames: 256` |
+| Pocket TTS | CUDA | `device: auto` |
+| Magpie TTS | Packaged revision for the shipped model | `model_revision: null` to unpin |
+
+When a standalone service YAML changes the model, VLM drops the packaged
+Cosmos architecture override and Magpie drops the packaged revision. Supply
+`hf_overrides` or `model_revision` explicitly if the replacement requires it.
+
 Sample model stacks continue to apply their GPU profiles on top of the
 shipped service settings. Refer to {doc}`/guides/customizing-model-servers`
 for example commands and the configuration reference.

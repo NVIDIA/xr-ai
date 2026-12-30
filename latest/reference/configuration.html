@@ -2337,7 +2337,7 @@ workflow.</p></li>
 <span class="nt">attention_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 
 <span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
-<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1"># Set vllm_backend to pip to use vLLM from the service environment.</span>
 <span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
@@ -2453,7 +2453,7 @@ workflow.</p></li>
 <span class="nt">video_num_frames</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">64</span><span class="w">    </span><span class="c1"># max frames per video clip</span>
 
 <span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
-<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1"># Set vllm_backend to pip to use vLLM from the service environment.</span>
 <span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
@@ -2546,7 +2546,7 @@ workflow.</p></li>
 <span class="nt">enforce_eager</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
 <span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
-<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1"># Set vllm_backend to pip to use vLLM from the service environment.</span>
 <span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>
@@ -2740,7 +2740,7 @@ workflow.</p></li>
 <span class="nt">max_videos_per_prompt</span><span class="p">:</span><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 
 <span class="c1"># vLLM runtime. The packaged configuration selects Docker.</span>
-<span class="c1"># An explicit --config file that omits vllm_backend selects pip.</span>
+<span class="c1"># Set vllm_backend to pip to use vLLM from the service environment.</span>
 <span class="c1">#   pip     — vllm CLI from this service's Python environment</span>
 <span class="c1">#   docker  — `docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …`</span>
 <span class="c1"># Both honor the same config keys above; only the runtime hosting vllm differs.</span>

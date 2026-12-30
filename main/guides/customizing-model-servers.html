@@ -723,12 +723,13 @@ shown as <code class="docutils literal notranslate"><span class="pre">null</span
 command to exit before startup.</p>
 <p>A relative cache path in the supplied YAML is resolved from that file’s directory.
 Clef follows a symlink to the configuration file before resolving a relative
-cache path. Without <code class="docutils literal notranslate"><span class="pre">--config</span></code>, the service uses the shared <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory
+cache path. If you omit <code class="docutils literal notranslate"><span class="pre">model_cache</span></code>, the service uses the shared <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory
 in a checkout or <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in an installed wheel.</p>
-<p>The packaged vLLM defaults select Docker. An explicit vLLM config that omits
-<code class="docutils literal notranslate"><span class="pre">vllm_backend</span></code> retains the pip fallback. GPU selection belongs in service YAML
-and sample profiles. A GPU profile maps service names to overrides, so pass the
-profile to the model stack command. For a manually assembled stack, tune the
+<p>A VLM service YAML containing only <code class="docutils literal notranslate"><span class="pre">port:</span> <span class="pre">8190</span></code> changes only the port. It
+inherits the packaged Docker backend, scheduling settings and four-image
+limit. To use the local vLLM installation, set <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code>.</p>
+<p>GPU selection belongs in service YAML and sample profiles. A GPU profile maps
+service names to overrides, so pass the profile to the model stack command. For a manually assembled stack, tune the
 aggregate GPU use across the individual service configs.
 Refer to <a class="reference internal" href="../components/ai-services.html"><span class="doc">AI inference servers</span></a> for the service entry points and lifecycle.</p>
 </section>

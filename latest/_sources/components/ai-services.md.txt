@@ -378,10 +378,10 @@ container.
 Pocket TTS defaults `HF_HOME` to `<model_cache>/pocket/huggingface/` and
 `HF_XET_CACHE` to `<model_cache>/pocket/xet/`.
 
-`model_cache` itself is set per YAML and resolved relative to the YAML file.
-Both the model-servers profiles and the standalone service YAMLs resolve it to
-`models/` at the repository root. For a manual `hf download`, set `HF_HOME` to
-match the consumer:
+An explicit relative `model_cache` resolves from the YAML that defines it.
+If omitted, it defaults to `models/` at the repository root in a checkout or
+`~/.cache/xr-ai/models` in an installed wheel. For a manual `hf download`,
+set `HF_HOME` to match the consumer:
 
 ```bash
 # vLLM-served model, launched via a model-servers profile
@@ -652,10 +652,10 @@ All four vLLM-backed servers (`vlm_server`,
 `nemotron3_nano_llm_server`, `nemotron_omni_llm_server`, `embedding_server`) accept a
 `vllm_backend:` key in their YAML to pick how vLLM is hosted:
 
-| `vllm_backend` | Runtime | Explicit YAML omits the key | Packaged defaults | Use when |
-|---|---|---|---|---|
-| `pip` | `vllm serve` from the wrapper's venv | yes | no | Developing the wrapper in its local environment or using a custom pip installation. |
-| `docker` | `docker run <vllm_image> vllm serve …` | no | yes | Running the configured vLLM container used by the checked-in configurations. |
+| `vllm_backend` | Runtime | Default | Use when |
+|---|---|---|---|
+| `pip` | `vllm serve` from the wrapper's venv | no | Developing the wrapper in its local environment or using a custom pip installation. |
+| `docker` | `docker run <vllm_image> vllm serve …` | yes | Running the configured vLLM container used by the checked-in configurations. |
 
 Both modes honor identical configuration keys — same model, same port, same vLLM
 flags. Docker-only lifecycle settings such as `vllm_image`, `extra_pip`, and

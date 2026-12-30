@@ -455,19 +455,18 @@
 <p>xr-ai-vllm — pluggable vLLM backend for xr-ai inference services.</p>
 <p>Lets each vLLM-backed service host vllm via either:</p>
 <ul class="simple">
-<li><p><cite>pip</cite>    — pip-installed <cite>vllm</cite> CLI in the wrapper’s venv (default; today’s behavior).</p></li>
-<li><p><cite>docker</cite> — <cite>docker run nvcr.io/nvidia/vllm:&lt;tag&gt; vllm serve …</cite> (NGC container).</p></li>
+<li><p><cite>pip</cite>    — pip-installed <cite>vllm</cite> CLI in the wrapper’s venv.</p></li>
+<li><p><cite>docker</cite> — <cite>vllm serve …</cite> (default NGC container).</p></li>
 </ul>
-<p>The choice is per-server, set via <cite>vllm_backend: pip|docker</cite> in the service’s
-YAML. Both paths honor identical config keys (model, ports, vllm flags); only
-the runtime hosting vllm differs.</p>
+<p>Packaged service defaults use Docker. Set <cite>vllm_backend: pip</cite> to use the local CLI.
+Both backends accept the same model, port and vLLM flags.</p>
 <p>Stdlib-only by contract — no vllm or other heavy deps imported here, so the
 docker path stays light even when pip vllm is not installed.</p>
 <p>Typical usage from a service wrapper:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">xr_ai_vllm</span><span class="w"> </span><span class="kn">import</span> <span class="n">serve</span><span class="p">,</span> <span class="n">DEFAULT_IMAGE</span>
 
 <span class="n">serve</span><span class="p">(</span>
-    <span class="n">backend</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"vllm_backend"</span><span class="p">,</span> <span class="s2">"pip"</span><span class="p">),</span>
+    <span class="n">backend</span><span class="o">=</span><span class="n">cfg</span><span class="p">[</span><span class="s2">"vllm_backend"</span><span class="p">],</span>
     <span class="n">persistent</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">image</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"vllm_image"</span><span class="p">,</span> <span class="n">DEFAULT_IMAGE</span><span class="p">),</span>
     <span class="n">container_name</span><span class="o">=</span><span class="s2">"xr-ai-vllm-vlm-server"</span><span class="p">,</span>

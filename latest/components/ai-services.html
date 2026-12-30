@@ -888,10 +888,10 @@ Docker-mode vLLM always uses the YAML <code class="docutils literal notranslate"
 container.
 Pocket TTS defaults <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/huggingface/</span></code> and
 <code class="docutils literal notranslate"><span class="pre">HF_XET_CACHE</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/xet/</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">model_cache</span></code> itself is set per YAML and resolved relative to the YAML file.
-Both the model-servers profiles and the standalone service YAMLs resolve it to
-<code class="docutils literal notranslate"><span class="pre">models/</span></code> at the repository root. For a manual <code class="docutils literal notranslate"><span class="pre">hf</span> <span class="pre">download</span></code>, set <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to
-match the consumer:</p>
+<p>An explicit relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> resolves from the YAML that defines it.
+If omitted, it defaults to <code class="docutils literal notranslate"><span class="pre">models/</span></code> at the repository root in a checkout or
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in an installed wheel. For a manual <code class="docutils literal notranslate"><span class="pre">hf</span> <span class="pre">download</span></code>,
+set <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to match the consumer:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># vLLM-served model, launched via a model-servers profile</span>
 <span class="c1"># (model_cache resolves to models/ at the repository root):</span>
 <span class="nv">HF_HOME</span><span class="o">=</span>models<span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/Cosmos3-Nano
@@ -1152,21 +1152,18 @@ recognized service used by another sample or manual invocation. Refer to
 <thead>
 <tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">vllm_backend</span></code></p></th>
 <th class="head"><p>Runtime</p></th>
-<th class="head"><p>Explicit YAML omits the key</p></th>
-<th class="head"><p>Packaged defaults</p></th>
+<th class="head"><p>Default</p></th>
 <th class="head"><p>Use when</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pip</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span></code> from the wrapper’s venv</p></td>
-<td><p>yes</p></td>
 <td><p>no</p></td>
 <td><p>Developing the wrapper in its local environment or using a custom pip installation.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">docker</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">&lt;vllm_image&gt;</span> <span class="pre">vllm</span> <span class="pre">serve</span> <span class="pre">…</span></code></p></td>
-<td><p>no</p></td>
 <td><p>yes</p></td>
 <td><p>Running the configured vLLM container used by the checked-in configurations.</p></td>
 </tr>

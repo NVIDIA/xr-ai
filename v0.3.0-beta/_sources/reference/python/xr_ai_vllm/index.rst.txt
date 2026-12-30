@@ -9,12 +9,11 @@ xr_ai_vllm
 
    Lets each vLLM-backed service host vllm via either:
 
-   * `pip`    — pip-installed `vllm` CLI in the wrapper's venv (default; today's behavior).
-   * `docker` — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …` (NGC container).
+   * `pip`    — pip-installed `vllm` CLI in the wrapper's venv.
+   * `docker` — `vllm serve …` (default NGC container).
 
-   The choice is per-server, set via `vllm_backend: pip|docker` in the service's
-   YAML. Both paths honor identical config keys (model, ports, vllm flags); only
-   the runtime hosting vllm differs.
+   Packaged service defaults use Docker. Set `vllm_backend: pip` to use the local CLI.
+   Both backends accept the same model, port and vLLM flags.
 
    Stdlib-only by contract — no vllm or other heavy deps imported here, so the
    docker path stays light even when pip vllm is not installed.
@@ -24,7 +23,7 @@ xr_ai_vllm
        from xr_ai_vllm import serve, DEFAULT_IMAGE
 
        serve(
-           backend=cfg.get("vllm_backend", "pip"),
+           backend=cfg["vllm_backend"],
            persistent=True,
            image=cfg.get("vllm_image", DEFAULT_IMAGE),
            container_name="xr-ai-vllm-vlm-server",
