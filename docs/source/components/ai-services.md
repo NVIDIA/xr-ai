@@ -639,7 +639,7 @@ model cache so the updated stack can load compatible weights from disk.
 - **NGC pull access**, when the configured `vllm_image` is restricted or
   requires authentication on `nvcr.io`. The wrapper auto-runs
   `docker login nvcr.io` if `NGC_API_KEY` is in the environment and Docker
-  has no credentials for the registry. See {doc}`/getting_started/credentials`.
+  has no credentials for the registry. See {ref}`model-ngc-key`.
 
 Existing `~/.docker/config.json` entries take priority and are not overwritten.
 

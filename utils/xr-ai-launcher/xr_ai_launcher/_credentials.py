@@ -31,7 +31,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
 
 
 def _read_hf_token_file() -> str:
-    """Read the token written by `huggingface-cli login`."""
+    """Read the existing Hugging Face login token."""
     try:
         return _HF_TOKEN_FILE.read_text().strip()
     except OSError:
@@ -46,21 +46,25 @@ def load_credentials() -> None:
             os.environ["HF_TOKEN"] = hf
 
 
+def _report_missing(name: str, *, required: bool) -> None:
+    label, url, why = _KNOWN.get(name, (name, "", ""))
+    message = "is required but not set." if required else "not set — continuing without it."
+    print(f"\n[credentials] {label} {message}", file=sys.stderr)
+    if why:
+        print(f"  {why}", file=sys.stderr)
+    if url:
+        print(f"  Get one at {url}.", file=sys.stderr)
+        print(f"  In the same Bash terminal, run: read -rsp '{name}: ' {name} && export {name}",
+              file=sys.stderr)
+    print("  See docs/source/getting_started/credentials.md.", file=sys.stderr)
+
+
 def warn_if_missing(*names: str) -> None:
     """Warn about missing optional tokens without blocking startup."""
     load_credentials()
     for name in names:
-        if os.environ.get(name):
-            continue
-        label, url, why = _KNOWN.get(name, (name, "", ""))
-        print(f"\n[credentials] {label} not set — continuing without it.", file=sys.stderr)
-        if why:
-            print(f"  {why}", file=sys.stderr)
-        if url:
-            how = ("`export HF_TOKEN=...` or `huggingface-cli login`"
-                   if name == "HF_TOKEN" else f"`export {name}=...`")
-            print(f"  To enable it: get one at {url}, then {how}.", file=sys.stderr)
-        print("  See docs/source/getting_started/credentials.md.", file=sys.stderr)
+        if not os.environ.get(name):
+            _report_missing(name, required=False)
 
 
 def _hf_offline() -> bool:
@@ -119,6 +123,7 @@ def _reject_invalid_hf_token() -> None:
               file=sys.stderr)
     else:
         print(f"  Create a new token at {url}, then update it.", file=sys.stderr)
+    print("  See docs/source/getting_started/credentials.md.", file=sys.stderr)
     sys.exit(2)
 
 
@@ -138,16 +143,7 @@ def require_credentials(*names: str, allow_missing: bool = False) -> None:
             _reject_invalid_hf_token()
         return
     for name in missing:
-        label, url, why = _KNOWN.get(name, (name, "", ""))
-        print(f"\n[credentials] {label} is required but not set.", file=sys.stderr)
-        if why:
-            print(f"  {why}", file=sys.stderr)
-        if url:
-            how = ("`export HF_TOKEN=...` or `huggingface-cli login`"
-                   if name == "HF_TOKEN" else f"`export {name}=...`")
-            print(f"  Get one at {url}, then {how}.", file=sys.stderr)
-        print("  Configure the credential before starting. "
-              "See docs/source/getting_started/credentials.md.", file=sys.stderr)
+        _report_missing(name, required=True)
     sys.exit(2)
 
 

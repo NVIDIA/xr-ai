@@ -71,11 +71,13 @@ def test_load_env_takes_precedence_over_hf_file(hf_file, monkeypatch):
 class TestRequireCredentials:
     """require_credentials exits non-zero on a missing token; NEVER prompts."""
 
-    def test_missing_token_exits(self, hf_file, monkeypatch):
+    @pytest.mark.parametrize("name", ["HF_TOKEN", "NGC_API_KEY"])
+    def test_missing_token_exits(self, hf_file, capsys, name):
         with patch("getpass.getpass", side_effect=AssertionError("must not prompt")):
             with pytest.raises(SystemExit) as exc_info:
-                _creds.require_credentials("HF_TOKEN")
+                _creds.require_credentials(name)
         assert exc_info.value.code == 2
+        assert f"export {name}" in capsys.readouterr().err
 
     def test_allow_missing_downgrades_to_warning(self, hf_file, monkeypatch):
         with patch("getpass.getpass", side_effect=AssertionError("must not prompt")):

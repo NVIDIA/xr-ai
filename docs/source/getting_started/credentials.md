@@ -16,7 +16,7 @@ use; the sections below describe their sources and precedence.
 DeviceIOHub generates a random LiveKit API key and secret at startup when neither
 environment credential is set and both YAML values are missing or blank.
 Shipped hub YAML files leave both fields blank,
-so samples run without credential setup or a LiveKit account. The generated
+so local LiveKit needs no manual setup or account. The generated
 pair configures the local LiveKit server and token endpoint and changes on
 each restart. Clients use the connection token supplied by DeviceIOHub.
 
@@ -29,23 +29,45 @@ generation. Never commit credentials.
 
 ## Model credentials
 
-Set model credentials in the environment before starting a stack.
+Use the Bash commands below in the terminal that starts the process needing
+the credential. Run the input command on its own, paste the secret at the
+hidden prompt and press Enter. This keeps the value out of shell history.
+Leave shell tracing off. In CI, inject the value as a secret environment
+variable instead.
+
+Exports apply to this shell and its child processes. Repeat the setup in a
+new terminal if needed. The checks below confirm that a child process can
+see a nonempty value. They do not validate permissions.
+
 `run_stack` calls `load_credentials()` before spawning child processes. If
 `HF_TOKEN` is unset or empty, the launcher reads the existing Hugging Face
 login from `~/.cache/huggingface/token`. Child processes inherit the resulting
 environment. The launcher never prompts for or saves tokens.
 
-## HuggingFace token (`HF_TOKEN`)
+(model-hf-token)=
+## Hugging Face token (`HF_TOKEN`)
 
-**Required by default** for the launchers that download model checkpoints
-(the sample-local model-server commands). The default models are public, but
-unauthenticated Hub downloads are rate-limited to the point of **stalling
-indefinitely** on multi-GB checkpoints (no error, no progress output), so the
-orchestrators refuse to start without a token rather than hang silently on
-first launch. A token is also required outright for:
+The sample model launchers check for a token before starting services.
+Unauthenticated downloads can stall on large checkpoints, so a missing token
+stops startup immediately.
 
-- **Gated models** — any model whose HuggingFace page requires accepting a
-  license or requesting access (plus license acceptance on your account).
+1. [Create a Hugging Face token](https://huggingface.co/settings/tokens) with
+   read access to the models you need. For gated models, request access or
+   accept the license on the model page with the same account.
+2. In the terminal where you will start `model-servers/`, enter the token.
+
+   ```bash
+   read -rsp 'Hugging Face token: ' HF_TOKEN && export HF_TOKEN
+   ```
+
+3. Check the export without printing the token.
+
+   ```bash
+   bash -c '[[ -n "$HF_TOKEN" ]] && echo "HF_TOKEN set" || echo "HF_TOKEN missing"'
+   ```
+
+4. Start the model launcher in that same terminal. The second terminal for
+   the agent does not inherit this export.
 
 Pocket TTS first attempts to load voice-cloning weights from the gated
 [`kyutai/pocket-tts`](https://huggingface.co/kyutai/pocket-tts) model. If access
@@ -56,28 +78,29 @@ The terms and artifact revisions reviewed for this release are recorded in
 the repository's
 [`THIRD_PARTY_NOTICES.md`](https://github.com/NVIDIA/xr-ai/blob/main/THIRD_PARTY_NOTICES.md).
 
-Get a token at <https://huggingface.co/settings/tokens>. Set `HF_TOKEN` in
-your launch environment or use `huggingface-cli login` before starting a
-local model stack.
-
+(model-ngc-key)=
 ## NGC API key (`NGC_API_KEY`)
 
-**Used for restricted `nvcr.io` image pulls and hosted NVIDIA inference.** It
-authenticates those container pulls and hosted NVIDIA NIM inference
-endpoints — a models JSON entry with `api_key_env: NGC_API_KEY` sends
-it as the `Authorization: Bearer` token (refer to
-{doc}`AI services — hosting models on NVIDIA NIM </components/ai-services>`).
+Set this key only for restricted `nvcr.io` pulls or an inference endpoint
+configured with `api_key_env: NGC_API_KEY`. For a container pull, use the model
+launcher terminal. For hosted inference, use the terminal starting the agent.
 
-Deploying self-hosted NIMs requires credentials in the operator's deployment
-environment. Agents connecting to those endpoints need only their inference
-credentials. Configure each role's `endpoint.api_key_env` with the environment
-variable accepted by its gateway; it need not be `NGC_API_KEY`. Refer to
-{doc}`/guides/deploying-with-nim`.
-Get a key at <https://ngc.nvidia.com/setup/api-key>, then export it:
+[Create an NGC API key](https://ngc.nvidia.com/setup/api-key) and enter it
+in the appropriate terminal.
 
 ```bash
-export NGC_API_KEY=nvapi-xxx
+read -rsp 'NGC API key: ' NGC_API_KEY && export NGC_API_KEY
 ```
+
+Check the export without printing the key.
+
+```bash
+bash -c '[[ -n "$NGC_API_KEY" ]] && echo "NGC_API_KEY set" || echo "NGC_API_KEY missing"'
+```
+
+Self-hosted NIM deployment credentials belong in the operator's environment.
+For inference, set the variable named by each role's `endpoint.api_key_env`.
+See {doc}`/guides/deploying-with-nim`.
 
 ## How a token is resolved
 

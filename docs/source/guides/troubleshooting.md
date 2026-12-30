@@ -253,16 +253,16 @@ env -u LD_LIBRARY_PATH uv run <command>
 **Cause:** docker is not authenticated to `nvcr.io`, so it cannot pull the
 NGC vLLM container.
 
-**Fix:** log in with your NGC API key once. Get a key from
-https://ngc.nvidia.com/setup/api-key and run:
+**Fix:** follow {ref}`model-ngc-key` to export and check `NGC_API_KEY` in the
+model-server terminal. Restart the launcher there to let the Docker backend
+log in when no existing auth is found. To replace a stale Docker login,
+run this command in the same terminal before restarting.
 
 ```bash
 printf '%s' "$NGC_API_KEY" | docker login nvcr.io -u '$oauthtoken' --password-stdin
 ```
 
-Docker reuses its login on subsequent runs. Alternatively, set `NGC_API_KEY`
-in the launch environment. The Docker backend uses it to run
-`docker login nvcr.io --password-stdin` when no existing auth is found.
+Docker reuses its login on subsequent runs.
 
 ### `vllm_backend: docker` — wrapper exits with `vLLM exited before /health became reachable`
 
@@ -554,6 +554,16 @@ its owner and stop it through that deployment. For older model stacks that
 returned after readiness, use the old checkout's stop command. Refer to
 {ref}`model-server-lifecycle` and {ref}`foreground-model-server-migration`.
 
+### Model launcher reports a missing or rejected Hugging Face token
+
+**Symptom:** startup stops before the model services start. The launcher
+reports a missing `HF_TOKEN` or a Hub rejection (HTTP 401).
+
+**Fix:** follow {ref}`model-hf-token` in the terminal running the model
+launcher. A 401 means you should replace the invalid token. If you already
+have a valid Hugging Face login, run `unset HF_TOKEN` to stop overriding it.
+Restart the launcher in the same terminal.
+
 ### First run downloads models silently
 
 **Symptom:** The sample model launcher appears to hang the first time
@@ -566,6 +576,5 @@ tens of GB). To reuse an existing checkout cache, refer to
 
 **Fix:** wait. Subsequent runs reuse the cached weights, but CUDA graph
 capture and kernel initialization can still take several minutes. If the
-download makes no progress, note that unauthenticated downloads are rate-limited
-and can stall indefinitely; set `HF_TOKEN` and restart. Refer to
-{doc}`Credentials </getting_started/credentials>`.
+download makes no progress, check network access and confirm that the account
+behind your {ref}`model-hf-token` has access to the model.

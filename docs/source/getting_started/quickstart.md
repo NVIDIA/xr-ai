@@ -51,7 +51,9 @@ exhaustive capability reference.
 ## Model servers for each sample
 
 Complete {ref}`docker-host-setup` before the first local launch, including on
-DGX Spark. Configure `HF_TOKEN` using {doc}`credentials`.
+DGX Spark. Follow {ref}`model-hf-token` to export and check `HF_TOKEN` in
+the **model-server terminal** before starting services. If the launcher
+cannot find a token, it exits before starting downloads.
 
 Run `uv run python main.py` in the sample’s `model-servers/` directory
 first, then run the same command from the sample directory in a second
