@@ -10,8 +10,8 @@ synthesis request through the OpenAI-compatible
 ``POST /v1/audio/speech`` endpoint.
 
 Marked ``gpu``: NeMo MagpieTTSModel loads ~1 GiB onto CUDA and synthesis
-takes seconds on CPU; CI skips it. Also skipped cleanly if the magpie
-venv hasn't been ``uv sync``'d.
+takes seconds on CPU; CI skips it. The test synchronizes the service environment
+before launch and fails if dependency installation fails.
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 
 _REPO_ROOT      = Path(__file__).resolve().parents[1]
 _MAGPIE_PROJECT = _REPO_ROOT / "services" / "magpie-tts"
-_MAGPIE_BIN     = _MAGPIE_PROJECT / ".venv" / "bin" / "magpie_tts_server"
 _MAGPIE_YAML    = _MAGPIE_PROJECT / "magpie_tts_server" / "default.yaml"
 _DEFAULT_PORT   = 8104
 
@@ -105,13 +104,18 @@ def _post_speech(port: int, model: str, text: str) -> bytes:
 async def test_magpie_tts_smoke(tmp_path: Path) -> None:
     if shutil.which("uv") is None:
         pytest.skip("uv not on PATH")
-    if not _MAGPIE_BIN.exists():
-        subprocess.run(
-            ["uv", "sync", "--directory", str(_MAGPIE_PROJECT)],
-            check=True,
-        )
-        if not _MAGPIE_BIN.exists():
-            pytest.skip(f"uv sync did not produce {_MAGPIE_BIN}")
+    uv = ["uv", "--config-file", str(_REPO_ROOT / "uv.toml")]
+    project = ["--project", str(_MAGPIE_PROJECT)]
+    subprocess.run([*uv, "sync", *project], check=True, timeout=1200)
+    scripts_dir = subprocess.check_output(
+        [*uv, "run", "--no-sync", *project, "--", "python", "-c",
+         "import sysconfig; print(sysconfig.get_path('scripts'))"],
+        text=True,
+        timeout=30,
+    )
+    magpie_bin = Path(scripts_dir.strip()) / "magpie_tts_server"
+    if not magpie_bin.is_file():
+        pytest.fail(f"uv sync did not produce {magpie_bin}")
 
     ref_cfg     = yaml.safe_load(_MAGPIE_YAML.read_text())
     model_name  = ref_cfg["model"]
@@ -137,7 +141,7 @@ async def test_magpie_tts_smoke(tmp_path: Path) -> None:
     env = {**os.environ, "XR_AI_LOG_ROOT": str(tmp_path / "logs")}
 
     proc = subprocess.Popen(
-        [str(_MAGPIE_BIN), "--config", str(cfg_path)],
+        [str(magpie_bin), "--config", str(cfg_path)],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         env=env,
