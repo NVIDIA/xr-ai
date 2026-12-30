@@ -29,15 +29,11 @@ generation. Never commit credentials.
 
 ## Model credentials
 
-Tokens are cached in `~/.config/xr-ai/credentials.json` — outside any
-project directory. Values already in `os.environ`
-always take
-priority (useful in CI or when you want to override the cache).
-
-`run_stack` always calls `load_credentials()` before spawning child processes,
-so any token saved in the credentials file, exported in the environment, or
-stored by `huggingface-cli login` is injected into **every** subprocess in the
-stack automatically — no per-sample wiring needed.
+Set model credentials in the environment before starting a stack.
+`run_stack` calls `load_credentials()` before spawning child processes. If
+`HF_TOKEN` is unset or empty, the launcher reads the existing Hugging Face
+login from `~/.cache/huggingface/token`. Child processes inherit the resulting
+environment. The launcher never prompts for or saves tokens.
 
 ## HuggingFace token (`HF_TOKEN`)
 
@@ -60,29 +56,9 @@ The terms and artifact revisions reviewed for this release are recorded in
 the repository's
 [`THIRD_PARTY_NOTICES.md`](https://github.com/NVIDIA/xr-ai/blob/main/THIRD_PARTY_NOTICES.md).
 
-The samples **do not prompt** for it. If `HF_TOKEN` is not set, the
-orchestrator prints an actionable error and exits. Configure a token before
-starting a local model stack. Provide the token any one of these ways; all are picked up
-automatically:
-
-```bash
-# 1. Environment variable (highest priority; good for CI and one-off overrides)
-export HF_TOKEN=hf_xxx
-
-# 2. huggingface-cli login (writes ~/.cache/huggingface/token)
-huggingface-cli login
-
-# 3. From the repository root, save it once for all samples (written to
-#    ~/.config/xr-ai/credentials.json and ~/.cache/huggingface/token)
-uv run --project utils/xr-ai-launcher python -c \
-  "from xr_ai_launcher import ensure_credentials; ensure_credentials('HF_TOKEN')"
-```
-
-Get a token at <https://huggingface.co/settings/tokens>. A token entered through
-`ensure_credentials` is also written to `~/.cache/huggingface/token` — the
-standard location `huggingface_hub` checks — so child processes (e.g. `vlm-server`) find it even
-when env-var inheritance is incomplete, and an existing `huggingface-cli login`
-is reused without any further setup.
+Get a token at <https://huggingface.co/settings/tokens>. Set `HF_TOKEN` in
+your launch environment or use `huggingface-cli login` before starting a
+local model stack.
 
 ## NGC API key (`NGC_API_KEY`)
 
@@ -103,63 +79,22 @@ Get a key at <https://ngc.nvidia.com/setup/api-key>, then export it:
 export NGC_API_KEY=nvapi-xxx
 ```
 
-To save it in the launcher credential store instead, run the interactive helper
-explicitly:
-
-```bash
-uv run --project utils/xr-ai-launcher python -c \
-  "from xr_ai_launcher import ensure_credentials; ensure_credentials('NGC_API_KEY')"
-```
-
 ## How a token is resolved
 
-`load_credentials()`, `require_credentials()`, and `ensure_credentials()`
-resolve existing values in this priority order, highest first:
-
-1. Already set in `os.environ`
-2. Saved in `~/.config/xr-ai/credentials.json`
-3. Stored in `~/.cache/huggingface/token` (`HF_TOKEN` only)
-
-`ensure_credentials(...)` adds an interactive fourth step: it prompts for any
-missing value and saves it for future runs. Samples and their model-server launchers do not
-call this helper.
-
-`warn_if_missing(...)` runs steps 1–3 and, if the token is still absent, prints
-an actionable notice and continues **without prompting**.
-`require_credentials(...)` runs the same steps but exits non-zero when the
+`warn_if_missing(...)` loads available credentials, warns about any missing
+values and continues. `require_credentials(...)` exits non-zero if a required
 token is absent. Local model-stack launchers require `HF_TOKEN`.
 
 `require_credentials("HF_TOKEN")` also asks the Hub whether the resolved token
 is valid and exits with an explanatory error if the Hub answers HTTP 401. An
 invalid token otherwise fails silently: downloads proceed unauthenticated and
 only the Hub warns about it. Because the environment takes priority, a stale
-exported `HF_TOKEN` shadows a valid saved token. The saved
-`~/.config/xr-ai/credentials.json` token in turn outranks the
-`huggingface-cli login` token, so a stale entry there also needs updating or
-removing; unsetting `HF_TOKEN` alone is not enough. The error only calls a
-lower-priority token valid if the Hub confirmed it; if that check fails too, it
-says the token's validity is unknown.
+exported `HF_TOKEN` can override a valid Hugging Face login. Update the
+variable or unset it to use the login. The launcher reports the login token
+as valid only after the Hub confirms it.
 
 If the Hub is unreachable (timeout, network error) or answers anything other
 than 401 or success, validation is inconclusive and startup continues. The check
 is also skipped when `HF_HUB_OFFLINE=1` is set. That is the standard
 [Hugging Face setting](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfhuboffline)
 for making no Hub requests, so cached-model launches stay fully offline.
-
-## Managing saved tokens
-
-```bash
-# View saved tokens
-cat ~/.config/xr-ai/credentials.json
-
-# Remove a token
-python3 -c "
-import json, pathlib
-p = pathlib.Path.home() / '.config/xr-ai/credentials.json'
-d = json.loads(p.read_text()); d.pop('HF_TOKEN', None); p.write_text(json.dumps(d, indent=2))
-"
-```
-
-Removing `HF_TOKEN` from the launcher store does not remove a token saved by
-Hugging Face login. Remove `~/.cache/huggingface/token` as well if you want to
-disable that fallback, and unset `HF_TOKEN` in the launch environment.

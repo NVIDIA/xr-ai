@@ -17,6 +17,17 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Launcher credentials
+
+The launcher ignores `~/.config/xr-ai/credentials.json` and leaves the file
+untouched. If you relied on it, set each key in the launch environment before
+upgrading. An existing Hugging Face login still provides a fallback for
+`HF_TOKEN`. See {doc}`/getting_started/credentials`.
+
+`ensure_credentials(...)` now warns and continues if a token is missing.
+It no longer prompts or saves tokens. Use `require_credentials(...)` when
+the application must stop if a required token is missing.
+
 ### Shared default model cache
 
 Checkouts and installed model wheels now inherit `model_cache: ~/.cache/xr-ai/models`

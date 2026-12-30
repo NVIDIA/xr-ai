@@ -638,13 +638,8 @@ model cache so the updated stack can load compatible weights from disk.
   configuration steps, and GPU smoke test.
 - **NGC pull access**, when the configured `vllm_image` is restricted or
   requires authentication on `nvcr.io`. The wrapper auto-runs
-  `docker login nvcr.io` if `NGC_API_KEY` is in the environment (loaded by
-  `load_credentials()` from `~/.config/xr-ai/credentials.json` per
-  {doc}`/getting_started/credentials`). Otherwise, log in manually once:
-
-  ```bash
-  docker login nvcr.io -u '$oauthtoken' -p $NGC_API_KEY
-  ```
+  `docker login nvcr.io` if `NGC_API_KEY` is in the environment and Docker
+  has no credentials for the registry. See {doc}`/getting_started/credentials`.
 
 Existing `~/.docker/config.json` entries take priority and are not overwritten.
 

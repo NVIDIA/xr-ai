@@ -260,23 +260,8 @@ https://ngc.nvidia.com/setup/api-key and run:
 printf '%s' "$NGC_API_KEY" | docker login nvcr.io -u '$oauthtoken' --password-stdin
 ```
 
-The credential is cached in `~/.docker/config.json` and reused on subsequent
-runs. Alternatively, save the key into the xr-ai credential cache so the
-wrapper can auto-login:
-
-```bash
-python3 -c "
-import json, os, pathlib
-p = pathlib.Path.home() / '.config/xr-ai/credentials.json'
-d = json.loads(p.read_text()) if p.exists() else {}
-d['NGC_API_KEY'] = os.environ['NGC_API_KEY']
-p.parent.mkdir(parents=True, exist_ok=True)
-p.write_text(json.dumps(d, indent=2))
-"
-```
-
-The orchestrator's `load_credentials()` injects `NGC_API_KEY` into the
-environment before each wrapper runs; the docker backend uses it to run
+Docker reuses its login on subsequent runs. Alternatively, set `NGC_API_KEY`
+in the launch environment. The Docker backend uses it to run
 `docker login nvcr.io --password-stdin` when no existing auth is found.
 
 ### `vllm_backend: docker` — wrapper exits with `vLLM exited before /health became reachable`
