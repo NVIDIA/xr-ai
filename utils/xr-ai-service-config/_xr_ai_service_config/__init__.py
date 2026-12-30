@@ -55,14 +55,14 @@ def load_overlay(
         if value is not None or defaults[key] is not None
     }
 
+    # Only a cache supplied by the user is relative to the override file.
+    if "model_cache" not in values:
+        if (directory.parent / "pyproject.toml").is_file():
+            config["model_cache"] = str((directory / config["model_cache"]).resolve())
+        else:
+            config["model_cache"] = str(Path.home() / ".cache/xr-ai/models")
     if override is not None:
         directory = override.parent.resolve()
-        # Explicit configs have always resolved their fallback from their own directory.
-        config["model_cache"] = values.get("model_cache", "../../models")
-    elif (directory.parent / "pyproject.toml").is_file():
-        config["model_cache"] = str((directory / config["model_cache"]).resolve())
-    else:
-        config["model_cache"] = str(Path.home() / ".cache/xr-ai/models")
     return config, directory
 
 

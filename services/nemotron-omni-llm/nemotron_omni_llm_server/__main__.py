@@ -10,8 +10,7 @@ the pip-installed ``vllm`` CLI or a configured vLLM Docker image (per
 ``vllm_backend`` in YAML).
 
 See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
+The packaged configuration selects Docker. Set vllm_backend to pip to use the local CLI.
 
 Config keys
 -----------
@@ -62,7 +61,7 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
+from xr_ai_vllm._config import _bounded_float, _model_length, _positive_int, _validate_backend
 
 _MODEL_BLACKWELL = "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4"
 _MODEL_ADA       = "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8"
@@ -73,23 +72,17 @@ _DEFAULT_HOST    = "0.0.0.0"
 _DEFAULT_SERVED  = "llm"
 _DEFAULT_SEQS    = 384
 _DEFAULT_TP      = 1
-_DEFAULT_CTX     = 131072
 _DEFAULT_GPU_MEM = 0.85
 _DEFAULT_EAGER   = False
 _DEFAULT_PRUNE   = 0.5
 _DEFAULT_FPS     = 2
-_DEFAULT_FRAMES  = 256
 
 _CONTAINER_NAME = "xr-ai-vllm-nemotron-omni-llm-server"
 
 
-def _merge_config(defaults: dict, overrides: dict) -> dict:
-    return _overlay(defaults | {"max_model_len": _DEFAULT_CTX, "video_num_frames": _DEFAULT_FRAMES}, overrides)
-
-
 def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_merge_config)
+    cfg, directory = load_overlay(__package__, args.config)
     _validate_backend(cfg["vllm_backend"])
     require_strings(cfg, "host", "model_cache")
     if cfg["vllm_backend"] == "docker":
@@ -117,7 +110,7 @@ def run() -> None:
         spark_uma = parse_config_bool(cfg["spark_uma"], "spark_uma") if "spark_uma" in cfg else None
         max_seqs = _positive_int(cfg["max_num_seqs"], "max_num_seqs") if "max_num_seqs" in cfg else None
         tp_size = _positive_int(cfg.get("tensor_parallel_size", _DEFAULT_TP), "tensor_parallel_size")
-        max_ctx = _model_length(cfg.get("max_model_len", _DEFAULT_CTX))
+        max_ctx = _model_length(cfg["max_model_len"])
         gpu_mem = _bounded_float(
             cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM), "gpu_memory_utilization",
         )
@@ -131,9 +124,9 @@ def run() -> None:
             cfg.get("video_pruning_rate", _DEFAULT_PRUNE), "video_pruning_rate", allow_zero=True,
         )
         video_fps = _positive_int(cfg.get("video_fps", _DEFAULT_FPS), "video_fps")
-        video_frames = _positive_int(cfg.get("video_num_frames", _DEFAULT_FRAMES), "video_num_frames")
+        video_frames = _positive_int(cfg["video_num_frames"], "video_num_frames")
         moe_backend = cfg.get("moe_backend")
-        backend = cfg.get("vllm_backend", "pip")
+        backend = cfg["vllm_backend"]
         image = cfg.get("vllm_image", DEFAULT_IMAGE)
         # NGC 26.08 supports Nemotron Omni through vLLM's native Mamba and causal
         # convolution implementations, so no out-of-tree CUDA packages are needed.

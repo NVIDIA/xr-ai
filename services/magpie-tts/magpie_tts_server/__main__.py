@@ -18,7 +18,7 @@ Config keys
 -----------
     model:          str   NeMo TTS model name (required)
     model_revision: str   HuggingFace commit hash to pin (optional, HF models only).
-                          Omit to always pull HEAD.
+                          The packaged pin applies only to the packaged model.
     device:         str   "cuda" | "cpu" | "auto" (default: "auto")
     port:           int   HTTP port (default: 8104)
     host:           str   Bind address (default: "0.0.0.0")
@@ -255,7 +255,7 @@ async def _run(cfg: dict, yaml_dir: Path, ready_file: Path | None = None) -> Non
 
 def _merge_config(defaults: dict, overrides: dict) -> dict:
     config = defaults | overrides
-    if "model_revision" not in overrides:
+    if config["model"] != defaults["model"] and "model_revision" not in overrides:
         config.pop("model_revision", None)
     return config
 

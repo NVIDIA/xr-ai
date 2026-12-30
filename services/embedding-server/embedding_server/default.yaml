@@ -44,7 +44,7 @@ enforce_eager:          true
 attention_backend: null
 
 # vLLM runtime. The packaged configuration selects Docker.
-# An explicit --config file that omits vllm_backend selects pip.
+# Set vllm_backend to pip to use vLLM from the service environment.
 #   pip     — vllm CLI from this service's Python environment
 #   docker  — `docker run nvcr.io/nvidia/vllm:<tag> vllm serve …`
 # Both honor the same config keys above; only the runtime hosting vllm differs.

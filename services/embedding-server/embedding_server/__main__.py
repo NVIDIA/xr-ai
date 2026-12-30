@@ -12,8 +12,7 @@ and exposes ``/v1/embeddings``; chat/completions is not available.
 Accepts ``--config <path>.yaml`` (auto-passed by xr-ai-launcher).
 
 See the packaged default.yaml for the supported keys and default values.
-The packaged configuration selects Docker. An explicit configuration that
-omits vllm_backend selects pip.
+The packaged configuration selects Docker. Set vllm_backend to pip to use the local CLI.
 
 Config keys
 -----------
@@ -49,7 +48,7 @@ from xr_ai_vllm import (
     serve,
     setup_hf_env,
 )
-from xr_ai_vllm._config import _bounded_float, _model_length, _overlay, _positive_int, _validate_backend
+from xr_ai_vllm._config import _bounded_float, _model_length, _positive_int, _validate_backend
 
 _DEFAULT_MODEL       = "nvidia/Nemotron-3-Embed-1B-BF16"
 _DEFAULT_PORT        = 8109
@@ -59,18 +58,13 @@ _DEFAULT_SEQS        = 32
 _DEFAULT_TP          = 1
 _DEFAULT_CTX         = 8192
 _DEFAULT_GPU_MEM     = 0.20
-_DEFAULT_EAGER       = False
 
 _CONTAINER_NAME = "xr-ai-vllm-embedding-server"
 
 
-def _merge_config(defaults: dict, overrides: dict) -> dict:
-    return _overlay(defaults | {"enforce_eager": _DEFAULT_EAGER}, overrides)
-
-
 def load_config(parser: ArgumentParser) -> tuple[dict, Path, Path | None]:
     args = parser.parse_args()
-    cfg, directory = load_overlay(__package__, args.config, merge=_merge_config)
+    cfg, directory = load_overlay(__package__, args.config)
     _validate_backend(cfg["vllm_backend"])
     require_strings(cfg, "host", "model_cache")
     if cfg["vllm_backend"] == "docker":
@@ -95,11 +89,9 @@ def run() -> None:
         gpu_mem = _bounded_float(
             cfg.get("gpu_memory_utilization", _DEFAULT_GPU_MEM), "gpu_memory_utilization",
         )
-        enforce_eager = parse_config_bool(
-            cfg.get("enforce_eager", _DEFAULT_EAGER), "enforce_eager"
-        )
+        enforce_eager = parse_config_bool(cfg["enforce_eager"], "enforce_eager")
         attention_backend = cfg.get("attention_backend")
-        backend = cfg.get("vllm_backend", "pip")
+        backend = cfg["vllm_backend"]
         image = cfg.get("vllm_image", DEFAULT_IMAGE)
         spark_uma = parse_config_bool(cfg.get("spark_uma", False), "spark_uma")
     except ValueError as exc:

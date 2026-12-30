@@ -236,13 +236,15 @@ command to exit before startup.
 
 A relative cache path in the supplied YAML is resolved from that file's directory.
 Clef follows a symlink to the configuration file before resolving a relative
-cache path. Without `--config`, the service uses the shared `models/` directory
+cache path. If you omit `model_cache`, the service uses the shared `models/` directory
 in a checkout or `~/.cache/xr-ai/models` in an installed wheel.
 
-The packaged vLLM defaults select Docker. An explicit vLLM config that omits
-`vllm_backend` retains the pip fallback. GPU selection belongs in service YAML
-and sample profiles. A GPU profile maps service names to overrides, so pass the
-profile to the model stack command. For a manually assembled stack, tune the
+A VLM service YAML containing only `port: 8190` changes only the port. It
+inherits the packaged Docker backend, scheduling settings and four-image
+limit. To use the local vLLM installation, set `vllm_backend: pip`.
+
+GPU selection belongs in service YAML and sample profiles. A GPU profile maps
+service names to overrides, so pass the profile to the model stack command. For a manually assembled stack, tune the
 aggregate GPU use across the individual service configs.
 Refer to {doc}`/components/ai-services` for the service entry points and lifecycle.
 

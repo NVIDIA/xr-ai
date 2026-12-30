@@ -40,11 +40,6 @@ def parse_config_bool(value: object, key: str) -> bool:
     )
 
 
-def _overlay(defaults: dict, overrides: dict) -> dict:
-    # An explicit vLLM config has historically selected pip if it omitted this key.
-    return defaults | {"vllm_backend": "pip"} | overrides
-
-
 def _validate_backend(backend: str) -> None:
     if backend not in ("pip", "docker"):
         raise ValueError(
