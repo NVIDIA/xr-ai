@@ -59,10 +59,24 @@ def decode_image(url: str) -> Image.Image:
         raise HTTPException(422, "Invalid image") from exc
 
 
+def _model_snapshot() -> str:
+    from huggingface_hub import constants, get_token, snapshot_download
+    from huggingface_hub.utils import LocalEntryNotFoundError
+
+    revision = os.environ["OCR_MODEL_REVISION"]
+    try:
+        return snapshot_download(MODEL_ID, revision=revision, local_files_only=True)
+    except LocalEntryNotFoundError:
+        if constants.HF_HUB_OFFLINE:
+            raise RuntimeError(f"{MODEL_ID} is not cached and HF_HUB_OFFLINE is set.") from None
+        if not get_token():
+            raise RuntimeError(f"{MODEL_ID} is not cached. Export HF_TOKEN before downloading it.") from None
+        return snapshot_download(MODEL_ID, revision=revision, allow_patterns=["v2_multilingual/*"])
+
+
 def load_model():
     import numpy as np
     import torch
-    from huggingface_hub import snapshot_download
     from nemotron_ocr.inference.pipeline_v2 import NemotronOCRV2
 
     if not torch.cuda.is_available():
@@ -71,10 +85,7 @@ def load_model():
     length = int(os.environ.get("OCR_INFER_LENGTH", "1024"))
     if length not in (640, 1024):
         raise ValueError("OCR_INFER_LENGTH must be 640 or 1024")
-    snapshot = snapshot_download(
-        MODEL_ID, revision=os.environ["OCR_MODEL_REVISION"],
-        allow_patterns=["v2_multilingual/*"],
-    )
+    snapshot = _model_snapshot()
     model = NemotronOCRV2(
         model_dir=f"{snapshot}/v2_multilingual", lang="multi", infer_length=length,
         detector_max_batch_size=1, recognizer_chunk_size=32, relational_chunk_size=32,

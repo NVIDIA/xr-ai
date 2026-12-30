@@ -68,7 +68,9 @@ docker build --build-arg TORCH_CUDA_ARCH_LIST=12.0 \
   -t xr-ai-nemotron-ocr:local services/ocr-server/ocr_server
 ```
 
-Run it in the foreground on GPU 0, publishing the API only on localhost:
+For the first OCR download, export {ref}`model-hf-token` in the terminal
+that starts the container. Run it in the foreground on GPU 0, publishing the
+API only on localhost:
 
 ```bash
 mkdir -p models
@@ -338,7 +340,7 @@ two separate trees under the service's resolved `model_cache`:
 | Consumer | `HF_HOME` | Hub cache |
 |---|---|---|
 | vLLM-backed servers (pip and docker) | `<model_cache>/` | `<model_cache>/hub/` |
-| STT and Magpie TTS (NeMo host processes) | `<model_cache>/huggingface/` | `<model_cache>/huggingface/hub/` |
+| STT, speaker STT and Magpie TTS (NeMo host processes) | `<model_cache>/huggingface/` | `<model_cache>/huggingface/hub/` |
 
 (The NeMo servers additionally cache non-HF artifacts under `<model_cache>/nemo/`.)
 For host processes (pip-mode vLLM, STT, Magpie TTS) these are defaults: an
@@ -369,15 +371,18 @@ before contacting the Hub, and load cached models from their local paths:
 
 | Service | Cached artifact | Loaded through |
 |---|---|---|
-| Docker-mode vLLM servers | Snapshot of `model` at its `--revision` (default `main`) | `vllm serve <snapshot directory>`, keeping the configured served model name |
+| vLLM servers (pip and Docker) | Snapshot of `model` at its `--revision` (default `main`) | Local snapshot directory, keeping the served model name |
 | STT and Magpie TTS | `<model-name>.nemo`; Magpie uses `model_revision` when set | NeMo `restore_from` |
+| Speaker STT | ASR and diarization checkpoints, each checked separately | NeMo’s local checkpoint lookup |
+| OCR container | Multilingual snapshot at `OCR_MODEL_REVISION` | Local snapshot directory |
 | Pocket TTS | Weights, tokenizer, and voice state named by the selected `language` | A cache-local copy of that language configuration |
 | Clef | Snapshot at `model_revision` | Native release loader with the snapshot directory |
 
 The listed services use cached artifacts without refreshing them from the Hub.
-Only a cache miss follows the online download path. Pocket TTS accepts its
-ungated weights when the gated voice-cloning weights are not cached. Pip-mode
-vLLM passes the model ID to vLLM unchanged, so it can still contact the Hub.
+Only an online cache miss requires a {ref}`model-hf-token`. Docker vLLM
+requires the token inside the container for downloads. Pip-mode vLLM uses
+its normal model loader on an online cache miss. Pocket TTS accepts its
+ungated weights when the gated voice-cloning weights are not cached.
 
 Offline startup supports a previously working cache. A local snapshot lookup
 does not establish completeness or integrity. Interrupted or damaged caches
@@ -402,8 +407,8 @@ cd agent-samples/simple-vlm-example/model-servers
 HF_HUB_OFFLINE=1 uv run python main.py
 ```
 
-In this mode, a service whose model is not cached fails at startup with an
-error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
+In this mode, a service whose model is not cached fails at startup with a
+cache error before checking credentials. Restart the foreground model launcher to pass a new
 `HF_HUB_OFFLINE` setting to the service containers.
 
 (shared-model-cache-migration)=
@@ -778,10 +783,9 @@ The selected NGC release reports this vLLM version in its image metadata:
   includes document content, indexing settings, the resolved embedding-role
   hash, the server-reported `root` from the matching `/v1/models` entry, and
   optional `cache_key`. Unrelated model-role edits do not invalidate the cache.
-  The reported identity is best-effort: this repository's Docker launcher serves
-  a resolved snapshot path, while pip serves the Hugging Face repository ID.
-  Switching backends can rebuild the cache, and changing a Hub revision under
-  the same pip model ID requires a new `cache_key`. A served alias such as
+  The reported identity is best-effort. Switching backends can rebuild the
+  cache. When a new revision uses the same reported `root`, change `cache_key`
+  to rebuild the index. A served alias such as
   `embed` does not identify weights. Providers omitting `root` cause documents
   to be re-embedded on every startup without persistent caching; `cache_key`
   cannot opt back in. Failed metadata requests or invalid responses abort

@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import huggingface_hub
 import pytest
-from _helpers_hf import block_network, cache_file, use_hub_cache
+from _helpers_hf import block_network, cache_file, no_hub_credentials, use_hub_cache
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/clef-server"))
 
@@ -79,6 +79,10 @@ def backend(tmp_path, monkeypatch):
 def test_cache_resolution_through_backend(backend, monkeypatch, tmp_path, cached, offline):
     use_hub_cache(monkeypatch, tmp_path / "unused-default-cache", offline=offline)
     directory = _snapshot(backend.config.model_cache if cached else tmp_path / "downloaded")
+    if not (cached or offline):
+        monkeypatch.setenv("HF_TOKEN", "test-token")
+    else:
+        monkeypatch.setattr(huggingface_hub, "get_token", lambda: pytest.fail("unexpected credential lookup"))
     online = Mock(return_value=str(directory))
     real_lookup = huggingface_hub.snapshot_download
 
@@ -127,3 +131,11 @@ def test_model_loader_sees_kernels_cache_environment_value(backend, monkeypatch,
     block_network(monkeypatch)
     backend.load()
     assert backend.model["kernels_cache"] == str(expected)
+
+
+def test_missing_credentials_stop_before_download(backend, monkeypatch, tmp_path):
+    no_hub_credentials(monkeypatch, tmp_path)
+    attempts = block_network(monkeypatch)
+    with pytest.raises(RuntimeError, match="HF_TOKEN"):
+        backend.load()
+    assert attempts == []

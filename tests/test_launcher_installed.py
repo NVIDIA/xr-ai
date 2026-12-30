@@ -101,11 +101,6 @@ def _install_test_service(directory: Path) -> Path:
     return environment
 
 
-@pytest.fixture(autouse=True)
-def no_saved_credentials(monkeypatch):
-    monkeypatch.setattr("xr_ai_launcher._stack.load_credentials", lambda: None)
-
-
 @pytest.mark.integration
 async def test_installed_commands_use_the_stack_protocol(tmp_path, monkeypatch, capsys):
     environment = _install_test_service(tmp_path)

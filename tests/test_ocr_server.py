@@ -525,10 +525,18 @@ def test_local_loader_pins_multilingual_and_bounds_chunks(monkeypatch, length):
         cuda=SimpleNamespace(is_available=lambda: True, synchronize=lambda: None),
         set_num_threads=lambda value: None,
     ))
+    import huggingface_hub
+    from huggingface_hub.utils import LocalEntryNotFoundError
+
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    monkeypatch.setattr(huggingface_hub.constants, "HF_HUB_OFFLINE", False)
+
     def download(*args, **kwargs):
+        if kwargs.get("local_files_only"):
+            raise LocalEntryNotFoundError("cache miss")
         downloads.append((args, kwargs))
         return "/cache/snapshot"
-    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=download))
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", download)
     monkeypatch.setitem(sys.modules, "nemotron_ocr.inference.pipeline_v2", SimpleNamespace(NemotronOCRV2=Model))
     server.load_model()
     assert downloads == [((server.MODEL_ID,), {
@@ -561,3 +569,20 @@ async def test_live_ocr_equipment_text(merge_level):
         spans = await client.read_text(buffer.getvalue(), merge_level=merge_level)
     text = " ".join(span.text for span in spans)
     assert all(token in text for token in ["TEMPERATURE", "23.5", "PRESSURE", "120"])
+
+
+@pytest.mark.parametrize("cached,offline", [(True, False), (True, True), (False, True), (False, False)])
+def test_ocr_snapshot_checks_cache_before_credentials(tmp_path, monkeypatch, cached, offline):
+    from _helpers_hf import COMMIT, block_network, cache_file, no_hub_credentials, use_hub_cache
+
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=offline)
+    monkeypatch.setenv("OCR_MODEL_REVISION", COMMIT)
+    no_hub_credentials(monkeypatch, tmp_path)
+    attempts = block_network(monkeypatch)
+    if cached:
+        snapshot = cache_file(cache, server.MODEL_ID, "v2_multilingual/weights").parents[1]
+        assert server._model_snapshot() == str(snapshot)
+    else:
+        with pytest.raises(RuntimeError, match="HF_HUB_OFFLINE" if offline else "HF_TOKEN"):
+            server._model_snapshot()
+    assert attempts == []

@@ -19,14 +19,17 @@ If upgrading from an older release, first apply
 
 ### Launcher credentials
 
-The launcher ignores `~/.config/xr-ai/credentials.json` and leaves the file
-untouched. If you relied on it, set each key in the launch environment before
-upgrading. An existing Hugging Face login still provides a fallback for
-`HF_TOKEN`. See {doc}`/getting_started/credentials`.
+The launcher ignores `~/.config/xr-ai/credentials.json` and leaves it
+untouched. Export the variables your application needs in its launch
+environment. Remove calls to `ensure_credentials(...)`, which was removed
+along with interactive token saving. Use `require_credentials(...)` only
+for credentials your application always needs at startup.
 
-`ensure_credentials(...)` now warns and continues if a token is missing.
-It no longer prompts or saves tokens. Use `require_credentials(...)` when
-the application must stop if a required token is missing.
+`run_stack` no longer copies a Hugging Face login into the environment.
+The sample model launchers delegate downloads to services. Cached launches
+and explicit offline mode skip token checks. For online downloads, export
+`HF_TOKEN` in the model-server terminal, especially when using Docker.
+See {ref}`model-hf-token` and {ref}`starting-model-services-without-network-access`.
 
 ### Shared default model cache
 

@@ -39,17 +39,23 @@ Exports apply to this shell and its child processes. Repeat the setup in a
 new terminal if needed. The checks below confirm that a child process can
 see a nonempty value. They do not validate permissions.
 
-`run_stack` calls `load_credentials()` before spawning child processes. If
-`HF_TOKEN` is unset or empty, the launcher reads the existing Hugging Face
-login from `~/.cache/huggingface/token`. Child processes inherit the resulting
-environment. The launcher never prompts for or saves tokens.
+`run_stack` and the sample model launchers pass on the launch environment.
+They do not look up, validate, prompt for or save credentials.
 
 (model-hf-token)=
 ## Hugging Face token (`HF_TOKEN`)
 
-The sample model launchers check for a token before starting services.
-Unauthenticated downloads can stall on large checkpoints, so a missing token
-stops startup immediately.
+The services listed in {ref}`starting-model-services-without-network-access`
+check their caches first. A cache hit needs no token. With `HF_HUB_OFFLINE=1`,
+a missing model produces a cache error without checking credentials.
+For an online cache miss, the service requires a Hugging Face token before
+starting a potentially long download. The Hub checks access during download.
+
+Export `HF_TOKEN` for first use or when switching models or revisions. Host
+services can also use a Hugging Face login available in their own environment.
+Docker vLLM does not inherit a host login file. For downloads, export
+`HF_TOKEN` or provide the service's `hf_token` setting in a private
+configuration. Never commit a token.
 
 1. [Create a Hugging Face token](https://huggingface.co/settings/tokens) with
    read access to the models you need. For gated models, request access or
@@ -102,22 +108,11 @@ Self-hosted NIM deployment credentials belong in the operator's environment.
 For inference, set the variable named by each role's `endpoint.api_key_env`.
 See {doc}`/guides/deploying-with-nim`.
 
-## How a token is resolved
+## Explicit checks in custom applications
 
-`warn_if_missing(...)` loads available credentials, warns about any missing
-values and continues. `require_credentials(...)` exits non-zero if a required
-token is absent. Local model-stack launchers require `HF_TOKEN`.
-
-`require_credentials("HF_TOKEN")` also asks the Hub whether the resolved token
-is valid and exits with an explanatory error if the Hub answers HTTP 401. An
-invalid token otherwise fails silently: downloads proceed unauthenticated and
-only the Hub warns about it. Because the environment takes priority, a stale
-exported `HF_TOKEN` can override a valid Hugging Face login. Update the
-variable or unset it to use the login. The launcher reports the login token
-as valid only after the Hub confirms it.
-
-If the Hub is unreachable (timeout, network error) or answers anything other
-than 401 or success, validation is inconclusive and startup continues. The check
-is also skipped when `HF_HUB_OFFLINE=1` is set. That is the standard
-[Hugging Face setting](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfhuboffline)
-for making no Hub requests, so cached-model launches stay fully offline.
+Call `require_credentials(...)` only if your application needs a credential
+before startup regardless of the model cache. It exits on missing values.
+For `HF_TOKEN`, the helper can read an existing login from
+`~/.cache/huggingface/token` and checks the token with the Hub unless
+`HF_HUB_OFFLINE=1`. A 401 stops startup. If the check is inconclusive,
+startup continues. Use `warn_if_missing(...)` for optional credentials.

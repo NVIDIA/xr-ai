@@ -43,11 +43,6 @@ while True:
 """
 
 
-@pytest.fixture(autouse=True)
-def no_credentials(monkeypatch):
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
-
-
 def service(directory, mode="normal"):
     return Process("owned", (sys.executable, "-c", _SERVICE, str(directory), mode))
 

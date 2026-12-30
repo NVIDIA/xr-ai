@@ -67,6 +67,7 @@ def _validate_precision(value: str) -> str:
 class _Models:
     def __init__(self, cfg: dict) -> None:
         import torch
+        from _xr_ai_service_config._hf import _cached_nemo_checkpoint
         from nemo.collections.asr.models import ASRModel, SortformerEncLabelModel
         from nemo.collections.asr.parts.submodules.rnnt_greedy_decoding import GreedyBatchedRNNTInfer
         from nemo.collections.asr.parts.utils.multispk_transcribe_utils import (
@@ -77,12 +78,14 @@ class _Models:
 
         self.device = torch.device(cfg.get("device", "cuda"))
         self.precision = _validate_precision(cfg.get("precision", "bf16"))
+        _cached_nemo_checkpoint(cfg["asr_model"])
         self.asr = ASRModel.from_pretrained(cfg["asr_model"]).eval().to(self.device)
         if not hasattr(self.asr, "set_speaker_targets"):
             raise ValueError("ASR model must support speaker conditioning")
         decoder = self.asr.decoding.decoding
         if not isinstance(decoder, GreedyBatchedRNNTInfer) or not decoder.loop_labels:
             raise ValueError("speaker ASR requires greedy_batch label-loop decoding")
+        _cached_nemo_checkpoint(cfg["diar_model"])
         self.diar = SortformerEncLabelModel.from_pretrained(cfg["diar_model"]).eval().to(self.device)
         self.asr.encoder.set_default_att_context_size([70, 1])
         self.cfg = OmegaConf.create(

@@ -47,9 +47,8 @@ def test_credential_resolution_leaves_user_files_untouched(tmp_path, logged_in):
     result = subprocess.run(
         [sys.executable, "-c", """
 import os
-from xr_ai_launcher import ensure_credentials, load_credentials
+from xr_ai_launcher import load_credentials
 load_credentials()
-ensure_credentials("HF_TOKEN", "NGC_API_KEY")
 assert "NGC_API_KEY" not in os.environ
 assert os.getenv("HF_TOKEN") == ("login-token" if os.environ["LOGGED_IN"] == "True" else None)
 """],

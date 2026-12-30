@@ -554,15 +554,20 @@ its owner and stop it through that deployment. For older model stacks that
 returned after readiness, use the old checkout's stop command. Refer to
 {ref}`model-server-lifecycle` and {ref}`foreground-model-server-migration`.
 
-### Model launcher reports a missing or rejected Hugging Face token
+### Service reports a missing Hugging Face token or the Hub denies access
 
-**Symptom:** startup stops before the model services start. The launcher
-reports a missing `HF_TOKEN` or a Hub rejection (HTTP 401).
+**Symptom:** a service needs to download a missing model and reports a
+missing token, or the Hub rejects the download.
 
 **Fix:** follow {ref}`model-hf-token` in the terminal running the model
-launcher. A 401 means you should replace the invalid token. If you already
-have a valid Hugging Face login, run `unset HF_TOKEN` to stop overriding it.
-Restart the launcher in the same terminal.
+launcher, then restart it there. Check that your account can access the
+requested model and revision. For Docker vLLM, export `HF_TOKEN` even if
+you have logged into Hugging Face on the host.
+
+If you expected an offline launch, check the configured cache directory
+and requested revision. With `HF_HUB_OFFLINE=1`, a cache miss requires
+pre-staging the missing model or restarting online. See
+{ref}`starting-model-services-without-network-access`.
 
 ### First run downloads models silently
 

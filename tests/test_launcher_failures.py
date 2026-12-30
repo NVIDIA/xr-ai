@@ -39,7 +39,6 @@ def _write_module(tmp_path: Path, name: str, source: str) -> None:
 
 
 async def _run_python_module(monkeypatch, tmp_path: Path, module: str, release=None) -> None:
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     async with _stack.run_stack([_stack.Process("test-service", (sys.executable, "-m", module))], tmp_path):
         assert release is not None
@@ -271,8 +270,7 @@ def test_failure_exit_status_is_nonzero_and_maps_signals(returncode, status):
 @pytest.mark.parametrize("parallel", [False, True])
 @pytest.mark.parametrize("exit_after_marker", [False, True])
 @pytest.mark.parametrize("status", [0, 5])
-async def test_exits_interrupt_unfinished_batch(tmp_path, monkeypatch, parallel, exit_after_marker, status):
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
+async def test_exits_interrupt_unfinished_batch(tmp_path, parallel, exit_after_marker, status):
     started = tmp_path / "started"
     early = _stack.Process("early", (sys.executable, "-c", f"""
 import sys, time

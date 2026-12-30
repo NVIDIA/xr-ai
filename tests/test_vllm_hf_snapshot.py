@@ -12,7 +12,7 @@ from unittest.mock import Mock, call
 
 import huggingface_hub
 import pytest
-from _helpers_hf import COMMIT, block_network, cache_file, use_hub_cache
+from _helpers_hf import COMMIT, block_network, cache_file, no_hub_credentials, use_hub_cache
 from xr_ai_vllm import _docker, _hf_snapshot
 from xr_ai_vllm._docker import build_create_argv
 
@@ -25,6 +25,10 @@ def test_local_resolution(tmp_path, monkeypatch, capsys, offline, cached):
     # The resolver does not impose a model layout or prove completeness.
     snapshot = cache_file(cache, _REPO, "params.json").parent if cached else None
     attempts = block_network(monkeypatch)
+    if not (cached or offline):
+        monkeypatch.setenv("HF_TOKEN", "test-token")
+    else:
+        monkeypatch.setattr(huggingface_hub, "get_token", lambda: pytest.fail("unexpected credential lookup"))
     status = _hf_snapshot.main(["local", _REPO, ""])
     output = capsys.readouterr()
     assert attempts == []
@@ -159,3 +163,50 @@ class TestContainerCommand:
                 "serve", "/cache/model", "--served-model-name",
                 "served" if name_args else _REPO, "--revision", COMMIT,
             ]
+
+
+@pytest.mark.parametrize("cached,offline", [(True, False), (True, True), (False, True), (False, False)])
+def test_pip_uses_cached_revision_before_credentials(tmp_path, monkeypatch, cached, offline):
+    import xr_ai_vllm
+
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=offline)
+    no_hub_credentials(monkeypatch, tmp_path)
+    run = Mock()
+    monkeypatch.setattr(xr_ai_vllm._pip, "run", run)
+    args = dict(backend="pip", model=_REPO, model_cache=cache, container_name="test",
+                extra_serve_args=["--revision", COMMIT], host="localhost", port=8888, log_prefix="test")
+    attempts = block_network(monkeypatch)
+    if cached:
+        snapshot = cache_file(cache, _REPO, "params.json", revision=None).parent
+        xr_ai_vllm.serve(**args)
+        argv = run.call_args.kwargs["vllm_argv"]
+        assert argv[2] == str(snapshot)
+        assert argv[argv.index("--served-model-name") + 1] == _REPO
+    else:
+        with pytest.raises(RuntimeError, match="HF_HUB_OFFLINE" if offline else "HF_TOKEN"):
+            xr_ai_vllm.serve(**args)
+        run.assert_not_called()
+    assert attempts == []
+
+
+def test_container_requires_token_on_online_miss(tmp_path, monkeypatch):
+    use_hub_cache(monkeypatch, tmp_path / "hub")
+    no_hub_credentials(monkeypatch, tmp_path)
+    with pytest.raises(RuntimeError, match="HF_TOKEN"):
+        _hf_snapshot.main(["local", _REPO, ""])
+
+
+def test_pip_online_miss_uses_configured_model_and_alias(tmp_path, monkeypatch):
+    import xr_ai_vllm
+
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub")
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    run = Mock()
+    monkeypatch.setattr(xr_ai_vllm._pip, "run", run)
+    xr_ai_vllm.serve(
+        backend="pip", model=_REPO, model_cache=cache, container_name="test",
+        extra_serve_args=["--served-model-name", "alias"], host="localhost", port=8888, log_prefix="test",
+    )
+    argv = run.call_args.kwargs["vllm_argv"]
+    assert argv[2] == _REPO
+    assert argv[argv.index("--served-model-name") + 1] == "alias"

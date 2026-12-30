@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, Mock
 import numpy as np
 import pytest
 import yaml
-from _helpers_hf import COMMIT, block_network, cache_file, use_hub_cache
+from _helpers_hf import COMMIT, block_network, cache_file, no_hub_credentials, use_hub_cache
 
 from _helpers_subprocess import pick_free_port
 
@@ -196,7 +196,8 @@ async def test_cached_artifacts_load_without_network(cached_pocket, monkeypatch,
     assert attempts == []
 
 
-async def test_partial_cache_falls_back_to_pocket_downloads(cached_pocket) -> None:
+async def test_partial_cache_falls_back_to_pocket_downloads(cached_pocket, monkeypatch) -> None:
+    monkeypatch.setenv("HF_TOKEN", "test-token")
     module = _load_main_module()
     for uri in (_UNGATED, _TOKENIZER):
         _cache_pocket_file(cached_pocket.cache, uri)
@@ -811,3 +812,10 @@ async def test_serve_translates_startup_errors(
         module.run()
 
     assert exc.value.__cause__ is None
+
+
+async def test_missing_credentials_stop_before_pocket_download(cached_pocket, monkeypatch, tmp_path):
+    no_hub_credentials(monkeypatch, tmp_path)
+    with pytest.raises(RuntimeError, match="HF_TOKEN"):
+        _load_main_module()._cached_artifacts("english", "bill_boerst")
+    assert cached_pocket.loads == []

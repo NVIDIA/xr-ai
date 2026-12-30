@@ -145,8 +145,3 @@ def require_credentials(*names: str, allow_missing: bool = False) -> None:
     for name in missing:
         _report_missing(name, required=True)
     sys.exit(2)
-
-
-def ensure_credentials(*names: str) -> None:
-    """Compatibility wrapper for warn_if_missing. Never prompt or save tokens."""
-    warn_if_missing(*names)

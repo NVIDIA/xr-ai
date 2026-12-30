@@ -20,7 +20,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from ._credentials import load_credentials
 from ._failure import FailureContext, emit_failure_summary
 from ._shutdown import _Shutdown, _shutdown_scope
 
@@ -466,7 +465,6 @@ async def run_stack(
     if any(p.launch_mode not in ("own", "reuse") for p in declared):
         raise ValueError("launch_mode must be 'own' or 'reuse'")
 
-    load_credentials()
     with _shutdown_scope() as shutdown, tempfile.TemporaryDirectory(prefix="xr-ai-") as directory:
         supervisor = _Supervisor(shutdown)
         try:

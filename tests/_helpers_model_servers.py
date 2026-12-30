@@ -64,10 +64,12 @@ def run_model_inspection(launcher: ModuleType, argv: list[str]) -> None:
 def inspect_model_launch(base: Path, profile: str, monkeypatch, inspect_processes) -> None:
     """Run the sample's CLI, observing declarations while temporary configs exist."""
     launcher = load_model_launcher(base)
-    credentials = []
     monkeypatch.setattr(launcher, "setup_logging", lambda *_a, **_kw: None)
-    monkeypatch.setattr(launcher, "require_credentials", credentials.append)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setattr(
+        "xr_ai_launcher._credentials._read_hf_token_file",
+        lambda: pytest.fail("model launchers must leave credential resolution to the service"),
+    )
     monkeypatch.setattr(launcher, "detect_gpu_config", lambda: pytest.fail("explicit GPU profile ignored"))
     monkeypatch.setattr(launcher, "run_stack", foreground_stack_stub(inspect_processes))
     run_model_inspection(launcher, ["--gpu-profile", profile])
-    assert credentials == ["HF_TOKEN"]

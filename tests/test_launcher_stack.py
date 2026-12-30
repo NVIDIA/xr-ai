@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import pytest
 
 import xr_ai_launcher._stack as _stack
-from xr_ai_launcher import _ownership, has_ownership_marker
+from xr_ai_launcher import _credentials, _ownership, has_ownership_marker
 
 
 def test_listener_ownership_requires_both_exact_environment_markers(tmp_path, monkeypatch):
@@ -28,6 +28,27 @@ def test_listener_ownership_requires_both_exact_environment_markers(tmp_path, mo
     environment.write_bytes(b"TEST_MANAGED=1\0TEST_PORT=8120\0")
     assert has_ownership_marker(1234, 8120, "TEST")
     assert not has_ownership_marker(1234, 812, "TEST")
+
+
+@pytest.mark.parametrize("exported", [False, True])
+async def test_stack_forwards_only_explicit_hf_token(tmp_path, monkeypatch, exported):
+    login = tmp_path / "login"
+    login.write_text("local-login")
+    monkeypatch.setattr(_credentials, "_HF_TOKEN_FILE", login)
+    if exported:
+        monkeypatch.setenv("HF_TOKEN", "explicit")
+    else:
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+    service = """
+import os, sys, time
+from pathlib import Path
+assert os.getenv("HF_TOKEN") == ("explicit" if sys.argv[1] == "True" else None)
+Path(sys.argv[-1]).touch()
+time.sleep(10)
+"""
+    process = _stack.Process("child", (sys.executable, "-I", "-c", service, str(exported)))
+    async with asyncio.timeout(5), _stack.run_stack([process]):
+        assert os.getenv("HF_TOKEN") == ("explicit" if exported else None)
 
 
 @pytest.mark.parametrize("ambient_gpus", [None, "", "2,5"])
@@ -100,7 +121,6 @@ async def test_shutdown_failure_does_not_skip_peer_or_block_forever(monkeypatch,
 
 
 async def test_duplicate_labels_rejected_before_spawn(monkeypatch, tmp_path):
-    monkeypatch.setattr(_stack, "load_credentials", lambda: None)
     monkeypatch.setattr(_stack, "_spawn", lambda *_a, **_kw: pytest.fail("must reject before spawn"))
     one = _stack.Process("model", "/opt/services/bin/first")
     two = _stack.Process("model", "/opt/services/bin/second")

@@ -46,6 +46,7 @@ from pathlib import Path
 import anyio
 import yaml
 from _xr_ai_service_config import parse_cli, require_strings
+from _xr_ai_service_config._hf import _require_hf_download
 from _xr_ai_service_config.listeners import bind_listeners
 from loguru import logger
 from xr_ai_logging import setup_logging
@@ -175,6 +176,7 @@ def _cached_artifacts(language: str, voice: str) -> tuple[dict, Path, bool] | No
             f"Missing: {', '.join(missing)}. Start once with network access "
             "to download it, or unset HF_HUB_OFFLINE."
         )
+    _require_hf_download(missing[0])
     return None
 
 

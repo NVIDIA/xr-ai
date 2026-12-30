@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import xr_ai_services
-from xr_ai_launcher import Process, detect_gpu_config, require_credentials, run_stack, run_with_signal_shutdown
+from xr_ai_launcher import Process, detect_gpu_config, run_stack, run_with_signal_shutdown
 from xr_ai_logging import setup_logging
 from xr_ai_sample_helpers.service_config_overrides import temporary_service_configs
 
@@ -44,7 +44,6 @@ async def run_model_servers(gpu_profile: str | None) -> None:
     )
     with temporary_service_configs(_PROFILES, profile, services) as processes:
         setup_logging("orchestrator", namespace="tea-making-sample-models")
-        require_credentials("HF_TOKEN")
         async with run_stack(processes):
             await asyncio.Future()
 

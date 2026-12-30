@@ -21,7 +21,7 @@ model_ada: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8
 host: "0.0.0.0"
 # HTTP port (1–65535).
 port: 8107
-# Optional. HF_TOKEN in the environment takes priority over this value.
+# Export HF_TOKEN for uncached downloads. The environment takes priority.
 hf_token: ""
 
 # Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.

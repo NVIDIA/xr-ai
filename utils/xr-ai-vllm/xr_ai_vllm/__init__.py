@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import _docker, _pip
+from . import _docker, _hf_snapshot, _pip
 from ._config import (
     gpu_compute_major,
     gpu_is_dgx_spark,
@@ -113,6 +113,14 @@ def serve(
     vllm_argv += list(extra_serve_args)
 
     if backend == "pip":
+        revision = _docker._flag_value(extra_serve_args, "--revision")
+        snapshot = _hf_snapshot.resolve_local(model, revision)
+        if snapshot is None:
+            _hf_snapshot._require_download(model)
+        elif str(snapshot) != model:
+            vllm_argv[2] = str(snapshot)
+            if not _docker._flag_value(extra_serve_args, "--served-model-name"):
+                vllm_argv.extend(["--served-model-name", model])
         _pip.run(
             log_prefix=log_prefix,
             vllm_argv=vllm_argv,
