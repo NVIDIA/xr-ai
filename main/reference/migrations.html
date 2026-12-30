@@ -483,6 +483,18 @@ usage, configuration, clients, and services.</p>
 <p>If upgrading from an older release, first apply
 <a class="reference internal" href="migration-history/v0.3.0-beta-to-v0.4.0-beta.html"><span class="doc">Migration from v0.3.0-beta to v0.4.0-beta</span></a>. Refer to
 <a class="reference internal" href="migration-history.html"><span class="doc">Migration history</span></a> for earlier guides and apply them in release order.</p>
+<section id="shared-default-model-cache">
+<h3>Shared default model cache<a class="headerlink" href="#shared-default-model-cache" title="Link to this heading">#</a></h3>
+<p>Checkouts and installed model wheels now inherit <code class="docutils literal notranslate"><span class="pre">model_cache:</span> <span class="pre">~/.cache/xr-ai/models</span></code>
+from each service’s packaged YAML. Before launching, point each service at
+an existing <code class="docutils literal notranslate"><span class="pre">&lt;repo&gt;/models</span></code> cache with an explicit absolute <code class="docutils literal notranslate"><span class="pre">model_cache</span></code>
+path, or migrate its weights to <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> to avoid downloading
+them again. Refer to <a class="reference internal" href="../components/ai-services.html#shared-model-cache-migration"><span class="std std-ref">Reusing an existing checkout cache</span></a> for commands.
+Custom relative paths still resolve beside the supplying YAML; the sample
+helper anchors them beside the original profile before creating temporary
+service configurations. Tea’s RAG cache and sample artifacts keep their
+existing locations.</p>
+</section>
 <section id="foreground-model-server-launchers">
 <span id="foreground-model-server-migration"></span><h3>Foreground model-server launchers<a class="headerlink" href="#foreground-model-server-launchers" title="Link to this heading">#</a></h3>
 <p>In <a class="reference external" href="https://nvidia.github.io/xr-ai/v0.4.0-beta/">v0.4.0-beta</a>, the sample model
@@ -627,7 +639,7 @@ explicitly when upgrading.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>All nine services</p></td>
-<td><p>Checkout <code class="docutils literal notranslate"><span class="pre">models/</span></code> or installed <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code></p></td>
+<td><p>Packaged <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in checkouts and wheels</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">model_cache:</span> <span class="pre">../../models</span></code> relative to your YAML</p></td>
 </tr>
 <tr class="row-odd"><td><p>All four vLLM services</p></td>
@@ -666,7 +678,9 @@ Cosmos architecture override and Magpie drops the packaged revision. Supply
 <code class="docutils literal notranslate"><span class="pre">Process.name</span></code>. The bundled samples use names such as <code class="docutils literal notranslate"><span class="pre">vlm_server</span></code>.
 The sample passes only that section to the service. An empty section uses
 the packaged defaults. Explicit relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> values resolve beside
-the profile.</p>
+the profile. When omitted, <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> inherits the packaged default
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in checkouts and installed wheels. To reuse existing
+weights, follow <a class="reference internal" href="../components/ai-services.html#shared-model-cache-migration"><span class="std std-ref">Reusing an existing checkout cache</span></a>.</p>
 <section id="migrating-a-custom-model-profile">
 <h4>Migrating a custom model profile<a class="headerlink" href="#migrating-a-custom-model-profile" title="Link to this heading">#</a></h4>
 <p>Start with the shipped profile for your GPU and reapply your changes. If you
@@ -876,6 +890,7 @@ and <a class="reference internal" href="agent-sdk-conversation.html"><span class
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-since-v0-4-0-beta">Changes since v0.4.0-beta</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shared-default-model-cache">Shared default model cache</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#foreground-model-server-launchers">Foreground model-server launchers</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#application-supervision">Application supervision</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#source-layout-for-samples">Source layout for samples</a></li>

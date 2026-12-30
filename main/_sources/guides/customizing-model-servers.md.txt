@@ -208,9 +208,14 @@ A standalone memory budget may need adjustment when running multiple models
 on one GPU.
 A relative `model_cache` resolves beside the supplied file. Clef follows a
 configuration symlink to its target before resolving relative caches.
-Omitting `model_cache` keeps the service default. Installed wheels use
-`~/.cache/xr-ai/models` and editable source installs share the checkout's
-`models/` directory. Shipped profiles inherit the shared cache.
+Omitting `model_cache` inherits the service's packaged YAML default,
+`~/.cache/xr-ai/models`, for both checkouts and installed wheels. The service
+expands `~`; an inherited relative path resolves beside its packaged YAML.
+
+Before launching after an upgrade, either set `model_cache` to the absolute
+path of your existing `<repo>/models` directory in each service section, or
+migrate the weights to the new default. Refer to
+{ref}`shared-model-cache-migration` to avoid downloading weights again.
 
 (rag-embedding-health)=
 ## RAG embedding health

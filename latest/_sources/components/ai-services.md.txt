@@ -41,8 +41,9 @@ Launcher-managed local model artifacts land in the service's `model_cache` direc
 YAML and resolved relative to the YAML file. Operators configure self-hosted
 NIM caches for their optimized engines and weights; hosted endpoints keep no
 weights in this repository. Every `models/` tree is excluded from version
-control. Installed model wheels default to `~/.cache/xr-ai/models` and editable installs
-share the repository’s `models/` directory. The exact layout per launch style is below.
+control. Each built-in service's packaged YAML defaults to
+`~/.cache/xr-ai/models` for both checkouts and installed wheels. The exact
+layout per launch style is below.
 
 (ocr-serving)=
 
@@ -348,10 +349,11 @@ Pocket TTS defaults `HF_HOME` to `<model_cache>/pocket/huggingface/` and
 `HF_XET_CACHE` to `<model_cache>/pocket/xet/`.
 
 An explicitly supplied relative `model_cache` resolves beside its YAML file.
-When the setting is omitted, wheels use `~/.cache/xr-ai/models` and editable
-services share the checkout's `models/` directory. For a manual download,
+When the setting is omitted, checkouts and installed wheels inherit
+`~/.cache/xr-ai/models` from the service's packaged YAML. The service expands
+`~` in inherited and explicit paths. For a manual download,
 match the target service's cache.
-For example, with installed wheels and no cache override, run the following.
+For example, with no cache override, run the following.
 
 ```bash
 HF_HOME="$HOME/.cache/xr-ai/models" hf download nvidia/Cosmos3-Nano
@@ -404,25 +406,46 @@ In this mode, a service whose model is not cached fails at startup with an
 error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
 `HF_HUB_OFFLINE` setting to the service containers.
 
+(shared-model-cache-migration)=
+## Reusing an existing checkout cache
+
+Checkouts and installed wheels share the packaged default
+`~/.cache/xr-ai/models`. Existing ignored `<repo>/models` weights are not moved
+automatically. Before launching, either set `model_cache: /absolute/path/to/xr-ai/models`
+in each service's YAML (or each service section of a custom sample profile),
+or copy the existing weights to the new default. Stop model services first,
+then run from the repository root:
+
+```bash
+mkdir -p "$HOME/.cache/xr-ai/models"
+cp -a -n models/. "$HOME/.cache/xr-ai/models/"
+```
+
+Preserve the directory layout, including hidden files and symlinks. Keep the
+old cache until startup succeeds with the relocated weights. Existing cache
+environment overrides still apply as described above. Tea's RAG cache and
+sample artifacts keep their existing locations.
+
 (migrating-model-caches-from-ai-services)=
 
 ## Migrating model caches from `ai-services/`
 
 The service-directory rename does not move ignored model weights. Existing
 installations may still hold VLM, STT, and LLM weights in
-`ai-services/models/`, and TTS weights in `ai-services/tts/models/`. The commands below move weights
-to the repository cache used by editable services. For installed wheels, use
-`~/.cache/xr-ai/models` as the destination or set `model_cache` explicitly.
+`ai-services/models/`, and TTS weights in `ai-services/tts/models/`. The commands
+below merge weights into the shared packaged default for checkouts and
+installed wheels. Use your configured destination instead if you override
+`model_cache`.
 
 Stop model services, then merge the caches from the repository root:
 
 ```bash
-mkdir -p models
+mkdir -p "$HOME/.cache/xr-ai/models"
 if [ -d ai-services/models ]; then
-  cp -a -l -n ai-services/models/. models/
+  cp -a -l -n ai-services/models/. "$HOME/.cache/xr-ai/models/"
 fi
 if [ -d ai-services/tts/models ]; then
-  cp -a -l -n ai-services/tts/models/. models/
+  cp -a -l -n ai-services/tts/models/. "$HOME/.cache/xr-ai/models/"
 fi
 ```
 

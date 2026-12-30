@@ -512,7 +512,8 @@ repository root:</p>
 <p>The service listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8120</span></code>. Its <code class="docutils literal notranslate"><span class="pre">services/clef-server/clef_server/default.yaml</span></code> pins model revision
 <code class="docutils literal notranslate"><span class="pre">17f0b0ad64efb65d273590632833508766b2aae6</span></code> from the
 <code class="docutils literal notranslate"><span class="pre">Cloudflare/clef-flash</span></code> model repository. The service resolves the configured
-pinned snapshot from the repository’s ignored <code class="docutils literal notranslate"><span class="pre">models/</span></code> cache first and passes
+pinned snapshot from its configured <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> (default
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in checkouts and installed wheels) first and passes
 its directory to the native loader. A cache
 miss follows the online download path; with <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE=1</span></code>, it fails before
 model loading with the model, revision, and cache directory. Offline startup

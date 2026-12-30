@@ -677,9 +677,13 @@ vLLM installation, set <code class="docutils literal notranslate"><span class="p
 on one GPU.
 A relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> resolves beside the supplied file. Clef follows a
 configuration symlink to its target before resolving relative caches.
-Omitting <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> keeps the service default. Installed wheels use
-<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> and editable source installs share the checkout’s
-<code class="docutils literal notranslate"><span class="pre">models/</span></code> directory. Shipped profiles inherit the shared cache.</p>
+Omitting <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> inherits the service’s packaged YAML default,
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code>, for both checkouts and installed wheels. The service
+expands <code class="docutils literal notranslate"><span class="pre">~</span></code>; an inherited relative path resolves beside its packaged YAML.</p>
+<p>Before launching after an upgrade, either set <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> to the absolute
+path of your existing <code class="docutils literal notranslate"><span class="pre">&lt;repo&gt;/models</span></code> directory in each service section, or
+migrate the weights to the new default. Refer to
+<a class="reference internal" href="../components/ai-services.html#shared-model-cache-migration"><span class="std std-ref">Reusing an existing checkout cache</span></a> to avoid downloading weights again.</p>
 </section>
 <section id="rag-embedding-health">
 <span id="id1"></span><h2>RAG embedding health<a class="headerlink" href="#rag-embedding-health" title="Link to this heading">#</a></h2>

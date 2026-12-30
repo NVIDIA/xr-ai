@@ -574,8 +574,10 @@ returned after readiness, use the old checkout's stop command. Refer to
 **Symptom:** The sample model launcher appears to hang the first time
 you run `uv run python main.py` from your sample’s `model-servers/` directory.
 
-**Cause:** model weights are downloading from HuggingFace into `models/` at
-the repository root (gitignored; the Cosmos3 checkpoint alone is tens of GB).
+**Cause:** model weights are downloading from Hugging Face into the configured
+`model_cache` (default `~/.cache/xr-ai/models`; the Cosmos3 checkpoint alone is
+tens of GB). To reuse an existing checkout cache, refer to
+{ref}`shared-model-cache-migration`.
 
 **Fix:** wait. Subsequent runs reuse the cached weights, but CUDA graph
 capture and kernel initialization can still take several minutes. If the

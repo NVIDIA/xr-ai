@@ -576,8 +576,9 @@ not add vendor SDKs or hand-written HTTP clients.</p>
 YAML and resolved relative to the YAML file. Operators configure self-hosted
 NIM caches for their optimized engines and weights; hosted endpoints keep no
 weights in this repository. Every <code class="docutils literal notranslate"><span class="pre">models/</span></code> tree is excluded from version
-control. Installed model wheels default to <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> and editable installs
-share the repository’s <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory. The exact layout per launch style is below.</p>
+control. Each built-in service’s packaged YAML defaults to
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> for both checkouts and installed wheels. The exact
+layout per launch style is below.</p>
 </section>
 <section id="ocr-serving">
 <span id="id1"></span><h2>OCR serving<a class="headerlink" href="#ocr-serving" title="Link to this heading">#</a></h2>
@@ -860,10 +861,11 @@ container.
 Pocket TTS defaults <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/huggingface/</span></code> and
 <code class="docutils literal notranslate"><span class="pre">HF_XET_CACHE</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/xet/</span></code>.</p>
 <p>An explicitly supplied relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> resolves beside its YAML file.
-When the setting is omitted, wheels use <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> and editable
-services share the checkout’s <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory. For a manual download,
+When the setting is omitted, checkouts and installed wheels inherit
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> from the service’s packaged YAML. The service expands
+<code class="docutils literal notranslate"><span class="pre">~</span></code> in inherited and explicit paths. For a manual download,
 match the target service’s cache.
-For example, with installed wheels and no cache override, run the following.</p>
+For example, with no cache override, run the following.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">HF_HOME</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models"</span><span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/Cosmos3-Nano
 <span class="nv">HF_HOME</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models/huggingface"</span><span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/parakeet-tdt-0.6b-v3
 </pre></div>
@@ -926,20 +928,38 @@ it into its containers. For example, from the repository root:</p>
 error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE</span></code> setting to the service containers.</p>
 </section>
+<section id="reusing-an-existing-checkout-cache">
+<span id="shared-model-cache-migration"></span><h2>Reusing an existing checkout cache<a class="headerlink" href="#reusing-an-existing-checkout-cache" title="Link to this heading">#</a></h2>
+<p>Checkouts and installed wheels share the packaged default
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code>. Existing ignored <code class="docutils literal notranslate"><span class="pre">&lt;repo&gt;/models</span></code> weights are not moved
+automatically. Before launching, either set <code class="docutils literal notranslate"><span class="pre">model_cache:</span> <span class="pre">/absolute/path/to/xr-ai/models</span></code>
+in each service’s YAML (or each service section of a custom sample profile),
+or copy the existing weights to the new default. Stop model services first,
+then run from the repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models"</span>
+cp<span class="w"> </span>-a<span class="w"> </span>-n<span class="w"> </span>models/.<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models/"</span>
+</pre></div>
+</div>
+<p>Preserve the directory layout, including hidden files and symlinks. Keep the
+old cache until startup succeeds with the relocated weights. Existing cache
+environment overrides still apply as described above. Tea’s RAG cache and
+sample artifacts keep their existing locations.</p>
+</section>
 <section id="migrating-model-caches-from-ai-services">
 <span id="id2"></span><h2>Migrating model caches from <code class="docutils literal notranslate"><span class="pre">ai-services/</span></code><a class="headerlink" href="#migrating-model-caches-from-ai-services" title="Link to this heading">#</a></h2>
 <p>The service-directory rename does not move ignored model weights. Existing
 installations may still hold VLM, STT, and LLM weights in
-<code class="docutils literal notranslate"><span class="pre">ai-services/models/</span></code>, and TTS weights in <code class="docutils literal notranslate"><span class="pre">ai-services/tts/models/</span></code>. The commands below move weights
-to the repository cache used by editable services. For installed wheels, use
-<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> as the destination or set <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> explicitly.</p>
+<code class="docutils literal notranslate"><span class="pre">ai-services/models/</span></code>, and TTS weights in <code class="docutils literal notranslate"><span class="pre">ai-services/tts/models/</span></code>. The commands
+below merge weights into the shared packaged default for checkouts and
+installed wheels. Use your configured destination instead if you override
+<code class="docutils literal notranslate"><span class="pre">model_cache</span></code>.</p>
 <p>Stop model services, then merge the caches from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>models
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models"</span>
 <span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-d<span class="w"> </span>ai-services/models<span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
-<span class="w">  </span>cp<span class="w"> </span>-a<span class="w"> </span>-l<span class="w"> </span>-n<span class="w"> </span>ai-services/models/.<span class="w"> </span>models/
+<span class="w">  </span>cp<span class="w"> </span>-a<span class="w"> </span>-l<span class="w"> </span>-n<span class="w"> </span>ai-services/models/.<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models/"</span>
 <span class="k">fi</span>
 <span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-d<span class="w"> </span>ai-services/tts/models<span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
-<span class="w">  </span>cp<span class="w"> </span>-a<span class="w"> </span>-l<span class="w"> </span>-n<span class="w"> </span>ai-services/tts/models/.<span class="w"> </span>models/
+<span class="w">  </span>cp<span class="w"> </span>-a<span class="w"> </span>-l<span class="w"> </span>-n<span class="w"> </span>ai-services/tts/models/.<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models/"</span>
 <span class="k">fi</span>
 </pre></div>
 </div>
@@ -1372,6 +1392,7 @@ configurations must point at the corresponding service endpoints.</p></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#speaker-conditioned-stt">Speaker-conditioned STT</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-huggingface-cache-roots">Two HuggingFace cache roots</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#starting-without-network-access">Starting without network access</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reusing-an-existing-checkout-cache">Reusing an existing checkout cache</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#migrating-model-caches-from-ai-services">Migrating model caches from <code class="docutils literal notranslate"><span class="pre">ai-services/</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#connecting-a-sample-to-shared-model-services">Connecting a sample to shared model services</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#calling-these-from-a-worker">Calling these from a worker</a></li>

@@ -962,8 +962,10 @@ returned after readiness, use the old checkout’s stop command. Refer to
 <h3>First run downloads models silently<a class="headerlink" href="#first-run-downloads-models-silently" title="Link to this heading">#</a></h3>
 <p><strong>Symptom:</strong> The sample model launcher appears to hang the first time
 you run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from your sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory.</p>
-<p><strong>Cause:</strong> model weights are downloading from HuggingFace into <code class="docutils literal notranslate"><span class="pre">models/</span></code> at
-the repository root (gitignored; the Cosmos3 checkpoint alone is tens of GB).</p>
+<p><strong>Cause:</strong> model weights are downloading from Hugging Face into the configured
+<code class="docutils literal notranslate"><span class="pre">model_cache</span></code> (default <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code>; the Cosmos3 checkpoint alone is
+tens of GB). To reuse an existing checkout cache, refer to
+<a class="reference internal" href="../components/ai-services.html#shared-model-cache-migration"><span class="std std-ref">Reusing an existing checkout cache</span></a>.</p>
 <p><strong>Fix:</strong> wait. Subsequent runs reuse the cached weights, but CUDA graph
 capture and kernel initialization can still take several minutes. If the
 download makes no progress, note that unauthenticated downloads are rate-limited

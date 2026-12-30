@@ -49,7 +49,8 @@ uv --config-file uv.toml run --project services/clef-server clef_server
 The service listens on `127.0.0.1:8120`. Its `services/clef-server/clef_server/default.yaml` pins model revision
 `17f0b0ad64efb65d273590632833508766b2aae6` from the
 `Cloudflare/clef-flash` model repository. The service resolves the configured
-pinned snapshot from the repository's ignored `models/` cache first and passes
+pinned snapshot from its configured `model_cache` (default
+`~/.cache/xr-ai/models` in checkouts and installed wheels) first and passes
 its directory to the native loader. A cache
 miss follows the online download path; with `HF_HUB_OFFLINE=1`, it fails before
 model loading with the model, revision, and cache directory. Offline startup

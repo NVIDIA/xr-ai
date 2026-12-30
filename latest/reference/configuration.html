@@ -2258,7 +2258,7 @@ workflow.</p></li>
 <span class="nt">model_revision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">17f0b0ad64efb65d273590632833508766b2aae6</span>
 <span class="c1"># Model snapshot cache. Resolve an explicit relative path from its YAML file.</span>
 <span class="c1"># Hugging Face kernels download to model_cache/kernels unless KERNELS_CACHE is set.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># HTTP bind address. 127.0.0.1 limits access to this machine.</span>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
@@ -2296,8 +2296,8 @@ workflow.</p></li>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="c1"># Inherit this cache in checkouts and installed wheels; expand ~ to the home directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
 <span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
@@ -2377,7 +2377,7 @@ workflow.</p></li>
 <span class="nt">sample_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">22050</span>
 
 <span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 </pre></div>
 </div>
 </section>
@@ -2413,8 +2413,8 @@ workflow.</p></li>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="c1"># Inherit this cache in checkouts and installed wheels; expand ~ to the home directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
 <span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
@@ -2496,8 +2496,8 @@ workflow.</p></li>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="c1"># Inherit this cache in checkouts and installed wheels; expand ~ to the home directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
 <span class="c1"># Also controls which GPU the compute-capability query targets for model selection.</span>
@@ -2576,7 +2576,7 @@ workflow.</p></li>
 <span class="c1"># Maximum time in seconds to wait for the model to become ready. Use a positive finite number.</span>
 <span class="nt">startup_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
 <span class="c1"># Pocket TTS weight, tokenizer, and voice artifact cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
 <span class="c1"># CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.</span>
@@ -2604,7 +2604,7 @@ workflow.</p></li>
 <span class="c1"># Inference precision. Accepted values are bf16 and float32.</span>
 <span class="nt">precision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bf16</span>
 <span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 <span class="c1"># Maximum number of simultaneous streaming sessions.</span>
 <span class="c1"># Each session holds one diarization cache and up to eight candidate ASR caches.</span>
 <span class="c1"># After enrollment, diagnostics add temporary ASR caches for non-owner speakers.</span>
@@ -2643,7 +2643,7 @@ workflow.</p></li>
 <span class="nt">startup_timeout_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
 
 <span class="c1"># NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Optional settings. Leave null to use the service's runtime defaults.</span>
 <span class="c1"># CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.</span>
@@ -2680,8 +2680,8 @@ workflow.</p></li>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
-<span class="c1"># The packaged path resolves to the checkout's shared models/ directory.</span>
-<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../../../models</span>
+<span class="c1"># Inherit this cache in checkouts and installed wheels; expand ~ to the home directory.</span>
+<span class="nt">model_cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.cache/xr-ai/models</span>
 
 <span class="c1"># Pin to a specific GPU (or comma-separated list for multi-GPU).</span>
 <span class="c1"># Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.</span>
