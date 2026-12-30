@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -481,13 +480,13 @@ apply changes.</p>
 <p>This reference is generated directly from configuration files under each
 top-level sample’s <code class="docutils literal notranslate"><span class="pre">yaml/</span></code> and <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/</span></code> directories in
 <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code>, and from configuration files beside a direct capability
-subproject. Adding a file in these locations enrolls it automatically.</p>
-<p>Under <strong>Model-server defaults</strong>, each service’s packaged
-<code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code> lists the keys accepted by
-<code class="docutils literal notranslate"><span class="pre">--config</span></code> and the values the service starts with. A <code class="docutils literal notranslate"><span class="pre">null</span></code> value marks an
-optional key that the service leaves unset by default. Keep field guidance
-beside the value as a YAML comment. The generated catalog shows the complete
-file, including its comments, on every documentation build.</p>
+subproject. Adding a file in these locations enrolls it automatically. The
+catalog also includes <code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code> files
+that declare <code class="docutils literal notranslate"><span class="pre">model_cache</span></code>. The sample sends each built-in model service its
+section from <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code>. The service applies those overrides
+to its own packaged defaults before validation.
+Sample values depend on the workload and hardware. Keep field guidance beside the value as a source comment;
+the generated page preserves those comments verbatim.</p>
 <p>Refer to the generated
 <a class="reference internal" href="python/xr_ai_models/index.html"><span class="doc">Python API reference</span></a> for public typed model
 configuration fields. Operational choices, credentials, and deployment
@@ -501,7 +500,7 @@ Resolve relative paths from the file that declares them unless the sample
 guide documents different precedence.</p></li>
 <li><p>Restart the sample process that owns the file. Sample configuration is not
 hot-reloaded.</p></li>
-<li><p>If the edit changes a persistent model server, stop and restart the shared
+<li><p>If the edit changes a model server, stop and restart the shared
 model stack. Refer to <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for that
 workflow.</p></li>
 </ol>
@@ -515,19 +514,18 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Other settings come from each service's YAML under services/.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.23</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -539,20 +537,20 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Other settings come from each service's YAML under services/.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.78</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.47</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -564,21 +562,20 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Other settings come from each service's YAML under services/.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -587,14 +584,14 @@ workflow.</p></li>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># Conversation-example worker configuration.</span>
-<span class="c1"># Auto-discovered by the launcher and passed as --config to the worker process.</span>
+<span class="c1"># Conversation-example app configuration.</span>
+<span class="c1"># Loaded by main.py before starting the voice session.</span>
 
 <span class="c1"># Path to the voice-gate config (resolved relative to this file's</span>
 <span class="c1"># directory). Owns the magic-phrase / follow-up / listening-chime knobs.</span>
 <span class="nt">voice_gate_yaml</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">voice_gate.yaml</span>
 
-<span class="c1"># The worker uses its packaged prompts/system.txt by default. Set</span>
+<span class="c1"># The app uses prompts/system.txt by default. Set</span>
 <span class="c1"># system_prompt or system_prompt_file here only to override it.</span>
 
 <span class="c1"># Frame freshness — tune if the agent sees stale frames.</span>
@@ -611,7 +608,7 @@ workflow.</p></li>
 <span class="c1"># Auto-cancel the voice pipeline after this many seconds with no user/bot</span>
 <span class="c1"># speech. DISABLED by default (0 = off) — a quiet session stays connected</span>
 <span class="c1"># indefinitely, which is what XR sessions usually want. Set a positive value</span>
-<span class="c1"># (e.g. 300 for 5 min) to opt in; the worker then tears the pipeline down</span>
+<span class="c1"># (e.g. 300 for 5 min) to opt in; the app then tears the pipeline down</span>
 <span class="c1"># after that long idle. Applied by VoiceAgent.</span>
 <span class="nt">idle_timeout_secs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 
@@ -773,7 +770,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="c1"># Join exact control fragments whose onsets are within this window.</span>
 <span class="w">  </span><span class="nt">phrase_window_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
 
-<span class="c1"># The default stack supplies speaker ASR; wait for it before worker readiness.</span>
+<span class="c1"># The default stack supplies speaker ASR; wait for it before app readiness.</span>
 <span class="c1"># For explicit batch STT, set speaker.enabled false and add an stt model entry.</span>
 <span class="nt">speaker</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -793,18 +790,17 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.23</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 </pre></div>
 </div>
 </section>
@@ -816,16 +812,16 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.78</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.47</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
@@ -840,19 +836,18 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </pre></div>
 </div>
@@ -982,7 +977,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="nt">require_wake_phrase</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span><span class="w">  </span><span class="c1"># true keeps magic_phrases and followup_grace_s</span>
 <span class="w">  </span><span class="nt">phrase_window_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
 
-<span class="c1"># The default stack supplies speaker ASR; wait for it before worker readiness.</span>
+<span class="c1"># The default stack supplies speaker ASR; wait for it before app readiness.</span>
 <span class="c1"># For explicit batch STT, set speaker.enabled false and add an stt model entry.</span>
 <span class="nt">speaker</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -1000,18 +995,17 @@ workflow.</p></li>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># Explicit KV bytes reserve the captioning cache; utilization controls admission.</span>
-<span class="nt">stt</span><span class="p">:</span>
+<span class="nt">stt_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.23</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 </pre></div>
 </div>
 </section>
@@ -1021,16 +1015,16 @@ workflow.</p></li>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># Separate STT from the VLM; explicit KV bytes reserve the captioning cache.</span>
-<span class="nt">stt</span><span class="p">:</span>
+<span class="nt">stt_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.78</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.47</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
@@ -1043,19 +1037,18 @@ workflow.</p></li>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
 <span class="c1"># Explicit KV bytes reserve the captioning cache; utilization controls admission.</span>
-<span class="nt">stt</span><span class="p">:</span>
+<span class="nt">stt_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </pre></div>
 </div>
@@ -1221,14 +1214,13 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.23</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 </pre></div>
 </div>
 </section>
@@ -1240,11 +1232,11 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.47</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
@@ -1259,14 +1251,13 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </pre></div>
 </div>
@@ -1346,14 +1337,14 @@ workflow.</p></li>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># Simple VLM example worker configuration.</span>
-<span class="c1"># Auto-discovered by the launcher and passed as --config to the worker process.</span>
+<span class="c1"># Simple VLM example app configuration.</span>
+<span class="c1"># Loaded by main.py before starting the voice session.</span>
 
 <span class="c1"># Path to the voice-gate config (resolved relative to this file's</span>
 <span class="c1"># directory). Owns the magic-phrase / follow-up / listening-chime knobs.</span>
 <span class="nt">voice_gate_yaml</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">voice_gate.yaml</span>
 
-<span class="c1"># The worker uses its packaged prompts/system.txt by default. Set</span>
+<span class="c1"># The app uses prompts/system.txt by default. Set</span>
 <span class="c1"># system_prompt or system_prompt_file here only to override it.</span>
 
 <span class="c1"># Frame freshness — tune if the agent sees stale frames.</span>
@@ -1370,7 +1361,7 @@ workflow.</p></li>
 <span class="c1"># Auto-cancel the voice pipeline after this many seconds with no user/bot</span>
 <span class="c1"># speech. DISABLED by default (0 = off) — a quiet session stays connected</span>
 <span class="c1"># indefinitely, which is what XR sessions usually want. Set a positive value</span>
-<span class="c1"># (e.g. 300 for 5 min) to opt in; the worker then tears the pipeline down</span>
+<span class="c1"># (e.g. 300 for 5 min) to opt in; the app then tears the pipeline down</span>
 <span class="c1"># after that long idle. Applied by VoiceAgent.</span>
 <span class="nt">idle_timeout_secs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 </pre></div>
@@ -1422,7 +1413,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="c1"># Join exact control fragments whose onsets are within this window.</span>
 <span class="w">  </span><span class="nt">phrase_window_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
 
-<span class="c1"># The default stack supplies speaker ASR; wait for it before worker readiness.</span>
+<span class="c1"># The default stack supplies speaker ASR; wait for it before app readiness.</span>
 <span class="c1"># For explicit batch STT, set speaker.enabled false and add an stt model entry.</span>
 <span class="nt">speaker</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -1444,17 +1435,17 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">embedding</span><span class="p">:</span>
+<span class="nt">embedding_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1466,19 +1457,19 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.78</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">embedding</span><span class="p">:</span>
+<span class="nt">embedding_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1490,22 +1481,20 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">embedding</span><span class="p">:</span>
+<span class="nt">embedding_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="w">  </span><span class="c1"># NGC 26.09 had incompatible FlashAttention kernels on GB10 SM121/driver 580.</span>
-<span class="w">  </span><span class="c1"># Retain Triton on this profile with the inherited NGC 26.11 image.</span>
 <span class="w">  </span><span class="nt">attention_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TRITON_ATTN</span>
-<span class="nt">clef</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="nt">clef_server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 </pre></div>
 </div>
 </section>
@@ -1663,7 +1652,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="nt">require_wake_phrase</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span><span class="w">  </span><span class="c1"># true keeps magic_phrases and followup_grace_s</span>
 <span class="w">  </span><span class="nt">phrase_window_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
 
-<span class="c1"># The default stack supplies speaker ASR; wait for it before worker readiness.</span>
+<span class="c1"># The default stack supplies speaker ASR; wait for it before app readiness.</span>
 <span class="c1"># For explicit batch STT, set speaker.enabled false and add an stt model entry.</span>
 <span class="nt">speaker</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -1946,18 +1935,17 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.23</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 </pre></div>
 </div>
 </section>
@@ -1969,16 +1957,16 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'1'</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.78</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.47</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
@@ -1993,19 +1981,18 @@ workflow.</p></li>
 <span class="c1"># Sample workload overrides. Ports, models, and images come from each service's own YAML.</span>
 <span class="c1"># These retain the existing conservative budgets; tune together on the target GPU.</span>
 <span class="c1"># With explicit KV bytes, utilization is startup admission, not a total-memory cap.</span>
-<span class="nt">speaker-stt</span><span class="p">:</span>
+<span class="nt">speaker_stt</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">tts</span><span class="p">:</span>
+<span class="nt">pocket_tts_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cuda_visible_devices</span><span class="p">:</span><span class="w"> </span><span class="s">'0'</span>
-<span class="nt">omni</span><span class="p">:</span>
+<span class="nt">nemotron_omni_llm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2147483648</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<span class="nt">vlm</span><span class="p">:</span>
+<span class="nt">vlm_server</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">gpu_memory_utilization</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
 <span class="w">  </span><span class="nt">kv_cache_memory_bytes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1610612736</span>
-<span class="w">  </span><span class="nt">max_num_seqs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
 <span class="w">  </span><span class="nt">spark_uma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </pre></div>
 </div>
@@ -2203,7 +2190,7 @@ workflow.</p></li>
 <span class="w">  </span><span class="nt">require_wake_phrase</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="w">  </span><span class="nt">phrase_window_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
 
-<span class="c1"># The default stack supplies speaker ASR; wait for it before worker readiness.</span>
+<span class="c1"># The default stack supplies speaker ASR; wait for it before app readiness.</span>
 <span class="c1"># For explicit batch STT, set speaker.enabled false and add an stt model entry.</span>
 <span class="nt">speaker</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -2217,7 +2204,7 @@ workflow.</p></li>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved.</span>
 <span class="c1"># SPDX-License-Identifier: Apache-2.0</span>
 
-<span class="c1"># xr-render-demo worker configuration.</span>
+<span class="c1"># xr-render-demo app configuration.</span>
 <span class="c1"># Paths resolve relative to this file's directory.</span>
 
 <span class="c1"># ── Voice gate ────────────────────────────────────────────────────────────────</span>
@@ -2251,7 +2238,7 @@ workflow.</p></li>
 <span class="c1"># Auto-cancel the voice pipeline after this many seconds with no user/bot</span>
 <span class="c1"># speech. DISABLED by default (0 = off) — a quiet session stays connected</span>
 <span class="c1"># indefinitely, which is what XR sessions usually want. Set a positive value</span>
-<span class="c1"># (e.g. 300 for 5 min) to opt in; the worker then tears the pipeline down</span>
+<span class="c1"># (e.g. 300 for 5 min) to opt in; the app then tears the pipeline down</span>
 <span class="c1"># after that long idle. VoiceAgent owns the timeout.</span>
 <span class="nt">idle_timeout_secs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 </pre></div>

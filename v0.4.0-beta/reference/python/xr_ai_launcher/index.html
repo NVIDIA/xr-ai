@@ -409,7 +409,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -472,21 +471,23 @@
 <p>Uses the standard library and the lightweight xr-ai-gpu utility so samples
 do not pull in the dependency chain of the processes they manage.</p>
 <p>Typical usage:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">xr_ai_launcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">Parallel</span><span class="p">,</span> <span class="n">Process</span><span class="p">,</span> <span class="n">run_stack</span>
-
-<span class="n">_BASE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">xr_ai_services</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">xr_ai_launcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">Parallel</span><span class="p">,</span> <span class="n">Process</span><span class="p">,</span> <span class="n">run_stack</span><span class="p">,</span> <span class="n">run_with_signal_shutdown</span>
 
 <span class="n">PROCESSES</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span>    <span class="s2">"../../services/device-io-hub"</span><span class="p">,</span> <span class="s2">"device_io_hub"</span><span class="p">),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">device_io_hub</span><span class="p">()),</span>
     <span class="n">Parallel</span><span class="p">([</span>
-        <span class="n">Process</span><span class="p">(</span><span class="s2">"stt"</span><span class="p">,</span> <span class="s2">"../../services/stt-server"</span><span class="p">,</span> <span class="s2">"stt_server"</span><span class="p">),</span>
-        <span class="n">Process</span><span class="p">(</span><span class="s2">"tts"</span><span class="p">,</span> <span class="s2">"../../services/pocket-tts"</span><span class="p">,</span>  <span class="s2">"pocket_tts_server"</span><span class="p">),</span>
+        <span class="n">Process</span><span class="p">(</span><span class="s2">"stt"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">stt_server</span><span class="p">()),</span>
+        <span class="n">Process</span><span class="p">(</span><span class="s2">"tts"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">pocket_tts_server</span><span class="p">()),</span>
     <span class="p">]),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"my_agent_worker"</span><span class="p">),</span>
 <span class="p">]</span>
 
-<span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">run_stack</span><span class="p">(</span><span class="n">PROCESSES</span><span class="p">,</span> <span class="n">_BASE</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">run_stack</span><span class="p">(</span><span class="n">PROCESSES</span><span class="p">):</span>
+        <span class="k">await</span> <span class="n">run_my_app</span><span class="p">()</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">run_with_signal_shutdown</span><span class="p">(</span><span class="n">run</span><span class="p">())</span>
 </pre></div>
 </div>
 <section id="attributes">
@@ -566,8 +567,11 @@ do not pull in the dependency chain of the processes they manage.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.ManagedProcess" title="xr_ai_launcher.ManagedProcess"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ManagedProcess</span></code></a>(name, cmd[, cwd, env])</p></td>
 <td><p>Run <em>cmd</em> as a subprocess and terminate it cleanly when the context exits.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.run_stack" title="xr_ai_launcher.run_stack"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_stack</span></code></a>(→ None)</p></td>
-<td><p>Start <em>processes</em> in declaration order, waiting for each item to signal</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.run_with_signal_shutdown" title="xr_ai_launcher.run_with_signal_shutdown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_with_signal_shutdown</span></code></a>(→ None)</p></td>
+<td><p>Run a foreground CLI with graceful SIGINT and SIGTERM shutdown.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.run_stack" title="xr_ai_launcher.run_stack"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_stack</span></code></a>(→ collections.abc.AsyncIterator[None])</p></td>
+<td><p>Run an app with its declared service dependencies.</p></td>
 </tr>
 </tbody>
 </table>
@@ -760,22 +764,38 @@ seconds. <em>env</em>, if given, replaces the child’s environment entirely;
 otherwise the child inherits the parent’s.</p>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="xr_ai_launcher.run_with_signal_shutdown">
+<span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">run_with_signal_shutdown</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">app</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">collections.abc.Coroutine</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_launcher.run_with_signal_shutdown" title="Link to this definition">#</a></dt>
+<dd><p>Run a foreground CLI with graceful SIGINT and SIGTERM shutdown.</p>
+<p>Call from the main thread on Unix, outside a running event loop. The
+launcher runs the coroutine with asyncio.run and coordinates signals
+with service failures in run_stack on the same task. Repeated requests
+do not interrupt cleanup. A signal alone returns normally.</p>
+<p>An uncaught subprocess.CalledProcessError exits the CLI with the child’s
+status, mapping zero to 1 and a signal to 128 plus its number.
+Applications that own their event loop can use run_stack directly.</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="xr_ai_launcher.Parallel">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">Parallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">processes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_launcher.Process" title="xr_ai_launcher.Process"><span class="pre">Process</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#xr_ai_launcher.Parallel" title="Link to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">Parallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">processes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">collections.abc.Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_launcher.Process" title="xr_ai_launcher.Process"><span class="pre">Process</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#xr_ai_launcher.Parallel" title="Link to this definition">#</a></dt>
 <dd><p>A group of processes that start simultaneously.</p>
 <p>The launcher spawns every member at once and waits for <em>all</em> of them to
 signal readiness before advancing to the next item in the stack sequence.
-Every launched child remains monitored until the whole stack is ready.
-An unexpected exit during that interval stops owned processes and
-persistent processes that have not signaled readiness. A successful
-<code class="docutils literal notranslate"><span class="pre">persist</span></code> process may exit after readiness only when
-<code class="docutils literal notranslate"><span class="pre">run_stack(...,</span> <span class="pre">exit_after_ready=True)</span></code> permits bootstrap wrappers to
-outlive the launcher.</p>
+Every launched child remains monitored throughout the scope.</p>
 <p>Example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">Parallel</span><span class="p">([</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"stt"</span><span class="p">,</span> <span class="s2">"../../services/stt-server"</span><span class="p">,</span> <span class="s2">"stt_server"</span><span class="p">),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"tts"</span><span class="p">,</span> <span class="s2">"../../services/pocket-tts"</span><span class="p">,</span>  <span class="s2">"pocket_tts_server"</span><span class="p">),</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">xr_ai_services</span>
+
+<span class="n">Parallel</span><span class="p">([</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"stt"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">stt_server</span><span class="p">()),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"tts"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">pocket_tts_server</span><span class="p">()),</span>
 <span class="p">])</span>
 </pre></div>
 </div>
@@ -794,51 +814,35 @@ outlive the launcher.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_launcher.Process.name">
 <span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#xr_ai_launcher.Process.name" title="Link to this definition">#</a></dt>
-<dd><p>Label used in launcher output and readiness diagnostics.</p>
-<p>Names of spawned processes must be unique across the stack.</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="xr_ai_launcher.Process.project">
-<span class="sig-name descname"><span class="pre">project</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">pathlib.Path</span></em><a class="headerlink" href="#xr_ai_launcher.Process.project" title="Link to this definition">#</a></dt>
-<dd><p>uv project path, relative to the sample root or absolute.</p>
+<dd><p>Unique label used in launcher output and readiness diagnostics.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_launcher.Process.command">
-<span class="sig-name descname"><span class="pre">command</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#xr_ai_launcher.Process.command" title="Link to this definition">#</a></dt>
-<dd><p>Entry-point command to run inside the project’s environment.</p>
+<span class="sig-name descname"><span class="pre">command</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span> <span class="pre">|</span> <span class="pre">pathlib.Path</span> <span class="pre">|</span> <span class="pre">tuple[str</span> <span class="pre">|</span> <span class="pre">pathlib.Path,</span> <span class="pre">*tuple[str,</span> <span class="pre">...]]</span></em><a class="headerlink" href="#xr_ai_launcher.Process.command" title="Link to this definition">#</a></dt>
+<dd><p>Absolute executable path, optionally followed by argument strings in a tuple.</p>
+<p>The launcher passes these arguments directly to the subprocess.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_launcher.Process.config">
 <span class="sig-name descname"><span class="pre">config</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">pathlib.Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_launcher.Process.config" title="Link to this definition">#</a></dt>
-<dd><p>Optional YAML path, relative to the sample root or absolute.</p>
-<p>The launcher passes the resolved path to the process as <code class="docutils literal notranslate"><span class="pre">--config</span></code>.</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="xr_ai_launcher.Process.gpu">
-<span class="sig-name descname"><span class="pre">gpu</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_launcher.Process.gpu" title="Link to this definition">#</a></dt>
-<dd><p>Optional <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code> value, such as <code class="docutils literal notranslate"><span class="pre">&quot;0&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;0,1&quot;</span></code>.</p>
+<dd><p>Optional service configuration path, relative to <code class="docutils literal notranslate"><span class="pre">base</span></code> or absolute.</p>
+<p>The launcher passes the resolved path to the process as <code class="docutils literal notranslate"><span class="pre">--config</span></code>.
+The service owns the configuration schema and contents.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_launcher.Process.launch_mode">
 <span class="sig-name descname"><span class="pre">launch_mode</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'own'</span></em><a class="headerlink" href="#xr_ai_launcher.Process.launch_mode" title="Link to this definition">#</a></dt>
-<dd><p>Spawn and shutdown behavior.</p>
-<p><code class="docutils literal notranslate"><span class="pre">own</span></code> starts the process and stops it with the stack. <code class="docutils literal notranslate"><span class="pre">persist</span></code> starts
-it but leaves it running at shutdown once it has signaled readiness,
-including when another process fails during startup. <code class="docutils literal notranslate"><span class="pre">reuse</span></code> assumes
-the process is already running and neither starts nor stops it.</p>
+<dd><p>Start an owned service, or use <code class="docutils literal notranslate"><span class="pre">reuse</span></code> to leave an external one unchecked.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="xr_ai_launcher.Process.port">
 <span class="sig-name descname"><span class="pre">port</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#xr_ai_launcher.Process.port" title="Link to this definition">#</a></dt>
 <dd><p>Optional service port metadata.</p>
-<p>The launcher stores but does not inspect this value or stop persistent
-services by port.</p>
+<p>The launcher never uses this value to discover or signal a process.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -853,73 +857,22 @@ loguru records. All output remains available in the per-process log file.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="xr_ai_launcher.run_stack">
-<span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">run_stack</span></span><span class="sig-paren">(</span>
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">run_stack</span></span><span class="sig-paren">(</span>
 
 <dl>
-<dd><em class="sig-param"><span class="n"><span class="pre">processes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_launcher.Process" title="xr_ai_launcher.Process"><span class="pre">Process</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#xr_ai_launcher.Parallel" title="xr_ai_launcher.Parallel"><span class="pre">Parallel</span></a><span class="p"><span class="pre">]</span></span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">pathlib.Path</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="o"><span class="pre">*</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">exit_after_ready</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">health_port</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">processes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">collections.abc.Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#xr_ai_launcher.Process" title="xr_ai_launcher.Process"><span class="pre">Process</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#xr_ai_launcher.Parallel" title="xr_ai_launcher.Parallel"><span class="pre">Parallel</span></a><span class="p"><span class="pre">]</span></span></span></em>,</dd>
+<dd><em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">pathlib.Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>,</dd>
 </dl>
 
-<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_launcher.run_stack" title="Link to this definition">#</a></dt>
-<dd><p>Start <em>processes</em> in declaration order, waiting for each item to signal
-readiness before advancing to the next.</p>
-<p>Each item is either a single <code class="docutils literal notranslate"><span class="pre">Process</span></code> (started and awaited alone) or a
-<code class="docutils literal notranslate"><span class="pre">Parallel</span></code> group (all members started at once; the launcher waits for
-<em>every</em> member before moving on).</p>
-<p>Each process receives <code class="docutils literal notranslate"><span class="pre">--ready-file</span> <span class="pre">&lt;path&gt;</span></code>.  When fully initialized
-it must <code class="docutils literal notranslate"><span class="pre">Path(ready_file).touch()</span></code> to signal the launcher.  Progress
-is printed every five seconds so model-loading or CloudXR start-up
-remains visible.</p>
-<p>Pass <code class="docutils literal notranslate"><span class="pre">health_port</span></code> as an integer TCP port (1–65535) to expose
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">http://127.0.0.1:&lt;port&gt;/healthz</span></code> for this foreground stack. It returns
-503 during startup and cleanup, or when any spawned process has exited;
-200 means startup completed and every spawned process is still running.
-The endpoint is disabled with <code class="docutils literal notranslate"><span class="pre">health_port=None</span></code> (the default) and for
-<code class="docutils literal notranslate"><span class="pre">exit_after_ready=True</span></code>. Invalid ports and bind failures abort
-before any process is launched. This is process health, not an inference
-probe, and does not check services declared with <code class="docutils literal notranslate"><span class="pre">launch_mode=&quot;reuse&quot;</span></code>.
-The JSON body reports <code class="docutils literal notranslate"><span class="pre">status</span></code>, spawned <code class="docutils literal notranslate"><span class="pre">processes</span></code> (running or exited),
-and <code class="docutils literal notranslate"><span class="pre">unchecked_reuse</span></code> process names. HEAD is also supported.</p>
-<p>Every launched child is supervised throughout startup. Only a <code class="docutils literal notranslate"><span class="pre">persist</span></code>
-wrapper under <code class="docutils literal notranslate"><span class="pre">exit_after_ready=True</span></code> may exit with status 0 after creating
-its ready file; all other exits abort startup.
-After all processes are ready the launcher monitors them: if any exits,
-the remaining foreground processes are terminated. The launcher preserves
-a positive child status, maps a signal to <code class="docutils literal notranslate"><span class="pre">128</span> <span class="pre">+</span> <span class="pre">signal</span></code>, and maps an
-unexpected zero exit to 1.
-Startup failure or cancellation stops owned processes and persistent
-processes that have not signaled readiness. Already-ready persistent
-processes and reused services are left running. SIGINT or SIGTERM during
-startup exits with <code class="docutils literal notranslate"><span class="pre">128</span> <span class="pre">+</span> <span class="pre">signal</span></code>. After readiness, signals follow
-normal shutdown.
-Spawn errors, readiness failures, and unexpected monitored exits print a
-concise summary with the constructed command and an existing configured
-run-log directory when available. Pass
-<code class="docutils literal notranslate"><span class="pre">exit_after_ready=True</span></code> to return immediately once everything is ready
-instead — useful for launchers whose processes are all <code class="docutils literal notranslate"><span class="pre">launch_mode=&quot;persist&quot;</span></code>
-and should outlive the orchestrator (e.g. <code class="docutils literal notranslate"><span class="pre">model-servers</span></code>).</p>
-<p><em>base</em> is the sample root — all relative paths in <code class="docutils literal notranslate"><span class="pre">Process.project</span></code>
-and <code class="docutils literal notranslate"><span class="pre">Process.config</span></code> are resolved against it:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">_BASE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
-
-<span class="n">PROCESSES</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span>    <span class="s2">"../../services/device-io-hub"</span><span class="p">,</span> <span class="s2">"device_io_hub"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/device_io_hub.yaml"</span><span class="p">),</span>
-    <span class="n">Parallel</span><span class="p">([</span>
-        <span class="n">Process</span><span class="p">(</span><span class="s2">"stt"</span><span class="p">,</span> <span class="s2">"../../services/stt-server"</span><span class="p">,</span> <span class="s2">"stt_server"</span><span class="p">),</span>
-        <span class="n">Process</span><span class="p">(</span><span class="s2">"tts"</span><span class="p">,</span> <span class="s2">"../../services/pocket-tts"</span><span class="p">,</span>  <span class="s2">"pocket_tts_server"</span><span class="p">),</span>
-    <span class="p">]),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"worker"</span><span class="p">,</span> <span class="s2">"my_worker"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/my_worker.yaml"</span><span class="p">),</span>
-<span class="p">]</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">run_stack</span><span class="p">(</span><span class="n">PROCESSES</span><span class="p">,</span> <span class="n">_BASE</span><span class="p">)</span>
-</pre></div>
-</div>
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">collections.abc.AsyncIterator</span><span class="p"><span class="pre">[</span></span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#xr_ai_launcher.run_stack" title="Link to this definition">#</a></dt>
+<dd><p>Run an app with its declared service dependencies.</p>
+<p>Enter only after every owned foreground command creates its fresh
+<code class="docutils literal notranslate"><span class="pre">--ready-file</span></code>. An exit before teardown, even with status zero, interrupts
+the app and raises <code class="docutils literal notranslate"><span class="pre">subprocess.CalledProcessError</span></code> after cleanup. The
+app owns signal policy and may bound startup using asyncio cancellation.
+Teardown begins at the final exit check on leaving the app scope.
+Scope exit stops and reaps only the children started here.</p>
+<p>A relative service config requires an explicit <code class="docutils literal notranslate"><span class="pre">base</span></code>.</p>
 </dd></dl>
 
 </section>
@@ -1001,16 +954,15 @@ and <code class="docutils literal notranslate"><span class="pre">Process.config<
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.has_ownership_marker"><code class="docutils literal notranslate"><span class="pre">has_ownership_marker()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.pid_on_port_checked"><code class="docutils literal notranslate"><span class="pre">pid_on_port_checked()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.ManagedProcess"><code class="docutils literal notranslate"><span class="pre">ManagedProcess()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.run_with_signal_shutdown"><code class="docutils literal notranslate"><span class="pre">run_with_signal_shutdown()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Parallel"><code class="docutils literal notranslate"><span class="pre">Parallel</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Parallel.processes"><code class="docutils literal notranslate"><span class="pre">processes</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process"><code class="docutils literal notranslate"><span class="pre">Process</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.name"><code class="docutils literal notranslate"><span class="pre">name</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.project"><code class="docutils literal notranslate"><span class="pre">project</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.command"><code class="docutils literal notranslate"><span class="pre">command</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.config"><code class="docutils literal notranslate"><span class="pre">config</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.gpu"><code class="docutils literal notranslate"><span class="pre">gpu</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.launch_mode"><code class="docutils literal notranslate"><span class="pre">launch_mode</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.port"><code class="docutils literal notranslate"><span class="pre">port</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.Process.quiet_native_output"><code class="docutils literal notranslate"><span class="pre">quiet_native_output</span></code></a></li>

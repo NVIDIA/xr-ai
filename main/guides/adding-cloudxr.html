@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -482,14 +481,21 @@ rendering connection alongside the hub’s camera, audio, and data connection.</
 </section>
 <section id="add-the-process-to-the-orchestrator">
 <h2>1 — Add the process to the orchestrator<a class="headerlink" href="#add-the-process-to-the-orchestrator" title="Link to this heading">#</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">PROCESSES</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span>     <span class="s2">"../../services/device-io-hub"</span><span class="p">,</span>  <span class="s2">"device_io_hub"</span><span class="p">),</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"cloudxr"</span><span class="p">,</span> <span class="s2">"../../services/cloudxr-runtime"</span><span class="p">,</span> <span class="s2">"cloudxr_runtime"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="s2">"yaml/cloudxr_runtime.yaml"</span><span class="p">),</span>  <span class="c1"># ← add this</span>
-    <span class="n">Process</span><span class="p">(</span><span class="s2">"worker"</span><span class="p">,</span>  <span class="s2">"."</span><span class="p">,</span>                <span class="s2">"my_agent_worker"</span><span class="p">),</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">xr_ai_services</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">xr_ai_launcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">Process</span>
+
+<span class="n">sample_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+<span class="n">processes</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">device_io_hub</span><span class="p">()),</span>
+    <span class="n">Process</span><span class="p">(</span><span class="s2">"cloudxr"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">cloudxr_runtime</span><span class="p">(),</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">sample_dir</span> <span class="o">/</span> <span class="s2">"yaml/cloudxr_runtime.yaml"</span><span class="p">),</span>
 <span class="p">]</span>
 </pre></div>
 </div>
+<p>Keep the application coroutine inside the <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">with</span> <span class="pre">run_stack(processes)</span></code>
+scope in the sample’s <code class="docutils literal notranslate"><span class="pre">main.py</span></code>.</p>
 </section>
 <section id="add-cloudxr-runtime-yaml-to-the-sample-s-yaml-directory">
 <span id="add-cloudxr-runtime-yaml-to-the-sample-root"></span><h2>2 — Add <code class="docutils literal notranslate"><span class="pre">cloudxr_runtime.yaml</span></code> to the sample’s <code class="docutils literal notranslate"><span class="pre">yaml/</span></code> directory<a class="headerlink" href="#add-cloudxr-runtime-yaml-to-the-sample-s-yaml-directory" title="Link to this heading">#</a></h2>

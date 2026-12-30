@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -525,8 +524,8 @@ accepted speech or typed query         ├─&gt; current frame + generic VLM qu
 <p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> publishes participant-scoped queries and lifecycle events into
 <code class="docutils literal notranslate"><span class="pre">AgentRuntime</span></code>. Agents call peer tools directly, while typed topics fan results
 out to independent consumers. LiveKit remains inside DeviceIOHub and does not
-appear in the worker’s agent contracts.</p>
-<p>The worker uses native <code class="docutils literal notranslate"><span class="pre">xr_ai_runtime</span></code> agents and <code class="docutils literal notranslate"><span class="pre">xr_ai_tools</span></code> instances. It
+appear in the app’s agent contracts.</p>
+<p>The app uses native <code class="docutils literal notranslate"><span class="pre">xr_ai_runtime</span></code> agents and <code class="docutils literal notranslate"><span class="pre">xr_ai_tools</span></code> instances. It
 does not use NVIDIA Agent Toolkit, PydanticAI, MCP clients, or MCP servers.</p>
 </section>
 <section id="agent-responsibilities">
@@ -665,8 +664,8 @@ command syntax.</p>
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">lab_instrument_monitoring</span> <span class="pre">--session-recording</span></code>
-from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code> to start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code>
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>
+to start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code>
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
 combined with <code class="docutils literal notranslate"><span class="pre">--expose-web-events</span></code>.</p>
@@ -677,7 +676,7 @@ the capture renderer produces a captioned NVENC H.264 MP4 with timestamp-aligned
 AAC-LC audio. Raw media and the exact data timeline are retained. Demo encoding
 requires an NVIDIA GPU with NVENC support and <code class="docutils literal notranslate"><span class="pre">ffmpeg</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.</p>
 <p>Capture uses bounded queues and drops pending capture frames if encoding falls
-behind, so recording does not backpressure the hub or worker. Omit <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code>
+behind, so recording does not backpressure the hub or app. Omit <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code>
 when the deployment must not retain device media. Refer to
 <a class="reference internal" href="../components/server-runtime.html"><span class="doc">Server runtime</span></a> for the capture bundle and renderer contract.</p>
 <p>For a captioned MP4, disconnect the participant and wait for
@@ -688,10 +687,9 @@ raw bundle separately.</p>
 </section>
 <section id="configuration">
 <h2>Configuration<a class="headerlink" href="#configuration" title="Link to this heading">#</a></h2>
-<p>Run and edit the sample from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>. The
-orchestrator reads the files below on every start and materializes a temporary
-worker configuration with absolute paths. Edit the checked-in files, not the
-temporary copy named in the logs.</p>
+<p>Edit the files under <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/yaml/</span></code>.
+The application loads these files at startup and resolves relative settings
+from the configuration files that declare them.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>File</p></th>
@@ -718,17 +716,17 @@ temporary copy named in the logs.</p>
 </table>
 </div>
 <p>For example, shorten both visual polling periods by setting
-<code class="docutils literal notranslate"><span class="pre">monitor_interval_s</span></code> and <code class="docutils literal notranslate"><span class="pre">instrument_monitor_interval_s</span></code> in the worker YAML,
+<code class="docutils literal notranslate"><span class="pre">monitor_interval_s</span></code> and <code class="docutils literal notranslate"><span class="pre">instrument_monitor_interval_s</span></code> in the app YAML,
 or replace entries under <code class="docutils literal notranslate"><span class="pre">devices</span></code> in <code class="docutils literal notranslate"><span class="pre">device_map.yaml</span></code> with the identifiers
 attached to real instruments. Paths such as <code class="docutils literal notranslate"><span class="pre">device_map_yaml</span></code> and
-<code class="docutils literal notranslate"><span class="pre">artifacts_dir</span></code> are resolved relative to the worker YAML.</p>
-<p>Restart <code class="docutils literal notranslate"><span class="pre">lab_instrument_monitoring</span></code> after an edit; configuration is not
+<code class="docutils literal notranslate"><span class="pre">artifacts_dir</span></code> are resolved relative to the app YAML.</p>
+<p>Restart <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code> after an edit; configuration is not
 hot-reloaded. The <code class="docutils literal notranslate"><span class="pre">--expose-web-events</span></code> option intentionally overrides
-<code class="docutils literal notranslate"><span class="pre">web_events_host</span></code> in the runtime copy, so use that option rather than editing
+<code class="docutils literal notranslate"><span class="pre">web_events_host</span></code> in memory, so use that option rather than editing
 the host to expose the unauthenticated viewer. Changing <code class="docutils literal notranslate"><span class="pre">models.json</span></code> changes
 only the endpoints consumed by this sample. Refer to
 <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for server-side model, GPU, port, or
-memory changes, then restart the sample’s persistent model stack.</p>
+memory changes, then restart the sample’s model stack.</p>
 <p>Refer to the generated <a class="reference internal" href="configuration.html"><span class="doc">configuration</span></a> reference for exact
 fields, checked-in values, and adjacent YAML comments.</p>
 </section>
@@ -766,7 +764,7 @@ example verbatim.</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">LabInstrumentAgent</span></code> implements a deterministic perception pipeline:</p>
 <ol class="arabic simple">
 <li><p>Select one current participant frame.</p></li>
-<li><p>Optionally save that exact source image under <code class="docutils literal notranslate"><span class="pre">artifacts/marker-scans/</span></code> when
+<li><p>Optionally save that exact source image under <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/artifacts/marker-scans/</span></code> when
 <code class="docutils literal notranslate"><span class="pre">capture_marker_scans</span></code> is enabled.</p></li>
 <li><p>Detect every QR and ArUco marker in the frame.</p></li>
 <li><p>Resolve each marker through <code class="docutils literal notranslate"><span class="pre">DeviceMap</span></code>.</p></li>
@@ -883,7 +881,7 @@ one-off questions while the conversation is closed. Accepted speech reaches
 the foreground as a <code class="docutils literal notranslate"><span class="pre">UserQuery</span></code>. Typed text reaches the foreground but is not an
 STT transcript. Refer to <a class="reference internal" href="agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>.</p>
 <p>Each connection writes to a new participant-scoped directory:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>artifacts/
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>agent-samples/lab-instrument-monitoring/artifacts/
 ├── relay-events.jsonl
 └── &lt;participant&gt;-&lt;utc-session-stamp&gt;/
     ├── monitor.jsonl
@@ -899,7 +897,7 @@ notices, or errors. Foreground records include the query, response, and
 model-selected tool names. Relay events contain prompts, responses, participant
 metadata, and tool lifecycles; live camera bytes are redacted by the shared
 vision tool. When <code class="docutils literal notranslate"><span class="pre">capture_marker_scans</span></code> is enabled, every lab-instrument
-invocation saves the exact source JPEG under <code class="docutils literal notranslate"><span class="pre">marker-scans/</span></code>; the worker log
+invocation saves the exact source JPEG under <code class="docutils literal notranslate"><span class="pre">marker-scans/</span></code>; the app log
 records that path and marker-family counts for debugging. Unmapped marker
 payloads are represented by a bounded hash rather than logged verbatim.
 Instrument monitoring records contain discrete changes, one-time
@@ -949,7 +947,7 @@ another subscriber cancelling work or releasing image references first.</p></li>
 <li><p>A superseding foreground query cancels the previous participant turn.</p></li>
 <li><p>Agent tasks fork the Relay context so tool execution remains traceable.</p></li>
 <li><p>Model and tool cancellation propagates; it is not converted into a result.</p></li>
-<li><p>Only subscribed participants participate in worker readiness.</p></li>
+<li><p>Only subscribed participants participate in app readiness.</p></li>
 </ul>
 <p>Preserve these rules when moving logic between agents. Most intermittent leaks
 and cross-participant bugs come from changing ownership without moving cleanup.</p>
@@ -974,8 +972,8 @@ notification as distinct stages.</p>
 <h3>Routing and visual evals<a class="headerlink" href="#routing-and-visual-evals" title="Link to this heading">#</a></h3>
 <p>Start the sample’s local model servers, then run these commands from
 <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>eval/eval.py
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>eval/visual_eval.py
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.eval
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.visual_eval
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">eval/cases.yaml</span></code> checks the foreground model’s complete first action, exact

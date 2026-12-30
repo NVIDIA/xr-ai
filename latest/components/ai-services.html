@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -577,30 +576,8 @@ not add vendor SDKs or hand-written HTTP clients.</p>
 YAML and resolved relative to the YAML file. Operators configure self-hosted
 NIM caches for their optimized engines and weights; hosted endpoints keep no
 weights in this repository. Every <code class="docutils literal notranslate"><span class="pre">models/</span></code> tree is excluded from version
-control. The model-servers profiles share <code class="docutils literal notranslate"><span class="pre">models/</span></code> at the repository root;
-the exact layout per launch style is below.</p>
-</section>
-<section id="launch-a-service-from-a-checkout">
-<h2>Launch a service from a checkout<a class="headerlink" href="#launch-a-service-from-a-checkout" title="Link to this heading">#</a></h2>
-<p>On Linux, run <code class="docutils literal notranslate"><span class="pre">services/&lt;project&gt;/bin/&lt;command&gt;</span></code> with <code class="docutils literal notranslate"><span class="pre">python3</span></code> and <code class="docutils literal notranslate"><span class="pre">uv</span></code> on
-your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. For table entries with a console command, use the listed
-service directory and command. For OCR, follow the container instructions
-in <a class="reference internal" href="#ocr-serving"><span class="std std-ref">OCR serving</span></a>. DeviceIOHub also provides
-<code class="docutils literal notranslate"><span class="pre">services/device-io-hub/bin/device_io_hub</span></code> and
-<code class="docutils literal notranslate"><span class="pre">services/device-io-hub/bin/device_io_capture</span></code>. The XR runtime commands are
-<code class="docutils literal notranslate"><span class="pre">services/cloudxr-runtime/bin/cloudxr_runtime</span></code> and
-<code class="docutils literal notranslate"><span class="pre">services/openxr-service/bin/openxr_service</span></code>.</p>
-<p>The command works from any working directory. The following Clef invocation
-uses a configuration path relative to the caller’s working directory.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>/path/to/xr-ai/services/clef-server/bin/clef_server<span class="w"> </span>--config<span class="w"> </span>./clef.yaml
-</pre></div>
-</div>
-<p>Each invocation uses the checkout’s uv policy to sync the service’s own
-<code class="docutils literal notranslate"><span class="pre">.venv</span></code> and keeps extra packages already installed there. The bootstrap then
-replaces itself with the installed console command. Arguments, the caller’s
-working directory, and the console command’s exit status are preserved. During
-dependency setup, SIGINT or SIGTERM stops the provisioning process group
-before the bootstrap exits.</p>
+control. Installed model wheels default to <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> and editable installs
+share the repository’s <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory. The exact layout per launch style is below.</p>
 </section>
 <section id="ocr-serving">
 <span id="id1"></span><h2>OCR serving<a class="headerlink" href="#ocr-serving" title="Link to this heading">#</a></h2>
@@ -634,9 +611,7 @@ and readiness checks. After startup completes, check readiness in another termin
 </pre></div>
 </div>
 <p>The service loads and warms the model before accepting requests. There is no
-host <code class="docutils literal notranslate"><span class="pre">ocr_server</span></code> command or <code class="docutils literal notranslate"><span class="pre">run_model_stack</span></code> registration. Sample stack stop
-commands do not stop this container, and no automatic reuse or replacement is
-performed. Provision GPU capacity before running it alongside other services;
+host <code class="docutils literal notranslate"><span class="pre">ocr_server</span></code> command or model launcher entry. Sample launchers leave this container under operator control. Provision GPU capacity before running it alongside other services;
 no GPU allocations are changed and coexistence is not qualified.
 Repository GPU tests do not discover arbitrary operator-run containers. Stop
 this container before running GPU tests that use the same device; the HTTP-only
@@ -806,16 +781,12 @@ in <code class="docutils literal notranslate"><span class="pre">services/speaker
 a loopback or trusted interface. Hardware profiles or <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code>
 select a GPU; the generic configuration uses the first visible GPU. From the
 repository root, start it with:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/speaker-stt<span class="w"> </span>speaker_stt
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>services/speaker-stt/bin/speaker_stt
 </pre></div>
 </div>
 <p>The service warms both streaming and final decoding before signaling ready.
-Reuse verifies the local listener’s managed-process ownership and resolved
-configuration before launching a child; a changed configuration requires
-stopping that process first. A matching listener still warming its models
-refuses another launch rather than allocating a duplicate GPU copy. Persistent
-reuse exits after signaling readiness; monitored reuse keeps its readiness
-proxy alive.</p>
+An occupied listener prevents startup. To use an existing service, configure
+the client endpoint and omit this service from the supervised commands.</p>
 <p>Each session owns one diarization cache and at most eight attributed ASR
 continuations, allocated when their speaker identities appear. Features and model
 weights are shared. The Multitalker Parakeet encoder uses 160 ms chunks. Native
@@ -888,16 +859,13 @@ Docker-mode vLLM always uses the YAML <code class="docutils literal notranslate"
 container.
 Pocket TTS defaults <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/huggingface/</span></code> and
 <code class="docutils literal notranslate"><span class="pre">HF_XET_CACHE</span></code> to <code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/pocket/xet/</span></code>.</p>
-<p>An explicit relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> resolves from the YAML that defines it.
-If omitted, it defaults to <code class="docutils literal notranslate"><span class="pre">models/</span></code> at the repository root in a checkout or
-<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> in an installed wheel. For a manual <code class="docutils literal notranslate"><span class="pre">hf</span> <span class="pre">download</span></code>,
-set <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> to match the consumer:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># vLLM-served model, launched via a model-servers profile</span>
-<span class="c1"># (model_cache resolves to models/ at the repository root):</span>
-<span class="nv">HF_HOME</span><span class="o">=</span>models<span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/Cosmos3-Nano
-
-<span class="c1"># NeMo STT server launched from its standalone YAML:</span>
-<span class="nv">HF_HOME</span><span class="o">=</span>models/huggingface<span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/parakeet-tdt-0.6b-v3
+<p>An explicitly supplied relative <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> resolves beside its YAML file.
+When the setting is omitted, wheels use <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> and editable
+services share the checkout’s <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory. For a manual download,
+match the target service’s cache.
+For example, with installed wheels and no cache override, run the following.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">HF_HOME</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models"</span><span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/Cosmos3-Nano
+<span class="nv">HF_HOME</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.cache/xr-ai/models/huggingface"</span><span class="w"> </span>hf<span class="w"> </span>download<span class="w"> </span>nvidia/parakeet-tdt-0.6b-v3
 </pre></div>
 </div>
 </section>
@@ -949,21 +917,22 @@ above.</p>
 model cache without network access. This assumes their runtime dependencies
 and Docker images are already installed. To forbid downloads, set
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE=1</span></code>. The host services inherit it, and the vLLM wrapper forwards
-it into its containers:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">HF_HUB_OFFLINE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers
+it into its containers. For example, from the repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example/model-servers
+<span class="nv">HF_HUB_OFFLINE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>In this mode, a service whose model is not cached fails at startup with an
-error that names the model, its revision, and the cache directory. Like the
-other forwarded Hub settings, changing <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE</span></code> recreates persistent
-vLLM containers.</p>
+error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
+<code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE</span></code> setting to the service containers.</p>
 </section>
 <section id="migrating-model-caches-from-ai-services">
 <span id="id2"></span><h2>Migrating model caches from <code class="docutils literal notranslate"><span class="pre">ai-services/</span></code><a class="headerlink" href="#migrating-model-caches-from-ai-services" title="Link to this heading">#</a></h2>
 <p>The service-directory rename does not move ignored model weights. Existing
 installations may still hold VLM, STT, and LLM weights in
-<code class="docutils literal notranslate"><span class="pre">ai-services/models/</span></code>, and TTS weights in <code class="docutils literal notranslate"><span class="pre">ai-services/tts/models/</span></code>; all
-current service profiles resolve to the repository-root <code class="docutils literal notranslate"><span class="pre">models/</span></code> directory.</p>
+<code class="docutils literal notranslate"><span class="pre">ai-services/models/</span></code>, and TTS weights in <code class="docutils literal notranslate"><span class="pre">ai-services/tts/models/</span></code>. The commands below move weights
+to the repository cache used by editable services. For installed wheels, use
+<code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code> as the destination or set <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> explicitly.</p>
 <p>Stop model services, then merge the caches from the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>models
 <span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-d<span class="w"> </span>ai-services/models<span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
@@ -982,13 +951,13 @@ start successfully without network access. Recreate project environments with
 </section>
 <section id="connecting-a-sample-to-shared-model-services">
 <span id="adding-a-server-to-a-sample"></span><h2>Connecting a sample to shared model services<a class="headerlink" href="#connecting-a-sample-to-shared-model-services" title="Link to this heading">#</a></h2>
-<p>Each sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> project conveniently starts its required local
-inference services. Each service ships its defaults in <code class="docutils literal notranslate"><span class="pre">services/&lt;service&gt;/&lt;package&gt;/default.yaml</span></code>.
-Sample GPU profiles contain placement and workload overrides. Workers
-consume endpoints from their models JSON and can also use services started
+<p>Each sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> project launches local inference services in
+declaration order. Each sample selects a hardware profile and sends each service
+only its section. The service applies those overrides to its packaged defaults.
+Workers consume endpoints from their models JSON and can also use services started
 individually or independently operated endpoints. Refer to
 <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for configuration and the stop/start flow.</p>
-<p>Declare only application processes in the sample orchestrator. Application
+<p>Declare only local dependencies in the sample application. Application
 capability services such as RAG remain sample-owned. For startup ordering and
 readiness, refer to <a class="reference internal" href="launcher-and-process-model.html#consumer-model-readiness"><span class="std std-ref">Consumer model readiness</span></a>.</p>
 </section>
@@ -1050,122 +1019,52 @@ health exposure, and endpoint authorization. Consumer profiles use external
 ownership. The local <code class="docutils literal notranslate"><span class="pre">model-servers</span></code> launcher remains a development convenience.
 Refer to <a class="reference internal" href="../guides/deploying-with-nim.html"><span class="doc">Deploying samples with NIM endpoints</span></a> for a complete profile, sample
 configuration paths, smoke checks, and deployment qualification.</p>
+<p><a id="model-server-persistence"></a></p>
 </section>
 </section>
-<section id="model-server-persistence">
-<h2>Model-server persistence<a class="headerlink" href="#model-server-persistence" title="Link to this heading">#</a></h2>
-<p>The persistent vLLM-backed servers (<code class="docutils literal notranslate"><span class="pre">vlm_server</span></code>,
-<code class="docutils literal notranslate"><span class="pre">nemotron3_nano_llm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">nemotron_omni_llm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">embedding_server</span></code>)
-<strong>survive agent restarts by design</strong>: the sample’s convenience launcher starts
-them and returns after readiness, leaving weights warm. Use the sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code>
-for the selected local deployment. Startup does not sweep services omitted
-from its configuration. Independently deployed NIMs follow their operator’s
-lifecycle. At startup a wrapper
-that finds a <em>different</em> persistent xr-ai container holding its port (found
-by the <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm.port=&lt;port&gt;</span></code> label) stops and removes it before launching
-its own. Each persistent wrapper script checks its
-health endpoint before spawning vLLM:</p>
-<ul class="simple">
-<li><p><strong>Already running with a matching launch fingerprint</strong> → touch the ready
-file immediately, then idle. Stack is ready in seconds; no model reload.</p></li>
-<li><p><strong>Matching container still starting</strong> → attach to its lifecycle and keep
-waiting for <code class="docutils literal notranslate"><span class="pre">/health</span></code> instead of issuing a conflicting second <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span></code>.</p></li>
-<li><p><strong>Already running with changed or legacy configuration</strong> → stop, remove, and
-recreate the repository-owned container from the current YAML.</p></li>
-<li><p><strong>Healthy endpoint without the expected running container</strong> → fail without
-stopping the unowned listener.</p></li>
-<li><p><strong>Stopped Docker container with matching launch fingerprint</strong> → restart it,
-wait for <code class="docutils literal notranslate"><span class="pre">/health</span></code>, then touch the ready file.</p></li>
-<li><p><strong>Stopped Docker container with changed or legacy configuration</strong> → remove
-and recreate it from the current YAML before waiting for <code class="docutils literal notranslate"><span class="pre">/health</span></code>.</p></li>
-<li><p><strong>Not running</strong> → spawn vLLM normally, wait for <code class="docutils literal notranslate"><span class="pre">/health</span></code>, then touch the
-ready file.</p></li>
-</ul>
-<p>In pip mode, vLLM is spawned with <code class="docutils literal notranslate"><span class="pre">start_new_session=True</span></code> so the launcher’s
-<code class="docutils literal notranslate"><span class="pre">killpg()</span></code> does not reach it on shutdown. In docker mode, Docker owns the
-container while the foreground <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span></code> client uses its own session.
-Either way vLLM keeps running after the orchestrator exits.</p>
-<p>The STT server follows the same pattern without Docker: <code class="docutils literal notranslate"><span class="pre">stt_server</span></code> spawns
-its persistent process with <code class="docutils literal notranslate"><span class="pre">start_new_session=True</span></code>, reuses a healthy server
-that survived a previous stack run, and is stopped by the sample’s model
-command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> when selected in that stack.</p>
-<p>Most shipped model-server profiles that include voice select speaker ASR;
-<code class="docutils literal notranslate"><span class="pre">procedure-capture-guide</span></code> selects batch STT for narration without speaker
-enrollment. When selected, the speaker STT launcher waits for model loading,
-decoder warmup, and HTTP readiness before reporting ready, then reuses a warm
-instance with matching configuration. Configuration changes require stopping
-and restarting the service. <code class="docutils literal notranslate"><span class="pre">--stop</span></code> stops only the sample’s explicitly
-selected server list, using its configured ports and the existing
-process-ownership guards. The speaker service listens on port 8102 and supports
-streaming audio over a private WebSocket.
-Native NIM speech uses independently deployed Riva endpoints rather than this
-local model stack. Refer to <a class="reference internal" href="../guides/deploying-with-nim.html"><span class="doc">Deploying samples with NIM endpoints</span></a> and
-<a class="reference internal" href="../reference/agent-sdk-voice.html"><span class="doc">xr-ai-voice</span></a> for worker backend selection and enrollment.</p>
-<p>Pocket TTS uses the launcher’s persistent process group directly. Its bootstrap
-reuses an existing healthy listener. In a monitored stack, the reuse invocation
-remains alive as a health proxy so the launcher can detect service loss. A
-persistent-only launcher that uses <code class="docutils literal notranslate"><span class="pre">exit_after_ready=True</span></code> explicitly permits
-that proxy to exit after readiness, so repeated <code class="docutils literal notranslate"><span class="pre">model-servers</span></code> starts do not
-leave idle wrappers behind. When no server exists, the bootstrap replaces
-itself with the foreground Uvicorn and Pocket TTS process.</p>
-<p>Docker containers carry a fingerprint of their image, GPU assignment, model
-cache, environment, bootstrap packages, complete vLLM command, and a versioned
-launcher-controlled Docker contract. This prevents a failed container created
-by one sample profile—or by older launcher behavior—from being restarted later
-with stale memory limits, entrypoint, setup commands, or model arguments.</p>
-<p><strong>Stopping the persisted servers</strong>, from the repo root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers<span class="w"> </span>--stop
-</pre></div>
-</div>
-<p>Cleanup locates labelled Docker containers before inspecting ports, then
-stops them with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stop</span></code> (escalating to <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">kill</span></code> after 20 s).
-Locally persisted processes (pip-mode vLLM and Pocket TTS) must carry the
-<code class="docutils literal notranslate"><span class="pre">XR_AI_VLLM_MANAGED</span></code> and <code class="docutils literal notranslate"><span class="pre">XR_AI_VLLM_PORT</span></code> ownership markers before cleanup
-sends <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code> or <code class="docutils literal notranslate"><span class="pre">SIGKILL</span></code>. Pocket TTS records the dedicated process group
-created by the launcher without leaving that group. Cleanup signals the
-complete group only after verifying both the listener marker and, when
-separate, the launcher’s group-leader marker, so inference descendants cannot
-survive as orphans. Launcher abort-time escalation can reach Pocket TTS before
-it signals readiness; once its ready file exists when cleanup begins, the
-launcher preserves it. Explicit stop falls back to PID-only cleanup if group
-ownership cannot be verified; other local servers always retain PID-only cleanup. Unknown listeners and
-failed inspection abort cleanup without sending a signal, and
-the sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> exits nonzero if any target could not be stopped. Absent
-servers are silently skipped.</p>
-<p>Stop targets are only the servers listed by that sample’s convenience launcher,
-with ports read from the service defaults and selected sample GPU overrides.
-Use the same explicit <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> on start and stop. Stop does not
-require model-download credentials.</p>
-<p>Before switching samples, updating the checkout, or editing server settings,
-stop the current stack using its current checkout and profile. Then start the
-new stack. The convenience launchers do not track previous configurations or
-provide isolation between samples using the same ports. Cleanup can stop a
-recognized service used by another sample or manual invocation. Refer to
-<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for the complete development flow.</p>
+<section id="model-server-lifecycle">
+<span id="id3"></span><h2>Model-server lifecycle<a class="headerlink" href="#model-server-lifecycle" title="Link to this heading">#</a></h2>
+<p>Sample model launchers keep the configured local inference services in the
+foreground. A service signals readiness after loading its weights and
+starting its listener. A start fails when the configured port or a required
+Docker container name is already in use. The operator of the existing
+service controls its shutdown.</p>
+<p>The model launcher monitors every process it starts. Ctrl+C and SIGTERM stop
+the entire model stack. A startup failure or unexpected service exit also
+stops the other services started by that launcher. When only the agent stops,
+the model stack keeps running and can serve another agent restart.</p>
+<p>The launcher sends SIGTERM to each direct child and escalates to SIGKILL
+after 20 seconds. In pip mode, the service wrapper starts and stops its own
+vLLM child. In Docker mode, the wrapper stops and removes the
+container it started. An uncatchable signal such as SIGKILL or a crash of the
+launcher or wrapper can prevent normal cleanup. If that happens, identify any
+remaining processes or containers and stop them through their owner before
+launching again.</p>
+<p>Shared model caches remain on disk after shutdown. Refer to
+<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for startup, shutdown, and switching
+samples. For upgrades from a release with persistent model launchers, refer to
+<a class="reference internal" href="../reference/migrations.html#foreground-model-server-migration"><span class="std std-ref">Foreground model-server launchers</span></a>.</p>
 </section>
 <section id="choosing-the-vllm-runtime-pip-vs-docker">
 <h2>Choosing the vLLM runtime (pip vs Docker)<a class="headerlink" href="#choosing-the-vllm-runtime-pip-vs-docker" title="Link to this heading">#</a></h2>
-<p>All four vLLM-backed servers (<code class="docutils literal notranslate"><span class="pre">vlm_server</span></code>,
-<code class="docutils literal notranslate"><span class="pre">nemotron3_nano_llm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">nemotron_omni_llm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">embedding_server</span></code>) accept a
-<code class="docutils literal notranslate"><span class="pre">vllm_backend:</span></code> key in their YAML to pick how vLLM is hosted:</p>
+<p>All four vLLM-backed servers (<code class="docutils literal notranslate"><span class="pre">vlm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">nemotron3_nano_llm_server</span></code>,
+<code class="docutils literal notranslate"><span class="pre">nemotron_omni_llm_server</span></code>, <code class="docutils literal notranslate"><span class="pre">embedding_server</span></code>) use Docker by default.
+A partial YAML inherits this setting. Set <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code> to use the local CLI.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">vllm_backend</span></code></p></th>
 <th class="head"><p>Runtime</p></th>
-<th class="head"><p>Default</p></th>
 <th class="head"><p>Use when</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pip</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span></code> from the wrapper’s venv</p></td>
-<td><p>no</p></td>
-<td><p>Developing the wrapper in its local environment or using a custom pip installation.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">docker</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">docker</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">&lt;vllm_image&gt;</span> <span class="pre">vllm</span> <span class="pre">serve</span> <span class="pre">…</span></code></p></td>
-<td><p>yes</p></td>
-<td><p>Running the configured vLLM container used by the checked-in configurations.</p></td>
+<td><p>Running the configured vLLM container.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pip</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span></code> from the wrapper’s venv</p></td>
+<td><p>Developing the wrapper locally or using a custom pip installation.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1173,7 +1072,8 @@ recognized service used by another sample or manual invocation. Refer to
 <p>Both modes honor identical configuration keys — same model, same port, same vLLM
 flags. Docker-only lifecycle settings such as <code class="docutils literal notranslate"><span class="pre">vllm_image</span></code>, <code class="docutils literal notranslate"><span class="pre">extra_pip</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">spark_uma</span></code> are accepted and ignored in pip mode. The dispatcher lives in
-<code class="docutils literal notranslate"><span class="pre">utils/xr-ai-vllm/</span></code>. Switching is one YAML edit:</p>
+<code class="docutils literal notranslate"><span class="pre">utils/xr-ai-vllm/</span></code>. Set <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code> in the
+service configuration to select the local CLI. The packaged settings use Docker.</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># vlm-server (Cosmos3)</span>
 <span class="nt">vllm_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker</span>
 <span class="nt">vllm_image</span><span class="p">:</span><span class="w">   </span><span class="l l-Scalar l-Scalar-Plain">nvcr.io/nvidia/vllm:26.11-py3</span>
@@ -1204,16 +1104,15 @@ set both <code class="docutils literal notranslate"><span class="pre">attention_
 retaining an older pinned image that previously received the Triton default.</p>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
-<p>When upgrading an existing checkout, stop the persistent model stack before
-starting it with the new image:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers<span class="w"> </span>--stop
-docker<span class="w"> </span>pull<span class="w"> </span>nvcr.io/nvidia/vllm:26.11-py3
+<p>Stop the foreground model launcher and wait for it to exit before changing
+the image. If the old launcher returned after readiness, refer to
+<a class="reference internal" href="../reference/migrations.html#foreground-model-server-migration"><span class="std std-ref">Foreground model-server launchers</span></a> for its stop command.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>pull<span class="w"> </span>nvcr.io/nvidia/vllm:26.11-py3
 </pre></div>
 </div>
-<p>The next launch recreates stale managed containers when their image or command
-fingerprint differs. After the new stack starts successfully, reclaim disk from
-an old image with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">image</span> <span class="pre">rm</span> <span class="pre">&lt;old-vllm-image&gt;</span></code>. Keep the shared model cache;
-the updated stack reuses compatible weights and downloads any missing artifacts.</p>
+<p>Restart the model stack to use the new image. After verifying startup, you can
+remove an old image with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">image</span> <span class="pre">rm</span> <span class="pre">&lt;old-vllm-image&gt;</span></code>. Keep the shared
+model cache so the updated stack can load compatible weights from disk.</p>
 </div>
 <section id="docker-mode-prerequisites">
 <h3>docker mode — prerequisites<a class="headerlink" href="#docker-mode-prerequisites" title="Link to this heading">#</a></h3>
@@ -1241,8 +1140,6 @@ requires authentication on <code class="docutils literal notranslate"><span clas
 <li><p>Container is launched with <code class="docutils literal notranslate"><span class="pre">--network</span> <span class="pre">host</span> <span class="pre">--ipc</span> <span class="pre">host</span> <span class="pre">--runtime</span> <span class="pre">nvidia</span></code>
 (forwarding <code class="docutils literal notranslate"><span class="pre">NVIDIA_VISIBLE_DEVICES</span></code>), and <code class="docutils literal notranslate"><span class="pre">/bin/bash</span></code> overrides the image
 entrypoint so setup installs run before <code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span></code>.</p></li>
-<li><p>Failed stopped containers are recreated because Docker cannot change their
-recorded entrypoint or command.</p></li>
 <li><p>The host <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> is bind-mounted at the same path inside the
 container and <code class="docutils literal notranslate"><span class="pre">HF_HOME</span></code> is set to it, so weights cached by pip mode are
 reused by docker mode and vice versa.</p></li>
@@ -1260,9 +1157,8 @@ it to <code class="docutils literal notranslate"><span class="pre">0</span></cod
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_DISABLE_XET=1</span></code> to disable Xet. To use legacy <code class="docutils literal notranslate"><span class="pre">hf_transfer</span></code> with a
 compatible Hub version, install the <code class="docutils literal notranslate"><span class="pre">hf_transfer</span></code> package and set both
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_DISABLE_XET=1</span></code> and <code class="docutils literal notranslate"><span class="pre">HF_HUB_ENABLE_HF_TRANSFER=1</span></code>; Xet-backed files
-continue to use Xet when it remains enabled. These values are preserved,
-forwarded, and included in the container fingerprint, so changing one
-recreates a persistent container.</p></li>
+continue to use Xet when it remains enabled. The wrapper forwards these
+environment values to each container it starts.</p></li>
 </ul>
 <p>The selected NGC release reports this vLLM version in its image metadata:</p>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -1283,29 +1179,14 @@ recreates a persistent container.</p></li>
 <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm-nemotron3-nano-llm-server</span></code>,
 <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm-nemotron-omni-llm-server</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm-embedding-server</span></code>.</p></li>
-<li><p>Persistence parity: all four vLLM-backed wrappers launch their Docker
-processes in separate sessions, so they survive launcher shutdowns like
-their pip-mode <code class="docutils literal notranslate"><span class="pre">start_new_session=True</span></code> counterparts.</p></li>
+<li><p>The wrapper keeps the container attached and removes its own container on
+shutdown. An existing container with the selected name must be released by
+its owner before startup. Refer to <a class="reference internal" href="#model-server-lifecycle"><span class="std std-ref">Model-server lifecycle</span></a>.</p></li>
 </ul>
-</section>
-<section id="cleanup">
-<h3>Cleanup<a class="headerlink" href="#cleanup" title="Link to this heading">#</a></h3>
-<p>the sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> works for both modes within the selected managed launch
-plan. Cleanup locates labelled Docker containers before inspecting ports, then
-stops them with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stop</span></code> (escalating to <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">kill</span></code> after 20 s).
-Pip-mode processes carry an <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm</span></code> ownership marker; unknown listeners
-and failed inspection abort cleanup without sending a signal.</p>
-<p>Pip-mode vLLM processes started before the ownership markers were introduced
-cannot be identified safely. After upgrading, stop each unmarked process
-manually once; subsequent launches include the markers and support managed
-cleanup.</p>
 </section>
 </section>
 <section id="per-server-notes">
 <h2>Per-server notes<a class="headerlink" href="#per-server-notes" title="Link to this heading">#</a></h2>
-<p>Find each model service’s supported options, defaults, and field guidance under
-<strong>Model-server defaults</strong> in the <a class="reference internal" href="../reference/configuration.html"><span class="doc">configuration reference</span></a>.
-The catalog is generated from the packaged YAML.</p>
 <ul>
 <li><p><strong>vlm-server</strong> defaults to the Cosmos3 Nano Reasoner. Hugging Face publishes
 Reasoner and Generator weights in the unified <code class="docutils literal notranslate"><span class="pre">nvidia/Cosmos3-Nano</span></code>
@@ -1359,13 +1240,15 @@ capability: NVFP4 on Blackwell (SM100+), FP8 on Ada, Hopper, and Ampere, BF16 fo
 <code class="docutils literal notranslate"><span class="pre">use_bf16:</span> <span class="pre">true</span></code> for highest quality at the largest VRAM cost. Same
 OpenAI-compatible HTTP contract as the other LLM servers — swap the port to
 swap backends. Hosting backend is selectable per YAML (refer to <em>Choosing the
-vLLM runtime</em>); persists across stack restarts in both pip and docker modes.</p></li>
+vLLM runtime</em>). Both backends stop when the model launcher exits normally.</p></li>
 <li><p><strong>stt-server</strong> loads parakeet-tdt-0.6b-v3 via NeMo ASR in-process.
 The <code class="docutils literal notranslate"><span class="pre">language</span></code> and <code class="docutils literal notranslate"><span class="pre">temperature</span></code> form fields are accepted but ignored;
 recognition uses the loaded model’s language behavior. Set <code class="docutils literal notranslate"><span class="pre">startup_timeout_s</span></code>
 to a positive finite number to override the
 600-second cold-start budget.</p></li>
-<li><p><strong>magpie-tts</strong> loads magpie_tts_multilingual_357m via NeMo TTS in-process.</p></li>
+<li><p><strong>magpie-tts</strong> loads magpie_tts_multilingual_357m via NeMo TTS in-process.
+Magpie reserves its port before loading the model. Wait for the ready file or
+a successful <code class="docutils literal notranslate"><span class="pre">/health</span></code> response before sending speech requests.</p></li>
 <li><p><strong>pocket-tts</strong> loads the compact <code class="docutils literal notranslate"><span class="pre">kyutai/pocket-tts</span></code> model on the configured
 <code class="docutils literal notranslate"><span class="pre">cpu</span></code>, <code class="docutils literal notranslate"><span class="pre">cuda</span></code>, or automatically selected device. The checked-in deployment
 profiles use CUDA and warm up the model before reporting ready. Its native
@@ -1427,10 +1310,9 @@ per inference request. Current frames stay with the caller’s hub client.
 When <code class="docutils literal notranslate"><span class="pre">recordings_dir</span></code> is empty, participant discovery returns an empty list
 and recorded-media operations return <code class="docutils literal notranslate"><span class="pre">recording_disabled</span></code>.</p></li>
 <li><p>Ports are configurable — avoid conflicts with LiveKit (7880–7882) and hub (8080, 8090).</p></li>
-<li><p>Standalone service YAMLs live beside services for direct single-service
-launches; they are not sample configuration. Sample convenience stacks start from those service YAMLs and apply overrides under
-<code class="docutils literal notranslate"><span class="pre">agent-samples/&lt;sample&gt;/model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code>. Workers
-consume the resulting endpoints through their models JSON.</p></li>
+<li><p>Each model service ships a <code class="docutils literal notranslate"><span class="pre">default.yaml</span></code>. The sample’s
+<code class="docutils literal notranslate"><span class="pre">yaml/&lt;gpu-profile&gt;.yaml</span></code> supplies overrides grouped by command. Worker
+configurations must point at the corresponding service endpoints.</p></li>
 </ul>
 </section>
 </section>
@@ -1486,7 +1368,6 @@ consume the resulting endpoints through their models JSON.</p></li>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#available-services">Available services</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#launch-a-service-from-a-checkout">Launch a service from a checkout</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ocr-serving">OCR serving</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#speaker-conditioned-stt">Speaker-conditioned STT</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-huggingface-cache-roots">Two HuggingFace cache roots</a></li>
@@ -1498,11 +1379,10 @@ consume the resulting endpoints through their models JSON.</p></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#self-hosted-nim-endpoints">Self-hosted NIM endpoints</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#model-server-persistence">Model-server persistence</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#model-server-lifecycle">Model-server lifecycle</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choosing-the-vllm-runtime-pip-vs-docker">Choosing the vLLM runtime (pip vs Docker)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#docker-mode-prerequisites">docker mode — prerequisites</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#docker-mode-runtime-details">docker mode — runtime details</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cleanup">Cleanup</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#per-server-notes">Per-server notes</a></li>

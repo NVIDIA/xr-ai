@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -475,52 +474,126 @@
 <h1>Build your application<a class="headerlink" href="#build-your-application" title="Link to this heading">#</a></h1>
 <section id="overview">
 <h2>Overview<a class="headerlink" href="#overview" title="Link to this heading">#</a></h2>
-<p>Build your own XR AI application from a sample, using the checkout’s SDK and
-services. This reference workflow keeps application code and configuration
-under <code class="docutils literal notranslate"><span class="pre">apps/&lt;your-app&gt;/</span></code>, outside the repository’s sample catalog. Adapt the
-application layout and tooling to its owner’s requirements. Refer to
-<a class="reference external" href="https://github.com/NVIDIA/xr-ai/blob/main/AGENTS.md#engineering-guidance">Engineering guidance</a>.</p>
+<p>You can build an application in your own repository using installed packages.
+Keep your source, service configurations and tests in that repository.
+Provision service runtimes separately from the application SDK.</p>
 </section>
-<section id="start-from-a-source-checkout">
-<h2>Start from a source checkout<a class="headerlink" href="#start-from-a-source-checkout" title="Link to this heading">#</a></h2>
-<p>The directions below assume the application is under <code class="docutils literal notranslate"><span class="pre">apps/&lt;your-app&gt;/</span></code>. The
-XR AI SDK distributions are not published to a package registry; they resolve
-through relative <code class="docutils literal notranslate"><span class="pre">[tool.uv.sources]</span></code> entries in each application’s
-<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>.</p>
-<p>Use the latest stable release by default, falling back to the latest
-prerelease when no stable release exists. Use <code class="docutils literal notranslate"><span class="pre">main</span></code> when the application
-needs unreleased changes. The documentation and checkout must use the same
-ref: use <code class="docutils literal notranslate"><span class="pre">https://nvidia.github.io/xr-ai/&lt;ref&gt;/</span></code>, replacing <code class="docutils literal notranslate"><span class="pre">&lt;ref&gt;</span></code> with
-the selected release tag or <code class="docutils literal notranslate"><span class="pre">main</span></code>. The <code class="docutils literal notranslate"><span class="pre">/latest/</span></code> alias can fall back to
-<code class="docutils literal notranslate"><span class="pre">main</span></code> when a release lacks current entry points, so it does not guarantee
-a match with a release checkout.</p>
-<p>Create the checkout:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/NVIDIA/xr-ai.git
-<span class="nb">cd</span><span class="w"> </span>xr-ai
+<section id="start-from-a-sample">
+<h2>Start from a sample<a class="headerlink" href="#start-from-a-sample" title="Link to this heading">#</a></h2>
+<p>Use the <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">Conversation example</span></a> as a
+starting point for voice and vision. Run it from the XR AI checkout using the
+<a class="reference internal" href="../getting_started/quickstart.html"><span class="doc">quickstart</span></a>, then move the workflow code,
+application entry point, and configuration you need into your application
+repository. Use <code class="docutils literal notranslate"><span class="pre">xr_ai_launcher.run_with_signal_shutdown(main())</span></code> for
+a Unix CLI that handles Ctrl+C and SIGTERM through setup and cleanup.
+Keep application-specific settings beside your source. If you run local models,
+declare the services and select their configuration in your application.</p>
+<p>If you carry over a sample entry point that imports <code class="docutils literal notranslate"><span class="pre">xr_ai_sample_helpers</span></code>, copy
+<code class="docutils literal notranslate"><span class="pre">agent-samples/sample-helpers/</span></code> beside the sample directory, including its
+<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>. The helper distribution, <code class="docutils literal notranslate"><span class="pre">xr-ai-sample-helpers</span></code>, stays
+with the source. Resolve the SDK dependencies from the checkout or your own wheelhouse.</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my-project/
+├── sample-helpers/
+│   ├── pyproject.toml
+│   └── xr_ai_sample_helpers/
+└── my-sample/
+    ├── pyproject.toml
+    ├── main.py
+    ├── my_sample/
+    ├── yaml/
+    └── model-servers/
+        ├── pyproject.toml
+        └── main.py
 </pre></div>
 </div>
-<p>To use the latest stable release, or the latest prerelease when no stable
-release exists, run:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">release_tag</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>git<span class="w"> </span>tag<span class="w"> </span>--list<span class="w"> </span><span class="s1">'v*'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>python3<span class="w"> </span>.github/scripts/select_latest_docs_release.py<span class="k">)</span><span class="s2">"</span>
-<span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-n<span class="w"> </span><span class="s2">"</span><span class="nv">$release_tag</span><span class="s2">"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
-<span class="w">  </span>git<span class="w"> </span>checkout<span class="w"> </span><span class="s2">"</span><span class="nv">$release_tag</span><span class="s2">"</span>
-<span class="k">else</span>
-<span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"No release tag found; continuing on main."</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
-<span class="k">fi</span>
+<p>Use the editable source path <code class="docutils literal notranslate"><span class="pre">../sample-helpers</span></code> in the app’s <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>
+and <code class="docutils literal notranslate"><span class="pre">../../sample-helpers</span></code> in <code class="docutils literal notranslate"><span class="pre">model-servers/pyproject.toml</span></code>. For a model launcher
+that uses the GPU profile helper, declare <code class="docutils literal notranslate"><span class="pre">xr-ai-sample-helpers[profiles]</span></code> in
+its dependencies. When uv syncs each project, it makes the helpers available
+through ordinary Python imports. Refer to <a class="reference internal" href="adding-a-sample.html"><span class="doc">Adding a new sample</span></a> for the
+dependency declarations.</p>
+</section>
+<section id="declare-service-runtimes">
+<h2>Declare service runtimes<a class="headerlink" href="#declare-service-runtimes" title="Link to this heading">#</a></h2>
+<p>Install the SDK libraries your application imports into its environment.
+In the checkout, declare editable source dependencies as the samples do.
+Call <code class="docutils literal notranslate"><span class="pre">xr_ai_services.device_io_hub()</span></code> to locate the checkout Hub executable.
+The path functions start no processes and report missing executables explicitly.
+The ordinary <code class="docutils literal notranslate"><span class="pre">xr-ai-services</span></code> wheel contains path functions only; provisioning
+installed service payloads is a separate packaging workflow.</p>
+<p>For services installed in separate environments, pass their absolute executable
+paths. Provision credentials, drivers, weights and any container runtime required
+by each service. Refer to the <a class="reference internal" href="../getting_started/requirements.html"><span class="doc">system requirements</span></a>.</p>
+<p>The application selects the service list and order, and can launch its own
+source scripts with Python.
+Each command must stay in the foreground,
+create its ready file when usable and stop its own workers on shutdown.
+The launcher monitors owned processes and stops them together on failure or
+interruption. Leave external endpoints out of the list.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">xr_ai_services</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">xr_ai_launcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">Process</span><span class="p">,</span> <span class="n">run_stack</span><span class="p">,</span> <span class="n">run_with_signal_shutdown</span>
+
+
+<span class="n">APP</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">start_services</span><span class="p">(</span><span class="n">profiles</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">profiles</span> <span class="o">/</span> <span class="n">profile</span>
+    <span class="n">processes</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">Process</span><span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span> <span class="n">xr_ai_services</span><span class="o">.</span><span class="n">device_io_hub</span><span class="p">(),</span> <span class="n">config</span><span class="o">=</span><span class="n">profiles</span> <span class="o">/</span> <span class="s2">"hub.yaml"</span><span class="p">),</span>
+        <span class="n">Process</span><span class="p">(</span><span class="s2">"voice"</span><span class="p">,</span> <span class="s2">"/opt/voice/bin/magpie_tts_server"</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">"voice.yaml"</span><span class="p">),</span>
+        <span class="n">Process</span><span class="p">(</span>
+            <span class="s2">"intent"</span><span class="p">,</span>
+            <span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">APP</span> <span class="o">/</span> <span class="s2">"model.py"</span><span class="p">)),</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">"intent.yaml"</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">]</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">run_stack</span><span class="p">(</span><span class="n">processes</span><span class="p">):</span>
+        <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Future</span><span class="p">()</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">run_with_signal_shutdown</span><span class="p">(</span><span class="n">start_services</span><span class="p">(</span><span class="n">APP</span> <span class="o">/</span> <span class="s2">"profiles"</span><span class="p">,</span> <span class="s2">"workstation"</span><span class="p">))</span>
 </pre></div>
 </div>
-<p>After checking out a release, confirm that
-<code class="docutils literal notranslate"><span class="pre">docs/source/guides/building-your-app.md</span></code> and
-<code class="docutils literal notranslate"><span class="pre">skills/build-your-app/SKILL.md</span></code> exist in the checkout. If either is absent,
-ask before switching the documentation, skill, and checkout to <code class="docutils literal notranslate"><span class="pre">main</span></code>.</p>
-<p>Read <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>, then review the
-<a class="reference internal" href="../getting_started/requirements.html"><span class="doc">system requirements</span></a> and
-<a class="reference internal" href="../getting_started/credentials.html"><span class="doc">credential sources</span></a> before resolving the
-application. Choose local model services or hosted endpoints. If setup already
-selected one, keep that choice. The copied reference application uses local
-model services by default. For hosted inference, refer to
-<a class="reference internal" href="deploying-with-nim.html"><span class="doc">Deploying samples with NIM endpoints</span></a>; the hub still needs NVENC and NVDEC on its
-host as described in the system requirements.</p>
+<p>Replace the foreground wait with your agent coroutine when this process also
+runs the application. Set application readiness after the stack enters and
+your own initialization completes if your supervisor needs that signal.
+Here <code class="docutils literal notranslate"><span class="pre">model.py</span></code> is a script supplied by the application.
+Use a tuple of literal arguments for commands that need additional options.
+Omit <code class="docutils literal notranslate"><span class="pre">config</span></code> to use a service’s built-in defaults when available.
+Refer to <a class="reference internal" href="../components/launcher-and-process-model.html"><span class="doc">Launcher and process model</span></a> for readiness and shutdown.</p>
+<p>Choose a hardware profile in the application. For example, select
+<code class="docutils literal notranslate"><span class="pre">cpu/voice.yaml</span></code> or <code class="docutils literal notranslate"><span class="pre">workstation/voice.yaml</span></code> for the speech service and pass the
+Hub its own <code class="docutils literal notranslate"><span class="pre">hub.yaml</span></code>. Pass absolute paths so launches are independent of the
+working directory. The application can use the same protocol for an installed
+custom model command. A built-in model service applies its YAML settings over
+its packaged defaults. For example, <code class="docutils literal notranslate"><span class="pre">voice.yaml</span></code> can contain just <code class="docutils literal notranslate"><span class="pre">device:</span> <span class="pre">cpu</span></code>
+when the default Magpie port and model are suitable. The application’s
+<code class="docutils literal notranslate"><span class="pre">model.py</span></code> script defines its own file format. XR AI samples split a compact
+YAML profile before calling <code class="docutils literal notranslate"><span class="pre">run_stack</span></code>. Customer applications can
+pass their own files directly. Refer to <a class="reference internal" href="customizing-model-servers.html"><span class="doc">Customizing model servers</span></a>.</p>
+</section>
+<section id="run-your-application">
+<h2>Run your application<a class="headerlink" href="#run-your-application" title="Link to this heading">#</a></h2>
+<p>Install the SDK libraries your code imports. Install separately
+deployed service wheels into their target environments. With your SDK in
+the app’s <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from the application’s source
+directory. The application itself needs no wheel.</p>
+<p>If uv needs to resolve the SDK from a local wheelhouse, set
+<code class="docutils literal notranslate"><span class="pre">UV_FIND_LINKS</span></code> to its absolute path before running the app.</p>
+<p>If you copied the sample’s model launcher, start it in a separate terminal
+with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from its <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory. Keep the checkout service executables available, or replace their declarations
+with absolute paths to your separately provisioned runtimes.</p>
+<p>In <code class="docutils literal notranslate"><span class="pre">model.py</span></code>, parse <code class="docutils literal notranslate"><span class="pre">--ready-file</span></code> and optionally <code class="docutils literal notranslate"><span class="pre">--config</span></code>. Initialize
+inference and bind the listener before touching the ready file. Handle SIGINT and SIGTERM, close
+owned resources on exit and fail startup if the requested address is busy.
+For a new set of weights supported by an existing service, a dedicated YAML
+file can suffice.</p>
 </section>
 <section id="choose-the-layers-your-application-needs">
 <h2>Choose the layers your application needs<a class="headerlink" href="#choose-the-layers-your-application-needs" title="Link to this heading">#</a></h2>
@@ -541,47 +614,52 @@ Source: <code class="docutils literal notranslate"><span class="pre">utils/xr-ai
 <td><p>Process management for starting DeviceIOHub, workers, and application
 services in dependency order, with only <code class="docutils literal notranslate"><span class="pre">xr-ai-gpu</span></code> as a runtime dependency.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_hub/index.html"><span class="doc">xr-ai-hub-client</span></a><br />
+<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_services/index.html"><span class="doc">xr-ai-services</span></a><br />
+Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_services</span></code><br />
+Source: <code class="docutils literal notranslate"><span class="pre">services/xr-ai-services</span></code></p></td>
+<td><p>Absolute paths to built-in executables; missing service payloads fail explicitly.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_hub/index.html"><span class="doc">xr-ai-hub-client</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_hub</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-hub</span></code></p></td>
 <td><p>IPC with DeviceIOHub, participant events, data and audio messages, and live
 frame access.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_logging/index.html"><span class="doc">xr-ai-logging</span></a><br />
+<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_logging/index.html"><span class="doc">xr-ai-logging</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_logging</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">utils/xr-ai-logging</span></code></p></td>
-<td><p>Shared logging setup used by the copied orchestrator and worker.</p></td>
+<td><p>Shared logging setup used by the application and its services.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_models/index.html"><span class="doc">xr-ai-models</span></a><br />
+<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_models/index.html"><span class="doc">xr-ai-models</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_models</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-models</span></code></p></td>
 <td><p>Typed LLM, VLM, STT, TTS, and embedding clients selected from deployment
 profiles.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_runtime/index.html"><span class="doc">xr-ai-agent-runtime</span></a><br />
+<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_runtime/index.html"><span class="doc">xr-ai-agent-runtime</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_runtime</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-runtime</span></code></p></td>
 <td><p>Typed agent lifecycle, registration, publication, and participant-scoped
 subscriptions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_tools/index.html"><span class="doc">xr-ai-tools</span></a><br />
+<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_tools/index.html"><span class="doc">xr-ai-tools</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_tools</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-tools</span></code></p></td>
 <td><p>Typed <code class="docutils literal notranslate"><span class="pre">Tool</span></code> and <code class="docutils literal notranslate"><span class="pre">ToolSet</span></code> objects. Add <code class="docutils literal notranslate"><span class="pre">relay</span></code> for <code class="docutils literal notranslate"><span class="pre">run_tool_loop()</span></code>,
 <code class="docutils literal notranslate"><span class="pre">frames</span></code> for live-frame selection, and <code class="docutils literal notranslate"><span class="pre">vision</span></code> for VLM query tools.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_voice/index.html"><span class="doc">xr-ai-voice</span></a><br />
+<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_voice/index.html"><span class="doc">xr-ai-voice</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_voice</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-voice</span></code></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> runtime for hub transport, STT, voice gating, TTS,
 interruption, readiness, and cleanup.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_voicegate/index.html"><span class="doc">xr-ai-voicegate</span></a><br />
+<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_voicegate/index.html"><span class="doc">xr-ai-voicegate</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_voicegate</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">utils/xr-ai-voicegate</span></code></p></td>
 <td><p>Wake-phrase and follow-up-turn gating used by the copied voice application.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html"><span class="doc">xr-ai-web-events</span></a><br />
+<tr class="row-odd"><td><p><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html"><span class="doc">xr-ai-web-events</span></a><br />
 Import: <code class="docutils literal notranslate"><span class="pre">xr_ai_web_events</span></code><br />
 Source: <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-web-events</span></code></p></td>
 <td><p>A bounded browser view for compact application events explicitly selected
@@ -595,260 +673,15 @@ identical. In particular, <code class="docutils literal notranslate"><span class
 <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-hub</span></code>, and <code class="docutils literal notranslate"><span class="pre">xr-ai-agent-runtime</span></code> comes from
 <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-runtime</span></code>. Refer to <a class="reference internal" href="../components/agent-sdk.html"><span class="doc">Agent SDK</span></a> for package
 ownership boundaries and composition guidance.</p>
-<p><a id="copy-the-reference-application"></a></p>
-</section>
-<section id="copy-the-conversation-application">
-<h2>Copy the Conversation application<a class="headerlink" href="#copy-the-conversation-application" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code> combines conversation, visual questions,
-one-shot alerts, and note-taking. Copy its tracked files from the repository
-root and rename its Python package and worker configuration. Keep only the
-destinations your application needs. The deprecated
-<a class="reference internal" href="../reference/simple-vlm-example.html"><span class="doc">Simple VLM sample</span></a> remains available for
-the browser demo and existing integrations.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>apps/my-app
-git<span class="w"> </span>archive<span class="w"> </span>HEAD<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="p">|</span>
-<span class="w">  </span>tar<span class="w"> </span>-x<span class="w"> </span>--strip-components<span class="o">=</span><span class="m">2</span><span class="w"> </span>-C<span class="w"> </span>apps/my-app
-mv<span class="w"> </span>apps/my-app/conversation_example<span class="w"> </span>apps/my-app/my_app
-mv<span class="w"> </span>apps/my-app/yaml/conversation_example.yaml<span class="w"> </span>apps/my-app/yaml/my_app.yaml
-</pre></div>
-</div>
-<p>Replace the sample names consistently:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Existing name</p></th>
-<th class="head"><p>Application name</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">conversation_example_worker</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">my_app_worker</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">conversation-example</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">my-app</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">conversation_example</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">my_app</span></code></p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Substitute the application’s real kebab-case name for <code class="docutils literal notranslate"><span class="pre">my-app</span></code>, then derive its
-snake-case package and command names mechanically. Apply the
-replacements in the listed order across the entire copied tree, including
-comments and docstrings. Update any remaining <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code>
-working-directory references to <code class="docutils literal notranslate"><span class="pre">apps/</span></code>, and change prose that still describes
-the application as a repository sample. The following check should produce no
-output:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>rg<span class="w"> </span>-ni<span class="w"> </span><span class="s1">'conversation[-_ ]example'</span><span class="w"> </span>apps/my-app
-</pre></div>
-</div>
-<p>The <code class="docutils literal notranslate"><span class="pre">apps/</span></code> and <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code> directories are at the same depth, so the
-copied projects’ relative sources continue to work. Keep each
-<code class="docutils literal notranslate"><span class="pre">[tool.uv.sources]</span></code> entry paired with its distribution in
-<code class="docutils literal notranslate"><span class="pre">[project].dependencies</span></code>. Every unpublished XR AI dependency must retain a
-repository source mapping.</p>
-<p>Use this map to separate reusable scaffolding from the sample’s capabilities:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Files</p></th>
-<th class="head"><p>Reuse</p></th>
-<th class="head"><p>Replace or adapt</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">main.py</span></code> and the root <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code></p></td>
-<td><p>Keep the <code class="docutils literal notranslate"><span class="pre">run_stack</span></code> entry point, DeviceIOHub process, worker process, and launcher source entries.</p></td>
-<td><p>Rename the project, command, logging namespace, worker command, and worker YAML path. Update <code class="docutils literal notranslate"><span class="pre">project.description</span></code> to describe the application. Add only application-owned service processes.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code></p></td>
-<td><p>Keep the typed DeviceIOHub configuration shape.</p></td>
-<td><p>Set the room, ports, web client, and network behavior. Refer to the <a class="reference external" href="https://github.com/NVIDIA/xr-ai/blob/main/services/device-io-hub/device_io_hub.yaml">DeviceIOHub reference YAML</a> for coupled port and URL changes.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/__init__.py</span></code> and <code class="docutils literal notranslate"><span class="pre">my_app/__main__.py</span></code></p></td>
-<td><p>Keep the named-package layout, console entry point, argument parsing, and delegation to <code class="docutils literal notranslate"><span class="pre">run_app()</span></code>.</p></td>
-<td><p>Rename the distribution, package, and entry point. Remove dependencies only after their imports and features are gone.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/config.py</span></code> and <code class="docutils literal notranslate"><span class="pre">yaml/my_app.yaml</span></code></p></td>
-<td><p>Keep typed loading and paths resolved relative to the YAML file.</p></td>
-<td><p>Replace the prompt, frame, model, voice, and application-specific settings with the fields the application consumes.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/app.py</span></code></p></td>
-<td><p>Keep the <code class="docutils literal notranslate"><span class="pre">AgentRuntime</span></code>, <code class="docutils literal notranslate"><span class="pre">AgentRouter</span></code>, and <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> composition and lifecycle for the capabilities retained.</p></td>
-<td><p>Adapt registered destinations, model roles, health probes, output topics, and context subscriptions together. Keep the router decision service while using routing.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">my_app/_visual_agents.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_agent.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_checks.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_alert_compile.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_note_taking.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">prompts/</span></code></p></td>
-<td><p>Keep participant-scoped ownership and cancellation patterns. Refer to <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">Conversation example</span></a> for their boundaries.</p></td>
-<td><p>Adapt or remove the current-view, alert, and note-taking destinations and their prompts, tools, and subscriptions. Do not leave removed destinations registered.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code></p></td>
-<td><p>Keep the adapter and endpoint separation.</p></td>
-<td><p>Declare only the logical model roles, client adapters, and shared endpoints the application needs. Do not add model-server deployment or readiness settings.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">yaml/voice_gate.yaml</span></code></p></td>
-<td><p>Keep it when the application uses voice.</p></td>
-<td><p>Choose conversation controls or direct speech using <a class="reference internal" href="../reference/agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>, and test the application’s first spoken request.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">README.md</span></code></p></td>
-<td><p>Keep a short configure and run path.</p></td>
-<td><p>Describe the application, its owned and reused processes, settings, and exact start commands.</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Rewrite the copied README as application-owned documentation. Replace its title
-and the “Conversation example” and “This sample” descriptions, and remove links
-to the Conversation sample reference. In particular, make sure the name
-replacements did not leave a nonexistent <code class="docutils literal notranslate"><span class="pre">/reference/my-app.html</span></code> link. Change
-its working directory to <code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code> and use the model-server command shown
-below.
-The copied <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory is an application-owned preset if you
-choose to maintain it; the commands below reuse the repository’s Conversation
-stack without changing its configuration.</p>
-<p>The copied DeviceIOHub YAML leaves credentials blank, so the hub generates a
-fresh pair at startup. To use a fixed pair, set <code class="docutils literal notranslate"><span class="pre">LIVEKIT_API_KEY</span></code> and
-<code class="docutils literal notranslate"><span class="pre">LIVEKIT_API_SECRET</span></code> in the launch environment. Never put actual keys or tokens
-in source files. Refer to <a class="reference internal" href="../getting_started/credentials.html"><span class="doc">Credentials</span></a> for the supported
-credential sources.</p>
-<p>Frame selection and vision inference use separate public paths: import
-live-frame selection from <code class="docutils literal notranslate"><span class="pre">xr_ai_tools.current_frame</span></code> and image inference from
-<code class="docutils literal notranslate"><span class="pre">xr_ai_tools.vision</span></code>.</p>
-</section>
-<section id="resolve-and-run-the-application">
-<h2>Resolve and run the application<a class="headerlink" href="#resolve-and-run-the-application" title="Link to this heading">#</a></h2>
-<p>From <code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code>, resolve the application project before starting the stack:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>../../uv.toml<span class="w"> </span>sync
-</pre></div>
-</div>
-<section id="local-model-services">
-<h3>Local model services<a class="headerlink" href="#local-model-services" title="Link to this heading">#</a></h3>
-<p>The model launcher requires <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code>. Configure it through one of the
-sources in <a class="reference internal" href="../getting_started/credentials.html"><span class="doc">Credentials</span></a> before starting the application.
-The copied application reuses speaker ASR, LLM, VLM, TTS, and the Clef decision
-service. Start those shared services first and wait for the launcher to report
-that all processes are ready:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>../../uv.toml<span class="w"> </span>run<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--project<span class="w"> </span>../../agent-samples/conversation-example/model-servers<span class="w"> </span>conversation_example_model_servers
-</pre></div>
-</div>
-</section>
-<section id="hosted-endpoints">
-<h3>Hosted endpoints<a class="headerlink" href="#hosted-endpoints" title="Link to this heading">#</a></h3>
-<p>Follow <a class="reference internal" href="deploying-with-nim.html"><span class="doc">Deploying samples with NIM endpoints</span></a> to configure and validate the STT, LLM,
-VLM, and TTS roles in the application’s <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code>. Retain the <code class="docutils literal notranslate"><span class="pre">router</span></code>
-role and start Clef separately or use a compatible decision endpoint as that
-guide describes. Keep a copy of the local profile before replacing its entries.
-Apply the guide’s voice-gate settings for hosted speech to disable the copied
-local speaker backend. Start the application after endpoint validation.</p>
-</section>
-<section id="start-the-application">
-<h3>Start the application<a class="headerlink" href="#start-the-application" title="Link to this heading">#</a></h3>
-<p>After the selected model environment is ready, start the application from
-<code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>../../uv.toml<span class="w"> </span>run<span class="w"> </span>my_app
-</pre></div>
-</div>
-<p>Open the full web-client URL printed by DeviceIOHub, including its scheme and
-port. For a client on another device, replace <code class="docutils literal notranslate"><span class="pre">localhost</span></code> with the XR AI host’s
-IP address or hostname reachable by that device. HTTPS is enabled by default.
-Refer to <a class="reference internal" href="../getting_started/networking.html#tls-for-the-web-client"><span class="std std-ref">TLS for clients</span></a> for certificate trust on the client
-device and <a class="reference internal" href="troubleshooting.html#web-client-empty-response"><span class="std std-ref">Browser reports an empty response on the hub port</span></a> if the browser reports an empty
-response.</p>
-<p>For the copied voice-and-vision application, select <strong>Connect</strong>, grant camera
-and microphone access, choose <strong>On-demand images</strong> or <strong>Live video</strong> under
-<strong>Camera Mode</strong>, then select <strong>Start Microphone</strong>. Use the conversation controls
-configured in <code class="docutils literal notranslate"><span class="pre">yaml/voice_gate.yaml</span></code> before speaking the application’s request.
-The web client’s <strong>Send</strong> control delivers a typed query to the agent and
-bypasses speech gating. It checks the query path without exercising STT or
-conversation controls.</p>
-<p>Write the application’s README with its intended client, exact connection
-steps, voice mode, and an example request. Check the adapted commands and link
-targets before handing the application to its user.</p>
-<p>The application launcher owns only DeviceIOHub, the worker, and any other
-application processes. The separate model-server launcher owns shared model
-startup and readiness. The voice runtime checks required speaker ASR
-readiness, and the copied worker checks LLM, router, and VLM health before
-announcing readiness; it does not perform VLM inference as a startup warmup.
-Adapt those probes to the capabilities the application retains. When a model
-role changes, update <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code> and the worker’s service construction.
-Do not add shared model services to the application’s <code class="docutils literal notranslate"><span class="pre">PROCESSES</span></code> list. If a
-process fails, use its launch context and run-log directory to investigate through
-<a class="reference internal" href="troubleshooting.html"><span class="doc">Troubleshooting</span></a>.</p>
-</section>
 </section>
 <section id="verify-without-hardware">
 <h2>Verify without hardware<a class="headerlink" href="#verify-without-hardware" title="Link to this heading">#</a></h2>
-<p>Turn each requirement in the application brief into an observable acceptance
-case. Include configuration defaults when a key is omitted, the intended first
-request, and the recovery behavior for unavailable inputs. Keep these checks in
-<code class="docutils literal notranslate"><span class="pre">apps/my-app/tests/</span></code> using the layout and command below.</p>
-<p>From the repository root, load the worker configuration before starting
-services. This check imports the renamed package, reads the application YAML,
-and resolves packaged prompt files:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>apps/my-app<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PY'</span>
-<span class="s">from pathlib import Path</span>
-<span class="s">from my_app.config import load_config</span>
-
-<span class="s">load_config(Path("apps/my-app/yaml/my_app.yaml"))</span>
-<span class="s">PY</span>
-</pre></div>
-</div>
-<p>Exercise model wire behavior with <code class="docutils literal notranslate"><span class="pre">tests/_stub_openai.py</span></code>, which provides an
-<code class="docutils literal notranslate"><span class="pre">httpx.MockTransport</span></code> implementation of OpenAI-compatible endpoints. The wire
-tests exercise <code class="docutils literal notranslate"><span class="pre">xr_ai_models</span></code> clients without importing the application worker.
-The deprecated sample’s <code class="docutils literal notranslate"><span class="pre">tests/test_simple_vlm_example_wire.py</span></code> remains a small
-STT, VLM, and TTS wire-format test pattern. Use
-<code class="docutils literal notranslate"><span class="pre">tests/test_xr_render_demo_wire.py</span></code> for LLM tool-call flows. For the copied
-application’s routing, context, and destination behavior, adapt the CPU cases
-in <code class="docutils literal notranslate"><span class="pre">tests/test_conversation_example_worker.py</span></code> and
-<code class="docutils literal notranslate"><span class="pre">tests/test_conversation_example_agents.py</span></code>; use a fake decision service
-rather than starting Clef for these checks.</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">hub</span></code>, <code class="docutils literal notranslate"><span class="pre">make_connector</span></code>, and <code class="docutils literal notranslate"><span class="pre">make_processor</span></code> fixtures in
-<code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> run DeviceIOHub IPC over local ZMQ sockets. They demonstrate
-participant routing and worker-facing endpoint coverage without LiveKit, a
-camera, a microphone, Docker, or a GPU. Pytest does not load that file for
-tests under <code class="docutils literal notranslate"><span class="pre">apps/my-app/</span></code> because it is not an ancestor of the application
-test directory. Keep application-owned fixtures in
-<code class="docutils literal notranslate"><span class="pre">apps/my-app/tests/conftest.py</span></code>; copy and adapt only the repository fixtures the
-application needs.</p>
-<p>Add the application’s pytest settings to <code class="docutils literal notranslate"><span class="pre">apps/my-app/pyproject.toml</span></code>:</p>
-<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[tool.pytest.ini_options]</span>
-<span class="n">asyncio_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
-<span class="n">pythonpath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"."</span><span class="p">]</span>
-<span class="n">markers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
-<span class="w">  </span><span class="s2">"gpu: requires local GPU, Docker, or NVENC"</span><span class="p">,</span>
-<span class="w">  </span><span class="s2">"integration: starts a real service process"</span><span class="p">,</span>
-<span class="p">]</span>
-</pre></div>
-</div>
-<p>Point model clients at a <code class="docutils literal notranslate"><span class="pre">StubOpenAI</span></code>-style transport. One option is to run the
-application tests explicitly with the repository test environment:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>pytest<span class="w"> </span>-v<span class="w"> </span>apps/my-app/tests<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
-</pre></div>
-</div>
-<p>Refer to <a class="reference internal" href="testing.html"><span class="doc">Testing</span></a> for the complete test commands and marker rules.</p>
-<p>Before reporting that the application is complete, match each requirement to
-its test or client-interaction result. Exercise the intended first request
-through a real client after the hardware-free checks pass. Record the selected
-model environment, configuration, observed response, and any simulated media
-or unverified requirement. Distinguish typed input from spoken input and record
-whether STT and the configured conversation controls were exercised. Passing
-tests and service readiness do not replace that client check.</p>
-</section>
-<section id="understand-the-application-boundary">
-<h2>Understand the application boundary<a class="headerlink" href="#understand-the-application-boundary" title="Link to this heading">#</a></h2>
-<p>Repository file checks exclude the top-level <code class="docutils literal notranslate"><span class="pre">apps/</span></code> directory. Application
-projects do not enter <code class="docutils literal notranslate"><span class="pre">DEPENDENCIES.md</span></code> or the dependency manifest, and the
-repository’s Ruff and SPDX checks do not inspect application-owned files. The
-sample documentation, configuration catalogs, and test discovery remain scoped
-to <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/</span></code>. Git ignores <code class="docutils literal notranslate"><span class="pre">apps/*</span></code> by default so private
-application work is not staged accidentally. Remove that ignore rule when the
-application owner wants to track the application in the fork.</p>
-<p>The tooling exclusions above apply only to <code class="docutils literal notranslate"><span class="pre">apps/</span></code>. Checks still inspect their
-configured paths elsewhere in the checkout, and commit-wide hooks such as DCO
-sign-off still run when installed. Refer to the routing in <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> before
-changing repository-owned files.</p>
+<p>Install the SDK and services from non-editable wheels into a clean
+environment. Clear <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code> and run the application script with local test
+runtimes. Verify readiness,
+a request for each endpoint, shutdown after Ctrl+C, and cleanup after an
+occupied port or a child exit. Independently validate real models, drivers,
+transport, containers and performance on the deployment machine.</p>
 </section>
 </section>
 
@@ -902,17 +735,11 @@ changing repository-owned files.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#start-from-a-source-checkout">Start from a source checkout</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#start-from-a-sample">Start from a sample</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#declare-service-runtimes">Declare service runtimes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#run-your-application">Run your application</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choose-the-layers-your-application-needs">Choose the layers your application needs</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#copy-the-conversation-application">Copy the Conversation application</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#resolve-and-run-the-application">Resolve and run the application</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#local-model-services">Local model services</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hosted-endpoints">Hosted endpoints</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#start-the-application">Start the application</a></li>
-</ul>
-</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#verify-without-hardware">Verify without hardware</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#understand-the-application-boundary">Understand the application boundary</a></li>
 </ul>
   </nav></div>
 

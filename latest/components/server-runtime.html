@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -487,10 +486,11 @@ separate.</p>
   <span class="o">--</span><span class="n">config</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span><span class="o">/</span><span class="n">device_io_hub</span><span class="o">.</span><span class="n">yaml</span>
 </pre></div>
 </div>
-<p>Configuration comes from <code class="docutils literal notranslate"><span class="pre">device_io_hub.yaml</span></code> in the working directory;
-pass <code class="docutils literal notranslate"><span class="pre">--config</span> <span class="pre">&lt;path&gt;</span></code> to select another file. A missing default file or an
-empty YAML document uses defaults and logs the fallback. An explicitly
-supplied missing file fails. Unknown top-level and <code class="docutils literal notranslate"><span class="pre">video_recording</span></code> keys
+<p>The Hub loads its packaged <code class="docutils literal notranslate"><span class="pre">device_io_hub.yaml</span></code> by default. Pass <code class="docutils literal notranslate"><span class="pre">--config</span> <span class="pre">&lt;path&gt;</span></code>
+to select another file. An empty file uses configuration defaults and a
+missing file fails startup. Web-enabled configurations can omit <code class="docutils literal notranslate"><span class="pre">web_client_dir</span></code>
+to use the packaged client or set it to an empty string to serve no static files.
+Unknown top-level and <code class="docutils literal notranslate"><span class="pre">video_recording</span></code> keys
 are ignored with warnings naming the source file, section, unknown keys,
 and accepted keys. The top-level configuration and a non-null
 <code class="docutils literal notranslate"><span class="pre">video_recording</span></code> section must be YAML mappings.</p>
@@ -511,15 +511,13 @@ and ZMQ IPC to agents and a same-origin <code class="docutils literal notranslat
 <p>The hub is one hub, many clients, many agents. A single instance fans the
 inbound media stream out to every connected agent and routes any return
 traffic back to the originating client only.</p>
-<p>Only one hub runs on a machine. Every hub uses the same LiveKit container
-name, and by default the same IPC socket paths and LiveKit ports, and
-claiming them replaces whatever holds them, so before claiming anything the
-hub takes an exclusive lock on <code class="docutils literal notranslate"><span class="pre">/tmp/xr_hub.lock</span></code>. A second hub, for example
-from starting another sample by mistake, finds the lock held and exits,
-leaving the running sample untouched; <code class="docutils literal notranslate"><span class="pre">fuser</span> <span class="pre">-v</span> <span class="pre">/tmp/xr_hub.lock</span></code> shows the
-hub that holds it. The operating system releases the lock when the hub exits
-for any reason, so a crashed hub never blocks the next start. The lock covers
-hubs that share the host’s <code class="docutils literal notranslate"><span class="pre">/tmp</span></code>.</p>
+<p>Hubs sharing the host’s <code class="docutils literal notranslate"><span class="pre">/tmp</span></code> take an exclusive lock on <code class="docutils literal notranslate"><span class="pre">/tmp/xr_hub.lock</span></code>
+before binding IPC sockets. A second Hub finds the lock held and exits.
+Use <code class="docutils literal notranslate"><span class="pre">fuser</span> <span class="pre">-v</span> <span class="pre">/tmp/xr_hub.lock</span></code> to identify the owner. The operating system
+releases this lock on exit. Docker also protects the LiveKit container name.
+The Hub records the container ID created by its own launch and uses only
+that ID for cleanup. If an earlier deployment still holds the name, have
+its operator stop it before restarting.</p>
 <p>On startup, <code class="docutils literal notranslate"><span class="pre">__main__.py</span></code> loads the configuration, constructs a <code class="docutils literal notranslate"><span class="pre">HubEndpoint</span></code>
 (the IPC server), registers hub-local callbacks (<code class="docutils literal notranslate"><span class="pre">on_frame</span></code>, <code class="docutils literal notranslate"><span class="pre">on_audio</span></code>,
 <code class="docutils literal notranslate"><span class="pre">on_data</span></code>, <code class="docutils literal notranslate"><span class="pre">on_participant</span></code>), and starts the hub receive loop before bringing
@@ -703,6 +701,8 @@ for agent audio and data. It does not expose return traffic to agent APIs.</p>
   <span class="o">--</span><span class="n">config</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span><span class="o">/</span><span class="n">media_capture</span><span class="o">.</span><span class="n">yaml</span>
 </pre></div>
 </div>
+<p>Without <code class="docutils literal notranslate"><span class="pre">--config</span></code>, capture reads <code class="docutils literal notranslate"><span class="pre">media_capture.yaml</span></code> from the current working
+directory. Explicit configuration paths select that file instead.</p>
 <p>Capture is split into a raw timestamped session writer and a derived capture
 renderer. The writer owns participant/session boundaries, NVENC encoding, raw
 float32 audio, the aligned stereo WAV, transcripts, observations, event

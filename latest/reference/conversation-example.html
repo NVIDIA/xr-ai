@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -484,7 +483,7 @@ specialized agents share context and a voice interface.</p>
 </section>
 <section id="runtime-boundary">
 <h2>Runtime boundary<a class="headerlink" href="#runtime-boundary" title="Link to this heading">#</a></h2>
-<p>The worker composes <code class="docutils literal notranslate"><span class="pre">xr_ai_routing.AgentRouter</span></code> and
+<p>The app composes <code class="docutils literal notranslate"><span class="pre">xr_ai_routing.AgentRouter</span></code> and
 <code class="docutils literal notranslate"><span class="pre">xr_ai_conversation.Conversation</span></code> with its visual and note-taking agents.
 Responses stream to Pocket TTS and the <code class="docutils literal notranslate"><span class="pre">vlm.response</span></code> data topic.</p>
 <p><code class="docutils literal notranslate"><span class="pre">AgentRouter</span></code> and <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> are registered directly with the same
@@ -511,10 +510,10 @@ clears the sample’s notes, alerts, conversation context, and frame resources.<
 <h2>Composition<a class="headerlink" href="#composition" title="Link to this heading">#</a></h2>
 <p>Deployments can select their own hub YAML with <code class="docutils literal notranslate"><span class="pre">--hub-config</span> <span class="pre">PATH</span></code>. Relative
 paths resolve from the launch directory; omitting the option uses the sample’s
-<code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">--health-port</span> <span class="pre">PORT</span></code> to expose stack process
-health on loopback for a supervisor. Refer to the generated
+<code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">--health-port</span> <span class="pre">PORT</span></code> to expose the sample’s
+aggregate readiness at <code class="docutils literal notranslate"><span class="pre">/healthz</span></code> on loopback. Refer to the generated
 <a class="reference internal" href="command-line.html"><span class="doc">command reference</span></a> for the sample’s options.</p>
-<p>The orchestrator starts DeviceIOHub and the worker. Passing <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> also
+<p>The application starts DeviceIOHub, then runs its agent inline. Passing <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> also
 starts passive session capture; capture is disabled by default. The
 <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code> profile configures client adapters and endpoints for
 Nemotron-3 Nano Omni (answering), Cosmos3 Nano Reasoner (VLM), Pocket TTS, and
@@ -523,11 +522,12 @@ speaker-conditioned multi-talker STT service at <code class="docutils literal no
 model-server stack configures that service’s models and GPU placement. The LLM adapter
 enables Omni reasoning with a 4096-token soft reasoning hint and a 4608-token
 total output limit. Start those endpoints together with
-the sample’s local model-server stack. The worker checks LLM, Clef, and VLM
+the sample’s local model-server stack. The app checks LLM, Clef, and VLM
 health and waits for the required speaker STT service before opening the voice
 session; readiness does not send an inference request through the VLM.</p>
-<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> owns worker readiness, hub transport, voice gating, TTS, signals,
-and cleanup. It publishes accepted speech and typed text as a participant-scoped
+<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> owns hub transport, voice gating, TTS, and voice cleanup.
+It marks the sample ready when the optional endpoint is enabled and voice
+initialization completes. It publishes accepted speech and typed text as a participant-scoped
 <code class="docutils literal notranslate"><span class="pre">UserQuery</span></code>. <code class="docutils literal notranslate"><span class="pre">xr_ai_routing.AgentRouter</span></code> subscribes directly to the configured
 query topic. Clef routes among general conversation, direct visual observation,
 visual alert controls, and foreground note-taking. General conversation answers
@@ -571,7 +571,7 @@ replaces an existing job. “Cancel the visual alert” cancels it. Cancelling o
 replacing an alert also withdraws its announcement or description if voice output
 has not started speaking it. Ordinary
 questions and fragments are not alert controls. Each participant owns an
-independent job; departure and worker shutdown cancel its work and wait for that
+independent job; departure and app shutdown cancel its work and wait for that
 cleanup to finish, even if they are cancelled themselves while waiting.</p>
 <p>The backup judge sees Cosmos’s text description rather than the image, so it
 can miss evidence or repeat a description error. Neither path guarantees visual
@@ -644,8 +644,9 @@ from a present observation; they do not expire or remove information.</p>
 </section>
 <section id="source-map">
 <h2>Source map<a class="headerlink" href="#source-map" title="Link to this heading">#</a></h2>
-<p>The worker package is under
-<code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/conversation_example/</span></code>:</p>
+<p>The entry point is <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/main.py</span></code>. It starts the
+services and runs the application from
+<code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/conversation_example/</span></code>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>File</p></th>
@@ -653,49 +654,46 @@ from a present observation; they do not expire or remove information.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">__main__.py</span></code></p></td>
-<td><p>Parses launcher arguments and starts the worker</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">app.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">app.py</span></code></p></td>
 <td><p>Composition root for <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code>, <code class="docutils literal notranslate"><span class="pre">AgentRouter</span></code>, route agents, services, and readiness</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_topics.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_topics.py</span></code></p></td>
 <td><p>Names the sample-owned voice input and lifecycle topics</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">config.py</span></code></p></td>
-<td><p>Resolves worker, model, voice-gate, and prompt settings</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">config.py</span></code></p></td>
+<td><p>Resolves app, model, voice-gate, and prompt settings</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/note_control.txt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/note_control.txt</span></code></p></td>
 <td><p>Note action instructions for dictation, question handoff, readback, and finish</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_note_taking.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_note_taking.py</span></code></p></td>
 <td><p>Implements the sample-owned focused note-taking destination</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_agent.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_agent.py</span></code></p></td>
 <td><p>Owns one-shot background visual alerts: requests, the paced watch, announcement, and job lifecycle</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_compile.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_compile.py</span></code></p></td>
 <td><p>Compiles an alert request and the participant’s context into a watch</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_checks.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_alert_checks.py</span></code></p></td>
 <td><p>Screens a frame for relevance and races the two condition checks on it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_decisions.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_decisions.py</span></code></p></td>
 <td><p>Asks Clef one traced question and rejects a choice outside its criteria</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_tasks.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_tasks.py</span></code></p></td>
 <td><p>Waits for owned tasks without letting caller cancellation interrupt their cleanup</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">_visual_agents.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_visual_agents.py</span></code></p></td>
 <td><p>Implements direct current-image observation</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/system.txt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/system.txt</span></code></p></td>
 <td><p>Defines the default VLM instruction</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/alert_control.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_compile.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_relevance.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_condition.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_observation.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_observation_judge.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_description.txt</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/alert_control.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_compile.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_relevance.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_condition.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_observation.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_observation_judge.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">prompts/alert_description.txt</span></code></p></td>
 <td><p>Start/cancel admission, request compilation, frame screening, direct and observation-based condition checks, and the triggered description</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/conversation.txt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/conversation.txt</span></code></p></td>
 <td><p>Application instructions for the conversation destination</p></td>
 </tr>
 </tbody>
@@ -732,7 +730,7 @@ repository root with the <code class="docutils literal notranslate"><span class=
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_xr_ai_conversation.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_xr_ai_routing.py<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>tests/test_conversation_example_worker.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>tests/test_conversation_example_app.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_conversation_example_visual_destinations.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_conversation_example_agents.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_conversation_example_alerts.py<span class="w"> </span><span class="se">\</span>
@@ -753,19 +751,19 @@ repository root with the <code class="docutils literal notranslate"><span class=
 <td><p><code class="docutils literal notranslate"><span class="pre">test_xr_ai_conversation.py</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Current-frame-only observation and camera/tool failures</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_visual_destinations.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_conversation_example_worker.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_visual_destinations.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_conversation_example_app.py</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>One-shot matching, failure, cancellation, participant isolation</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_alerts.py</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Note capture, readback, focus, release/handoff, context sharing</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_worker.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_conversation_example_agents.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_app.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_conversation_example_agents.py</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Decision eval scoring with fixture-faithful and wrong decisions</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_decision_eval.py</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Sample wiring, readiness, Relay attribution and voice-stream boundaries</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_worker.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_conversation_example_app.py</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -778,10 +776,10 @@ authored completion, which later turns see as completed history. Each turn
 checks the destination that answered, the router’s first choice, named
 admissions and native control actions, the answer’s disposition, and router
 focus. A turn passes when every check it specifies passes; the run exits
-nonzero when fewer than 80% of turns pass. Run it from the repository root when
-the configured Clef router is available:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>agent-samples/conversation-example/eval/run_decision_eval.py<span class="w"> </span><span class="se">\</span>
+nonzero when fewer than 80% of turns pass. Run it from the sample directory
+when the configured Clef router is available.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_decision_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/conversation-example-decision-eval.jsonl
 </pre></div>
 </div>
@@ -791,16 +789,14 @@ scored: alert compilation returns a fixed watch, and alert jobs never receive a
 frame.</p>
 <p>The alert compiler has a separate replay tool that calls the configured Omni
 endpoint without creating watches or acquiring camera frames. Run it from the
-repository root with the model endpoint available and other inference idle:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>agent-samples/conversation-example/eval/run_alert_compile_eval.py<span class="w"> </span><span class="se">\</span>
+sample directory with the model endpoint available and other inference idle.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/alert-compile-eval.jsonl
 </pre></div>
 </div>
 <p>To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>agent-samples/conversation-example/eval/run_alert_compile_eval.py<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--case<span class="w"> </span>banana_presence_after_raise_refusal<span class="w"> </span>--repeat<span class="w"> </span><span class="m">10</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--thinking-budgets<span class="w"> </span><span class="m">256</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span>--max-tokens<span class="w"> </span><span class="m">1280</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/alert-compile-budget-eval.jsonl
@@ -846,8 +842,8 @@ before the sample so speech requests can succeed.</p>
 <h2>Configuration<a class="headerlink" href="#configuration" title="Link to this heading">#</a></h2>
 <p>Run and edit the sample from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>. The
 orchestrator always passes <code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code> to DeviceIOHub and
-<code class="docutils literal notranslate"><span class="pre">yaml/conversation_example.yaml</span></code> to the worker. The worker resolves its
-models and voice-gate files relative to the worker YAML, so the checked-in
+<code class="docutils literal notranslate"><span class="pre">yaml/conversation_example.yaml</span></code> to the app. The app resolves its
+models and voice-gate files relative to the app YAML, so the checked-in
 layout works without command-line configuration arguments.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -878,14 +874,14 @@ layout works without command-line configuration arguments.</p>
 </table>
 </div>
 <p>Edit the owning file, preserve the field’s YAML type, and restart
-<code class="docutils literal notranslate"><span class="pre">conversation_example</span></code>; configuration is loaded only at process startup. For
-example, lower <code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code> in the worker YAML if quieter speech is being
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>; configuration is loaded only at process startup. For
+example, lower <code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code> in the app YAML if quieter speech is being
 missed, or change <code class="docutils literal notranslate"><span class="pre">conversation.start_phrase</span></code> and <code class="docutils literal notranslate"><span class="pre">conversation.stop_phrase</span></code>
 in the voice-gate YAML. Set <code class="docutils literal notranslate"><span class="pre">conversation.require_wake_phrase:</span> <span class="pre">true</span></code> to require
 its configured <code class="docutils literal notranslate"><span class="pre">magic_phrases</span></code> during an active conversation. Set <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">hybrid</span></code>
 to also accept wake-addressed one-off questions while closed, or <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">wake_only</span></code>
 to use wake-addressed turns without a persistent conversation. Refer to
-<a class="reference internal" href="agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>. Relative paths in the worker YAML are resolved from <code class="docutils literal notranslate"><span class="pre">yaml/</span></code>, not
+<a class="reference internal" href="agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>. Relative paths in the app YAML are resolved from <code class="docutils literal notranslate"><span class="pre">yaml/</span></code>, not
 from the shell’s current directory.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">acknowledgment_delay_secs</span></code> setting enables route-aware intention
 acknowledgments when set to a positive number; the sample YAML sets it to 1.0,
@@ -909,8 +905,8 @@ efficiently than English. Raise it only together with the Clef service’s
 <p>Changing an entry in <code class="docutils literal notranslate"><span class="pre">models.json</span></code> changes only the client adapter or endpoint
 that this sample uses. It does not reconfigure or restart the shared server.
 For a checkpoint, port, GPU, or model-runtime change, refer to
-<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a>, update the sample model stack, stop that
-persistent stack, and start it again before restarting this sample.</p>
+<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a>. Stop the model launcher, apply the
+change, and start the model stack again before restarting this sample.</p>
 <p>Refer to the generated <a class="reference internal" href="configuration.html"><span class="doc">configuration</span></a> reference for exact
 fields, checked-in values, and adjacent YAML comments.</p>
 <p>After connecting, say <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">talking</span> <span class="pre">to</span> <span class="pre">me</span></code>, then ask questions
@@ -922,7 +918,7 @@ described in <a class="reference internal" href="../guides/deploying-with-nim.ht
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">conversation_example</span> <span class="pre">--session-recording</span></code> to
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code> to
 start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code> immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under
@@ -937,7 +933,7 @@ the <code class="docutils literal notranslate"><span class="pre">demo</span></co
 participant-lifetime bundle closes.</p>
 <p>Encoding and file writes run in the separate capture process behind bounded
 queues. If recording falls behind, it drops pending capture frames rather than
-backpressuring the hub or worker. MP4 finalization requires <code class="docutils literal notranslate"><span class="pre">ffmpeg</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.
+backpressuring the hub or app. MP4 finalization requires <code class="docutils literal notranslate"><span class="pre">ffmpeg</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.
 Omit <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> when a deployment must not retain device media.</p>
 <p>Wake phrases match at the start of a final transcript or after sentence-final
 <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code>, or <code class="docutils literal notranslate"><span class="pre">!</span></code> punctuation followed by whitespace or a closing quote. Text
@@ -945,7 +941,7 @@ before that boundary and the phrase itself are discarded before dispatch.</p>
 </section>
 <section id="relay-output">
 <h2>Relay output<a class="headerlink" href="#relay-output" title="Link to this heading">#</a></h2>
-<p>The worker writes <code class="docutils literal notranslate"><span class="pre">relay-events.jsonl</span></code> beside <code class="docutils literal notranslate"><span class="pre">worker.log</span></code> in the per-run log
+<p>The app writes <code class="docutils literal notranslate"><span class="pre">relay-events.jsonl</span></code> beside <code class="docutils literal notranslate"><span class="pre">app.log</span></code> in the per-run log
 directory printed at startup. It records runtime publications, receiving-agent
 callbacks, the complete <code class="docutils literal notranslate"><span class="pre">conversation-example.turn</span></code> lifetime, and nested vision and model
 calls. Per-token model marks, incremental voice fragments, and empty stream
@@ -958,16 +954,16 @@ sensitive. Inspect a running sample with:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>tail<span class="w"> </span>-F<span class="w"> </span>/tmp/log_conversation-example_*/relay-events.jsonl
 </pre></div>
 </div>
-<p>Model HTTP diagnostics are also enabled at DEBUG. <code class="docutils literal notranslate"><span class="pre">worker.log</span></code> records the
+<p>Model HTTP diagnostics are also enabled at DEBUG. <code class="docutils literal notranslate"><span class="pre">app.log</span></code> records the
 redacted request payload, provider response, and each raw streaming event,
 including reasoning fields when the endpoint returns them. The per-run file
 sink captures DEBUG by default; set <code class="docutils literal notranslate"><span class="pre">XR_AI_VERBOSE=1</span></code> before launch to show
 these records in the terminal as well:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>rg<span class="w"> </span><span class="s1">'llm\.trace'</span><span class="w"> </span>/tmp/log_conversation-example_*/worker.log
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>rg<span class="w"> </span><span class="s1">'llm\.trace'</span><span class="w"> </span>/tmp/log_conversation-example_*/app.log
 </pre></div>
 </div>
 <p>The model trace redacts credentials and inline media, but text prompts,
-questions, reasoning, and generated responses remain visible in the worker
+questions, reasoning, and generated responses remain visible in the app
 log. Treat that file as sensitive diagnostic output.</p>
 </section>
 </section>

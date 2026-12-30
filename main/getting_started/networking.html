@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -529,10 +528,11 @@ This includes an outbound HTTPS uploader to Microsoft’s telemetry service and
 a persistent local device identifier, whose hashed value is sent with telemetry.
 Other platforms and custom builds require separate verification.</p>
 <p>If outbound ONNX Runtime telemetry is unwanted, set <code class="docutils literal notranslate"><span class="pre">ORT_DISABLE_TELEMETRY=1</span></code>
-in the launch environment <strong>before starting the process</strong>. From the repository
-root, for example:</p>
+in the launch environment <strong>before starting the process</strong>. For example, from
+the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">ORT_DISABLE_TELEMETRY</span><span class="o">=</span><span class="m">1</span>
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span>simple_vlm_example
+<span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The sample launcher passes the exported setting to its child processes. For
@@ -604,8 +604,9 @@ customer-owned hub YAML. Application workers retain their own prompts, tools,
 and model-client settings. The sample’s checked-in hub YAML remains a standalone
 convenience default.</p>
 <p>Each shipped agent sample accepts <code class="docutils literal notranslate"><span class="pre">--hub-config</span> <span class="pre">PATH</span></code>. For example, from
-<code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>, after starting its required model services:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>simple_vlm_example<span class="w"> </span>--hub-config<span class="w"> </span>/srv/xr-ai/hub.yaml
+the repository root, after starting the sample’s required model services:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--hub-config<span class="w"> </span>/srv/xr-ai/hub.yaml
 </pre></div>
 </div>
 <p>The sample passes this file through <code class="docutils literal notranslate"><span class="pre">Process(config=...)</span></code> to DeviceIOHub’s

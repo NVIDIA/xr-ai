@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -480,10 +479,11 @@ services.</p>
 </section>
 <section id="system-context">
 <h2>System context<a class="headerlink" href="#system-context" title="Link to this heading">#</a></h2>
-<p>The device I/O hub, workers, model servers, and optional capability services
-run as independent processes and communicate through explicit interfaces.</p>
+<p>Each sample runs its agents in the application process. DeviceIOHub, model
+servers and optional capability services communicate with it through
+explicit interfaces.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>                                     control plane
-                          sample orchestrator + launcher
+                          application + launcher
                          starts, orders, and monitors processes
                                          |
                                          v
@@ -640,9 +640,8 @@ identity. Refer to <a class="reference internal" href="../reference/agent-sdk-vo
 <li><p>adapter behavior and model-specific wire details;</p></li>
 <li><p>endpoint location, credentials, and health behavior;</p></li>
 <li><p>optional deployment metadata. Consumer profiles omit it and leave endpoint
-lifecycle to the operator. Sample-local model-server convenience launchers
-declare their server selection separately and share runtime defaults under
-<code class="docutils literal notranslate"><span class="pre">utils/xr-ai-model-server-stack/</span></code>.</p></li>
+lifecycle to the operator. Sample launchers declare local model servers
+separately. Each service packages its runtime defaults in <code class="docutils literal notranslate"><span class="pre">default.yaml</span></code>.</p></li>
 </ul>
 <p>Tools are ordinary in-process <code class="docutils literal notranslate"><span class="pre">Tool</span></code> or <code class="docutils literal notranslate"><span class="pre">AsyncTool</span></code> objects. A tool can perform
 local work or call a typed service, but application agents retain ownership of
@@ -652,27 +651,30 @@ tool selection, task lifetime, retries, and participant context. Refer to
 </section>
 <section id="process-and-deployment-model">
 <h2>Process and deployment model<a class="headerlink" href="#process-and-deployment-model" title="Link to this heading">#</a></h2>
-<p>Each sample is an executable process graph declared by a small orchestrator.
-DeviceIOHub always runs as its own process; workers and capability services
-run separately so their dependencies, failures, and cleanup remain isolated.</p>
+<p>The sample’s <code class="docutils literal notranslate"><span class="pre">main.py</span></code> runs its application package inline. It opens one
+<code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">with</span> <span class="pre">run_stack(...)</span></code> scope for DeviceIOHub and any local capability
+services. Each service runs in its own process and can use its own Python
+environment.</p>
 <p>Stack items start in declaration order; members of a <code class="docutils literal notranslate"><span class="pre">Parallel</span></code> item start
 concurrently, and the next item waits for every member to signal ready. Each
 ready-file reports only that process’s initialization. A premature process
 exit fails the stack and triggers coordinated shutdown. Ready-files order
 process startup; they do not determine whether a client may connect.</p>
 <p>Each sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> convenience launcher selects the local inference
-services it needs and keeps their weights loaded across agent restarts. Shared
-server defaults are combined with sample-owned hardware overrides. Startup
-waits for readiness; stop targets only that sample’s configured service names
-and ports using the existing ownership guards. Application launchers separately
-declare their hub, workers, and capability services.</p>
-<p>Worker model profiles configure client adapters and endpoints, not the local
-model launch plan. Speaker-ASR selection and its endpoint live in the worker’s
+services it needs and keeps their weights loaded across agent restarts.
+The sample reads one hardware profile keyed by command and passes each
+service its own overrides. Each model service combines these settings with
+its packaged defaults and validates the result.
+Startup waits for readiness. Shutdown targets only supervised processes,
+and each service releases its own resources. The app declares its Hub,
+optional capture and capability services independently.</p>
+<p>Application model profiles configure client adapters and endpoints. The model
+launcher declares which local services to start. Speaker-ASR selection and its endpoint live in the sample’s
 voice-gate YAML. Independently deployed endpoints, including native NIM,
 remain consumer configuration choices; skip the local model launcher when all
-model services are external. For model availability and worker startup
+model services are external. For model availability and application startup
 behavior, refer to <a class="reference internal" href="../components/launcher-and-process-model.html#consumer-model-readiness"><span class="std std-ref">Consumer model readiness</span></a>. Detailed local startup,
-shutdown, and persistence belongs in <a class="reference internal" href="../components/launcher-and-process-model.html"><span class="doc">Launcher and process model</span></a>.</p>
+and shutdown behavior is described in <a class="reference internal" href="../components/launcher-and-process-model.html"><span class="doc">Launcher and process model</span></a>.</p>
 </section>
 <section id="architectural-invariants">
 <h2>Architectural invariants<a class="headerlink" href="#architectural-invariants" title="Link to this heading">#</a></h2>
@@ -767,7 +769,7 @@ contracts. Use these references for implementation and operational detail:</p>
 <tr class="row-odd"><td><p>SDK package boundaries, agents, voice, runtime events, and tools</p></td>
 <td><p><a class="reference internal" href="../components/agent-sdk.html"><span class="doc">Agent SDK</span></a></p></td>
 </tr>
-<tr class="row-even"><td><p>Model protocols, deployment profiles, NIM, vLLM, and persistent servers</p></td>
+<tr class="row-even"><td><p>Model protocols, deployment profiles, NIM, vLLM, and model-server lifecycle</p></td>
 <td><p><a class="reference internal" href="../components/ai-services.html"><span class="doc">AI services</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Process ordering, readiness, launch modes, and shutdown</p></td>

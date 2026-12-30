@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -500,8 +499,8 @@ status, and stop instructions.
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">run-demo</span></code> handles preparation with <code class="docutils literal notranslate"><span class="pre">setup</span></code>, leaves the Simple VLM browser demo
 running, and returns its link, interaction verification status, and stop
-instructions. Local model servers remain running independently of the sample;
-model shutdown is a separate action.</p>
+instructions. The local model stack and browser demo use separate foreground
+launchers, each with its own stop handle.</p>
 <p>The demo uses the deprecated Simple VLM sample, which remains available for
 trying the stack. For new voice-and-vision application work, use
 <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">Conversation example</span></a> as the recommended foundation.</p>

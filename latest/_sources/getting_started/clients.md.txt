@@ -417,11 +417,11 @@ activation sound can play while capture restarts; this is expected.
 ### Native CloudXR
 
 Native Apple clients require the CloudXR native device profile. Start the demo
-from the repository root with:
+from the repository root with that profile.
 
 ```bash
-NV_DEVICE_PROFILE=auto-native \
-  uv run --project agent-samples/xr-render-demo xr_render_demo
+cd agent-samples/xr-render-demo
+NV_DEVICE_PROFILE=auto-native uv run python main.py
 ```
 
 The environment variable overrides the `auto-webrtc` YAML default without a

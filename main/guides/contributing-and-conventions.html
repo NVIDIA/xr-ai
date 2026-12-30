@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -534,10 +533,10 @@ duplicate that content in a README. A README is a concise repository entry
 point: state what the directory contains, link to the canonical documentation,
 and keep only the minimum local information needed before following that link.
 A top-level sample README under <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code> additionally keeps the exact
-commands needed to start that sample. State the sample directory as the
-working directory and write every command relative to it, including commands
-that invoke a nested project such as <code class="docutils literal notranslate"><span class="pre">model-servers</span></code> from an agent sample. It
-also includes a compact configuration entry point: name the sample-owned YAML
+commands needed to start that sample. Show how to run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code>
+from the model launcher and application directories. Identify the source
+directory for local edits. In a compact configuration section, name the
+sample-owned YAML
 or JSON files, describe the common settings they own, and show one
 representative edit. Put exhaustive field descriptions, precedence, path
 resolution, architecture, behavior, artifact contracts, extension
@@ -550,8 +549,8 @@ content, preserve any still-valid operational detail in the destination page;
 do not delete unique guidance merely to shorten the README. Package API details
 remain in declarations and co-located docstrings and are rendered into the
 generated Python reference rather than repeated in either narrative location.</p>
-<p>The user-facing command catalog is generated from top-level sample
-<code class="docutils literal notranslate"><span class="pre">[project.scripts]</span></code> entries and literal <code class="docutils literal notranslate"><span class="pre">argparse</span></code> declarations. Keep option
+<p>The user-facing command catalog is generated from literal <code class="docutils literal notranslate"><span class="pre">argparse</span></code>
+declarations in the sample and model launcher source scripts. Keep option
 descriptions in <code class="docutils literal notranslate"><span class="pre">help=</span></code> and do not repeat flag tables in narrative pages.</p>
 <p>Sample configuration examples live in checked-in YAML and JSON files, with
 field-level guidance in adjacent YAML comments. The

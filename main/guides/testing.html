@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -522,16 +521,15 @@ only on a suitably configured developer host:</p>
 <p>Pass extra pytest arguments after the script name to select a file or test.</p>
 <p>Run GPU tests serially, without pytest-xdist (<code class="docutils literal notranslate"><span class="pre">-n</span></code>). Each invocation generates
 a fresh session ID and exports <code class="docutils literal notranslate"><span class="pre">XR_AI_TEST_SESSION</span></code> only while a GPU test runs.
-<code class="docutils literal notranslate"><span class="pre">xr_ai_vllm</span></code> labels newly created containers <code class="docutils literal notranslate"><span class="pre">xr-ai-test-session=&lt;id&gt;</span></code> without
-changing their launch fingerprint. Before and after each GPU test, the fixture
-removes only containers with that exact session label, using immutable IDs.
-Test-mode launcher operations also check ownership before reusing, restarting,
-stopping, or removing a container. Ordinary sample launches are unchanged.</p>
+<code class="docutils literal notranslate"><span class="pre">xr_ai_vllm</span></code> labels newly created test containers <code class="docutils literal notranslate"><span class="pre">xr-ai-test-session=&lt;id&gt;</span></code>.
+Before and after each GPU test, the fixture removes only containers with that
+exact session label and targets them by immutable ID. This cleanup covers
+test failures that prevent the foreground wrapper from exiting normally.</p>
 <p>If Docker ownership inventory fails or times out, the test is skipped rather
 than assuming the host is empty. Any foreign <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm-*</span></code> or <code class="docutils literal notranslate"><span class="pre">xr-ai-nim-*</span></code>
 container, running or stopped, causes <strong>all</strong> GPU tests to skip, including
 NVENC and LiveKit tests that launch no model server. This conservative guard
-avoids GPU contention and accidental reuse or replacement of stopped servers.</p>
+avoids GPU contention and container-name conflicts.</p>
 <p>Fixture teardown handles test and fixture failures, but cannot run after
 pytest is forcibly killed. A later session does not adopt the dead session’s
 label or automatically reclaim its containers. To recover, inspect
@@ -586,7 +584,7 @@ defaults does not rewrite that configuration.</p>
 <p>The suite includes:</p>
 <ul class="simple">
 <li><p>package API and model-profile behavior;</p></li>
-<li><p>launcher lifecycle, credentials, GPU selection, and persistent services;</p></li>
+<li><p>launcher lifecycle, credentials, GPU selection, and foreground model services;</p></li>
 <li><p>native tools, voice runtime, VAD, voice gating, and web events;</p></li>
 <li><p>service and sample configuration, wire contracts, and application behavior;</p></li>
 <li><p>documentation, CLI, dependency-map, and repository-layout invariants;</p></li>

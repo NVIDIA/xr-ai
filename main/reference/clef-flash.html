@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -505,13 +504,12 @@ same provenance fields.</p>
 </section>
 <section id="launching">
 <h2>Launching<a class="headerlink" href="#launching" title="Link to this heading">#</a></h2>
-<p>Select <code class="docutils literal notranslate"><span class="pre">clef</span></code> in a sample’s model-server stack, or start the service from the
+<p>Declare <code class="docutils literal notranslate"><span class="pre">clef_server</span></code> in a sample’s model-server stack, or start the service from the
 repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server
 </pre></div>
 </div>
-<p>The service listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8120</span></code>.
-Its <code class="docutils literal notranslate"><span class="pre">services/clef-server/clef_server/default.yaml</span></code> pins model revision
+<p>The service listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8120</span></code>. Its <code class="docutils literal notranslate"><span class="pre">services/clef-server/clef_server/default.yaml</span></code> pins model revision
 <code class="docutils literal notranslate"><span class="pre">17f0b0ad64efb65d273590632833508766b2aae6</span></code> from the
 <code class="docutils literal notranslate"><span class="pre">Cloudflare/clef-flash</span></code> model repository. The service resolves the configured
 pinned snapshot from the repository’s ignored <code class="docutils literal notranslate"><span class="pre">models/</span></code> cache first and passes
@@ -524,12 +522,10 @@ assumes a previously working cache. Refer to
 <code class="docutils literal notranslate"><span class="pre">KERNELS_CACHE</span></code> environment variable to a different directory. If kernels are
 cached only in the previous Hugging Face Hub cache location, the first start
 with the new cache location can download them again.</p>
-<p>A sample stack that selects <code class="docutils literal notranslate"><span class="pre">clef</span></code> stops it with its <code class="docutils literal notranslate"><span class="pre">--stop</span></code> command, which
-signals only a listener carrying the stack’s managed-port markers. A server
-already listening on the configured port is reused only when it has those
-ownership markers and its health response matches the
-complete requested server configuration; any other listener causes startup to
-fail before loading model weights.</p>
+<p>Clef runs in the foreground. It binds its configured port before loading
+weights and signals readiness once HTTP requests can be served. Press Ctrl+C
+in the terminal that started it. When a sample model stack starts Clef, stop
+that launcher to shut down its services.</p>
 <p>The YAML sets the bind address, port, device, inference dtype, maximum token
 length, and maximum request-body size. The checked-in values use <code class="docutils literal notranslate"><span class="pre">cuda:0</span></code>,
 BF16, 4096 tokens, and a 1 MiB body limit. Requests that exceed the context

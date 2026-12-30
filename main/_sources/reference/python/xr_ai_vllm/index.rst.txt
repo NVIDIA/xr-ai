@@ -24,7 +24,6 @@ xr_ai_vllm
 
        serve(
            backend=cfg["vllm_backend"],
-           persistent=True,
            image=cfg.get("vllm_image", DEFAULT_IMAGE),
            container_name="xr-ai-vllm-vlm-server",
            log_prefix="vlm_server",
@@ -63,7 +62,6 @@ Functions
    xr_ai_vllm.resolve_model_cache
    xr_ai_vllm.setup_hf_env
    xr_ai_vllm.serve
-   xr_ai_vllm.stop_persistent_servers
 
 
 Package Contents
@@ -129,7 +127,7 @@ Package Contents
    Individual services may pin a newer image when required by their model.
 
 
-.. py:function:: serve(*, backend: str, persistent: bool, image: str = DEFAULT_IMAGE, container_name: str, log_prefix: str, model: str, extra_serve_args: list[str], host: str, port: int, model_cache: pathlib.Path, hf_token: str | None = None, cuda_visible_devices: str | None = None, extra_env: dict[str, str] | None = None, extra_pip: list[str] | None = None, ready_file: pathlib.Path | None = None, spark_uma: bool = False) -> None
+.. py:function:: serve(*, backend: str, image: str = DEFAULT_IMAGE, container_name: str, log_prefix: str, model: str, extra_serve_args: list[str], host: str, port: int, model_cache: pathlib.Path, hf_token: str | None = None, cuda_visible_devices: str | None = None, extra_env: dict[str, str] | None = None, extra_pip: list[str] | None = None, ready_file: pathlib.Path | None = None, spark_uma: bool = False) -> None
 
    Launch vLLM via *backend* (`"pip"` or `"docker"`).
 
@@ -139,21 +137,9 @@ Package Contents
    so caller-side flag construction is unchanged from the per-service
    wrappers' previous inline argv.
 
-   *persistent* controls the pip-mode lifecycle only:
-
-   * ``True``  — vLLM pip process starts in a new session so it survives
-     wrapper restarts.  Cleanup is via `stop_persistent_servers`.
-   * ``False`` — die with the wrapper.
-
-   For the docker backend *persistent* is ignored: the container always
-   runs foreground with ``start_new_session=True``, so it escapes the
-   launcher's process group regardless. Use
-   ``Process(..., launch_mode="persist")`` in the orchestrator ``main.py``
-   to tell the launcher not to kill the wrapper on shutdown.
-
-   *container_name* is only consulted in docker mode. Use a stable,
-   service-specific name (e.g. ``xr-ai-vllm-<entry-point>``) so the stop
-   helper can find it.
+   The service stays in the foreground and owns the process or container
+   until shutdown. In Docker mode, *container_name* identifies the requested
+   container. A conflicting name or unavailable serving port fails startup.
 
    Docker mode resolves *model* from the mounted *model_cache* inside the
    container and serves the cached snapshot directory under
@@ -171,22 +157,5 @@ Package Contents
    a non-container-OOM CUDA driver-allocation failure. Pip mode ignores this
    Docker lifecycle option, preserving the one-field backend switch used by
    the service YAML files.
-
-
-.. py:function:: stop_persistent_servers(services: list[tuple[str, int]]) -> bool
-
-   Stop persisted servers and report whether every discovered server stopped.
-
-   *services* is a list of ``(label, port)`` tuples.  For each entry:
-
-   1. Look for a docker container labelled ``xr-ai-vllm.port=<port>``
-      (stamped at start time by the vLLM wrapper) and ``docker stop`` it.
-   2. Fall back to port → pid for pip-mode vLLM or in-process servers
-      (e.g. STT). Pocket TTS is signalled as a complete process group; other
-      local servers are signalled by PID.
-
-   A missing container and listener is already stopped. Output is print-style
-   with ``[<label>] …`` prefixes. Discovery errors and listeners that are not
-   identified as xr-ai services fail closed without sending a signal.
 
 

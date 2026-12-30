@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -488,14 +487,17 @@ typed input through image selection to a streamed answer.</p>
 <section id="composition">
 <h2>Composition<a class="headerlink" href="#composition" title="Link to this heading">#</a></h2>
 <p>Responses stream to Pocket TTS and the <code class="docutils literal notranslate"><span class="pre">vlm.response</span></code> data topic.</p>
-<p>The orchestrator starts DeviceIOHub and the worker. Passing <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> also
+<p>The application starts DeviceIOHub, then runs its agent inline. Passing <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> also
 starts passive session capture; capture is disabled by default. The
 <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code> profile configures the Cosmos3 Nano and Pocket TTS client
 adapters and endpoints. <code class="docutils literal notranslate"><span class="pre">yaml/voice_gate.yaml</span></code> configures the speaker-ASR
 endpoint. Start those endpoints together with
-the sample’s model-server stack.</p>
-<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> owns worker readiness, hub transport, voice gating, TTS, signals,
-and cleanup. It publishes accepted speech and typed text as a participant-scoped
+the sample’s foreground model-server stack. The sample sends each command its
+overrides from <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> to override automatic GPU selection.</p>
+<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> owns hub transport, voice gating, TTS, and voice cleanup. It
+marks the sample ready after voice initialization when the optional endpoint
+is enabled. It publishes accepted speech and typed text as a participant-scoped
 <code class="docutils literal notranslate"><span class="pre">UserQuery</span></code>. <code class="docutils literal notranslate"><span class="pre">SimpleVlmAgent</span></code> always invokes <code class="docutils literal notranslate"><span class="pre">CurrentFrameTool</span></code>. The tool uses
 the hub’s fresh frame when DeviceIOHub is already observing video for that
 participant. When video is off, the same tool asks StreamKit to capture one
@@ -531,8 +533,9 @@ accepted queries without speaker diagnostics.</p>
 </section>
 <section id="source-map">
 <h2>Source map<a class="headerlink" href="#source-map" title="Link to this heading">#</a></h2>
-<p>The worker package is under
-<code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/simple_vlm_example/</span></code>:</p>
+<p>The entry point is <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/main.py</span></code>. It starts the
+services and runs the application from
+<code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/simple_vlm_example/</span></code>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>File</p></th>
@@ -540,19 +543,16 @@ accepted queries without speaker diagnostics.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">__main__.py</span></code></p></td>
-<td><p>Parses launcher arguments and starts the worker</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">app.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">app.py</span></code></p></td>
 <td><p>Composes <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code>, <code class="docutils literal notranslate"><span class="pre">SimpleVlmAgent</span></code>, services, and readiness</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">agent.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">agent.py</span></code></p></td>
 <td><p>Owns participant-scoped vision turns, cancellation, and cleanup</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">config.py</span></code></p></td>
-<td><p>Resolves worker, model, voice-gate, and prompt settings</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">config.py</span></code></p></td>
+<td><p>Resolves app, model, voice-gate, and prompt settings</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/system.txt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prompts/system.txt</span></code></p></td>
 <td><p>Defines the default VLM instruction</p></td>
 </tr>
 </tbody>
@@ -561,7 +561,7 @@ accepted queries without speaker diagnostics.</p>
 </section>
 <section id="readiness-and-warmup">
 <h2>Readiness and warmup<a class="headerlink" href="#readiness-and-warmup" title="Link to this heading">#</a></h2>
-<p>Before announcing readiness, the worker performs a streaming VLM request with
+<p>Before announcing readiness, the app performs a streaming VLM request with
 a 1280×720 JPEG and consumes the response. This exercises the production
 multimodal path so the first user query does not pay its initialization cost.
 The warmup retries failed inference requests until one succeeds. It does not
@@ -572,10 +572,10 @@ sample so speech requests can succeed.</p>
 </section>
 <section id="configuration">
 <h2>Configuration<a class="headerlink" href="#configuration" title="Link to this heading">#</a></h2>
-<p>Run and edit the sample from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>. The
-orchestrator always passes <code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code> to DeviceIOHub and
-<code class="docutils literal notranslate"><span class="pre">yaml/simple_vlm_example.yaml</span></code> to the worker. The worker resolves its
-models and voice-gate files relative to the worker YAML, so the checked-in
+<p>The sample ships the configuration from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>.
+By default, the orchestrator passes <code class="docutils literal notranslate"><span class="pre">yaml/device_io_hub.yaml</span></code> to DeviceIOHub and
+<code class="docutils literal notranslate"><span class="pre">yaml/simple_vlm_example.yaml</span></code> to the app. The app resolves its
+models and voice-gate files relative to the app YAML, so the checked-in
 layout works without command-line configuration arguments.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -606,20 +606,20 @@ layout works without command-line configuration arguments.</p>
 </table>
 </div>
 <p>Edit the owning file, preserve the field’s YAML type, and restart
-<code class="docutils literal notranslate"><span class="pre">simple_vlm_example</span></code>; configuration is loaded only at process startup. For
-example, lower <code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code> in the worker YAML if quieter speech is being
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>; configuration is loaded only at process startup. For
+example, lower <code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code> in the app YAML if quieter speech is being
 missed, or change <code class="docutils literal notranslate"><span class="pre">conversation.start_phrase</span></code> and <code class="docutils literal notranslate"><span class="pre">conversation.stop_phrase</span></code>
 in the voice-gate YAML. Set <code class="docutils literal notranslate"><span class="pre">conversation.require_wake_phrase:</span> <span class="pre">true</span></code> to require
 its configured <code class="docutils literal notranslate"><span class="pre">magic_phrases</span></code> during an active conversation. Set <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">hybrid</span></code>
 to also accept wake-addressed one-off questions while closed, or <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">wake_only</span></code>
 to use wake-addressed turns without a persistent conversation. Refer to
-<a class="reference internal" href="agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>. Relative paths in the worker YAML are resolved from <code class="docutils literal notranslate"><span class="pre">yaml/</span></code>, not
+<a class="reference internal" href="agent-sdk-voice.html#voice-conversation-controls"><span class="std std-ref">Conversation controls</span></a>. Relative paths in the app YAML are resolved from <code class="docutils literal notranslate"><span class="pre">yaml/</span></code>, not
 from the shell’s current directory.</p>
 <p>Changing an entry in <code class="docutils literal notranslate"><span class="pre">models.json</span></code> changes only the client adapter or endpoint
 that this sample uses. It does not reconfigure or restart the shared server.
 For a checkpoint, port, GPU, or model-runtime change, refer to
-<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a>, update the sample model stack, stop that
-persistent stack, and start it again before restarting this sample.</p>
+<a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a>. Stop the model launcher, apply the
+change, and start the model stack again before restarting this sample.</p>
 <p>Refer to the generated <a class="reference internal" href="configuration.html"><span class="doc">configuration</span></a> reference for exact
 fields, checked-in values, and adjacent YAML comments.</p>
 <p>After connecting, say <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">talking</span> <span class="pre">to</span> <span class="pre">me</span></code>, then ask questions
@@ -629,7 +629,7 @@ controls work with the sample’s existing STT endpoint, including NIM. Refer to
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">simple_vlm_example</span> <span class="pre">--session-recording</span></code> to
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code> to
 start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code> immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under
@@ -644,7 +644,7 @@ the <code class="docutils literal notranslate"><span class="pre">demo</span></co
 participant-lifetime bundle closes.</p>
 <p>Encoding and file writes run in the separate capture process behind bounded
 queues. If recording falls behind, it drops pending capture frames rather than
-backpressuring the hub or worker. MP4 finalization requires <code class="docutils literal notranslate"><span class="pre">ffmpeg</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.
+backpressuring the hub or app. MP4 finalization requires <code class="docutils literal notranslate"><span class="pre">ffmpeg</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.
 Omit <code class="docutils literal notranslate"><span class="pre">--session-recording</span></code> when a deployment must not retain device media.</p>
 <p>For a captioned MP4, disconnect the participant and wait for
 <code class="docutils literal notranslate"><span class="pre">video/session.mp4</span></code> and the manifest’s <code class="docutils literal notranslate"><span class="pre">renderings.captioned_mp4</span></code> entry before
@@ -657,7 +657,7 @@ before that boundary and the phrase itself are discarded before dispatch.</p>
 </section>
 <section id="relay-output">
 <h2>Relay output<a class="headerlink" href="#relay-output" title="Link to this heading">#</a></h2>
-<p>The worker writes <code class="docutils literal notranslate"><span class="pre">relay-events.jsonl</span></code> beside <code class="docutils literal notranslate"><span class="pre">worker.log</span></code> in the per-run log
+<p>The app writes <code class="docutils literal notranslate"><span class="pre">relay-events.jsonl</span></code> beside <code class="docutils literal notranslate"><span class="pre">app.log</span></code> in the per-run log
 directory printed at startup. It records runtime publications, receiving-agent
 callbacks, the complete <code class="docutils literal notranslate"><span class="pre">simple-vlm.turn</span></code> lifetime, and nested vision and model
 calls. Per-token model marks, incremental voice fragments, and empty stream

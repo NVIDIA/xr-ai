@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -486,9 +485,9 @@ mechanics shared with other samples, refer to
 </section>
 <section id="process-stack">
 <h2>Process stack<a class="headerlink" href="#process-stack" title="Link to this heading">#</a></h2>
-<p>The orchestrator (<code class="docutils literal notranslate"><span class="pre">xr_render_demo</span></code>, via <code class="docutils literal notranslate"><span class="pre">xr-ai-launcher</span></code>) declares and starts
+<p>The application (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>) declares and starts
 only its application processes, serially; each process touches its ready file
-before the next starts. The worker connects to shared model endpoints configured
+before the next starts. The app connects to shared model endpoints configured
 in <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code>. <code class="docutils literal notranslate"><span class="pre">run_stack</span></code> is fail-fast: any owned process exit terminates
 the application stack. The table includes both application processes and their
 shared model services.</p>
@@ -562,29 +561,23 @@ shared model services.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">openxr_service</span></code></p></td>
 <td><p>8330 (typed RPC)</p></td>
 </tr>
-<tr class="row-even"><td><p>worker</p></td>
-<td><p>sample</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_worker</span></code></p></td>
-<td><p>—</p></td>
-</tr>
 </tbody>
 </table>
 </div>
 <p>Before starting the stack, the orchestrator runs two setup steps:</p>
 <ul class="simple">
-<li><p><strong>Web vendor bundle</strong> — builds the CloudXR and LiveKit ESM bundle via
-<code class="docutils literal notranslate"><span class="pre">client-samples/web-xr-build/build.sh</span></code> (skipped if already present;
-requires <code class="docutils literal notranslate"><span class="pre">npm</span></code>). Built only for WebRTC device profiles; native profiles
-never serve the web page, so the build (and its npm dependency) is skipped.</p></li>
-<li><p><strong>LOVR binary</strong> — auto-downloads LOVR v0.18.0 AppImage to <code class="docutils literal notranslate"><span class="pre">deps/lovr/</span></code> if
-not present and sets <code class="docutils literal notranslate"><span class="pre">$LOVR_BIN</span></code>. Resolution order: <code class="docutils literal notranslate"><span class="pre">$LOVR_BIN</span></code> env var →
-<code class="docutils literal notranslate"><span class="pre">lovr_bin:</span></code> in <code class="docutils literal notranslate"><span class="pre">scene/scene_service.yaml</span></code> → cached AppImage → fresh download.</p></li>
+<li><p><strong>Web vendor bundle</strong>. For WebRTC profiles, the launcher uses the source
+files in <code class="docutils literal notranslate"><span class="pre">client-samples/web-xr/</span></code> and <code class="docutils literal notranslate"><span class="pre">client-samples/web-xr-build/</span></code> with npm
+to prepare the CloudXR and LiveKit ESM modules under
+<code class="docutils literal notranslate"><span class="pre">client-samples/web-xr/vendor/</span></code>. Native profiles skip this build.</p></li>
+<li><p><strong>LÖVR binary</strong>. Set <code class="docutils literal notranslate"><span class="pre">LOVR_BIN</span></code> to use an existing executable. On Linux x86_64,
+the launcher otherwise uses the cached v0.18.0 AppImage or downloads it into
+<code class="docutils literal notranslate"><span class="pre">deps/lovr/</span></code> at the repository root.</p></li>
 </ul>
 </section>
 <section id="source-map-and-extension-points">
 <h2>Source map and extension points<a class="headerlink" href="#source-map-and-extension-points" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">main.py</span></code> is the orchestrator. <code class="docutils literal notranslate"><span class="pre">xr_render_demo/app.py</span></code> composes
+<p><code class="docutils literal notranslate"><span class="pre">main.py</span></code> runs the application. <code class="docutils literal notranslate"><span class="pre">xr_render_demo/app.py</span></code> composes
 the SDK tools and <code class="docutils literal notranslate"><span class="pre">RenderAgent</span></code>; <code class="docutils literal notranslate"><span class="pre">agent.py</span></code> receives participant turns;
 <code class="docutils literal notranslate"><span class="pre">supervisor.py</span></code> owns the top-level tool loop; and <code class="docutils literal notranslate"><span class="pre">scene.py</span></code> owns snapshots,
 diffs, and move history. The <code class="docutils literal notranslate"><span class="pre">agents/</span></code> packages contain placement, appearance,
@@ -594,7 +587,7 @@ owns LOVR and scene state, while <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">Tool</span></code> from a <code class="docutils literal notranslate"><span class="pre">make_&lt;name&gt;_agent()</span></code> factory, export it, compose it into the
 supervisor, and add component eval cases. Add shared capability groups to
 <code class="docutils literal notranslate"><span class="pre">xr-ai-tools</span></code> once two applications need them; otherwise keep a sample-specific
-group with the worker and inject it into the relevant subagent.</p>
+group with the app and inject it into the relevant subagent.</p>
 <p>Prompt-only changes need no rebuild. Edit the supervisor or subagent prompt in
 place and add a corresponding eval case without copying the worked example’s
 specific vocabulary into the fixture.</p>
@@ -602,9 +595,9 @@ specific vocabulary into the fixture.</p>
 <section id="selecting-the-client-type-webrtc-vs-native">
 <h2>Selecting the client type (WebRTC vs native)<a class="headerlink" href="#selecting-the-client-type-webrtc-vs-native" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">NV_DEVICE_PROFILE</span></code> selects which XR clients can connect. For the native iOS
-and visionOS apps, set it to <code class="docutils literal notranslate"><span class="pre">auto-native</span></code>. Run from
-<code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo
+and visionOS apps, set it to <code class="docutils literal notranslate"><span class="pre">auto-native</span></code> when launching from the repository root.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo
+<span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The environment value takes precedence over YAML. The <code class="docutils literal notranslate"><span class="pre">cloudxr_env</span></code> value in
@@ -630,16 +623,14 @@ LOVR inherits the pin; <code class="docutils literal notranslate"><span class="p
 <p>If <code class="docutils literal notranslate"><span class="pre">nvidia-smi</span></code> is missing, fails, reports no GPUs, or does not list the
 requested index, the wrapper logs a warning and skips pinning rather than
 failing startup.</p>
-<p>The model-side fields live in the services’ own YAML under <code class="docutils literal notranslate"><span class="pre">services/</span></code> and
-<code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/model-servers/yaml/</span></code>. Set them
-to different GPUs so
-the XR compositor and the agentic LLM do not share a card.</p>
+<p>Model GPU settings live under their command names in
+<code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code>. Assign the
+XR compositor and the agentic LLM to different GPUs.</p>
 </section>
 <section id="configuration">
 <span id="worker-configuration"></span><h2>Configuration<a class="headerlink" href="#configuration" title="Link to this heading">#</a></h2>
-<p>Run and edit the sample from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>. Each process
-receives its checked-in configuration directly. Edit the owning file and
-restart <code class="docutils literal notranslate"><span class="pre">xr_render_demo</span></code> to apply a change.</p>
+<p>The application includes the configuration from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>.
+Edit the owning configuration file and restart the sample to apply the change. The scene service loads its packaged defaults.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>File</p></th>
@@ -690,14 +681,14 @@ settings are independent and must be planned together. Keep
 or <code class="docutils literal notranslate"><span class="pre">vlm</span></code>) to an adapter and endpoint. Editing it changes which
 operator-owned endpoint the demo consumes; it does not reconfigure or restart
 the shared model. Refer to <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for
-server-side model, port, GPU, or memory changes, then restart the persistent
+server-side model, port, GPU, or memory changes, then restart the
 model stack.</p>
 <p>Refer to the generated <a class="reference internal" href="configuration.html"><span class="doc">configuration</span></a> reference for exact
 fields, checked-in values, and adjacent YAML comments.</p>
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">xr_render_demo</span> <span class="pre">--session-recording</span></code> to start
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code> to start
 <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code> immediately after DeviceIOHub. Capture subscribes to
 normalized media-hub IPC rather than LiveKit, so the recording contract stays
 the same if the device transport changes. It requests video pixels through the
@@ -752,11 +743,9 @@ raw bundle separately.</p>
 <section id="nemotron-3-nano-omni-30b-a3b-reasoning-port-8108">
 <h3>Nemotron-3-Nano-Omni-30B-A3B-Reasoning — port 8108<a class="headerlink" href="#nemotron-3-nano-omni-30b-a3b-reasoning-port-8108" title="Link to this heading">#</a></h3>
 <p>A small Python wrapper reads YAML configuration, sets the model environment,
-and starts vLLM through the selected <code class="docutils literal notranslate"><span class="pre">pip</span></code> or Docker backend. The vLLM process
-or container runs in a separate session so the shared model remains available
-across stack restarts; the wrapper monitors its health and reports readiness.
-The sample’s model-server stack reuses a healthy instance and replaces one whose
-launch configuration changed.</p>
+and starts vLLM through the selected <code class="docutils literal notranslate"><span class="pre">pip</span></code> or Docker backend. The wrapper
+reports readiness once vLLM is serving and shuts down the backend it owns
+when the foreground model launcher stops.</p>
 <p><code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span></code> uses <code class="docutils literal notranslate"><span class="pre">--tool-call-parser</span> <span class="pre">qwen3_coder</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--reasoning-parser</span> <span class="pre">nemotron_v3</span></code>. The launcher selects NVFP4 on Blackwell and
 FP8 on Ada, Hopper, or Ampere, with BF16 available as an explicit fallback.</p>
@@ -787,12 +776,12 @@ effective <code class="docutils literal notranslate"><span class="pre">video_rec
 <code class="docutils literal notranslate"><span class="pre">/dev/shm/xr-ai/recordings</span></code>.</p></li>
 <li><p>Enable <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/xr_render_demo.yaml</span></code>.</p></li>
 </ul>
-<p>Omitting <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> enables history. The checked-in worker YAML
+<p>Omitting <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> enables history. The checked-in app YAML
 sets it to <code class="docutils literal notranslate"><span class="pre">false</span></code> because the sample hub disables recording. With history
 disabled, perception uses current frames only.</p>
-<p>Start the sample’s model-server stack and wait for its launcher to return before
-starting the sample. Server wrappers check model loading and service reuse.
-The worker waits for required speaker ASR; it does not poll batch STT or TTS
+<p>Start the sample’s model-server stack, wait for readiness, and keep it running
+while starting the sample in a separate terminal.
+The app waits for required speaker ASR; it does not poll batch STT or TTS
 health endpoints. It retains a tool-shaped LLM
 inference warmup before announcing readiness so that LLM memory settles before
 LOVR creates its Vulkan device. This explicit warmup also runs for hosted LLMs.</p>
@@ -800,9 +789,9 @@ LOVR creates its Vulkan device. This explicit warmup also runs for hosted LLMs.<
 </section>
 <section id="speech-recognition">
 <span id="stt-parakeet-tdt-0-6b-v3"></span><h2>Speech recognition<a class="headerlink" href="#speech-recognition" title="Link to this heading">#</a></h2>
-<p>The default requires speaker ASR on port 8102 before worker readiness and sends
+<p>The default requires speaker ASR on port 8102 before app readiness and sends
 continuous audio to its private streaming endpoint. Enrollment selects which
-speaker may submit queries. The worker does not create a batch-STT client in
+speaker may submit queries. The app does not create a batch-STT client in
 this mode. Refer to <a class="reference internal" href="agent-sdk-voice.html#speaker-enrollment"><span class="std std-ref">Speaker filtering and backend selection</span></a> for the stream and enrollment
 contract, and <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for explicit batch setup.</p>
 <section id="optional-batch-stt-parakeet-tdt-0-6b-v3">
@@ -894,11 +883,11 @@ the voice subscriber and TTS.</p></li>
 <p>Mutation intent is read from the supervisor loop’s own tool-call record
 (which subagents were delegated) and the utterance’s action verbs; the
 scene diff decides whether the verification pass runs.</p>
-<p>At worker startup, <code class="docutils literal notranslate"><span class="pre">app.py</span></code> composes the five subagent tools from the scene,
+<p>At app startup, <code class="docutils literal notranslate"><span class="pre">app.py</span></code> composes the five subagent tools from the scene,
 XR-tracking, spatial-math, vision, video-memory, and text-memory <code class="docutils literal notranslate"><span class="pre">Tool</span></code>
 instances provided by <code class="docutils literal notranslate"><span class="pre">xr_ai_tools</span></code>. Video-memory tools are wired only when
-worker <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> is enabled. Lifecycle tools (<code class="docutils literal notranslate"><span class="pre">start_xr</span></code>,
-<code class="docutils literal notranslate"><span class="pre">get_health</span></code>) remain worker-managed and are not exposed to the supervisor.</p>
+app <code class="docutils literal notranslate"><span class="pre">video_history_enabled</span></code> is enabled. Lifecycle tools (<code class="docutils literal notranslate"><span class="pre">start_xr</span></code>,
+<code class="docutils literal notranslate"><span class="pre">get_health</span></code>) remain app-managed and are not exposed to the supervisor.</p>
 <p>Final messages are also persisted through native
 text memory without model scratch output or tool traces.</p>
 </section>
@@ -912,7 +901,7 @@ native tools provide the typed surface over those services; the demo does
 not launch or call MCP adapters.</p>
 <section id="spatial-tool-surface">
 <h3>Spatial tool surface<a class="headerlink" href="#spatial-tool-surface" title="Link to this heading">#</a></h3>
-<p>The worker composes XR tracking with shared spatial-math tools. This
+<p>The app composes XR tracking with shared spatial-math tools. This
 offloads vector arithmetic the LLM is bad at while keeping pose-dependent math
 in one place:</p>
 <ul class="simple">
@@ -966,10 +955,10 @@ the highest-leakage failure modes carry explicit contrast examples.</p>
 a streaming client connects. LOVR cannot start before then.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>1. User opens https://&lt;host&gt;:8080, grants microphone and XR permissions
 2. User clicks "Launch XR"
-3. Client sends `xr.session.started` data message → hub IPC → worker
-4. Worker invokes native `start_xr`
+3. Client sends `xr.session.started` data message → hub IPC → app
+4. Application invokes native `start_xr`
    → scene process spawns LOVR and waits for CloudXR in a background task
-5. Worker polls `get_health` every 500 ms (up to 120s)
+5. Application polls `get_health` every 500 ms (up to 120s)
    lovr_started: true  → send `render.ready` to client → XR session unlocked
    spawn_error: "..."  → send `render.failed` to client and report failure
 6. On reconnect or refresh: `xr.session.started` arrives again
@@ -980,7 +969,7 @@ a streaming client connects. LOVR cannot start before then.</p>
 </section>
 <section id="eval-harness">
 <h2>Eval harness<a class="headerlink" href="#eval-harness" title="Link to this heading">#</a></h2>
-<p>The evaluation project derives schemas from the worker’s native tools. Offline
+<p>The evaluation project derives schemas from the app’s native tools. Offline
 tiers call the live agent LLM but apply tool effects to deterministic fixtures,
 so they do not mutate the LOVR scene.</p>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -1034,7 +1023,7 @@ so they do not mutate the LOVR scene.</p>
 </tr>
 <tr class="row-even"><td><p>Live perception routing</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_live_perception</span></code></p></td>
-<td><p>Running demo stack and the worker’s transcript store</p></td>
+<td><p>Running demo stack and the app’s transcript store</p></td>
 <td><p>Minutes</p></td>
 </tr>
 </tbody>
@@ -1092,7 +1081,7 @@ clarifying response. <code class="docutils literal notranslate"><span class="pre
 phrasing and scores intent invariants. Promote any violation into a permanent
 tier case before fixing it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">xr_render_demo_live_perception</span></code> builds real multi-turn history, then sends
-perception utterances and judges the reply text read back from the worker’s
+perception utterances and judges the reply text read back from the app’s
 transcript store. The live stack publishes no camera track, so a correctly
 routed perception turn must report an honest inability, recite no scene
 object, and leave the scene unchanged; one case also injects cross-session
@@ -1133,7 +1122,7 @@ precision tiers before completing a tuning round.</p>
 </section>
 <section id="prompt-and-evaluation-overlap-audit">
 <span id="prompt-eval-overlap-audit"></span><h3>Prompt and evaluation overlap audit<a class="headerlink" href="#prompt-and-evaluation-overlap-audit" title="Link to this heading">#</a></h3>
-<p>The harness audits every worker prompt against every tier’s inputs at startup.
+<p>The harness audits every app prompt against every tier’s inputs at startup.
 It warns when:</p>
 <ol class="arabic simple">
 <li><p>a case utterance appears verbatim in a prompt;</p></li>
@@ -1144,7 +1133,7 @@ It warns when:</p>
 lavender, magenta, or turquoise and shapes such as cone, cylinder, capsule, or
 torus in worked examples. A case that passes only while its vocabulary appears
 in the prompt measures recall rather than capability.</p>
-<p>Offline tiers do not cover the live worker’s voice pipeline, real LOVR effects,
+<p>Offline tiers do not cover the live app’s voice pipeline, real LOVR effects,
 or real camera perception. Use a live tier for those boundaries.</p>
 </section>
 </section>
@@ -1153,10 +1142,10 @@ or real camera perception. Use a live tier for those boundaries.</p>
 <p>Every turn carries a <code class="docutils literal notranslate"><span class="pre">trace_id</span></code> derived from the runtime’s <code class="docutils literal notranslate"><span class="pre">message_id</span></code>
 (set by <code class="docutils literal notranslate"><span class="pre">xr-ai-runtime</span></code> when it dispatches the <code class="docutils literal notranslate"><span class="pre">UserQuery</span></code>). The id is
 logged at supervisor entry:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">[</span><span class="n">worker</span><span class="p">]</span> <span class="n">DEBUG</span> <span class="n">supervisor</span> <span class="n">turn</span> <span class="n">participant</span><span class="o">=</span><span class="n">alice</span> <span class="n">trace</span><span class="o">=&lt;</span><span class="n">uuid</span><span class="o">&gt;</span> <span class="n">transcript</span><span class="o">=</span><span class="s2">"make a red sphere"</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">[</span><span class="n">app</span><span class="p">]</span> <span class="n">DEBUG</span> <span class="n">supervisor</span> <span class="n">turn</span> <span class="n">participant</span><span class="o">=</span><span class="n">alice</span> <span class="n">trace</span><span class="o">=&lt;</span><span class="n">uuid</span><span class="o">&gt;</span> <span class="n">transcript</span><span class="o">=</span><span class="s2">"make a red sphere"</span>
 </pre></div>
 </div>
-<p>To trace one complete turn, filter worker logs by <code class="docutils literal notranslate"><span class="pre">trace=&lt;uuid&gt;</span></code> or by
+<p>To trace one complete turn, filter app logs by <code class="docutils literal notranslate"><span class="pre">trace=&lt;uuid&gt;</span></code> or by
 <code class="docutils literal notranslate"><span class="pre">participant=&lt;id&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">timestamp_us=&lt;value&gt;</span></code> when the trace id is
 unavailable (e.g. in offline eval). Key log landmarks:</p>
 <div class="pst-scrollable-table-container"><table class="table">

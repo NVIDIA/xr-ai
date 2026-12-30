@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -547,7 +546,7 @@ NVDEC.</p>
 </tr>
 <tr class="row-even"><td><p><a class="reference external" href="https://docs.astral.sh/uv/">uv</a></p></td>
 <td><p>latest</p></td>
-<td><p>dependency manager used by all samples</p></td>
+<td><p>required for source samples and checkout service commands</p></td>
 </tr>
 <tr class="row-odd"><td><p>NVIDIA driver</p></td>
 <td><p>580+</p></td>
@@ -574,8 +573,9 @@ with limits for PTX compilation and newer CUDA features. This floor does not
 establish that the NGC 26.11 release works on driver 580 for every model or
 GPU. Qualify the CUDA 13.5 image on the deployment driver; upgrade the driver
 if its PTX or feature requirements exceed minor-version compatibility.</p>
-<p><code class="docutils literal notranslate"><span class="pre">uv</span></code> handles all Python dependencies per-sample — no global <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code> or
-virtual-environment setup needed. If you do not have it:</p>
+<p>For local development, <code class="docutils literal notranslate"><span class="pre">uv</span></code> prepares the sample
+and each selected service in separate environments. Install required
+system libraries and runtimes for your hardware. To install <code class="docutils literal notranslate"><span class="pre">uv</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>-LsSf<span class="w"> </span>https://astral.sh/uv/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
 </pre></div>
 </div>
@@ -648,9 +648,10 @@ runtime, refer to <a class="reference internal" href="../guides/troubleshooting.
 <section id="gpu-profile-prerequisites">
 <h2>GPU-profile prerequisites<a class="headerlink" href="#gpu-profile-prerequisites" title="Link to this heading">#</a></h2>
 <p>On DGX Spark, run <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">python3-dev</span></code> before <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>.</p>
-<p>All GPU profiles default to <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">docker</span></code>, so the vLLM container ships
-nvcc + FlashInfer. If you switch a profile to <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code>, refer to the
-troubleshooting guide for the host CUDA toolchain prerequisite.</p>
+<p>All bundled GPU profiles inherit the vLLM services’ Docker default. The
+container includes nvcc and FlashInfer. If you set <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code> for a
+service, refer to <a class="reference internal" href="../guides/troubleshooting.html"><span class="doc">Troubleshooting</span></a> for the host CUDA toolchain
+prerequisite.</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> or the VLM fails on first run, refer to the troubleshooting guide.</p>
 </section>
 <section id="windows-wsl2">
@@ -698,9 +699,10 @@ service occupies port 8000. Refer to the <code class="docutils literal notransla
 </section>
 <section id="running-on-other-gpus">
 <h2>Running on other GPUs<a class="headerlink" href="#running-on-other-gpus" title="Link to this heading">#</a></h2>
-<p>A profile (<code class="docutils literal notranslate"><span class="pre">agent-samples/&lt;sample&gt;/model-servers/yaml/&lt;profile&gt;.yaml</span></code>) is a convenience preset
-that pins the memory policy for each model server so the stack fits a known
-configuration:</p>
+<p>A GPU profile selects placement and memory settings for a hardware configuration.
+Each sample keeps <code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;profile&gt;.yaml</span></code> with one section per installed
+service command. Each model service supplies the defaults for any settings
+omitted from its section. The key settings are</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">cuda_visible_devices</span></code> — which physical GPU each server runs on (for example,
 a profile for two GPUs can place some servers on GPU <code class="docutils literal notranslate"><span class="pre">0</span></code> and others on GPU <code class="docutils literal notranslate"><span class="pre">1</span></code>).</p></li>
@@ -713,8 +715,9 @@ profiles set it for Cosmos and Nemotron Omni to make resident cache capacity
 deterministic. This intentionally bounds capacity; it is not a cap on the
 model server’s total GPU memory use.</p></li>
 </ul>
-<p>To run on a GPU that is not one of the presets, copy the closest sample profile YAML
-and adjust those knobs to your hardware:</p>
+<p>To run on a GPU that is not one of the presets, copy the closest profile
+YAML file in the sample source, give it a new name and adjust its settings.
+The launcher reads the profile from the sample directory at startup.</p>
 <ol class="arabic simple">
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">cuda_visible_devices</span></code> in each server entry to your GPU index, or spread
 the servers across the GPUs you have.</p></li>
@@ -732,8 +735,10 @@ maximum-length request fits, increase it for the desired resident
 concurrency, and cold-start the full profile on the target hardware. On
 lower-memory GPUs, running fewer models concurrently may also be necessary.</p></li>
 </ol>
-<p>Then select the reviewed profile explicitly:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers<span class="w"> </span><span class="se">\</span>
+<p>Then select the reviewed profile explicitly. For example, from
+the repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example/model-servers
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--gpu-profile<span class="w"> </span>&lt;profile-name&gt;
 </pre></div>
 </div>

@@ -396,7 +396,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -470,7 +469,6 @@ docker path stays light even when pip vllm is not installed.</p>
 
 <span class="n">serve</span><span class="p">(</span>
     <span class="n">backend</span><span class="o">=</span><span class="n">cfg</span><span class="p">[</span><span class="s2">"vllm_backend"</span><span class="p">],</span>
-    <span class="n">persistent</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">image</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"vllm_image"</span><span class="p">,</span> <span class="n">DEFAULT_IMAGE</span><span class="p">),</span>
     <span class="n">container_name</span><span class="o">=</span><span class="s2">"xr-ai-vllm-vlm-server"</span><span class="p">,</span>
     <span class="n">log_prefix</span><span class="o">=</span><span class="s2">"vlm_server"</span><span class="p">,</span>
@@ -523,9 +521,6 @@ docker path stays light even when pip vllm is not installed.</p>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_vllm.serve" title="xr_ai_vllm.serve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">serve</span></code></a>(→ None)</p></td>
 <td><p>Launch vLLM via <em>backend</em> (<cite>&quot;pip&quot;</cite> or <cite>&quot;docker&quot;</cite>).</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_vllm.stop_persistent_servers" title="xr_ai_vllm.stop_persistent_servers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stop_persistent_servers</span></code></a>(→ bool)</p></td>
-<td><p>Stop persisted servers and report whether every discovered server stopped.</p></td>
 </tr>
 </tbody>
 </table>
@@ -614,7 +609,6 @@ docs/source/getting_started/credentials.md. <code class="docutils literal notran
 <dl>
 <dd><em class="sig-param"><span class="o"><span class="pre">*</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
-<dd><em class="sig-param"><span class="n"><span class="pre">persistent</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">image</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">DEFAULT_IMAGE</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">container_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
 <dd><em class="sig-param"><span class="n"><span class="pre">log_prefix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>,</dd>
@@ -638,20 +632,9 @@ everything past the model id (e.g. <code class="docutils literal notranslate"><s
 <code class="docutils literal notranslate"><span class="pre">--max-num-seqs</span></code>, <code class="docutils literal notranslate"><span class="pre">--reasoning-parser</span></code>, …). They are passed verbatim,
 so caller-side flag construction is unchanged from the per-service
 wrappers’ previous inline argv.</p>
-<p><em>persistent</em> controls the pip-mode lifecycle only:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">True</span></code>  — vLLM pip process starts in a new session so it survives
-wrapper restarts.  Cleanup is via <cite>stop_persistent_servers</cite>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">False</span></code> — die with the wrapper.</p></li>
-</ul>
-<p>For the docker backend <em>persistent</em> is ignored: the container always
-runs foreground with <code class="docutils literal notranslate"><span class="pre">start_new_session=True</span></code>, so it escapes the
-launcher’s process group regardless. Use
-<code class="docutils literal notranslate"><span class="pre">Process(...,</span> <span class="pre">launch_mode=&quot;persist&quot;)</span></code> in the orchestrator <code class="docutils literal notranslate"><span class="pre">main.py</span></code>
-to tell the launcher not to kill the wrapper on shutdown.</p>
-<p><em>container_name</em> is only consulted in docker mode. Use a stable,
-service-specific name (e.g. <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm-&lt;entry-point&gt;</span></code>) so the stop
-helper can find it.</p>
+<p>The service stays in the foreground and owns the process or container
+until shutdown. In Docker mode, <em>container_name</em> identifies the requested
+container. A conflicting name or unavailable serving port fails startup.</p>
 <p>Docker mode resolves <em>model</em> from the mounted <em>model_cache</em> inside the
 container and serves the cached snapshot directory under
 <code class="docutils literal notranslate"><span class="pre">--served-model-name</span></code> without contacting the Hub. Only when the snapshot
@@ -667,23 +650,6 @@ one bounded restart of a container attempt launched by this wrapper after
 a non-container-OOM CUDA driver-allocation failure. Pip mode ignores this
 Docker lifecycle option, preserving the one-field backend switch used by
 the service YAML files.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="xr_ai_vllm.stop_persistent_servers">
-<span class="sig-prename descclassname"><span class="pre">xr_ai_vllm.</span></span><span class="sig-name descname"><span class="pre">stop_persistent_servers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">services</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#xr_ai_vllm.stop_persistent_servers" title="Link to this definition">#</a></dt>
-<dd><p>Stop persisted servers and report whether every discovered server stopped.</p>
-<p><em>services</em> is a list of <code class="docutils literal notranslate"><span class="pre">(label,</span> <span class="pre">port)</span></code> tuples.  For each entry:</p>
-<ol class="arabic simple">
-<li><p>Look for a docker container labelled <code class="docutils literal notranslate"><span class="pre">xr-ai-vllm.port=&lt;port&gt;</span></code>
-(stamped at start time by the vLLM wrapper) and <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stop</span></code> it.</p></li>
-<li><p>Fall back to port → pid for pip-mode vLLM or in-process servers
-(e.g. STT). Pocket TTS is signalled as a complete process group; other
-local servers are signalled by PID.</p></li>
-</ol>
-<p>A missing container and listener is already stopped. Output is print-style
-with <code class="docutils literal notranslate"><span class="pre">[&lt;label&gt;]</span> <span class="pre">…</span></code> prefixes. Discovery errors and listeners that are not
-identified as xr-ai services fail closed without sending a signal.</p>
 </dd></dl>
 
 </section>
@@ -749,7 +715,6 @@ identified as xr-ai services fail closed without sending a signal.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_vllm.setup_hf_env"><code class="docutils literal notranslate"><span class="pre">setup_hf_env()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_vllm.DEFAULT_IMAGE"><code class="docutils literal notranslate"><span class="pre">DEFAULT_IMAGE</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_vllm.serve"><code class="docutils literal notranslate"><span class="pre">serve()</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_vllm.stop_persistent_servers"><code class="docutils literal notranslate"><span class="pre">stop_persistent_servers()</span></code></a></li>
 </ul>
 </li>
 </ul>

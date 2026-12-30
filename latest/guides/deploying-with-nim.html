@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../reference/python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -568,8 +567,8 @@ protocol; hosted NVCF speech additionally needs its model’s <code class="docut
 <p>Each entry has <code class="docutils literal notranslate"><span class="pre">deployment.ownership:</span> <span class="pre">external</span></code>. The deployment remains owned
 by its operator when the sample exits or restarts. This file is a consumer
 profile; do not pass it to a sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> launcher. Those launchers
-select local services in their source and accept only <code class="docutils literal notranslate"><span class="pre">--stop</span></code> and
-<code class="docutils literal notranslate"><span class="pre">--gpu-profile</span></code>, besides help.</p>
+select local services in their source and accept <code class="docutils literal notranslate"><span class="pre">--gpu-profile</span></code> to select a
+hardware profile.</p>
 <p>The checked-in voice workers include the existing <code class="docutils literal notranslate"><span class="pre">xr-ai-models[riva]</span></code> extra.
 Applications copied from an earlier sample must enable that extra in their
 worker’s dependency before selecting Riva speech. The SDK base installation
@@ -677,9 +676,8 @@ application latency in the deployment environment.</p>
 <section id="switch-an-existing-sample">
 <h2>Switch an existing sample<a class="headerlink" href="#switch-an-existing-sample" title="Link to this heading">#</a></h2>
 <p>Stop the agent and its local model stack before switching to NIM endpoints.
-Use the current sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> and the same explicit
-<code class="docutils literal notranslate"><span class="pre">--gpu-profile</span> <span class="pre">NAME</span></code> used at startup. Refer to
-<a class="reference internal" href="customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for the stop/start workflow.</p>
+Press Ctrl+C in the agent terminal and then in the model terminal. Refer to
+<a class="reference internal" href="customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for the startup and shutdown workflow.</p>
 <p>Keep copies of the sample’s active local JSON and selected voice-gate YAML.
 Replace the NIM inference roles listed in the table below, including the
 explicit <code class="docutils literal notranslate"><span class="pre">stt</span></code> entry for ordinary Riva speech. Keep existing decision-service
@@ -688,7 +686,8 @@ deprecated Simple VLM sample and is retained for existing users. For new
 voice-and-vision applications, start from
 <a class="reference internal" href="../reference/conversation-example.html"><span class="doc">conversation-example</span></a> and adapt its
 consumer profile while retaining its decision-service role as described below.
-Run the legacy example from the repository root after validation:</p>
+The following example modifies the checkout’s configuration files. Start these
+commands from the repository root. <code class="docutils literal notranslate"><span class="pre">uv</span></code> prepares the application and its local dependencies.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-sdk/xr-ai-models<span class="w"> </span>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PYTHON'</span>
 <span class="s">import json</span>
 <span class="s">import shutil</span>
@@ -716,7 +715,7 @@ Run the legacy example from the repository root after validation:</p>
 uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-sdk/xr-ai-models<span class="w"> </span>--extra<span class="w"> </span>riva<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--with<span class="w"> </span><span class="s1">'audioop-lts; python_version &gt;= "3.13"'</span><span class="w"> </span>python<span class="w"> </span>deployment/nim/smoke_test.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--models<span class="w"> </span>agent-samples/simple-vlm-example/yaml/models.json
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span>simple_vlm_example
+<span class="o">(</span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="o">)</span>
 </pre></div>
 </div>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -755,7 +754,7 @@ uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> <
 </table>
 </div>
 <p>Conversation, Simple VLM, lab monitoring, XR render, and procedure capture resolve
-<code class="docutils literal notranslate"><span class="pre">models.json</span></code> beside their worker YAML. Tea making’s worker and RAG YAML each select <code class="docutils literal notranslate"><span class="pre">models_config</span></code>;
+<code class="docutils literal notranslate"><span class="pre">models.json</span></code> beside their application YAML. Tea making’s application and RAG YAML each select <code class="docutils literal notranslate"><span class="pre">models_config</span></code>;
 update both when choosing a different profile path. Paths are relative to the
 respective YAML. Keep application-specific extra roles when adapting other
 samples.</p>
@@ -791,15 +790,15 @@ after restoring, choose a new unused backup directory.</p>
 <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> convenience launcher. That launcher always starts its declared
 local servers and does not read the consumer profile’s <code class="docutils literal notranslate"><span class="pre">external</span></code> ownership.
 For a mixture of local and NIM models, keep only the local servers in the model
-launcher’s list and GPU-profile entries, and tune their budgets together.</p>
-<p>To return simple VLM to local development, restore both saved configurations,
-start the local stack, and restart the sample:</p>
+launcher’s list and remove unused command sections from its GPU profile.</p>
+<p>To return Simple VLM to local development, restore both saved configurations.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cp<span class="w"> </span>/tmp/simple-vlm.local-backup/models.json<span class="w"> </span>agent-samples/simple-vlm-example/yaml/models.json
 cp<span class="w"> </span>/tmp/simple-vlm.local-backup/voice_gate.yaml<span class="w"> </span>agent-samples/simple-vlm-example/yaml/voice_gate.yaml
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example/model-servers<span class="w"> </span>simple_vlm_example_model_servers
-uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span>simple_vlm_example
 </pre></div>
 </div>
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/model-servers/</span></code>.
+Wait for readiness, then run the same command from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>
+in another terminal.</p>
 <p>Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a
 profile does not stop remote NIMs; the deployment operator controls them. These
 copies preserve your local customization; resetting tracked files to repository

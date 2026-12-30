@@ -410,7 +410,6 @@
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_web_events/index.html">xr_ai_web_events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_interaction/index.html">xr_ai_interaction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python/xr_ai_conversation/index.html">xr_ai_conversation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="python/xr_ai_model_server_stack/index.html">xr_ai_model_server_stack</a></li>
 </ul>
 </details></li>
 </ul>
@@ -512,10 +511,12 @@ configuration, then register one <code class="docutils literal notranslate"><spa
     <span class="k">await</span> <span class="n">voice</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">runtime</span><span class="p">)</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> marks its worker ready after its configured dependency checks pass
-and the voice transport starts; DeviceIOHub owns aggregated client readiness.
+<p><code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> creates an app-supplied <code class="docutils literal notranslate"><span class="pre">ready_file</span></code> after its configured
+dependency checks pass and the voice transport starts. The samples supply a
+file when their optional readiness endpoint is enabled. DeviceIOHub owns
+aggregated client readiness.
 <code class="docutils literal notranslate"><span class="pre">VoiceAgent</span></code> also owns hub transport, VAD and STT, voice gating, typed text
-ingress, TTS, signals, pipeline cancellation, and cleanup. Its media session
+ingress, TTS, pipeline cancellation, and cleanup. Its media session
 remains private. Applications that need a shared public <code class="docutils literal notranslate"><span class="pre">HubVoiceTransport</span></code>
 construct and inject one explicitly.</p>
 <p>Set utterance-ending silence once through <code class="docutils literal notranslate"><span class="pre">VadConfig.silence_duration</span></code> passed
@@ -978,26 +979,23 @@ Display errors do not reject accepted queries. Accepted display and application
 delivery start concurrently within one owned input task and both are awaited;
 ignored diagnostic sends are awaited inline. A saturated local hub can therefore
 delay input completion or later frames. No display-dropping policy is introduced.</p>
-<p>Start the inference process separately from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/speaker-stt<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>speaker_stt
+<p>Start the installed inference process separately.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>speaker_stt
 </pre></div>
 </div>
 <p>Each conversation sample’s local model stack starts speaker ASR. The
 <code class="docutils literal notranslate"><span class="pre">procedure-capture-guide</span></code> model stack uses batch STT instead. Stop a standalone
-speaker ASR instance before switching to a conversation sample stack’s
-hardware configuration; their configuration fingerprints can differ.
-From the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example/model-servers<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>conversation_example_model_servers
+speaker ASR instance before starting a sample model stack that uses the same
+port. For example, from the repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
-<p>The conversation-example launcher composes the
-<code class="docutils literal notranslate"><span class="pre">services/speaker-stt/speaker_stt/default.yaml</span></code> defaults with that sample’s
-<code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code> placement
-and capacity overrides, waits for decoder warmup, and reuses matching warm
-instances. The sample’s model command with <code class="docutils literal notranslate"><span class="pre">--stop</span></code> includes the speaker
-service. Stop the stack
+<p>The Conversation sample passes the <code class="docutils literal notranslate"><span class="pre">speaker_stt</span></code> section from
+<code class="docutils literal notranslate"><span class="pre">model-servers/yaml/&lt;gpu-profile&gt;.yaml</span></code>
+to the speaker service, which applies its own defaults.
+It waits for decoder warmup and keeps the speaker
+service running until the model launcher stops. Stop the model launcher
 before changing its speaker-service YAML. Native NIM deployment configures the
 worker’s ordinary speech adapters for independently deployed Riva endpoints;
 disable <code class="docutils literal notranslate"><span class="pre">speaker.enabled</span></code> when choosing that speech path. Refer to
