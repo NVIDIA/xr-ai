@@ -39,7 +39,6 @@ from pathlib import Path, PurePosixPath
 
 from loguru import logger
 from _xr_ai_service_config import parse_cli, require_strings
-from _xr_ai_service_config._hf import _cached_nemo_checkpoint
 from _xr_ai_service_config.listeners import bind_listeners
 from xr_ai_logging import setup_logging
 
@@ -54,6 +53,41 @@ def _resolve_model_cache(cfg: dict, yaml_dir: Path) -> Path:
         p = (yaml_dir / p).resolve()
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def _cached_nemo_checkpoint(model_name: str, revision: str | None) -> str | None:
+    """Return the cached ``.nemo`` checkpoint of a Hub model, or ``None``.
+
+    Makes no network request. With ``HF_HUB_OFFLINE`` set, an uncached
+    checkpoint fails here with the model and revision instead of inside NeMo.
+    """
+    if "/" not in model_name:
+        return None  # NGC catalog name, resolved by NeMo
+    from huggingface_hub import constants, get_token, try_to_load_from_cache
+    from huggingface_hub.utils import HFValidationError
+
+    # NeMo's Hub loader uses the same file name. hf_hub_download is avoided
+    # because even with local_files_only it can build request headers, which
+    # some Hub releases resolve over the network.
+    filename = PurePosixPath(model_name).name + ".nemo"
+    try:
+        path = try_to_load_from_cache(
+            repo_id=model_name, filename=filename, revision=revision
+        )
+    except HFValidationError:
+        return None  # not a Hub repository ID
+    if isinstance(path, str):
+        return path
+    if constants.HF_HUB_OFFLINE:
+        raise RuntimeError(
+            f"{model_name} (revision {revision or 'main'}, file {filename}) "
+            f"is not cached under {constants.HF_HUB_CACHE}, and "
+            "HF_HUB_OFFLINE is set. Start once with network access to "
+            "download it, or unset HF_HUB_OFFLINE."
+        )
+    if not get_token():
+        raise RuntimeError(f"{model_name} is not cached. Export HF_TOKEN before downloading it.")
+    return None
 
 
 class _TtsBackend:

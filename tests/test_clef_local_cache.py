@@ -139,3 +139,16 @@ def test_missing_credentials_stop_before_download(backend, monkeypatch, tmp_path
     with pytest.raises(RuntimeError, match="HF_TOKEN"):
         backend.load()
     assert attempts == []
+
+
+def test_isolated_mirror_does_not_use_home_login(backend, tmp_path, monkeypatch):
+    no_hub_credentials(monkeypatch, tmp_path)
+    monkeypatch.setattr(huggingface_hub.constants, "ENDPOINT", "https://mirror.invalid")
+    login = tmp_path / ".cache/huggingface/token"
+    login.parent.mkdir(parents=True)
+    login.write_text("unrelated-login")
+    attempts = block_network(monkeypatch)
+    with pytest.raises(RuntimeError, match="HF_TOKEN"):
+        backend.load()
+    assert attempts == []
+    assert "HF_TOKEN" not in os.environ

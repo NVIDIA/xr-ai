@@ -12,6 +12,7 @@ import math
 import os
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -64,14 +65,22 @@ def _model_snapshot() -> str:
     from huggingface_hub.utils import LocalEntryNotFoundError
 
     revision = os.environ["OCR_MODEL_REVISION"]
+    patterns = ["v2_multilingual/*"]
     try:
-        return snapshot_download(MODEL_ID, revision=revision, local_files_only=True)
+        snapshot = snapshot_download(
+            MODEL_ID, revision=revision, allow_patterns=patterns, local_files_only=True,
+        )
     except LocalEntryNotFoundError:
-        if constants.HF_HUB_OFFLINE:
-            raise RuntimeError(f"{MODEL_ID} is not cached and HF_HUB_OFFLINE is set.") from None
-        if not get_token():
-            raise RuntimeError(f"{MODEL_ID} is not cached. Export HF_TOKEN before downloading it.") from None
-        return snapshot_download(MODEL_ID, revision=revision, allow_patterns=["v2_multilingual/*"])
+        pass
+    else:
+        # Older Hub versions accept any directory at the requested revision.
+        if any(path.is_file() for path in (Path(snapshot) / "v2_multilingual").rglob("*")):
+            return snapshot
+    if constants.HF_HUB_OFFLINE:
+        raise RuntimeError(f"{MODEL_ID} is not cached and HF_HUB_OFFLINE is set.")
+    if not get_token():
+        raise RuntimeError(f"{MODEL_ID} is not cached. Export HF_TOKEN before downloading it.")
+    return snapshot_download(MODEL_ID, revision=revision, allow_patterns=patterns)
 
 
 def load_model():

@@ -113,14 +113,19 @@ def serve(
     vllm_argv += list(extra_serve_args)
 
     if backend == "pip":
-        revision = _docker._flag_value(extra_serve_args, "--revision")
-        snapshot = _hf_snapshot.resolve_local(model, revision)
-        if snapshot is None:
-            _hf_snapshot._require_download(model)
-        elif str(snapshot) != model:
-            vllm_argv[2] = str(snapshot)
-            if not _docker._flag_value(extra_serve_args, "--served-model-name"):
-                vllm_argv.extend(["--served-model-name", model])
+        from huggingface_hub import constants
+
+        # In offline mode vLLM can load a filtered cache even if unrelated
+        # files are missing from the Hub repository snapshot.
+        if not constants.HF_HUB_OFFLINE:
+            revision = _docker._flag_value(extra_serve_args, "--revision")
+            snapshot = _hf_snapshot.resolve_local(model, revision)
+            if snapshot is None:
+                _hf_snapshot._require_download(model)
+            elif str(snapshot) != model:
+                vllm_argv[2] = str(snapshot)
+                if not _docker._flag_value(extra_serve_args, "--served-model-name"):
+                    vllm_argv.extend(["--served-model-name", model])
         _pip.run(
             log_prefix=log_prefix,
             vllm_argv=vllm_argv,

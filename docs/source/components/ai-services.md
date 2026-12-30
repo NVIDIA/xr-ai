@@ -381,7 +381,10 @@ before contacting the Hub, and load cached models from their local paths:
 The listed services use cached artifacts without refreshing them from the Hub.
 Only an online cache miss requires a {ref}`model-hf-token`. Docker vLLM
 requires the token inside the container for downloads. Pip-mode vLLM uses
-its normal model loader on an online cache miss. Pocket TTS accepts its
+its normal model loader on an online cache miss. With `HF_HUB_OFFLINE=1`,
+pip-mode vLLM resolves the requested revision itself so that unrelated files
+missing from the cache do not block startup.
+Pocket TTS accepts its
 ungated weights when the gated voice-cloning weights are not cached.
 
 Offline startup supports a previously working cache. A local snapshot lookup

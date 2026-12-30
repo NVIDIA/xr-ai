@@ -961,3 +961,18 @@ def test_gap_restarts_native_decoder_instead_of_reconciling_old_padding(
     assert [e["text"] for e in events if e["kind"] == kind] == ["beta gamma" if skip else "gamma"]
     assert (next_calls[0] is None) == skip
     assert session.selection.owner == owner
+
+
+@pytest.mark.parametrize("offline", [True, False])
+def test_checkpoint_checks_are_per_model(tmp_path, monkeypatch, offline):
+    from _helpers_hf import block_network, cache_file, no_hub_credentials, use_hub_cache
+    from speaker_stt._inference import _check_checkpoint
+
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=offline)
+    no_hub_credentials(monkeypatch, tmp_path)
+    attempts = block_network(monkeypatch)
+    cache_file(cache, "org/asr", "asr.nemo")
+    _check_checkpoint("org/asr")
+    with pytest.raises(RuntimeError, match="HF_HUB_OFFLINE" if offline else "HF_TOKEN"):
+        _check_checkpoint("org/diar")
+    assert attempts == []

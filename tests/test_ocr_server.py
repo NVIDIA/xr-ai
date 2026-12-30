@@ -509,7 +509,7 @@ async def test_busy_and_cancelled_requests_do_not_overlap():
 
 
 @pytest.mark.parametrize("length", [None, "640", "1024"])
-def test_local_loader_pins_multilingual_and_bounds_chunks(monkeypatch, length):
+def test_local_loader_pins_multilingual_and_bounds_chunks(monkeypatch, length, tmp_path):
     expected_length = int(length or "1024")
     downloads, options = [], []
     class Model:
@@ -526,14 +526,14 @@ def test_local_loader_pins_multilingual_and_bounds_chunks(monkeypatch, length):
         set_num_threads=lambda value: None,
     ))
     import huggingface_hub
-    from huggingface_hub.utils import LocalEntryNotFoundError
+    (tmp_path / "unrelated").touch()
 
     monkeypatch.setenv("HF_TOKEN", "test-token")
     monkeypatch.setattr(huggingface_hub.constants, "HF_HUB_OFFLINE", False)
 
     def download(*args, **kwargs):
         if kwargs.get("local_files_only"):
-            raise LocalEntryNotFoundError("cache miss")
+            return str(tmp_path)
         downloads.append((args, kwargs))
         return "/cache/snapshot"
     monkeypatch.setattr(huggingface_hub, "snapshot_download", download)
@@ -579,6 +579,7 @@ def test_ocr_snapshot_checks_cache_before_credentials(tmp_path, monkeypatch, cac
     monkeypatch.setenv("OCR_MODEL_REVISION", COMMIT)
     no_hub_credentials(monkeypatch, tmp_path)
     attempts = block_network(monkeypatch)
+    cache_file(cache, server.MODEL_ID, "unrelated")
     if cached:
         snapshot = cache_file(cache, server.MODEL_ID, "v2_multilingual/weights").parents[1]
         assert server._model_snapshot() == str(snapshot)

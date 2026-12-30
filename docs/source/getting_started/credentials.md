@@ -27,7 +27,12 @@ non-blank values; the environment pair replaces the YAML pair together. Partial
 pairs fail at startup, and blank environment values do not trigger credential
 generation. Never commit credentials.
 
+<a id="managing-saved-tokens"></a>
+
 ## Model credentials
+
+XR AI no longer reads or writes `credentials.json`. If you previously saved
+tokens there, export them in the appropriate terminal before starting services.
 
 Use the Bash commands below in the terminal that starts the process needing
 the credential. Run the input command on its own, paste the secret at the
@@ -42,6 +47,8 @@ see a nonempty value. They do not validate permissions.
 `run_stack` and the sample model launchers pass on the launch environment.
 They do not look up, validate, prompt for or save credentials.
 
+<a id="huggingface-token-hf-token"></a>
+
 (model-hf-token)=
 ## Hugging Face token (`HF_TOKEN`)
 
@@ -52,7 +59,9 @@ For an online cache miss, the service requires a Hugging Face token before
 starting a potentially long download. The Hub checks access during download.
 
 Export `HF_TOKEN` for first use or when switching models or revisions. Host
-services can also use a Hugging Face login available in their own environment.
+services can also use a Hugging Face login at the Hub’s configured token path
+(`HF_TOKEN_PATH`, which defaults to `$HF_HOME/token`). Some services set
+their own `HF_HOME`, so your usual login may be unavailable.
 Docker vLLM does not inherit a host login file. For downloads, export
 `HF_TOKEN` or provide the service's `hf_token` setting in a private
 configuration. Never commit a token.
@@ -108,11 +117,15 @@ Self-hosted NIM deployment credentials belong in the operator's environment.
 For inference, set the variable named by each role's `endpoint.api_key_env`.
 See {doc}`/guides/deploying-with-nim`.
 
+<a id="how-a-token-is-resolved"></a>
+
 ## Explicit checks in custom applications
 
 Call `require_credentials(...)` only if your application needs a credential
 before startup regardless of the model cache. It exits on missing values.
-For `HF_TOKEN`, the helper can read an existing login from
-`~/.cache/huggingface/token` and checks the token with the Hub unless
-`HF_HUB_OFFLINE=1`. A 401 stops startup. If the check is inconclusive,
+For `HF_TOKEN`, the helper can read `~/.cache/huggingface/token` with the
+default Hub settings. If you set `HF_HOME`, `HF_TOKEN_PATH`, `HF_ENDPOINT`
+or `XDG_CACHE_HOME`, export `HF_TOKEN` explicitly for this helper.
+It skips validation when `HF_HUB_OFFLINE=1` or `HF_ENDPOINT` is set.
+Otherwise, it checks the token with huggingface.co. A 401 stops startup. If the check is inconclusive,
 startup continues. Use `warn_if_missing(...)` for optional credentials.

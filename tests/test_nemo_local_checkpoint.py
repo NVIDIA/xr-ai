@@ -96,6 +96,8 @@ def test_offline_miss_reports_model_and_cache(backend, monkeypatch):
 def test_magpie_lookup_uses_configured_revision(tmp_path, monkeypatch):
     cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=True)
     checkpoint = cache_file(cache, _TTS_MODEL, "magpie_tts_multilingual_357m.nemo", revision=None)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / _TTS_MODEL).mkdir(parents=True)
     module = _load_magpie()
     assert module._cached_nemo_checkpoint(_TTS_MODEL, COMMIT) == str(checkpoint)
     with pytest.raises(RuntimeError, match="revision other"):
@@ -116,12 +118,12 @@ def test_online_miss_requires_credentials_before_nemo(backend, monkeypatch, tmp_
     loader.from_pretrained.assert_not_called()
 
 
-def test_download_can_use_existing_login_with_a_service_specific_cache(backend, monkeypatch, tmp_path):
+def test_download_uses_configured_login_without_exporting_it(backend, monkeypatch, tmp_path):
+    from huggingface_hub import constants
+
     instance, loader, model_name, _ = backend
     no_hub_credentials(monkeypatch, tmp_path)
-    login = tmp_path / ".cache/huggingface/token"
-    login.parent.mkdir(parents=True)
-    login.write_text("existing-login")
+    Path(constants.HF_TOKEN_PATH).write_text("existing-login")
     instance._ensure_loaded()
     loader.from_pretrained.assert_called_once_with(model_name)
-    assert os.environ["HF_TOKEN"] == login.read_text() == "existing-login"
+    assert "HF_TOKEN" not in os.environ

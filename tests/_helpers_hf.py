@@ -29,7 +29,8 @@ def no_hub_credentials(monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
 
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("HF_TOKEN", raising=False)
-    monkeypatch.setattr(huggingface_hub, "get_token", lambda: None)
+    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+    monkeypatch.setattr(huggingface_hub.constants, "HF_TOKEN_PATH", str(home / "isolated-token"))
 
 
 def cache_file(

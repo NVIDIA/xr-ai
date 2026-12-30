@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Local-first model resolution for the Docker vLLM backend."""
+"""Local-first model resolution for the vLLM backends."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -165,11 +166,46 @@ class TestContainerCommand:
             ]
 
 
-@pytest.mark.parametrize("cached,offline", [(True, False), (True, True), (False, True), (False, False)])
-def test_pip_uses_cached_revision_before_credentials(tmp_path, monkeypatch, cached, offline):
+def test_offline_pip_lets_loader_select_cached_files(tmp_path, monkeypatch):
     import xr_ai_vllm
 
-    cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=offline)
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub", offline=True)
+    no_hub_credentials(monkeypatch, tmp_path)
+    files = ["config.json", "tokenizer.json", "model.safetensors"]
+    for name in files:
+        snapshot = cache_file(cache, _REPO, name, "x", revision=None).parent
+    # Hub 2 checks the cached repository tree, including non-model files.
+    tree = snapshot.parents[1] / "trees" / f"{COMMIT}.json"
+    tree.parent.mkdir()
+    tree.write_text(json.dumps({
+        "format_version": 1,
+        "files": {name: {"size": 1, "blob_id": "a" * 40} for name in [*files, "README.md"]},
+    }))
+    attempts = block_network(monkeypatch)
+
+    def load(*, vllm_argv, **kwargs):
+        revision = vllm_argv[vllm_argv.index("--revision") + 1]
+        resolved = huggingface_hub.snapshot_download(
+            vllm_argv[2], revision=revision, local_files_only=True,
+            allow_patterns=["*.json", "*.safetensors"],
+        )
+        assert Path(resolved) == snapshot
+
+    run = Mock(side_effect=load)
+    monkeypatch.setattr(xr_ai_vllm._pip, "run", run)
+    xr_ai_vllm.serve(
+        backend="pip", model=_REPO, model_cache=cache, container_name="test",
+        extra_serve_args=["--revision", COMMIT], host="localhost", port=8888, log_prefix="test",
+    )
+    run.assert_called_once()
+    assert attempts == []
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_pip_uses_cached_revision_before_credentials(tmp_path, monkeypatch, cached):
+    import xr_ai_vllm
+
+    cache = use_hub_cache(monkeypatch, tmp_path / "hub")
     no_hub_credentials(monkeypatch, tmp_path)
     run = Mock()
     monkeypatch.setattr(xr_ai_vllm._pip, "run", run)
@@ -183,7 +219,7 @@ def test_pip_uses_cached_revision_before_credentials(tmp_path, monkeypatch, cach
         assert argv[2] == str(snapshot)
         assert argv[argv.index("--served-model-name") + 1] == _REPO
     else:
-        with pytest.raises(RuntimeError, match="HF_HUB_OFFLINE" if offline else "HF_TOKEN"):
+        with pytest.raises(RuntimeError, match="HF_TOKEN"):
             xr_ai_vllm.serve(**args)
         run.assert_not_called()
     assert attempts == []

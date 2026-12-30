@@ -20,7 +20,10 @@ import xr_ai_launcher._credentials as _creds
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     monkeypatch.setattr(os, "environ", os.environ.copy())
-    for name in ("HF_TOKEN", "NGC_API_KEY", "HF_HUB_OFFLINE"):
+    for name in (
+        "HF_TOKEN", "NGC_API_KEY", "HF_HUB_OFFLINE", "HF_TOKEN_PATH", "HF_HOME",
+        "HF_ENDPOINT", "XDG_CACHE_HOME", "XR_AI_TEST_LEGACY_ONLY",
+    ):
         os.environ.pop(name, None)
     # Never reach the real Hub; tests opt in to a rejection explicitly.
     monkeypatch.setattr(_creds, "_hf_token_status", lambda _token: "valid")
@@ -38,7 +41,9 @@ def test_credential_resolution_leaves_user_files_untouched(tmp_path, logged_in):
     # Import in a fresh interpreter so even paths resolved at import use the fake home.
     legacy = tmp_path / ".config/xr-ai/credentials.json"
     legacy.parent.mkdir(parents=True)
-    legacy.write_text('{"HF_TOKEN":"legacy-token","NGC_API_KEY":"legacy-key"}')
+    legacy.write_text(
+        '{"HF_TOKEN":"legacy-token","NGC_API_KEY":"legacy-key","XR_AI_TEST_LEGACY_ONLY":"ignored"}'
+    )
     login = tmp_path / ".cache/huggingface/token"
     if logged_in:
         login.parent.mkdir(parents=True)
@@ -50,6 +55,7 @@ import os
 from xr_ai_launcher import load_credentials
 load_credentials()
 assert "NGC_API_KEY" not in os.environ
+assert "XR_AI_TEST_LEGACY_ONLY" not in os.environ
 assert os.getenv("HF_TOKEN") == ("login-token" if os.environ["LOGGED_IN"] == "True" else None)
 """],
         env={**os.environ, "HOME": str(tmp_path), "LOGGED_IN": str(logged_in)},
@@ -65,6 +71,30 @@ def test_load_env_takes_precedence_over_hf_file(hf_file, monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "env_token")
     _creds.load_credentials()
     assert os.environ["HF_TOKEN"] == "env_token"
+
+
+@pytest.mark.parametrize("check", [_creds.warn_if_missing, _creds.require_credentials])
+def test_ngc_checks_do_not_export_hub_login(hf_file, monkeypatch, check):
+    hf_file.write_text("unrelated-login")
+    monkeypatch.setenv("NGC_API_KEY", "ngc-token")
+    check("NGC_API_KEY")
+    assert "HF_TOKEN" not in os.environ
+
+
+@pytest.mark.parametrize("setting", ["HF_TOKEN_PATH", "HF_HOME", "HF_ENDPOINT", "XDG_CACHE_HOME"])
+def test_custom_hub_scope_excludes_default_login(hf_file, monkeypatch, setting):
+    hf_file.write_text("unrelated-login")
+    monkeypatch.setenv(setting, "custom")
+    _creds.load_credentials()
+    assert "HF_TOKEN" not in os.environ
+
+
+def test_custom_endpoint_token_is_not_sent_to_public_hub(monkeypatch):
+    monkeypatch.setenv("HF_ENDPOINT", "https://mirror.invalid")
+    monkeypatch.setenv("HF_TOKEN", "mirror-token")
+    with patch.object(_creds, "_hf_token_status") as status:
+        _creds.require_credentials("HF_TOKEN")
+    status.assert_not_called()
 
 
 class TestRequireCredentials:

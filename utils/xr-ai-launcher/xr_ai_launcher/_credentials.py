@@ -31,7 +31,9 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
 
 
 def _read_hf_token_file() -> str:
-    """Read the existing Hugging Face login token."""
+    """Read the default login only when the caller uses the default Hub scope."""
+    if any(key in os.environ for key in ("HF_HOME", "HF_TOKEN_PATH", "HF_ENDPOINT", "XDG_CACHE_HOME")):
+        return ""
     try:
         return _HF_TOKEN_FILE.read_text().strip()
     except OSError:
@@ -61,7 +63,8 @@ def _report_missing(name: str, *, required: bool) -> None:
 
 def warn_if_missing(*names: str) -> None:
     """Warn about missing optional tokens without blocking startup."""
-    load_credentials()
+    if "HF_TOKEN" in names:
+        load_credentials()
     for name in names:
         if not os.environ.get(name):
             _report_missing(name, required=False)
@@ -98,7 +101,8 @@ def _hf_token_status(token: str) -> str:
 
 def _reject_invalid_hf_token() -> None:
     """Report rejected tokens and check whether an existing login can help."""
-    if _hf_offline():
+    # A token for a custom endpoint must not be sent to huggingface.co.
+    if _hf_offline() or os.environ.get("HF_ENDPOINT"):
         return
     token = os.environ["HF_TOKEN"]
     if _hf_token_status(token) != "rejected":
@@ -136,7 +140,8 @@ def require_credentials(*names: str, allow_missing: bool = False) -> None:
     if allow_missing:
         warn_if_missing(*names)
         return
-    load_credentials()
+    if "HF_TOKEN" in names:
+        load_credentials()
     missing = [name for name in names if not os.environ.get(name)]
     if not missing:
         if "HF_TOKEN" in names:
