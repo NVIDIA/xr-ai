@@ -285,6 +285,7 @@ def _streaming_models(monkeypatch):
         nframes=2,
         history_hops=35,
         final_padding_hops=2,
+        _add_predictor_period=lambda hypothesis: None,
         asr=SimpleNamespace(
             encoder=SimpleNamespace(
                 get_initial_cache_state=initial_cache,

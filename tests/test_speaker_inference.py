@@ -52,12 +52,35 @@ def test_inference_runs_one_target_stream_and_bounds_diarization_history(_stream
         warmed.append(isolated)
         return isolated
 
+    def insert_period(hypothesis):
+        hypothesis.dec_state = {**hypothesis.dec_state, "period": True}
+
     models._session = warm_session
+    models._add_predictor_period = insert_period
     count = len(asr_calls)
     _Models._warmup(models)
     assert {call["keep_all_outputs"] for call in asr_calls[count:]} == {False, True}
+    assert asr_calls[-1]["previous_hypotheses"][0].dec_state["period"] is True
     assert session.selection.owner == 7
     assert warmed[0] is not session
+
+
+def test_warmup_requires_predictor_state():
+    from types import SimpleNamespace
+
+    from speaker_stt._inference import _Models
+
+    session = SimpleNamespace(
+        selection=SimpleNamespace(),
+        _asr=SimpleNamespace(previous_hypotheses=[SimpleNamespace(dec_state=None)]),
+        _feed=lambda audio: None,
+    )
+    models = SimpleNamespace(
+        hop_samples=2560,
+        _session=lambda cfg, *, audio_origin_us: session,
+    )
+    with pytest.raises(RuntimeError, match="warmup did not produce predictor state"):
+        _Models._warmup(models)
 
 
 @pytest.mark.parametrize("audio", [bytes(1), bytes(32002)])
@@ -725,6 +748,209 @@ def test_finished_utterance_words_do_not_lead_into_the_next(_streaming_models, m
         events.extend(session._feed(bytes(5120)))
     kind = "one_shot" if owner is None else "transcript"
     assert [e["text"] for e in events if e["kind"] == kind] == ["one two", "three"]
+
+
+def test_boundary_token_lookup_ignores_prefix_tokens_and_requires_period():
+    from types import SimpleNamespace
+
+    from speaker_stt._inference import _Models
+
+    vocab = {1: " ", 2: ".", 3: "?", 4: ",", 5: "!"}
+    tokenizer = SimpleNamespace(
+        text_to_ids=lambda text: [1, *[token for token, piece in vocab.items() if piece == text]],
+        ids_to_text=lambda ids: "".join(vocab[token] for token in ids),
+    )
+    assert _Models._boundary_tokens(tokenizer) == (2, frozenset({2, 3, 4, 5}))
+    del vocab[2]
+    with pytest.raises(ValueError, match="requires a period"):
+        _Models._boundary_tokens(tokenizer)
+
+
+def test_predictor_period_replaces_decoder_state_without_advancing_audio(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import torch
+    from speaker_stt._inference import _Models
+
+    def merge(items):
+        item, = items
+        return SimpleNamespace(
+            labels=item.label[None], predictor_states=item.predictor_state.clone(),
+            predictor_outputs=item.predictor_output[None], decoded_lengths=item.decoded_length[None],
+        )
+
+    def split(state):
+        return [SimpleNamespace(
+            label=state.labels[0], predictor_state=state.predictor_states,
+            predictor_output=state.predictor_outputs[0], decoded_length=state.decoded_lengths[0],
+        )]
+
+    def predict(label, state, *, add_sos, batch_size):
+        assert label.shape == (1, 1)
+        assert not add_sos and batch_size == 1
+        return state + label, state + 2 * label
+
+    computer = SimpleNamespace(
+        merge_to_batched_state=merge, split_batched_state=split,
+        decoder=SimpleNamespace(predict=predict),
+        joint=SimpleNamespace(project_prednet=lambda output: output * 3),
+    )
+    models = _Models.__new__(_Models)
+    models.device = torch.device("cpu")
+    models.asr = SimpleNamespace(
+        decoding=SimpleNamespace(decoding=SimpleNamespace(decoding_computer=computer))
+    )
+    models._period_token = 2
+    models._punctuation_tokens = frozenset({2, 3})
+    initial = SimpleNamespace(
+        label=torch.tensor(1), predictor_state=torch.tensor([[7]]),
+        predictor_output=torch.tensor([8]), decoded_length=torch.tensor(19),
+    )
+    hypothesis = SimpleNamespace(dec_state=initial, last_token=1)
+    models._add_predictor_period(hypothesis)
+    updated = hypothesis.dec_state
+    assert updated is not initial
+    assert initial.label.item() == hypothesis.last_token == 1
+    assert updated.label.item() == 2
+    assert updated.decoded_length.item() == 19
+    torch.testing.assert_close(updated.predictor_output, torch.tensor([27]))
+    torch.testing.assert_close(updated.predictor_state, torch.tensor([[11]]))
+    models._add_predictor_period(hypothesis)
+    assert hypothesis.dec_state is updated
+
+    models.device = torch.device("cuda")
+    computer.cuda_graphs_mode = "full_graph"
+    monkeypatch.setattr(torch, "autocast", lambda **_: nullcontext())
+    computer.joint.project_prednet = lambda output: output.bfloat16()
+    hypothesis.dec_state = initial
+    with pytest.raises(RuntimeError, match="predictor output changed dtype"):
+        models._add_predictor_period(hypothesis)
+    assert hypothesis.dec_state is initial
+
+    computer.cuda_graphs_mode = None
+    models._add_predictor_period(hypothesis)
+    assert hypothesis.dec_state.predictor_output.dtype == torch.bfloat16
+
+
+def test_predictor_period_matches_native_label_transition(monkeypatch):
+    from types import SimpleNamespace
+
+    import torch
+    from speaker_stt._inference import _Models
+
+    rnnt = pytest.importorskip("nemo.collections.asr.modules.rnnt")
+    native = pytest.importorskip(
+        "nemo.collections.asr.parts.submodules.transducer_decoding.rnnt_label_looping"
+    )
+    decoder = rnnt.RNNTDecoder({"pred_hidden": 4, "pred_rnn_layers": 1}, vocab_size=3).eval()
+    joint = rnnt.RNNTJoint(
+        {"encoder_hidden": 4, "pred_hidden": 4, "joint_hidden": 4, "activation": "relu"},
+        num_classes=3,
+    ).eval()
+    computer = native.GreedyBatchedRNNTLabelLoopingComputer(decoder, joint, 3, max_symbols_per_step=1)
+    models = _Models.__new__(_Models)
+    models.device = torch.device("cpu")
+    models.asr = SimpleNamespace(
+        decoding=SimpleNamespace(decoding=SimpleNamespace(decoding_computer=computer))
+    )
+    models._period_token = 1
+    models._punctuation_tokens = frozenset({1, 2})
+
+    def force_period(encoding, predictor):
+        scores = encoding.new_zeros((*encoding.shape[:-1], 4))
+        scores[..., 1] = 10
+        return scores
+
+    monkeypatch.setattr(joint, "joint_after_projection", force_period)
+    with torch.inference_mode():
+        start = computer._get_decoding_state_item_after_sos(models.device)
+        hypothesis = SimpleNamespace(dec_state=start)
+        state = computer.merge_to_batched_state([start])
+        _, expected = computer(torch.zeros((1, 1, 4)), torch.tensor([1]), prev_batched_state=state)
+        _Models._add_predictor_period(models, hypothesis)
+        advanced = hypothesis.dec_state
+        assert advanced.label.item() == expected.labels[0].item() == 1
+        assert advanced.decoded_length.item() == start.decoded_length.item() == 0
+        torch.testing.assert_close(advanced.predictor_output, expected.predictor_outputs[0])
+        for actual, desired in zip(
+            advanced.predictor_state, computer.split_batched_state(expected)[0].predictor_state, strict=True,
+        ):
+            torch.testing.assert_close(actual, desired)
+        _Models._add_predictor_period(models, hypothesis)
+        assert hypothesis.dec_state is advanced
+
+
+@pytest.mark.parametrize(("text", "padding", "add_period"), [
+    ("Where is it", "", True),
+    ("", "", False),
+    ("Where is", " it", False),
+])
+def test_speech_boundary_primes_predictor_without_editing_transcript(
+    _streaming_models, monkeypatch, text, padding, add_period,
+):
+    from speaker_stt._inference import _Session
+
+    models, active, calls, _, _, words = _streaming_models
+
+    def insert_period(hypothesis):
+        count = hypothesis.dec_state.get("period_inserted", 0)
+        hypothesis.dec_state["period_inserted"] = count + 1
+
+    models._add_predictor_period = insert_period
+    session = _Session(models, _SpeakerConfig(silence_duration=0.24), audio_origin_us=0)
+    native_step = session._step_native
+    padding_tokens = [ord(char) for char in padding]
+
+    def step_with_padding(encoded, lengths, predictions, selected, drop, state, finished):
+        native_step(encoded, lengths, predictions, selected, drop, state, finished)
+        if finished:
+            state.emitted = padding_tokens.copy()
+            padding_tokens.clear()
+
+    monkeypatch.setattr(session, "_step_native", step_with_padding)
+    session.selection.owner = 7
+    words[0] = text
+    active[:] = [7]
+    session._feed(bytes(5120))
+    assert not session._asr.previous_hypotheses[0].dec_state.get("period_inserted")
+    active.clear()
+    session._feed(bytes(5120))
+    events = session._feed(bytes(5120))
+    assert [e["text"] for e in events if e["kind"] == "transcript"] == ([text + padding] if text else [])
+    active[:] = [7]
+    words[0] = "Stop"
+    session._feed(bytes(5120))
+    assert calls[-1]["previous_hypotheses"][0].dec_state.get("period_inserted", 0) == int(add_period)
+    assert all(
+        call["previous_hypotheses"][0].dec_state.get("period_inserted", 0) == 0
+        for call in calls if call["keep_all_outputs"]
+    )
+
+
+def test_candidate_boundary_primes_owner_but_forced_cut_does_not_prime(_streaming_models):
+    from speaker_stt._inference import _Session
+
+    models, active, calls, _, _, words = _streaming_models
+
+    def insert_period(hypothesis):
+        hypothesis.dec_state["period_inserted"] = hypothesis.dec_state.get("period_inserted", 0) + 1
+
+    models._add_predictor_period = insert_period
+    session = _Session(models, _SpeakerConfig(silence_duration=0.16, max_utterance_s=0.48), audio_origin_us=0)
+    active[:] = [7]
+    words[0] = session.selection.cfg.start_phrase
+    session._feed(bytes(5120))
+    active.clear()
+    assert {"kind": "enrolled"} in session._feed(bytes(5120))
+    active[:] = [7]
+    words[0] = "one long sentence"
+    session._feed(bytes(5120))
+    assert calls[-1]["previous_hypotheses"][0].dec_state["period_inserted"] == 1
+    words[0] += " that gets cut"
+    session._feed(bytes(5120))
+    assert any(event["kind"] == "transcript" for event in session._feed(bytes(5120)))
+    assert session._asr.previous_hypotheses[0].dec_state["period_inserted"] == 1
 
 
 def test_final_padding_stays_attributed_to_the_finishing_speaker(_streaming_models):
