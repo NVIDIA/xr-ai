@@ -1,30 +1,28 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
 [project]
 name = "conversation-example"
 version = "0.1.0"
 description = "Voice and text conversation with visual questions, one-shot visual alerts, and note-taking."
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    "xr-ai-launcher",
-    "xr-ai-logging",
+    "loguru>=0.7",
     "nemo-relay>=0.10.0,<0.11",
+    "pyyaml>=6.0",
     "xr-ai-agent-runtime",
     "xr-ai-conversation",
-    "xr-ai-routing[runtime]",
     "xr-ai-hub-client",
     "xr-ai-interaction",
+    "xr-ai-launcher",
+    "xr-ai-logging",
     "xr-ai-models[riva]",
+    "xr-ai-routing[runtime]",
+    "xr-ai-sample-helpers",
+    "xr-ai-services",
     "xr-ai-tools[frames,vision]",
     "xr-ai-voice",
     "xr-ai-voicegate",
-    "loguru>=0.7",
-    "pyyaml>=6.0",
 ]
 
 [tool.uv.sources]
@@ -33,17 +31,11 @@ xr-ai-conversation = { path = "../../agent-sdk/xr-ai-conversation", editable = t
 xr-ai-hub-client = { path = "../../agent-sdk/xr-ai-hub", editable = true }
 xr-ai-interaction = { path = "../../agent-sdk/xr-ai-interaction", editable = true }
 xr-ai-launcher = { path = "../../utils/xr-ai-launcher", editable = true }
+xr-ai-services = { path = "../../services/xr-ai-services", editable = true }
 xr-ai-logging = { path = "../../utils/xr-ai-logging", editable = true }
 xr-ai-models = { path = "../../agent-sdk/xr-ai-models", editable = true }
 xr-ai-routing = { path = "../../agent-sdk/xr-ai-routing", editable = true }
+xr-ai-sample-helpers = { path = "../sample-helpers", editable = true }
 xr-ai-tools = { path = "../../agent-sdk/xr-ai-tools", editable = true }
 xr-ai-voice = { path = "../../agent-sdk/xr-ai-voice", editable = true }
 xr-ai-voicegate = { path = "../../utils/xr-ai-voicegate", editable = true }
-
-[project.scripts]
-conversation_example = "main:run"
-# Child command used by the current sample launcher.
-conversation_example_worker = "conversation_example.__main__:run"
-
-[tool.hatch.build.targets.wheel]
-only-include = ["main.py", "conversation_example"]

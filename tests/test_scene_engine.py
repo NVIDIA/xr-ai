@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
+import signal
+import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -88,6 +92,42 @@ class _FakeManagedProcessCtx:
     async def __aexit__(self, *exc) -> None:
         self.exited = True
         return None
+
+
+@_asyncio
+async def test_lovr_launch_cancelled_during_spawn_closes_process_context(tmp_path, monkeypatch):
+    cfg = Config(
+        lovr_bin=_lovr_stub(tmp_path, "lovr.sh"),
+        xr_app_dir=tmp_path,
+        scene_socket=f"inproc://scene-{uuid.uuid4()}",
+        cloudxr_env_file=None,
+        endpoint=f"inproc://unused-{uuid.uuid4()}",
+    )
+    spawning = asyncio.Event()
+    release = asyncio.Event()
+
+    class SlowManagedProcess(_FakeManagedProcessCtx):
+        async def __aenter__(self) -> _FakeLovrProc:
+            spawning.set()
+            await release.wait()
+            return self.proc
+
+    managed = SlowManagedProcess()
+    monkeypatch.setattr("xr_render_scene.engine.ManagedProcess", lambda *a, **kw: managed)
+    async with contextlib.AsyncExitStack() as stack:
+        dispatcher = SceneDispatcher(cfg, stack)
+        task = asyncio.create_task(dispatcher.start_lovr_once())
+        try:
+            await asyncio.wait_for(spawning.wait(), timeout=1)
+            task.cancel()
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=1)
+            assert managed.exited
+        finally:
+            release.set()
+            await _cancel_task(task)
+            dispatcher.close()
 
 
 @_asyncio
@@ -295,3 +335,51 @@ async def test_resync_is_bounded_when_lovr_never_connects(tmp_path: Path, monkey
     finally:
         disp.close()
         await stack.__aexit__(None, None, None)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="AppImage child subreaping uses Linux prctl")
+@pytest.mark.parametrize("mode", ["shutdown", "image-exits", "renderer-ignores-term"])
+async def test_appimage_renderer_is_reaped_with_its_launch(tmp_path, mode):
+    image = tmp_path / "lovr.AppImage"
+    image.write_text(f"""#!{sys.executable}
+import os, signal, sys
+from pathlib import Path
+
+assert sys.argv[1:] == ["--appimage-extract-and-run", str(Path.cwd())]
+if {mode!r} == "image-exits":
+    signal.signal(signal.SIGUSR1, lambda *_: sys.exit(37))
+if os.fork() == 0:
+    if {mode!r} == "renderer-ignores-term":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.alarm(15)
+    Path("pending").write_text(f"{{os.getppid()}} {{os.getpid()}}")
+    Path("pending").rename("started")
+    signal.pause()
+else:
+    signal.alarm(15)
+    os.wait()
+""")
+    image.chmod(0o755)
+    cfg = Config(image, tmp_path, f"inproc://scene-{uuid.uuid4()}", None, f"inproc://unused-{uuid.uuid4()}")
+    with subprocess.Popen([sys.executable, "-c", "import signal; signal.alarm(15); signal.pause()"]) as unrelated:
+        try:
+            async with asyncio.timeout(12), contextlib.AsyncExitStack() as stack:
+                dispatcher = SceneDispatcher(cfg, stack)
+                stack.callback(dispatcher.close)
+                await dispatcher.start_lovr_once()
+                started = tmp_path / "started"
+                while not started.exists():
+                    await asyncio.sleep(0.01)
+                parent, renderer = map(int, started.read_text().split())
+                assert os.getpgid(renderer) == parent
+                assert os.getpgid(unrelated.pid) != parent
+                if mode == "image-exits":
+                    os.kill(parent, signal.SIGUSR1)
+                    await dispatcher._watch_task
+                    assert not dispatcher._lovr_started
+            for pid in (renderer, parent):
+                with pytest.raises(ProcessLookupError):
+                    os.kill(pid, 0)
+            assert unrelated.poll() is None
+        finally:
+            unrelated.terminate()

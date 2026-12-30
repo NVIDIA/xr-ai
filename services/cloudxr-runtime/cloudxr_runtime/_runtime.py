@@ -40,7 +40,9 @@ _DERIVED_KEYS = frozenset(
     {"XR_RUNTIME_JSON", "XRT_NO_STDIN", "NV_CXR_RUNTIME_DIR", "NV_CXR_OUTPUT_DIR"}
 )
 _STALE_RUN_FILES = ("ipc_cloudxr", "runtime_started", "monado.pid", "cloudxr.pid")
+# Leave room for wrapper cleanup inside the 20-second launcher grace period.
 _TERMINATE_TIMEOUT_S = 10.0
+_KILL_TIMEOUT_S = 5.0
 
 
 @dataclass(frozen=True)
@@ -170,4 +172,4 @@ def stop_service(process: subprocess.Popen[bytes]) -> None:
             process.wait(timeout=_TERMINATE_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             process.kill()
-            process.wait(timeout=_TERMINATE_TIMEOUT_S)
+            process.wait(timeout=_KILL_TIMEOUT_S)

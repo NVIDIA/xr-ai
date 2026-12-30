@@ -3,7 +3,7 @@
 
 """Own the direct current-view observation route agent.
 
-Only the worker app, sample evaluator, and repository tests import this module.
+Only the app, sample evaluator, and repository tests import this module.
 """
 
 from __future__ import annotations

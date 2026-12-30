@@ -12,15 +12,15 @@ also includes an explicitly started one-shot visual alert and a
 foreground note-taking session that can hold focus and share participant-
 authored notes with general conversation. General conversation covers text
 questions across subjects, including AR/VR knowledge.
-The worker uses an existing live video frame when the client is streaming;
+The app uses an existing live video frame when the client is streaming;
 otherwise it asks the client to take one picture for that turn.
 Responses stream to Pocket TTS and the `vlm.response` data topic.
 
-The sample launches DeviceIOHub and its worker. It can also launch opt-in
+The sample starts DeviceIOHub and runs its agent inline. It can also launch opt-in
 session recording. It reuses the shared speaker-conditioned multi-talker STT
 service, Nemotron-3 Nano Omni for conversation, Clef for routing, Cosmos3 Nano
 Reasoner for visual questions, and Pocket TTS from the sample's local model
-stack. Before reporting ready, the worker checks the configured LLM, router,
+stack. Before reporting ready, the app checks the configured LLM, router,
 and VLM health endpoints; readiness does not send an inference request.
 
 ## Configure
@@ -53,32 +53,25 @@ every checked-in field and example value.
 
 ## Run
 
-Run all commands from `agent-samples/conversation-example/`. Start the sample’s
-local models first:
+Configure model credentials, then start the local models in
+`agent-samples/conversation-example/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run --project model-servers conversation_example_model_servers
+uv run python main.py
 ```
 
-Wait for the launcher to report that all processes are ready and return. Then
-start the sample from the same terminal:
+Wait for readiness and leave the launcher running. In a second terminal,
+start the app in `agent-samples/conversation-example/`.
 
 ```bash
-uv sync
-uv run conversation_example
-```
-
-Alternatively, run the source file directly after synchronization:
-
-```bash
-uv run main.py
+uv run python main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run conversation_example --session-recording
+uv run python main.py --session-recording
 ```
 
 Open the authenticated web-client URL printed by DeviceIOHub and select
@@ -92,12 +85,8 @@ remain available without opening a voice conversation. With `--session-recording
 participant disconnects or the stack stops. The normal command writes no
 session recording.
 
-The local models remain running after the sample stops. From this directory,
-stop them with:
-
-```bash
-uv run --project model-servers conversation_example_model_servers --stop
-```
+Press Ctrl+C in the agent terminal to stop the sample. When finished with the
+models, press Ctrl+C in the model terminal.
 
 <!-- Compatibility anchor for a heading consolidated into the documentation. -->
 <a id="relay-visibility"></a>

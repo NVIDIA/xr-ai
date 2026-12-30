@@ -14,8 +14,8 @@ catalog.
 Sample commands
 ---------------
 
-This reference is generated from the installed commands in each top-level
-sample's ``pyproject.toml`` under ``agent-samples/``,
-and the literal ``argparse`` declarations in its entry-point module.
+This reference is generated from the literal ``argparse`` declarations in each
+sample's ``main.py`` and ``model-servers/main.py`` under ``agent-samples/``.
+Each entry shows the working directory and command.
 
 .. xr-ai-cli-reference::

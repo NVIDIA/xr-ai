@@ -213,16 +213,27 @@ class SceneDispatcher:
             # AppImages need FUSE by default; --appimage-extract-and-run avoids it.
             lovr_cmd: list[str] = [str(cfg.lovr_bin)]
             if cfg.lovr_bin.suffix.lower() == ".appimage":
-                lovr_cmd.append("--appimage-extract-and-run")
+                # The AppImage waits for its renderer without forwarding TERM.
+                # Keep both under a scene-owned Linux process group and reaper.
+                runner = Path(__file__).with_name("_appimage.py")
+                lovr_cmd = [sys.executable, str(runner), *lovr_cmd, "--appimage-extract-and-run"]
             lovr_cmd.append(str(cfg.xr_app_dir))
 
             logger.info(
                 "xr-render-scene: starting LOVR  bin={}  app={}", cfg.lovr_bin, cfg.xr_app_dir,
             )
             launch_stack = contextlib.AsyncExitStack()
-            lovr_proc = await launch_stack.enter_async_context(
-                ManagedProcess("lovr", lovr_cmd, cwd=cfg.xr_app_dir)
+            spawn = asyncio.create_task(
+                launch_stack.enter_async_context(ManagedProcess("lovr", lovr_cmd, cwd=cfg.xr_app_dir)),
             )
+            try:
+                lovr_proc = await asyncio.shield(spawn)
+            except asyncio.CancelledError:
+                # Shutdown may race with subprocess creation. Recover the
+                # completed launch context before releasing that ownership.
+                async with launch_stack:
+                    await spawn
+                    raise
             self._launch_stack = launch_stack
 
             async def _watch() -> None:

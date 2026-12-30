@@ -4,7 +4,7 @@
 """Session-scoped container cleanup for ``gpu`` tests.
 
 Docker container names are global to the machine, so a name-prefix purge also
-kills model servers that a sample launcher started in persist mode. Ownership
+kills servers that a different foreground launcher is running. Ownership
 is therefore decided by a label, not by name: the test session exports
 ``XR_AI_TEST_SESSION`` and ``xr_ai_vllm`` stamps ``xr-ai-test-session=<id>`` on
 every container it creates under that env. Only containers carrying this
@@ -54,7 +54,7 @@ def purge_session_containers(session_id: str) -> None:
 
 
 def foreign_model_servers(session_id: str) -> list[str]:
-    """Foreign model containers, including stopped ones the launcher could reuse."""
+    """Foreign model containers, including stopped ones that reserve a Docker name."""
     fmt = '{{.Names}}\t{{.Label "' + TEST_SESSION_LABEL + '"}}'
     names: list[str] = []
     for name_filter in _MODEL_SERVER_NAME_FILTERS:

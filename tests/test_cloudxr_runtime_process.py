@@ -454,7 +454,7 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
             stop.set_result(None)
         return outcome != "early_exit"
 
-    async def proxy(*_):
+    async def proxy(*_, **_kwargs):
         calls.append("proxy")
         raise RuntimeError("half a TLS certificate pair")
 
@@ -470,9 +470,45 @@ async def test_runtime_orchestration_always_stops_its_child(tmp_path, monkeypatc
     elif outcome == "proxy_error":
         with pytest.raises(RuntimeError, match="half a TLS certificate pair"):
             await operation
+        assert not ready_file.exists()
     else:
         await operation
     assert calls == ["start", *(["proxy"] if outcome == "proxy_error" else []), ("stop", process)]
+
+
+@pytest.mark.asyncio
+async def test_webrtc_readiness_waits_for_proxy_and_native_exit_closes_it(tmp_path, monkeypatch):
+    from cloudxr_runtime import __main__ as main
+
+    ready_file = tmp_path / "ready"
+    layout = Layout(tmp_path)
+    layout.ready_sentinel.parent.mkdir()
+    layout.ready_sentinel.touch()
+    status = None
+    process = SimpleNamespace(poll=lambda: status)
+    calls = []
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "add_signal_handler", lambda *_: None)
+    monkeypatch.setattr(loop, "remove_signal_handler", lambda *_: None)
+    monkeypatch.setattr(main, "start_service", lambda *_: process)
+    monkeypatch.setattr(main, "stop_service", lambda child: calls.append(child))
+    monkeypatch.setattr(main, "read_device_profile", lambda *_: "auto-webrtc")
+
+    async def proxy(_certs, _stop, *, ready):
+        nonlocal status
+        assert not ready_file.exists()
+        ready()
+        assert ready_file.exists()
+        status = 9
+        try:
+            await asyncio.Event().wait()
+        finally:
+            calls.append("proxy closed")
+
+    monkeypatch.setattr(main._wss, "run", proxy)
+    with pytest.raises(RuntimeError, match="native runtime stopped unexpectedly.*exit 9"):
+        await asyncio.wait_for(main._run(layout, _sdk.SDK(tmp_path), ready_file=ready_file), timeout=2)
+    assert calls.count("proxy closed") == calls.count(process) == 1
 
 
 def test_openssl_failure_surfaces_captured_stderr(tmp_path, monkeypatch):
@@ -560,3 +596,49 @@ def test_native_child_real_signals_cannot_reach_a_destroyed_handle(tmp_path, nat
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "closed"
+
+
+@pytest.mark.asyncio
+async def test_native_child_stops_while_proxy_drains(tmp_path, monkeypatch):
+    from cloudxr_runtime import __main__ as main
+
+    layout = Layout(tmp_path)
+    layout.ready_sentinel.parent.mkdir()
+    layout.ready_sentinel.touch()
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "add_signal_handler", lambda *_: None)
+    monkeypatch.setattr(loop, "remove_signal_handler", lambda *_: None)
+    monkeypatch.setattr(main, "read_device_profile", lambda *_: "auto-webrtc")
+    draining = asyncio.Event()
+    release = asyncio.Event()
+    stopped = asyncio.Event()
+    stop_native = main.stop_service
+
+    def stop_service(child):
+        stop_native(child)
+        loop.call_soon_threadsafe(stopped.set)
+
+    async def proxy(_certs, stop, *, ready):
+        ready()
+        stop.set_result(None)
+        try:
+            await asyncio.Future()
+        finally:
+            draining.set()
+            await release.wait()
+
+    monkeypatch.setattr(main._wss, "run", proxy)
+    monkeypatch.setattr(main, "stop_service", stop_service)
+    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"]) as process:
+        monkeypatch.setattr(main, "start_service", lambda *_: process)
+        owner = asyncio.create_task(main._run(layout, _sdk.SDK(tmp_path)))
+        try:
+            await asyncio.wait_for(draining.wait(), timeout=3)
+            await asyncio.wait_for(stopped.wait(), timeout=3)
+            assert process.returncode is not None
+            assert not owner.done()
+        finally:
+            release.set()
+            if process.poll() is None:
+                process.kill()
+            await asyncio.wait_for(owner, timeout=3)

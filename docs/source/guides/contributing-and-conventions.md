@@ -72,10 +72,10 @@ duplicate that content in a README. A README is a concise repository entry
 point: state what the directory contains, link to the canonical documentation,
 and keep only the minimum local information needed before following that link.
 A top-level sample README under `agent-samples/` additionally keeps the exact
-commands needed to start that sample. State the sample directory as the
-working directory and write every command relative to it, including commands
-that invoke a nested project such as `model-servers` from an agent sample. It
-also includes a compact configuration entry point: name the sample-owned YAML
+commands needed to start that sample. Show how to run `uv run python main.py`
+from the model launcher and application directories. Identify the source
+directory for local edits. In a compact configuration section, name the
+sample-owned YAML
 or JSON files, describe the common settings they own, and show one
 representative edit. Put exhaustive field descriptions, precedence, path
 resolution, architecture, behavior, artifact contracts, extension
@@ -90,8 +90,8 @@ do not delete unique guidance merely to shorten the README. Package API details
 remain in declarations and co-located docstrings and are rendered into the
 generated Python reference rather than repeated in either narrative location.
 
-The user-facing command catalog is generated from top-level sample
-`[project.scripts]` entries and literal `argparse` declarations. Keep option
+The user-facing command catalog is generated from literal `argparse`
+declarations in the sample and model launcher source scripts. Keep option
 descriptions in `help=` and do not repeat flag tables in narrative pages.
 
 Sample configuration examples live in checked-in YAML and JSON files, with

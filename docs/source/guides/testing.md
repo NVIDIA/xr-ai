@@ -65,17 +65,16 @@ Pass extra pytest arguments after the script name to select a file or test.
 
 Run GPU tests serially, without pytest-xdist (`-n`). Each invocation generates
 a fresh session ID and exports `XR_AI_TEST_SESSION` only while a GPU test runs.
-`xr_ai_vllm` labels newly created containers `xr-ai-test-session=<id>` without
-changing their launch fingerprint. Before and after each GPU test, the fixture
-removes only containers with that exact session label, using immutable IDs.
-Test-mode launcher operations also check ownership before reusing, restarting,
-stopping, or removing a container. Ordinary sample launches are unchanged.
+`xr_ai_vllm` labels newly created test containers `xr-ai-test-session=<id>`.
+Before and after each GPU test, the fixture removes only containers with that
+exact session label and targets them by immutable ID. This cleanup covers
+test failures that prevent the foreground wrapper from exiting normally.
 
 If Docker ownership inventory fails or times out, the test is skipped rather
 than assuming the host is empty. Any foreign `xr-ai-vllm-*` or `xr-ai-nim-*`
 container, running or stopped, causes **all** GPU tests to skip, including
 NVENC and LiveKit tests that launch no model server. This conservative guard
-avoids GPU contention and accidental reuse or replacement of stopped servers.
+avoids GPU contention and container-name conflicts.
 
 Fixture teardown handles test and fixture failures, but cannot run after
 pytest is forcibly killed. A later session does not adopt the dead session's
@@ -137,7 +136,7 @@ defaults does not rewrite that configuration.
 The suite includes:
 
 - package API and model-profile behavior;
-- launcher lifecycle, credentials, GPU selection, and persistent services;
+- launcher lifecycle, credentials, GPU selection, and foreground model services;
 - native tools, voice runtime, VAD, voice gating, and web events;
 - service and sample configuration, wire contracts, and application behavior;
 - documentation, CLI, dependency-map, and repository-layout invariants;

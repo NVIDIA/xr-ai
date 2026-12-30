@@ -163,9 +163,9 @@ class SceneSupervisor:
         # re-enter the block, however recent.
         left_us = self._left_at_us.get(participant_id, 0)
         session = [e for e in recalled.entries if e.timestamp_us >= left_us]
-        # User turns carry the hub's clock, agent turns the worker's; the
+        # User turns carry the hub's clock, agent turns the app's; the
         # window assumes both are wall-clock microseconds. The age window
-        # covers worker restarts, which leave no departure record.
+        # covers app restarts, which leave no departure record.
         cutoff_us = reference_us - _RECENT_WINDOW_US
         entries = [e for e in session if e.timestamp_us >= cutoff_us][-8:]
         if not entries:

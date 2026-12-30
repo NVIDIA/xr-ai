@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Focused contracts for the packaged simple-vlm-example worker."""
+"""Focused contracts for the Simple VLM application."""
 
 from __future__ import annotations
 
@@ -31,10 +31,8 @@ from xr_ai_voicegate import VoiceGateConfig
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SAMPLE_DIR = _REPO_ROOT / "agent-samples" / "simple-vlm-example"
-_WORKER_DIR = _SAMPLE_DIR
-sys.path.insert(0, str(_WORKER_DIR))
+sys.path.insert(0, str(_SAMPLE_DIR))
 
-from simple_vlm_example import __main__ as worker_main  # noqa: E402  # pyright: ignore[reportMissingImports]
 from simple_vlm_example import app  # noqa: E402  # pyright: ignore[reportMissingImports]
 from simple_vlm_example.agent import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     INTERRUPTED_TOPIC,
@@ -236,26 +234,17 @@ class _StreamingVlm:
             yield token
 
 
-def test_sample_declares_runtime_and_child_command() -> None:
-    project = tomllib.loads((_WORKER_DIR / "pyproject.toml").read_text())
+def test_app_sdk_dependencies() -> None:
+    project = tomllib.loads((_SAMPLE_DIR / "pyproject.toml").read_text())
     dependencies = set(project["project"]["dependencies"])
 
-    assert project["project"]["scripts"]["simple_vlm_example_worker"] == ("simple_vlm_example.__main__:run")
     assert "xr-ai-hub-client" in dependencies
     assert "xr-ai-agent-runtime" in dependencies
-    assert project["tool"]["uv"]["sources"]["xr-ai-agent-runtime"]["path"] == (
-        "../../agent-sdk/xr-ai-runtime"
-    )
-    assert (
-        _WORKER_DIR
-        / project["tool"]["uv"]["sources"]["xr-ai-agent-runtime"]["path"]
-    ).resolve().is_dir()
-    assert project["tool"]["uv"]["sources"]["xr-ai-hub-client"]["path"] == (
-        "../../agent-sdk/xr-ai-hub"
-    )
-    assert (
-        _WORKER_DIR / project["tool"]["uv"]["sources"]["xr-ai-hub-client"]["path"]
-    ).resolve().is_dir()
+    sources = project["tool"]["uv"]["sources"]
+    for name in ("xr-ai-hub-client", "xr-ai-agent-runtime"):
+        source = (_SAMPLE_DIR / sources[name]["path"]).resolve()
+        assert source.is_relative_to(_REPO_ROOT / "agent-sdk")
+        assert tomllib.loads((source / "pyproject.toml").read_text())["project"]["name"] == name
     assert "xr-ai-tools[frames,vision]" in dependencies
     assert all("[vision" not in dependency and "[voice" not in dependency for dependency in dependencies)
     assert "xr-ai-voice" in dependencies
@@ -263,49 +252,11 @@ def test_sample_declares_runtime_and_child_command() -> None:
     assert all("mcp" not in dependency.lower() for dependency in dependencies)
 
 
-def test_entry_point_loads_config_and_forwards_ready_file(
-    monkeypatch,
-    tmp_path,
-) -> None:
-    config_path = tmp_path / "worker.yaml"
-    ready_file = tmp_path / "ready"
-    config = object()
-    seen = {}
-
-    def fake_load_config(path):
-        seen["config_path"] = path
-        return config
-
-    monkeypatch.setattr(worker_main, "load_config", fake_load_config)
-
-    async def fake_run_app(loaded_config, *, ready_file):
-        seen["config"] = loaded_config
-        seen["ready_file"] = ready_file
-
-    monkeypatch.setattr(worker_main, "run_app", fake_run_app)
-    worker_main.run(
-        [
-            "--config",
-            str(config_path),
-            "--ready-file",
-            str(ready_file),
-            "--launcher-option",
-            "ignored",
-        ]
-    )
-
-    assert seen == {
-        "config_path": config_path,
-        "config": config,
-        "ready_file": ready_file,
-    }
-
-
 def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
     config_path = _SAMPLE_DIR / "yaml" / "simple_vlm_example.yaml"
     config = load_config(config_path)
     raw = yaml.safe_load(config_path.read_text())
-    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     assert config.models_config == _SAMPLE_DIR / "yaml" / "models.json"
     assert config.voice_gate_yaml == _SAMPLE_DIR / "yaml" / "voice_gate.yaml"
@@ -321,7 +272,7 @@ def test_shipped_config_preserves_models_and_prompt_behavior() -> None:
 
 
 def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
-    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     for config_path in (None, tmp_path / "missing.yaml"):
         config = load_config(config_path)
@@ -331,15 +282,15 @@ def test_config_without_a_file_uses_packaged_defaults(tmp_path) -> None:
 
 
 def test_blank_inline_prompt_uses_packaged_default(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("system_prompt:\n")
-    prompt = (_WORKER_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
+    prompt = (_SAMPLE_DIR / "simple_vlm_example" / "prompts" / "system.txt").read_text()
 
     assert load_config(config_path).system_prompt == prompt
 
 
 def test_config_keeps_inline_prompt_compatibility(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text(
         "voice_gate_yaml: gate.yaml\n"
         "system_prompt: custom prompt\n"
@@ -355,7 +306,7 @@ def test_config_keeps_inline_prompt_compatibility(tmp_path) -> None:
 
 
 def test_config_rejects_a_non_mapping_yaml_document(tmp_path) -> None:
-    config_path = tmp_path / "worker.yaml"
+    config_path = tmp_path / "app.yaml"
     config_path.write_text("- not\n- a\n- mapping\n")
 
     with pytest.raises(ValueError, match="must be a YAML mapping"):
@@ -570,9 +521,9 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     response_tasks: list[asyncio.Task[None]] = []
     response_complete = asyncio.Event()
 
-    worker_log = tmp_path / "logs" / "worker.log"
-    worker_log.parent.mkdir()
-    monkeypatch.setattr(app, "setup_logging", lambda _name: worker_log)
+    app_log = tmp_path / "logs" / "app.log"
+    app_log.parent.mkdir()
+    monkeypatch.setattr(app, "setup_logging", lambda _name: app_log)
     monkeypatch.setattr(app, "load_models_config", lambda path: path)
     monkeypatch.setattr(app, "load_voice_gate_config", lambda _path: VoiceGateConfig())
     monkeypatch.setattr(voice_runtime_module, "make_stt", lambda _models, _name: stt)
@@ -632,10 +583,10 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
     _CurrentFrameTool.instances.clear()
     _StreamingImageQueryTool.instances.clear()
 
-    await app.run_app(config, ready_file=ready_file)
+    await app.answer_visual_questions(config, ready_file=ready_file)
 
     assert ready_file.exists()
-    relay_log = worker_log.parent / "relay-events.jsonl"
+    relay_log = app_log.parent / "relay-events.jsonl"
     assert relay_log.exists()
     relay_events = [yaml.safe_load(line) for line in relay_log.read_text().splitlines()]
     assert {event["name"] for event in relay_events} >= {
@@ -677,9 +628,9 @@ async def test_app_wires_text_voice_cleanup_readiness_and_shutdown(
 
 
 async def test_relay_event_log_excludes_stream_chunks(tmp_path) -> None:
-    worker_log = tmp_path / "worker.log"
+    app_log = tmp_path / "app.log"
 
-    async with app._relay_event_log(worker_log):  # noqa: SLF001
+    async with app._relay_event_log(app_log):  # noqa: SLF001
         with nemo_relay.scope.scope("test-turn", nemo_relay.ScopeType.Agent):
             nemo_relay.scope.event("llm.chunk", data={"text": "fragment"})
             nemo_relay.scope.event("turn.summary", data={"text": "complete"})
