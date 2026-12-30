@@ -47,13 +47,11 @@ def load_overlay(
     require_strings(config, "host", "model_cache")
     _validate_port(config)
     directory = override.parent.resolve() if override is not None else package
+    cache = Path(config["model_cache"]).expanduser()
     if "model_cache" not in values:
         # An inherited cache path belongs to the packaged defaults.
-        config["model_cache"] = (
-            str((package / config["model_cache"]).resolve())
-            if (package.parent / "pyproject.toml").is_file()
-            else str(Path.home() / ".cache/xr-ai/models")
-        )
+        cache = (package / cache).resolve()
+    config["model_cache"] = str(cache)
     return config, directory
 
 

@@ -13,7 +13,7 @@ port:        8105
 # Maximum time in seconds to wait for the model to become ready. Use a positive finite number.
 startup_timeout_s: 600
 # Pocket TTS weight, tokenizer, and voice artifact cache. Resolve an explicit relative path from its YAML file.
-model_cache: ../../../models
+model_cache: ~/.cache/xr-ai/models
 
 # Optional settings. Leave null to use the service's runtime defaults.
 # CUDA device indices as a string, for example "0". Leave null to inherit CUDA_VISIBLE_DEVICES.

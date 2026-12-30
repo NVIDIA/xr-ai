@@ -97,11 +97,14 @@ def test_vllm_cli_applies_yaml_over_packaged_defaults(project, package, tmp_path
     config, directory, ready = server._load_config()
     defaults = yaml.safe_load((project_dir / package / "default.yaml").read_text())
     defaults = {key: value for key, value in defaults.items() if value is not None}
-    assert config == defaults | {"model_cache": str((_REPO_ROOT / "models").resolve())}
-    assert (directory / config["model_cache"]).resolve() == (_REPO_ROOT / "models").resolve()
+    assert config == defaults | {"model_cache": str((Path.home() / ".cache/xr-ai/models").resolve())}
+    assert (directory / config["model_cache"]).resolve() == (Path.home() / ".cache/xr-ai/models").resolve()
     assert ready == Path("ready")
     monkeypatch.setattr(sys, "argv", [package, "--config", str(directory / "default.yaml")])
-    assert server._load_config() == (defaults, directory, None)
+    explicit_config, explicit_directory, explicit_ready = server._load_config()
+    assert Path(explicit_config.pop("model_cache")).resolve() == Path(config["model_cache"]).resolve()
+    assert explicit_config == {key: value for key, value in config.items() if key != "model_cache"}
+    assert (explicit_directory, explicit_ready) == (directory, None)
 
     explicit = tmp_path / "custom.yaml"
     explicit.write_text("port: 9876\nmodel_cache: cache\n")
@@ -116,7 +119,7 @@ def test_vllm_cli_applies_yaml_over_packaged_defaults(project, package, tmp_path
     monkeypatch.setattr(sys, "argv", [package, "--config", str(config_path), "--ready-file=ready"])
     config, directory, ready = server._load_config()
     assert directory == config_dir and ready == Path("ready")
-    default_cache = str((_REPO_ROOT / "models").resolve())
+    default_cache = str((Path.home() / ".cache/xr-ai/models").resolve())
     assert config == defaults | {"port": 9876, "model_cache": default_cache}
 
     config_path.write_text("{}")
@@ -340,29 +343,25 @@ def test_omni_forwards_explicit_memory_settings(monkeypatch, tmp_path, spark_uma
     assert captured["spark_uma"] is spark_uma
 
 
-def test_embedding_default_cache_tracks_service_depth(
+def test_embedding_inherits_packaged_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resolved: list[Path] = []
     captured: dict[str, object] = {}
-    project = _REPO_ROOT / "services/embedding-server"
-
-    def resolve_cache(_cfg: dict, yaml_dir: Path, *, default: str) -> Path:
-        path = Path(os.path.normpath(yaml_dir / default))
+    def resolve_cache(cfg: dict, yaml_dir: Path, *, default: str) -> Path:
+        path = (yaml_dir / cfg["model_cache"]).resolve()
         resolved.append(path)
         return path
 
     monkeypatch.setattr(_embedding, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(sys, "argv", ["embedding"])
-    defaults, _, _ = _embedding._load_config()
-    monkeypatch.setattr(_embedding, "_load_config", lambda: (defaults, project, None))
+    monkeypatch.setattr(sys, "argv", ["embedding_server"])
     monkeypatch.setattr(_embedding, "resolve_model_cache", resolve_cache)
     monkeypatch.setattr(_embedding, "setup_hf_env", lambda *_a, **_k: None)
     monkeypatch.setattr(_embedding, "serve", lambda **kwargs: captured.update(kwargs))
 
     _embedding.run()
 
-    assert resolved == [_REPO_ROOT / "models"]
+    assert resolved == [(Path.home() / ".cache/xr-ai/models").resolve()]
     assert captured["model"] == "nvidia/Nemotron-3-Embed-1B-BF16"
 
 

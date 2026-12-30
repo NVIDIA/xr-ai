@@ -108,8 +108,8 @@ def test_cli_selects_config_and_resolves_model_cache(tmp_path, monkeypatch, caps
     cfg, yaml_dir = serve.await_args.args
     assert serve.await_args.kwargs == {"ready_file": None}
     expected_cache = {
-        "source": (_REPO_ROOT / "models").resolve(),
-        "wheel": Path.home() / ".cache/xr-ai/models",
+        "source": (Path.home() / ".cache/xr-ai/models").resolve(),
+        "wheel": (Path.home() / ".cache/xr-ai/models").resolve(),
         "explicit": tmp_path / "config" / "weights",
     }[config_kind]
     assert (yaml_dir / cfg["model_cache"]).resolve() == expected_cache
@@ -128,3 +128,31 @@ def test_cli_selects_config_and_resolves_model_cache(tmp_path, monkeypatch, caps
 def test_startup_timeout_rejects_non_finite_values(value):
     with pytest.raises(ValueError, match="finite number greater than zero"):
         stt_main._parse_startup_timeout(value)
+
+
+@pytest.mark.parametrize("cache_name", ["packaged", "legacy", "hf", "missing"])
+def test_gpu_smoke_cache_discovery_without_inference(tmp_path, monkeypatch, cache_name):
+    import importlib.util
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("HF_HOME", "~/hf-cache")
+    source = _REPO_ROOT / "tests/test_gpu_stt_server.py"
+    spec = importlib.util.spec_from_file_location("stt_gpu_cache_discovery", source)
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+
+    packaged = home / ".cache/xr-ai/models"
+    assert smoke._DEFAULT_CACHE == packaged.resolve()
+    assert smoke._CANDIDATE_CACHES == (packaged.resolve(), smoke._REPO_CACHE, home / "hf-cache")
+    caches = {"packaged": packaged, "legacy": tmp_path / "models", "hf": home / "hf-cache"}
+    monkeypatch.setattr(smoke, "_CANDIDATE_CACHES", tuple(caches.values()))
+    monkeypatch.setattr(smoke, "_pick_free_port", lambda: 8103)
+    if cache_name != "missing":
+        weights = caches[cache_name] / "huggingface/hub/snapshot/model.safetensors"
+        weights.parent.mkdir(parents=True)
+        weights.touch()
+    assert smoke._resolve_cached_cache_root() == caches.get(cache_name)
+    config_path, port = smoke.stt_yaml.__wrapped__(tmp_path)
+    assert port == 8103
+    assert yaml.safe_load(config_path.read_text())["model_cache"] == str(caches.get(cache_name, packaged))

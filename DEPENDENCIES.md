@@ -1080,10 +1080,13 @@ Python dependency metadata, so they remain curated here.
 | `services/openxr-service/` | `xr-openxr-service` | `openxr_service` | 8330 | — | Typed RPC using msgpack over ZMQ |
 | `services/rag-service/` | `xr-rag-service` | `rag_service` | 8340 | — | Typed RPC using msgpack over ZMQ |
 
-Model weights are cached under the gitignored `models/` directory at the
-repository root. Each service YAML's `model_cache` value is resolved relative to
-that YAML file. The operator-run OCR container instead uses a host mount at
-`/models`; it has no host Python package or managed-launch YAML.
+Each model service's packaged YAML defaults `model_cache` to
+`~/.cache/xr-ai/models` for both checkouts and installed wheels. Explicit relative
+paths resolve beside the supplying YAML. To reuse an existing checkout cache,
+set `model_cache` to its absolute path or migrate the weights before launch;
+refer to [Model caches](docs/source/components/ai-services.md#shared-model-cache-migration).
+The operator-run OCR container instead uses a host mount at `/models`; it has no
+host Python package or managed-launch YAML.
 
 ## Non-Python client dependencies
 

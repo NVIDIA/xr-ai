@@ -25,8 +25,8 @@ port: 8100
 hf_token: ""
 
 # Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
-# The packaged path resolves to the checkout's shared models/ directory.
-model_cache: ../../../models
+# Inherit this cache in checkouts and installed wheels; expand ~ to the home directory.
+model_cache: ~/.cache/xr-ai/models
 
 # Pin to a specific GPU (or comma-separated list for multi-GPU).
 # Leave null to inherit CUDA_VISIBLE_DEVICES or the runtime's visible devices.

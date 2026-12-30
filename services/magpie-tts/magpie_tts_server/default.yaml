@@ -28,4 +28,4 @@ host: "0.0.0.0"
 sample_rate: 22050
 
 # NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
-model_cache: ../../../models
+model_cache: ~/.cache/xr-ai/models

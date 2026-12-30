@@ -26,8 +26,10 @@ Config keys
     port:         int   HTTP port (default: 8105)
     host:         str   Bind address (default: "0.0.0.0")
     startup_timeout_s: float  Seconds allowed for a cold start (default: 600)
-    model_cache:  str   Hugging Face cache path, resolved relative to this YAML.
-                        Defaults to models/ in the checkout or ~/.cache/xr-ai/models in a wheel.
+    model_cache:  str   Hugging Face weight cache.
+                        Explicit relative paths resolve beside this YAML.
+                        Omitted cache inherits packaged ~/.cache/xr-ai/models
+                        for both checkouts and installed wheels.
 """
 import asyncio
 import io

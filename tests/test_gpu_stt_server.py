@@ -29,17 +29,22 @@ import wave
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _STT_DIR   = _REPO_ROOT / "services" / "stt-server"
+_STT_YAML = _STT_DIR / "stt_server" / "default.yaml"
+_DEFAULT_CACHE = (
+    _STT_YAML.parent / Path(yaml.safe_load(_STT_YAML.read_text())["model_cache"]).expanduser()
+).resolve()
 _REPO_CACHE = _REPO_ROOT / "models"
 # Honor HF_HOME so callers with a non-default cache (e.g. a shared NAS or
 # a CI bind-mount) don't trigger a cold redownload.
 _HF_CACHE   = Path(os.environ.get("HF_HOME", "~/.cache/huggingface")).expanduser()
-_CANDIDATE_CACHES = (_REPO_CACHE, _HF_CACHE)
+_CANDIDATE_CACHES = (_DEFAULT_CACHE, _REPO_CACHE, _HF_CACHE)
 _MODEL     = "nvidia/parakeet-tdt-0.6b-v3"
 
 # Generous cold-start budget — first run may download the ~600 MB
@@ -78,10 +83,8 @@ def _make_sine_wav(seconds: float = 1.0, sample_rate: int = 16_000,
 def _resolve_cached_cache_root() -> Path | None:
     """Return the first cache root containing parakeet weights, or None.
 
-    Checks the repository-local model cache (``models/``, the
-    canonical location wired into the stt-server YAML) and the standard
-    Hugging Face cache (``~/.cache/huggingface``) so weights downloaded by
-    any other tool are reused without a redundant fetch.
+    Check the packaged STT default, the legacy repository cache, and
+    HF_HOME (or the standard Hugging Face cache) to reuse existing weights.
     """
     for root in _CANDIDATE_CACHES:
         for sub in ("nemo", "huggingface", "hub"):
@@ -158,7 +161,7 @@ def _terminate(proc: subprocess.Popen) -> bytes:
 def stt_yaml(tmp_path: Path) -> tuple[Path, int]:
     """Write a temp YAML pointing at whichever cache root holds the weights."""
     port = _pick_free_port()
-    cache_root = _resolve_cached_cache_root() or _REPO_CACHE
+    cache_root = _resolve_cached_cache_root() or _DEFAULT_CACHE
     cfg  = (
         "model: nvidia/parakeet-tdt-0.6b-v3\n"
         "device: auto\n"

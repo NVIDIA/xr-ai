@@ -466,9 +466,7 @@ def test_model_service_projects_preserve_their_public_contracts() -> None:
         assert metadata["project"]["name"] == package
         assert command in metadata["project"]["scripts"]
         assert config["port"] == port
-        assert Path(os.path.normpath(resource.parent / config["model_cache"])) == _ROOT / "models", (
-            f"{directory}: model_cache must target the repo models directory"
-        )
+        assert config["model_cache"] == "~/.cache/xr-ai/models", directory
 
 
 def test_device_io_hub_preserves_its_package_and_command() -> None:

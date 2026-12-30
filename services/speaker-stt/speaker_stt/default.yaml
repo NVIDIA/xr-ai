@@ -14,7 +14,7 @@ device: cuda
 # Inference precision. Accepted values are bf16 and float32.
 precision: bf16
 # NeMo and Hugging Face weight cache. Resolve an explicit relative path from its YAML file.
-model_cache: ../../../models
+model_cache: ~/.cache/xr-ai/models
 # Maximum number of simultaneous streaming sessions.
 # Each session holds one diarization cache and up to eight candidate ASR caches.
 # After enrollment, diagnostics add temporary ASR caches for non-owner speakers.

@@ -223,7 +223,7 @@ def test_installed_cache_uses_home_unless_overridden(tmp_path):
     path = tmp_path / "custom.yaml"
     path.write_text("port: 8190\n")
     config, directory = load_overlay(module, path)
-    assert directory / config["model_cache"] == Path.home() / ".cache/xr-ai/models"
+    assert (directory / config["model_cache"]).resolve() == (Path.home() / ".cache/xr-ai/models").resolve()
     path.write_text("model_cache: weights\n")
     config, directory = load_overlay(module, path)
     assert directory / config["model_cache"] == tmp_path / "weights"
@@ -321,7 +321,8 @@ def test_partial_profile_matches_full_service_settings(monkeypatch, tmp_path, pr
         if "model_cache" in values:
             cache = profile.parent / Path(values["model_cache"]).expanduser()
         else:
-            cache = _ROOT / "models"
+            source, = (_ROOT / "services").glob(f"*/{name}/default.yaml")
+            cache = source.parent / Path(settings["model_cache"]).expanduser()
         settings["model_cache"] = str(cache.resolve())
         full = tmp_path / f"full-{name}.yaml"
         full.write_text(yaml.safe_dump(settings))

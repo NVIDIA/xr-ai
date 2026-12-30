@@ -17,6 +17,18 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Shared default model cache
+
+Checkouts and installed model wheels now inherit `model_cache: ~/.cache/xr-ai/models`
+from each service's packaged YAML. Before launching, point each service at
+an existing `<repo>/models` cache with an explicit absolute `model_cache`
+path, or migrate its weights to `~/.cache/xr-ai/models` to avoid downloading
+them again. Refer to {ref}`shared-model-cache-migration` for commands.
+Custom relative paths still resolve beside the supplying YAML; the sample
+helper anchors them beside the original profile before creating temporary
+service configurations. Tea's RAG cache and sample artifacts keep their
+existing locations.
+
 (foreground-model-server-migration)=
 ### Foreground model-server launchers
 
@@ -154,7 +166,7 @@ explicitly when upgrading.
 
 | Applies to | Inherited setting | To keep the previous behavior |
 |---|---|---|
-| All nine services | Checkout `models/` or installed `~/.cache/xr-ai/models` | `model_cache: ../../models` relative to your YAML |
+| All nine services | Packaged `~/.cache/xr-ai/models` in checkouts and wheels | `model_cache: ../../models` relative to your YAML |
 | All four vLLM services | Docker | `vllm_backend: pip` |
 | VLM and embedding | Eager execution | `enforce_eager: false` |
 | VLM | Async scheduling, four images and data parallel encoding | `async_scheduling: false`, `max_images_per_prompt: 1`, `mm_encoder_tp_mode: null` |
@@ -173,7 +185,9 @@ Keep workload overrides in one profile per hardware configuration under
 `Process.name`. The bundled samples use names such as `vlm_server`.
 The sample passes only that section to the service. An empty section uses
 the packaged defaults. Explicit relative `model_cache` values resolve beside
-the profile.
+the profile. When omitted, `model_cache` inherits the packaged default
+`~/.cache/xr-ai/models` in checkouts and installed wheels. To reuse existing
+weights, follow {ref}`shared-model-cache-migration`.
 
 #### Migrating a custom model profile
 

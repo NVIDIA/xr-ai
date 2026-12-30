@@ -35,7 +35,9 @@ def cli(request, monkeypatch):
     return package, getattr(server, entry_name), backend, Path(server.__file__).with_name("default.yaml")
 
 
-@pytest.mark.parametrize("values", [None, "default", {}, {"port": 9876}, {"port": 9876, "model_cache": "weights"}])
+@pytest.mark.parametrize("values", [None, "default", {}, {"port": 9876}, {"port": 9876, "model_cache": "weights"},
+    {"model_cache": "~/weights"},
+])
 def test_speech_overlays_defaults_and_resolves_cache(cli, values, tmp_path, monkeypatch):
     package, run, backend, default = cli
     ready = tmp_path / "ready"
@@ -64,7 +66,8 @@ def test_speech_overlays_defaults_and_resolves_cache(cli, values, tmp_path, monk
         assert backend.await_args.kwargs["ready_file"] == ready
         cache = backend.await_args.args[1] / config["model_cache"]
     expected_cache = (
-        profile_dir / values["model_cache"] if values and "model_cache" in values else _ROOT / "models"
+        profile_dir / Path(values["model_cache"]).expanduser()
+        if values and "model_cache" in values else Path.home() / ".cache/xr-ai/models"
     )
     assert cache.resolve() == expected_cache.resolve()
     expected = yaml.safe_load(default.read_text()) | (values or {})
