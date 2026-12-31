@@ -47,6 +47,8 @@ _HF_XET_IMPORT_CHECK = (
 )
 _HF_SNAPSHOT_CODE = inspect.getsource(_hf_snapshot)
 _SPARK_UMA_RETRY_DELAY_S = 10.0
+_CONTAINER_LIST_TIMEOUT_S = 2.0
+_DAEMON_RECHECK_INTERVAL_S = 0.5
 
 
 def build_create_argv(
@@ -237,10 +239,10 @@ def _command_detail(result: subprocess.CompletedProcess[str]) -> str:
     return (result.stderr or result.stdout).strip() or f"exit status {result.returncode}"
 
 
-def _list_containers(selector: str) -> list[str]:
+def _list_containers(selector: str, *, timeout: float = _CONTAINER_LIST_TIMEOUT_S) -> list[str]:
     result = _docker_command([
         "container", "ls", "--all", "--quiet", "--no-trunc", "--filter", selector,
-    ], timeout=2)
+    ], timeout=timeout)
     if result.returncode:
         raise RuntimeError(f"could not verify Docker containers matching {selector}: {_command_detail(result)}")
     ids = result.stdout.split()
@@ -270,7 +272,7 @@ def _create_container(
         if not ids and isinstance(exc, subprocess.TimeoutExpired):
             # A request can still be completing in the daemon when the
             # timed-out client exits. Give registration a second observation.
-            time.sleep(0.5)
+            time.sleep(_DAEMON_RECHECK_INTERVAL_S)
             ids = _list_containers(f"label={owner}")
         for container_id in ids:
             _remove_owned_container(container_id, started=False)
@@ -300,13 +302,27 @@ def _remove_owned_container(container_id: str, *, started: bool = True) -> None:
             _docker_command(["stop", "-t", "4", container_id], timeout=5)
         except (OSError, subprocess.TimeoutExpired) as exc:
             log.warning("could not stop Docker container %s: %s", container_id, exc)
+    timed_out = False
     try:
         result = _docker_command(["rm", "--force", container_id])
         detail = _command_detail(result) if result.returncode else "container is still listed"
     except (OSError, subprocess.TimeoutExpired) as exc:
         detail = str(exc)
-    if container_id in _list_containers(f"id={container_id}"):
-        raise RuntimeError(f"could not remove owned Docker container {container_id}: {detail}")
+        timed_out = isinstance(exc, subprocess.TimeoutExpired)
+
+    # The daemon can still be removing the container after the client times
+    # out. Recheck only its immutable ID within the original inventory budget.
+    deadline = time.monotonic() + _CONTAINER_LIST_TIMEOUT_S
+    while (remaining := deadline - time.monotonic()) > 0:
+        if container_id not in _list_containers(f"id={container_id}", timeout=remaining):
+            return
+        if not timed_out:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= _DAEMON_RECHECK_INTERVAL_S:
+            break
+        time.sleep(_DAEMON_RECHECK_INTERVAL_S)
+    raise RuntimeError(f"could not remove owned Docker container {container_id}: {detail}")
 
 
 # ── NGC auth ────────────────────────────────────────────────────────────────
