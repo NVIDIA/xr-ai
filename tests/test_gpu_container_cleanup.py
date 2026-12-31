@@ -162,6 +162,65 @@ def test_purge_targets_only_label_filtered_immutable_ids(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize("timeout", [False, True])
+@pytest.mark.parametrize("outcome", ["gone", "delayed", "retained", "unknown"])
+def test_failed_purge_requires_confirmed_empty_session(monkeypatch, timeout, outcome):
+    ids = ["a" * 64, "b" * 64]
+    now = 0.0
+    removals = []
+    removed_at = None
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+        assert now <= 30  # Inventory plus removal budget.
+
+    def docker(argv, **options):
+        nonlocal removed_at
+        if argv[1] == "rm":
+            removals.append(argv[2:])
+            if timeout:
+                advance(options["timeout"])
+            removed_at = now
+            if timeout:
+                raise subprocess.TimeoutExpired(argv, options["timeout"])
+            raise subprocess.CalledProcessError(1, argv, stderr="removal conflict")
+        assert argv[1:] == ["ps", "-aq", "--no-trunc", "--filter", f"label={TEST_SESSION_LABEL}=mine"]
+        assert 0 < options["timeout"] <= min(10, 30 - now)
+        if removed_at is None:
+            advance(1)
+            visible = ids
+        else:
+            if outcome == "unknown":
+                raise subprocess.CalledProcessError(1, argv, stderr="daemon unavailable")
+            visible = ids[1:] if outcome in ("retained", "delayed") else []
+            if outcome == "delayed" and now > removed_at:
+                visible = []
+        return subprocess.CompletedProcess(argv, 0, "\n".join(visible))
+
+    monkeypatch.setattr(helpers, "time", SimpleNamespace(monotonic=lambda: now, sleep=advance), raising=False)
+    monkeypatch.setattr(helpers.subprocess, "run", docker)
+    if outcome in ("gone", "delayed"):
+        purge_session_containers("mine")
+    else:
+        message = "timed out" if timeout else "removal conflict"
+        if outcome == "unknown":
+            message = "daemon unavailable"
+        with pytest.raises(helpers._DockerInventoryError, match=message):
+            purge_session_containers("mine")
+    assert removals == [["-f", *ids]]
+
+
+def test_purge_rejects_invalid_docker_inventory(monkeypatch):
+    def invalid_inventory(*args, timeout):
+        assert args[0] == "ps"
+        return "a" * 64 + "\nforeign-name"
+
+    monkeypatch.setattr(helpers, "_docker", invalid_inventory)
+    with pytest.raises(helpers._DockerInventoryError, match="Invalid container ID"):
+        purge_session_containers("mine")
+
+
 def test_purge_rejects_empty_session_before_docker(monkeypatch):
     monkeypatch.setattr(helpers, "_docker", lambda *a, **kw: pytest.fail("unsafe inventory"))
     with pytest.raises(ValueError, match="nonempty"):
