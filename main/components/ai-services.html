@@ -598,7 +598,9 @@ build the image; this example targets Blackwell:</p>
 <span class="w">  </span>-t<span class="w"> </span>xr-ai-nemotron-ocr:local<span class="w"> </span>services/ocr-server/ocr_server
 </pre></div>
 </div>
-<p>Run it in the foreground on GPU 0, publishing the API only on localhost:</p>
+<p>For the first OCR download, export <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> in the terminal
+that starts the container. Run it in the foreground on GPU 0, publishing the
+API only on localhost:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>models
 docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>--name<span class="w"> </span>xr-ai-ocr-manual<span class="w"> </span>--gpus<span class="w"> </span><span class="nv">device</span><span class="o">=</span><span class="m">0</span><span class="w"> </span>--ipc<span class="o">=</span>host<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-e<span class="w"> </span>HF_TOKEN<span class="w"> </span>-e<span class="w"> </span><span class="nv">OCR_INFER_LENGTH</span><span class="o">=</span><span class="m">1024</span><span class="w"> </span><span class="se">\</span>
@@ -846,7 +848,7 @@ two separate trees under the service’s resolved <code class="docutils literal 
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/hub/</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>STT and Magpie TTS (NeMo host processes)</p></td>
+<tr class="row-odd"><td><p>STT, speaker STT and Magpie TTS (NeMo host processes)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/huggingface/</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;model_cache&gt;/huggingface/hub/</span></code></p></td>
 </tr>
@@ -883,13 +885,21 @@ before contacting the Hub, and load cached models from their local paths:</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Docker-mode vLLM servers</p></td>
+<tr class="row-even"><td><p>vLLM servers (pip and Docker)</p></td>
 <td><p>Snapshot of <code class="docutils literal notranslate"><span class="pre">model</span></code> at its <code class="docutils literal notranslate"><span class="pre">--revision</span></code> (default <code class="docutils literal notranslate"><span class="pre">main</span></code>)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">vllm</span> <span class="pre">serve</span> <span class="pre">&lt;snapshot</span> <span class="pre">directory&gt;</span></code>, keeping the configured served model name</p></td>
+<td><p>Local snapshot directory, keeping the served model name</p></td>
 </tr>
 <tr class="row-odd"><td><p>STT and Magpie TTS</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&lt;model-name&gt;.nemo</span></code>; Magpie uses <code class="docutils literal notranslate"><span class="pre">model_revision</span></code> when set</p></td>
 <td><p>NeMo <code class="docutils literal notranslate"><span class="pre">restore_from</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Speaker STT</p></td>
+<td><p>ASR and diarization checkpoints, each checked separately</p></td>
+<td><p>NeMo’s local checkpoint lookup</p></td>
+</tr>
+<tr class="row-odd"><td><p>OCR container</p></td>
+<td><p>Multilingual snapshot at <code class="docutils literal notranslate"><span class="pre">OCR_MODEL_REVISION</span></code></p></td>
+<td><p>Local snapshot directory</p></td>
 </tr>
 <tr class="row-even"><td><p>Pocket TTS</p></td>
 <td><p>Weights, tokenizer, and voice state named by the selected <code class="docutils literal notranslate"><span class="pre">language</span></code></p></td>
@@ -903,9 +913,13 @@ before contacting the Hub, and load cached models from their local paths:</p>
 </table>
 </div>
 <p>The listed services use cached artifacts without refreshing them from the Hub.
-Only a cache miss follows the online download path. Pocket TTS accepts its
-ungated weights when the gated voice-cloning weights are not cached. Pip-mode
-vLLM passes the model ID to vLLM unchanged, so it can still contact the Hub.</p>
+Only an online cache miss requires a <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a>. Docker vLLM
+requires the token inside the container for downloads. Pip-mode vLLM uses
+its normal model loader on an online cache miss. With <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE=1</span></code>,
+pip-mode vLLM resolves the requested revision itself so that unrelated files
+missing from the cache do not block startup.
+Pocket TTS accepts its
+ungated weights when the gated voice-cloning weights are not cached.</p>
 <p>Offline startup supports a previously working cache. A local snapshot lookup
 does not establish completeness or integrity. Interrupted or damaged caches
 may require an online re-download; automatic partial-cache repair is not
@@ -924,8 +938,8 @@ it into its containers. For example, from the repository root:</p>
 <span class="nv">HF_HUB_OFFLINE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
-<p>In this mode, a service whose model is not cached fails at startup with an
-error that names the model, its revision, and the cache directory. Restart the foreground model launcher to pass a new
+<p>In this mode, a service whose model is not cached fails at startup with a
+cache error before checking credentials. Restart the foreground model launcher to pass a new
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE</span></code> setting to the service containers.</p>
 </section>
 <section id="reusing-an-existing-checkout-cache">
@@ -1136,7 +1150,7 @@ model cache so the updated stack can load compatible weights from disk.</p>
 </div>
 <section id="docker-mode-prerequisites">
 <h3>docker mode — prerequisites<a class="headerlink" href="#docker-mode-prerequisites" title="Link to this heading">#</a></h3>
-<ul>
+<ul class="simple">
 <li><p><strong>Docker Engine</strong> accessible from the launch session (<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">ps</span></code> must
 succeed without <code class="docutils literal notranslate"><span class="pre">sudo</span></code>). Refer to <a class="reference internal" href="../getting_started/requirements.html#docker-host-setup"><span class="std std-ref">Docker access and NVIDIA runtime</span></a> for group setup.</p></li>
 <li><p><strong>NVIDIA Container Toolkit</strong> installed, with its <code class="docutils literal notranslate"><span class="pre">nvidia</span></code> runtime registered
@@ -1144,13 +1158,8 @@ in Docker. Refer to <a class="reference internal" href="../getting_started/requi
 configuration steps, and GPU smoke test.</p></li>
 <li><p><strong>NGC pull access</strong>, when the configured <code class="docutils literal notranslate"><span class="pre">vllm_image</span></code> is restricted or
 requires authentication on <code class="docutils literal notranslate"><span class="pre">nvcr.io</span></code>. The wrapper auto-runs
-<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">login</span> <span class="pre">nvcr.io</span></code> if <code class="docutils literal notranslate"><span class="pre">NGC_API_KEY</span></code> is in the environment (loaded by
-<code class="docutils literal notranslate"><span class="pre">load_credentials()</span></code> from <code class="docutils literal notranslate"><span class="pre">~/.config/xr-ai/credentials.json</span></code> per
-<a class="reference internal" href="../getting_started/credentials.html"><span class="doc">Credentials</span></a>). Otherwise, log in manually once:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>login<span class="w"> </span>nvcr.io<span class="w"> </span>-u<span class="w"> </span><span class="s1">'$oauthtoken'</span><span class="w"> </span>-p<span class="w"> </span><span class="nv">$NGC_API_KEY</span>
-</pre></div>
-</div>
-</li>
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">login</span> <span class="pre">nvcr.io</span></code> if <code class="docutils literal notranslate"><span class="pre">NGC_API_KEY</span></code> is in the environment and Docker
+has no credentials for the registry. See <a class="reference internal" href="../getting_started/credentials.html#model-ngc-key"><span class="std std-ref">NGC API key (NGC_API_KEY)</span></a>.</p></li>
 </ul>
 <p>Existing <code class="docutils literal notranslate"><span class="pre">~/.docker/config.json</span></code> entries take priority and are not overwritten.</p>
 </section>
@@ -1302,10 +1311,9 @@ embedding service first, RAG second, and the consuming worker last. The cache
 includes document content, indexing settings, the resolved embedding-role
 hash, the server-reported <code class="docutils literal notranslate"><span class="pre">root</span></code> from the matching <code class="docutils literal notranslate"><span class="pre">/v1/models</span></code> entry, and
 optional <code class="docutils literal notranslate"><span class="pre">cache_key</span></code>. Unrelated model-role edits do not invalidate the cache.
-The reported identity is best-effort: this repository’s Docker launcher serves
-a resolved snapshot path, while pip serves the Hugging Face repository ID.
-Switching backends can rebuild the cache, and changing a Hub revision under
-the same pip model ID requires a new <code class="docutils literal notranslate"><span class="pre">cache_key</span></code>. A served alias such as
+The reported identity is best-effort. Switching backends can rebuild the
+cache. When a new revision uses the same reported <code class="docutils literal notranslate"><span class="pre">root</span></code>, change <code class="docutils literal notranslate"><span class="pre">cache_key</span></code>
+to rebuild the index. A served alias such as
 <code class="docutils literal notranslate"><span class="pre">embed</span></code> does not identify weights. Providers omitting <code class="docutils literal notranslate"><span class="pre">root</span></code> cause documents
 to be re-embedded on every startup without persistent caching; <code class="docutils literal notranslate"><span class="pre">cache_key</span></code>
 cannot opt back in. Failed metadata requests or invalid responses abort

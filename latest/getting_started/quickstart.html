@@ -519,7 +519,10 @@ exhaustive capability reference.</p>
 <section id="model-servers-for-each-sample">
 <span id="model-servers-shared-ai-services"></span><h2>Model servers for each sample<a class="headerlink" href="#model-servers-for-each-sample" title="Link to this heading">#</a></h2>
 <p>Complete <a class="reference internal" href="requirements.html#docker-host-setup"><span class="std std-ref">Docker access and NVIDIA runtime</span></a> before the first local launch, including on
-DGX Spark. Configure <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> using <a class="reference internal" href="credentials.html"><span class="doc">Credentials</span></a>.</p>
+DGX Spark. For first-time model downloads, follow <a class="reference internal" href="credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a>
+to export and check <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> in the <strong>model-server terminal</strong>. Services
+that can load all required weights from cache skip token checks. See
+<a class="reference internal" href="../components/ai-services.html#starting-model-services-without-network-access"><span class="std std-ref">Starting without network access</span></a>.</p>
 <p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in the sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory
 first, then run the same command from the sample directory in a second
 terminal. The examples below start each terminal at the repository root.
@@ -592,9 +595,8 @@ From the repository root, start the model launcher first.</p>
 uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
-<p>The command may download model weights on its first run. Refer to the
-<a class="reference internal" href="credentials.html"><span class="doc">credentials guide</span></a> for the required
-credentials. The model services remain running across sample restarts.</p>
+<p>If weights are missing, the services need a <a class="reference internal" href="credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> to
+download them. The model services remain running across sample restarts.</p>
 <section id="step-1-start-the-server">
 <h3>Step 1 — Start the server<a class="headerlink" href="#step-1-start-the-server" title="Link to this heading">#</a></h3>
 <p>Wait for model readiness, then run the sample in a second terminal.</p>

@@ -60,7 +60,6 @@ Functions
    xr_ai_launcher.load_cloudxr_env
    xr_ai_launcher.read_device_profile
    xr_ai_launcher.read_config_scalar
-   xr_ai_launcher.ensure_credentials
    xr_ai_launcher.load_credentials
    xr_ai_launcher.require_credentials
    xr_ai_launcher.warn_if_missing
@@ -109,27 +108,9 @@ Package Contents
    Read one scalar from a top-level YAML worker configuration.
 
 
-.. py:function:: ensure_credentials(*names: str) -> None
-
-   Ensure each named token is available in os.environ.
-
-   Priority (highest first):
-       1. Already set in os.environ
-       2. Saved in ~/.config/xr-ai/credentials.json
-       3. Stored in ~/.cache/huggingface/token  (HF_TOKEN only)
-       4. Prompted interactively and then saved to both locations
-
-   Any token entered interactively is saved so future runs are non-interactive.
-   Pressing Enter without typing skips the token (left unset, not saved).
-
-
 .. py:function:: load_credentials() -> None
 
-   Inject saved credentials into os.environ.
-
-   Values already set in os.environ are left unchanged.  For HF_TOKEN, also
-   checks ~/.cache/huggingface/token (written by `huggingface-cli login`) as a
-   fallback so existing HuggingFace logins are picked up automatically.
+   Use the Hugging Face login when HF_TOKEN is missing from the environment.
 
 
 .. py:function:: require_credentials(*names: str, allow_missing: bool = False) -> None
@@ -141,11 +122,7 @@ Package Contents
 
 .. py:function:: warn_if_missing(*names: str) -> None
 
-   Non-interactively surface missing optional tokens — NEVER prompts.
-
-   Loads saved / `huggingface-cli login` / env tokens, then prints an
-   actionable notice per still-missing token and continues, so a missing
-   token is visible early without blocking startup on an interactive prompt.
+   Warn about missing optional tokens without blocking startup.
 
 
 .. py:function:: detect_gpu_config() -> str

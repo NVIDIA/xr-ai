@@ -51,7 +51,10 @@ exhaustive capability reference.
 ## Model servers for each sample
 
 Complete {ref}`docker-host-setup` before the first local launch, including on
-DGX Spark. Configure `HF_TOKEN` using {doc}`credentials`.
+DGX Spark. For first-time model downloads, follow {ref}`model-hf-token`
+to export and check `HF_TOKEN` in the **model-server terminal**. Services
+that can load all required weights from cache skip token checks. See
+{ref}`starting-model-services-without-network-access`.
 
 Run `uv run python main.py` in the sample’s `model-servers/` directory
 first, then run the same command from the sample directory in a second
@@ -138,9 +141,8 @@ cd agent-samples/simple-vlm-example/model-servers
 uv run python main.py
 ```
 
-The command may download model weights on its first run. Refer to the
-{doc}`credentials guide </getting_started/credentials>` for the required
-credentials. The model services remain running across sample restarts.
+If weights are missing, the services need a {ref}`model-hf-token` to
+download them. The model services remain running across sample restarts.
 
 ### Step 1 — Start the server
 

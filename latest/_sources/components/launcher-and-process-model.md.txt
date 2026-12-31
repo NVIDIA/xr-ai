@@ -252,7 +252,7 @@ signatures, types, defaults, fields, and method behavior are generated in the
 
 **`xr-ai-launcher`** — process management for the xr-ai stack: the `Process`,
 `Parallel`, and `run_stack` API described above, plus helpers for CloudXR
-environment setup, credential loading, and GPU detection. Intentionally
+environment setup, explicit credential checks, and GPU detection. Intentionally
 based on the standard library and the dependency-free `xr-ai-gpu` utility so
 it can be added to any sample without pulling in the dependency
 chain of the processes it manages.

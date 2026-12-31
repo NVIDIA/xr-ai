@@ -483,6 +483,19 @@ usage, configuration, clients, and services.</p>
 <p>If upgrading from an older release, first apply
 <a class="reference internal" href="migration-history/v0.3.0-beta-to-v0.4.0-beta.html"><span class="doc">Migration from v0.3.0-beta to v0.4.0-beta</span></a>. Refer to
 <a class="reference internal" href="migration-history.html"><span class="doc">Migration history</span></a> for earlier guides and apply them in release order.</p>
+<section id="launcher-credentials">
+<h3>Launcher credentials<a class="headerlink" href="#launcher-credentials" title="Link to this heading">#</a></h3>
+<p>The launcher ignores <code class="docutils literal notranslate"><span class="pre">~/.config/xr-ai/credentials.json</span></code> and leaves it
+untouched. Export the variables your application needs in its launch
+environment. Remove calls to <code class="docutils literal notranslate"><span class="pre">ensure_credentials(...)</span></code>, which was removed
+along with interactive token saving. Use <code class="docutils literal notranslate"><span class="pre">require_credentials(...)</span></code> only
+for credentials your application always needs at startup.</p>
+<p><code class="docutils literal notranslate"><span class="pre">run_stack</span></code> no longer copies a Hugging Face login into the environment.
+The sample model launchers delegate downloads to services. Cached launches
+and explicit offline mode skip token checks. For online downloads, export
+<code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> in the model-server terminal, especially when using Docker.
+See <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> and <a class="reference internal" href="../components/ai-services.html#starting-model-services-without-network-access"><span class="std std-ref">Starting without network access</span></a>.</p>
+</section>
 <section id="shared-default-model-cache">
 <h3>Shared default model cache<a class="headerlink" href="#shared-default-model-cache" title="Link to this heading">#</a></h3>
 <p>Checkouts and installed model wheels now inherit <code class="docutils literal notranslate"><span class="pre">model_cache:</span> <span class="pre">~/.cache/xr-ai/models</span></code>
@@ -890,6 +903,7 @@ and <a class="reference internal" href="agent-sdk-conversation.html"><span class
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-since-v0-4-0-beta">Changes since v0.4.0-beta</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#launcher-credentials">Launcher credentials</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shared-default-model-cache">Shared default model cache</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#foreground-model-server-launchers">Foreground model-server launchers</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#application-supervision">Application supervision</a></li>

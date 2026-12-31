@@ -2292,7 +2292,7 @@ workflow.</p></li>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 <span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8109</span>
-<span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
+<span class="c1"># Export HF_TOKEN for uncached downloads. The environment takes priority.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
@@ -2409,7 +2409,7 @@ workflow.</p></li>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 <span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8108</span>
-<span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
+<span class="c1"># Export HF_TOKEN for uncached downloads. The environment takes priority.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>
@@ -2492,7 +2492,7 @@ workflow.</p></li>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 <span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8107</span>
-<span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value.</span>
+<span class="c1"># Export HF_TOKEN for uncached downloads. The environment takes priority.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared weight and reasoning-parser cache. Resolve an explicit relative path from its YAML file.</span>
@@ -2674,9 +2674,7 @@ workflow.</p></li>
 <span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="s">"0.0.0.0"</span>
 <span class="c1"># HTTP port (1–65535).</span>
 <span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8100</span>
-<span class="c1"># Optional. HF_TOKEN in the environment takes priority over this value. Only</span>
-<span class="c1"># needed for gated models or to lift HF download rate limits. See</span>
-<span class="c1"># docs/source/getting_started/credentials.md.</span>
+<span class="c1"># Export HF_TOKEN for uncached downloads. The environment takes priority.</span>
 <span class="nt">hf_token</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 
 <span class="c1"># Shared Hugging Face weight cache. Resolve an explicit relative path from its YAML file.</span>

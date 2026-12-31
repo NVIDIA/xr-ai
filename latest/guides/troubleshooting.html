@@ -684,27 +684,14 @@ env<span class="w"> </span>-u<span class="w"> </span>LD_LIBRARY_PATH<span class=
 </ul>
 <p><strong>Cause:</strong> docker is not authenticated to <code class="docutils literal notranslate"><span class="pre">nvcr.io</span></code>, so it cannot pull the
 NGC vLLM container.</p>
-<p><strong>Fix:</strong> log in with your NGC API key once. Get a key from
-<a class="reference external" href="https://ngc.nvidia.com/setup/api-key">https://ngc.nvidia.com/setup/api-key</a> and run:</p>
+<p><strong>Fix:</strong> follow <a class="reference internal" href="../getting_started/credentials.html#model-ngc-key"><span class="std std-ref">NGC API key (NGC_API_KEY)</span></a> to export and check <code class="docutils literal notranslate"><span class="pre">NGC_API_KEY</span></code> in the
+model-server terminal. Restart the launcher there to let the Docker backend
+log in when no existing auth is found. To replace a stale Docker login,
+run this command in the same terminal before restarting.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">printf</span><span class="w"> </span><span class="s1">'%s'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$NGC_API_KEY</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>docker<span class="w"> </span>login<span class="w"> </span>nvcr.io<span class="w"> </span>-u<span class="w"> </span><span class="s1">'$oauthtoken'</span><span class="w"> </span>--password-stdin
 </pre></div>
 </div>
-<p>The credential is cached in <code class="docutils literal notranslate"><span class="pre">~/.docker/config.json</span></code> and reused on subsequent
-runs. Alternatively, save the key into the xr-ai credential cache so the
-wrapper can auto-login:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-c<span class="w"> </span><span class="s2">"</span>
-<span class="s2">import json, os, pathlib</span>
-<span class="s2">p = pathlib.Path.home() / '.config/xr-ai/credentials.json'</span>
-<span class="s2">d = json.loads(p.read_text()) if p.exists() else {}</span>
-<span class="s2">d['NGC_API_KEY'] = os.environ['NGC_API_KEY']</span>
-<span class="s2">p.parent.mkdir(parents=True, exist_ok=True)</span>
-<span class="s2">p.write_text(json.dumps(d, indent=2))</span>
-<span class="s2">"</span>
-</pre></div>
-</div>
-<p>The orchestrator’s <code class="docutils literal notranslate"><span class="pre">load_credentials()</span></code> injects <code class="docutils literal notranslate"><span class="pre">NGC_API_KEY</span></code> into the
-environment before each wrapper runs; the docker backend uses it to run
-<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">login</span> <span class="pre">nvcr.io</span> <span class="pre">--password-stdin</span></code> when no existing auth is found.</p>
+<p>Docker reuses its login on subsequent runs.</p>
 </section>
 <section id="vllm-backend-docker-wrapper-exits-with-vllm-exited-before-health-became-reachable">
 <h3><code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">docker</span></code> — wrapper exits with <code class="docutils literal notranslate"><span class="pre">vLLM</span> <span class="pre">exited</span> <span class="pre">before</span> <span class="pre">/health</span> <span class="pre">became</span> <span class="pre">reachable</span></code><a class="headerlink" href="#vllm-backend-docker-wrapper-exits-with-vllm-exited-before-health-became-reachable" title="Link to this heading">#</a></h3>
@@ -958,6 +945,19 @@ its owner and stop it through that deployment. For older model stacks that
 returned after readiness, use the old checkout’s stop command. Refer to
 <a class="reference internal" href="../components/ai-services.html#model-server-lifecycle"><span class="std std-ref">Model-server lifecycle</span></a> and <a class="reference internal" href="../reference/migrations.html#foreground-model-server-migration"><span class="std std-ref">Foreground model-server launchers</span></a>.</p>
 </section>
+<section id="service-reports-a-missing-hugging-face-token-or-the-hub-denies-access">
+<h3>Service reports a missing Hugging Face token or the Hub denies access<a class="headerlink" href="#service-reports-a-missing-hugging-face-token-or-the-hub-denies-access" title="Link to this heading">#</a></h3>
+<p><strong>Symptom:</strong> a service needs to download a missing model and reports a
+missing token, or the Hub rejects the download.</p>
+<p><strong>Fix:</strong> follow <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> in the terminal running the model
+launcher, then restart it there. Check that your account can access the
+requested model and revision. For Docker vLLM, export <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> even if
+you have logged into Hugging Face on the host.</p>
+<p>If you expected an offline launch, check the configured cache directory
+and requested revision. With <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE=1</span></code>, a cache miss requires
+pre-staging the missing model or restarting online. See
+<a class="reference internal" href="../components/ai-services.html#starting-model-services-without-network-access"><span class="std std-ref">Starting without network access</span></a>.</p>
+</section>
 <section id="first-run-downloads-models-silently">
 <h3>First run downloads models silently<a class="headerlink" href="#first-run-downloads-models-silently" title="Link to this heading">#</a></h3>
 <p><strong>Symptom:</strong> The sample model launcher appears to hang the first time
@@ -968,9 +968,8 @@ tens of GB). To reuse an existing checkout cache, refer to
 <a class="reference internal" href="../components/ai-services.html#shared-model-cache-migration"><span class="std std-ref">Reusing an existing checkout cache</span></a>.</p>
 <p><strong>Fix:</strong> wait. Subsequent runs reuse the cached weights, but CUDA graph
 capture and kernel initialization can still take several minutes. If the
-download makes no progress, note that unauthenticated downloads are rate-limited
-and can stall indefinitely; set <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> and restart. Refer to
-<a class="reference internal" href="../getting_started/credentials.html"><span class="doc">Credentials</span></a>.</p>
+download makes no progress, check network access and confirm that the account
+behind your <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> has access to the model.</p>
 </section>
 </section>
 </section>
@@ -1052,6 +1051,7 @@ and can stall indefinitely; set <code class="docutils literal notranslate"><span
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#vllm-cold-start-takes-38-minutes">vLLM cold start takes 3–8 minutes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#vllm-exits-before-readiness-with-insufficient-gpu-memory">vLLM exits before readiness with insufficient GPU memory</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr-render-exits-but-vram-is-still-pinned">XR Render exits but VRAM is still pinned</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#service-reports-a-missing-hugging-face-token-or-the-hub-denies-access">Service reports a missing Hugging Face token or the Hub denies access</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#first-run-downloads-models-silently">First run downloads models silently</a></li>
 </ul>
 </li>

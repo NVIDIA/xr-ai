@@ -17,6 +17,20 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Launcher credentials
+
+The launcher ignores `~/.config/xr-ai/credentials.json` and leaves it
+untouched. Export the variables your application needs in its launch
+environment. Remove calls to `ensure_credentials(...)`, which was removed
+along with interactive token saving. Use `require_credentials(...)` only
+for credentials your application always needs at startup.
+
+`run_stack` no longer copies a Hugging Face login into the environment.
+The sample model launchers delegate downloads to services. Cached launches
+and explicit offline mode skip token checks. For online downloads, export
+`HF_TOKEN` in the model-server terminal, especially when using Docker.
+See {ref}`model-hf-token` and {ref}`starting-model-services-without-network-access`.
+
 ### Shared default model cache
 
 Checkouts and installed model wheels now inherit `model_cache: ~/.cache/xr-ai/models`

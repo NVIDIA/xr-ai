@@ -524,40 +524,37 @@ do not pull in the dependency chain of the processes they manage.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.read_config_scalar" title="xr_ai_launcher.read_config_scalar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_config_scalar</span></code></a>(→ str)</p></td>
 <td><p>Read one scalar from a top-level YAML worker configuration.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.ensure_credentials" title="xr_ai_launcher.ensure_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ensure_credentials</span></code></a>(→ None)</p></td>
-<td><p>Ensure each named token is available in os.environ.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.load_credentials" title="xr_ai_launcher.load_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_credentials</span></code></a>(→ None)</p></td>
+<td><p>Use the Hugging Face login when HF_TOKEN is missing from the environment.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.load_credentials" title="xr_ai_launcher.load_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_credentials</span></code></a>(→ None)</p></td>
-<td><p>Inject saved credentials into os.environ.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.require_credentials" title="xr_ai_launcher.require_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_credentials</span></code></a>(→ None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.require_credentials" title="xr_ai_launcher.require_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_credentials</span></code></a>(→ None)</p></td>
 <td><p>Exit non-zero unless each named token is available; NEVER prompts.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.warn_if_missing" title="xr_ai_launcher.warn_if_missing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">warn_if_missing</span></code></a>(→ None)</p></td>
-<td><p>Non-interactively surface missing optional tokens — NEVER prompts.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.warn_if_missing" title="xr_ai_launcher.warn_if_missing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">warn_if_missing</span></code></a>(→ None)</p></td>
+<td><p>Warn about missing optional tokens without blocking startup.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.detect_gpu_config" title="xr_ai_launcher.detect_gpu_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">detect_gpu_config</span></code></a>(→ str)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.detect_gpu_config" title="xr_ai_launcher.detect_gpu_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">detect_gpu_config</span></code></a>(→ str)</p></td>
 <td><p>Select an existing config only when the complete topology is supported.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.load_deployment_profile" title="xr_ai_launcher.load_deployment_profile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_deployment_profile</span></code></a>(→ ModelDeployment)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.load_deployment_profile" title="xr_ai_launcher.load_deployment_profile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_deployment_profile</span></code></a>(→ ModelDeployment)</p></td>
 <td><p>Load a JSON deployment profile directly (no worker YAML indirection).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.load_model_deployment" title="xr_ai_launcher.load_model_deployment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_model_deployment</span></code></a>(→ ModelDeployment)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.load_model_deployment" title="xr_ai_launcher.load_model_deployment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_model_deployment</span></code></a>(→ ModelDeployment)</p></td>
 <td><p>Load the JSON profile selected by a YAML worker configuration.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.has_ownership_marker" title="xr_ai_launcher.has_ownership_marker"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_ownership_marker</span></code></a>(→ bool)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.has_ownership_marker" title="xr_ai_launcher.has_ownership_marker"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_ownership_marker</span></code></a>(→ bool)</p></td>
 <td><p>Return whether <em>pid</em> was started with <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;_MANAGED=1</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;_PORT=&lt;port&gt;</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.pid_on_port_checked" title="xr_ai_launcher.pid_on_port_checked"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pid_on_port_checked</span></code></a>(→ tuple[int | None, bool, bool])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.pid_on_port_checked" title="xr_ai_launcher.pid_on_port_checked"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pid_on_port_checked</span></code></a>(→ tuple[int | None, bool, bool])</p></td>
 <td><p>Return the listening PID, inspection status, and listener presence.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.ManagedProcess" title="xr_ai_launcher.ManagedProcess"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ManagedProcess</span></code></a>(name, cmd[, cwd, env])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.ManagedProcess" title="xr_ai_launcher.ManagedProcess"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ManagedProcess</span></code></a>(name, cmd[, cwd, env])</p></td>
 <td><p>Run <em>cmd</em> as a subprocess and terminate it cleanly when the context exits.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.run_with_signal_shutdown" title="xr_ai_launcher.run_with_signal_shutdown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_with_signal_shutdown</span></code></a>(→ None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.run_with_signal_shutdown" title="xr_ai_launcher.run_with_signal_shutdown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_with_signal_shutdown</span></code></a>(→ None)</p></td>
 <td><p>Run a foreground CLI with graceful SIGINT and SIGTERM shutdown.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#xr_ai_launcher.run_stack" title="xr_ai_launcher.run_stack"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_stack</span></code></a>(→ collections.abc.AsyncIterator[None])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#xr_ai_launcher.run_stack" title="xr_ai_launcher.run_stack"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_stack</span></code></a>(→ collections.abc.AsyncIterator[None])</p></td>
 <td><p>Run an app with its declared service dependencies.</p></td>
 </tr>
 </tbody>
@@ -611,29 +608,9 @@ do not pull in the dependency chain of the processes they manage.</p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="xr_ai_launcher.ensure_credentials">
-<span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">ensure_credentials</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_launcher.ensure_credentials" title="Link to this definition">#</a></dt>
-<dd><p>Ensure each named token is available in os.environ.</p>
-<dl class="simple">
-<dt>Priority (highest first):</dt><dd><ol class="arabic simple">
-<li><p>Already set in os.environ</p></li>
-<li><p>Saved in ~/.config/xr-ai/credentials.json</p></li>
-<li><p>Stored in ~/.cache/huggingface/token  (HF_TOKEN only)</p></li>
-<li><p>Prompted interactively and then saved to both locations</p></li>
-</ol>
-</dd>
-</dl>
-<p>Any token entered interactively is saved so future runs are non-interactive.
-Pressing Enter without typing skips the token (left unset, not saved).</p>
-</dd></dl>
-
-<dl class="py function">
 <dt class="sig sig-object py" id="xr_ai_launcher.load_credentials">
 <span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">load_credentials</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_launcher.load_credentials" title="Link to this definition">#</a></dt>
-<dd><p>Inject saved credentials into os.environ.</p>
-<p>Values already set in os.environ are left unchanged.  For HF_TOKEN, also
-checks ~/.cache/huggingface/token (written by <cite>huggingface-cli login</cite>) as a
-fallback so existing HuggingFace logins are picked up automatically.</p>
+<dd><p>Use the Hugging Face login when HF_TOKEN is missing from the environment.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -646,10 +623,7 @@ fallback so existing HuggingFace logins are picked up automatically.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="xr_ai_launcher.warn_if_missing">
 <span class="sig-prename descclassname"><span class="pre">xr_ai_launcher.</span></span><span class="sig-name descname"><span class="pre">warn_if_missing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#xr_ai_launcher.warn_if_missing" title="Link to this definition">#</a></dt>
-<dd><p>Non-interactively surface missing optional tokens — NEVER prompts.</p>
-<p>Loads saved / <cite>huggingface-cli login</cite> / env tokens, then prints an
-actionable notice per still-missing token and continues, so a missing
-token is visible early without blocking startup on an interactive prompt.</p>
+<dd><p>Warn about missing optional tokens without blocking startup.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -924,7 +898,6 @@ Scope exit stops and reaps only the children started here.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.load_cloudxr_env"><code class="docutils literal notranslate"><span class="pre">load_cloudxr_env()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.read_device_profile"><code class="docutils literal notranslate"><span class="pre">read_device_profile()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.read_config_scalar"><code class="docutils literal notranslate"><span class="pre">read_config_scalar()</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.ensure_credentials"><code class="docutils literal notranslate"><span class="pre">ensure_credentials()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.load_credentials"><code class="docutils literal notranslate"><span class="pre">load_credentials()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.require_credentials"><code class="docutils literal notranslate"><span class="pre">require_credentials()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#xr_ai_launcher.warn_if_missing"><code class="docutils literal notranslate"><span class="pre">warn_if_missing()</span></code></a></li>

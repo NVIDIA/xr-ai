@@ -253,31 +253,16 @@ env -u LD_LIBRARY_PATH uv run <command>
 **Cause:** docker is not authenticated to `nvcr.io`, so it cannot pull the
 NGC vLLM container.
 
-**Fix:** log in with your NGC API key once. Get a key from
-https://ngc.nvidia.com/setup/api-key and run:
+**Fix:** follow {ref}`model-ngc-key` to export and check `NGC_API_KEY` in the
+model-server terminal. Restart the launcher there to let the Docker backend
+log in when no existing auth is found. To replace a stale Docker login,
+run this command in the same terminal before restarting.
 
 ```bash
 printf '%s' "$NGC_API_KEY" | docker login nvcr.io -u '$oauthtoken' --password-stdin
 ```
 
-The credential is cached in `~/.docker/config.json` and reused on subsequent
-runs. Alternatively, save the key into the xr-ai credential cache so the
-wrapper can auto-login:
-
-```bash
-python3 -c "
-import json, os, pathlib
-p = pathlib.Path.home() / '.config/xr-ai/credentials.json'
-d = json.loads(p.read_text()) if p.exists() else {}
-d['NGC_API_KEY'] = os.environ['NGC_API_KEY']
-p.parent.mkdir(parents=True, exist_ok=True)
-p.write_text(json.dumps(d, indent=2))
-"
-```
-
-The orchestrator's `load_credentials()` injects `NGC_API_KEY` into the
-environment before each wrapper runs; the docker backend uses it to run
-`docker login nvcr.io --password-stdin` when no existing auth is found.
+Docker reuses its login on subsequent runs.
 
 ### `vllm_backend: docker` — wrapper exits with `vLLM exited before /health became reachable`
 
@@ -569,6 +554,21 @@ its owner and stop it through that deployment. For older model stacks that
 returned after readiness, use the old checkout's stop command. Refer to
 {ref}`model-server-lifecycle` and {ref}`foreground-model-server-migration`.
 
+### Service reports a missing Hugging Face token or the Hub denies access
+
+**Symptom:** a service needs to download a missing model and reports a
+missing token, or the Hub rejects the download.
+
+**Fix:** follow {ref}`model-hf-token` in the terminal running the model
+launcher, then restart it there. Check that your account can access the
+requested model and revision. For Docker vLLM, export `HF_TOKEN` even if
+you have logged into Hugging Face on the host.
+
+If you expected an offline launch, check the configured cache directory
+and requested revision. With `HF_HUB_OFFLINE=1`, a cache miss requires
+pre-staging the missing model or restarting online. See
+{ref}`starting-model-services-without-network-access`.
+
 ### First run downloads models silently
 
 **Symptom:** The sample model launcher appears to hang the first time
@@ -581,6 +581,5 @@ tens of GB). To reuse an existing checkout cache, refer to
 
 **Fix:** wait. Subsequent runs reuse the cached weights, but CUDA graph
 capture and kernel initialization can still take several minutes. If the
-download makes no progress, note that unauthenticated downloads are rate-limited
-and can stall indefinitely; set `HF_TOKEN` and restart. Refer to
-{doc}`Credentials </getting_started/credentials>`.
+download makes no progress, check network access and confirm that the account
+behind your {ref}`model-hf-token` has access to the model.
