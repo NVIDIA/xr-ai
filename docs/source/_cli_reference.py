@@ -99,7 +99,7 @@ class CliCommand:
     def invocation(self) -> str:
         """Return the source invocation from the project directory."""
 
-        base = "uv run python main.py"
+        base = "uv run --locked python main.py"
         usage = " ".join(argument.usage for argument in self.arguments)
         return f"{base} {usage}" if usage else base
 

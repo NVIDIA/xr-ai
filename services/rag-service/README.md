@@ -13,7 +13,7 @@ Run this command from the repository root after starting the embedding service
 selected by the sample's model profile:
 
 ```bash
-uv run --project services/rag-service rag_service \
+uv run --locked --project services/rag-service rag_service \
   --config agent-samples/tea-making-sample/yaml/rag_service.yaml
 ```
 

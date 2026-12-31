@@ -488,7 +488,7 @@ port. For example, from the repository root:
 
 ```bash
 cd agent-samples/conversation-example/model-servers
-uv run python main.py
+uv run --locked python main.py
 ```
 
 The Conversation sample passes the `speaker_stt` section from

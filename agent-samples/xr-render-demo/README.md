@@ -63,21 +63,21 @@ Configure model credentials, then start the local models in
 `agent-samples/xr-render-demo/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Wait for readiness and leave the launcher running. In a second terminal,
 start the app in `agent-samples/xr-render-demo/`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Session recording is disabled by default. To record participant video, bidirectional
 audio, and data-channel traffic, opt in explicitly:
 
 ```bash
-uv run python main.py --session-recording
+uv run --locked python main.py --session-recording
 ```
 
 Open the authenticated client URL printed by DeviceIOHub and connect. Press

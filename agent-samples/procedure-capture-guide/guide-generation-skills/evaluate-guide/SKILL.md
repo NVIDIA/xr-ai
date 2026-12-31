@@ -46,7 +46,7 @@ working directory. Use an absolute packet path and choose a new output
 directory. The guide and output paths below are relative to the sample directory.
 
 ```bash
-uv run --directory agent-samples/procedure-capture-guide python -m evaluation.guide.evaluate_recorded_packet \
+uv run --locked --directory agent-samples/procedure-capture-guide python -m evaluation.guide.evaluate_recorded_packet \
   --packet /path/to/packet.json \
   --guide "<slug>-guide/guide.yaml" \
   --output "<slug>-guide/evaluation/run-001"
@@ -180,7 +180,7 @@ from the repository root. These are not prerequisites for evaluating an
 individual guide:
 
 ```bash
-uv run --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
+uv run --locked --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
 ```
 
 These tests validate the examples with the runtime parser and invoke the entire

@@ -8,7 +8,7 @@ receive and return a canned success. Scoring checks which agent was called and
 that the instruction carries the resolved facts, so a routing regression
 localises in seconds instead of a full nested rollout.
 
-    uv run --project agent-samples/xr-render-demo/eval xr_render_demo_eval_supervisor [case ...]
+    uv run --locked --project agent-samples/xr-render-demo/eval xr_render_demo_eval_supervisor [case ...]
 """
 
 import argparse

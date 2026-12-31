@@ -28,11 +28,11 @@ first.
 ```bash
 # First terminal, from the repository root
 cd agent-samples/conversation-example/model-servers
-uv run python main.py
+uv run --locked python main.py
 
 # Second terminal, from the repository root
 cd agent-samples/conversation-example
-uv run python main.py --health-port 8093
+uv run --locked python main.py --health-port 8093
 ```
 
 Both entry points call `xr_ai_services` functions to locate built-in executables.

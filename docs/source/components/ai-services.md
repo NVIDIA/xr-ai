@@ -179,7 +179,7 @@ Closing an SDK client stops neither the local service nor an externally deployed
 To test transcription against a running endpoint, run from the repository root:
 
 ```bash
-XR_AI_OCR_TEST_URL=http://localhost:8112 uv --config-file uv.toml run --project tests \
+XR_AI_OCR_TEST_URL=http://localhost:8112 uv run --locked --project tests \
   pytest tests/test_ocr_server.py::test_live_ocr_equipment_text
 ```
 
@@ -407,7 +407,7 @@ it into its containers. For example, from the repository root:
 
 ```bash
 cd agent-samples/simple-vlm-example/model-servers
-HF_HUB_OFFLINE=1 uv run python main.py
+HF_HUB_OFFLINE=1 uv run --locked python main.py
 ```
 
 In this mode, a service whose model is not cached fails at startup with a
@@ -461,7 +461,7 @@ The `-l` option avoids duplicating large weight files and requires both paths
 to use the same filesystem. Omit `-l` when copying across filesystems and
 verify free space first. Keep the old directories until the relocated services
 start successfully without network access. Recreate project environments with
-`uv sync`; do not copy `.venv` directories across the move.
+`uv sync --locked`; do not copy `.venv` directories across the move.
 
 (adding-a-server-to-a-sample)=
 

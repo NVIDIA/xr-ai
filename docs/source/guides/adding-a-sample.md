@@ -36,6 +36,8 @@ Derive all other names from it mechanically:
 ## Directory layout
 
 Keep the inline application in a named Python package beside `main.py`.
+Generate and commit each project’s `uv.lock` with `uv lock` from the application
+and model launcher directories after editing their dependencies.
 Run the entry point directly from source with the sample's uv environment.
 
 ```
@@ -93,7 +95,7 @@ import it. Name the coroutine for the work it does, such as
 Give the sample README enough information for a first successful local edit:
 
 - describe what the sample does and which processes or shared models it uses;
-- show how to run `uv run python main.py` in the model and app directories;
+- show how to run `uv run --locked python main.py` in the model and app directories;
 - add a compact **Configure** section that maps the sample-owned YAML and JSON
   files to their common settings and shows one representative YAML change;
 - link to the sample's canonical guide and generated configuration reference.

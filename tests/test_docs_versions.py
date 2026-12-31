@@ -339,7 +339,7 @@ def test_sample_readmes_use_source_commands() -> None:
         bash = "\n".join(_BASH_FENCE.findall(run_section))
 
         assert sample_dir.relative_to(_ROOT).as_posix() in run_section
-        assert re.search(r"^uv run python main\.py(?:\s|$)", bash, flags=re.MULTILINE)
+        assert re.search(r"^uv run --locked python main\.py(?:\s|$)", bash, flags=re.MULTILINE)
         if model_launcher:
             assert "yaml/<gpu-profile>.yaml" in configure_section
         else:
@@ -539,7 +539,7 @@ def test_consolidated_readme_headings_keep_github_compatibility_anchors() -> Non
 def test_service_root_commands_declare_their_working_directory() -> None:
     for readme_path in sorted((_ROOT / "services").glob("*/README.md")):
         source = _visible_markdown(readme_path.read_text(encoding="utf-8"))
-        if "uv run --project services/" not in source:
+        if "uv run --locked --project services/" not in source:
             continue
         first_fence = source.index("```bash")
         assert "repository root" in source[:first_fence], readme_path
@@ -644,3 +644,20 @@ def test_reworded_headings_keep_compatibility_anchors() -> None:
             assert f"({legacy})=" not in page
     assert '<a id="remote--hosted-nim-endpoints"></a>' in models
     assert "(worker-configuration)=" in xr_render
+
+
+def test_current_startup_guidance_uses_committed_locks() -> None:
+    paths = list((_ROOT / "agent-samples").rglob("README.md"))
+    paths.extend((_ROOT / "services").glob("*/README.md"))
+    paths += [_ROOT / "CONTRIBUTING.md", _ROOT / "THIRD_PARTY_NOTICES.md"]
+    paths += [_ROOT / "AGENTS.md", _ROOT / "skills/run-demo/SKILL.md"]
+    violations = []
+    for path in paths:
+        if ".venv" in path.parts:
+            continue
+        for line_number, line in enumerate(path.read_text().splitlines(), 1):
+            if re.search(r"uv --config-file (?:\.\./)*uv\.toml (?:run|sync)", line):
+                violations.append(f"{path}:{line_number}: implicit qualification override")
+            if re.search(r"\buv (?:run|sync)(?! --(?:locked|script|no-project))\b", line):
+                violations.append(f"{path}:{line_number}: unlocked startup command")
+    assert not violations, "\n".join(violations)

@@ -44,7 +44,7 @@ an occupied port or container name, identify the existing service and obtain
 permission before stopping it.
 
 Follow the Simple VLM procedure in `docs/source/getting_started/quickstart.md`
-to prepare the host. Run `uv run python main.py` in
+to prepare the host. Run `uv run --locked python main.py` in
 `agent-samples/simple-vlm-example/model-servers/`. When the models are ready,
 run the same command in `agent-samples/simple-vlm-example/` in a second terminal.
 For hosted inference,

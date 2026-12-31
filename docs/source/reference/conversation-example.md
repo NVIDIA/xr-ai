@@ -233,7 +233,7 @@ The sample's deterministic tests divide the contract by layer. Run them from the
 repository root with the `tests` project environment:
 
 ```bash
-uv --config-file uv.toml run --project tests pytest \
+uv run --locked --project tests pytest \
   tests/test_xr_ai_conversation.py \
   tests/test_xr_ai_routing.py \
   tests/test_conversation_example_app.py \
@@ -266,7 +266,7 @@ when the configured Clef router is available.
 
 ```bash
 cd agent-samples/conversation-example
-uv run python -m eval.run_decision_eval \
+uv run --locked python -m eval.run_decision_eval \
   --output /tmp/conversation-example-decision-eval.jsonl
 ```
 
@@ -280,7 +280,7 @@ endpoint without creating watches or acquiring camera frames. Run it from the
 sample directory with the model endpoint available and other inference idle.
 
 ```bash
-uv run python -m eval.run_alert_compile_eval \
+uv run --locked python -m eval.run_alert_compile_eval \
   --output /tmp/alert-compile-eval.jsonl
 ```
 
@@ -288,7 +288,7 @@ To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:
 
 ```bash
-uv run python -m eval.run_alert_compile_eval \
+uv run --locked python -m eval.run_alert_compile_eval \
   --case banana_presence_after_raise_refusal --repeat 10 --seed 100 \
   --thinking-budgets 256 1024 --max-tokens 1280 \
   --output /tmp/alert-compile-budget-eval.jsonl
@@ -309,7 +309,7 @@ To inspect acknowledgment wording against the configured conversation LLM, run
 from the repository root:
 
 ```bash
-uv --config-file uv.toml run --project tests python \
+uv run --locked --project tests python \
   tests/eval_routing_acknowledgments.py --output /tmp/acknowledgments.jsonl
 ```
 
@@ -352,7 +352,7 @@ layout works without command-line configuration arguments.
 | `conversation_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
-`uv run python main.py` from `agent-samples/conversation-example/`; configuration is loaded only at process startup. For
+`uv run --locked python main.py` from `agent-samples/conversation-example/`; configuration is loaded only at process startup. For
 example, lower `silero_threshold` in the app YAML if quieter speech is being
 missed, or change `conversation.start_phrase` and `conversation.stop_phrase`
 in the voice-gate YAML. Set `conversation.require_wake_phrase: true` to require
@@ -401,7 +401,7 @@ described in {doc}`/guides/deploying-with-nim`. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/conversation-example/` to
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/conversation-example/` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under

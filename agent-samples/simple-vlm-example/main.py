@@ -17,7 +17,7 @@ STT, VLM, and TTS are reused from services started outside this sample. The
 sample launches its hub and runs the agent inline, plus optional session recording, and never
 starts or stops model servers.
 
-Run ``uv run python main.py`` from the sample directory.
+Run ``uv run --locked python main.py`` from the sample directory.
 """
 
 from __future__ import annotations

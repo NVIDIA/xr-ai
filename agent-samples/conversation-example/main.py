@@ -8,7 +8,7 @@ and the shared model clients. Its separately managed local model stack lives in
 ``model-servers/``. Optional session recording runs as a separate capture
 process supervised by the application.
 
-Run ``uv run python main.py`` from the sample directory.
+Run ``uv run --locked python main.py`` from the sample directory.
 """
 
 from __future__ import annotations

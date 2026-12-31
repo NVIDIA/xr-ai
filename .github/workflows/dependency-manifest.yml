@@ -4,26 +4,26 @@
 name: dependency-manifest
 
 # dependency-manifest/ holds the committed, fully resolved dependency set as of
-# the last uv.toml cutoff change or targeted security refresh. Ordinary project
-# changes remain deferred to the next refresh. Each job regenerates one lock the
-# way DEPENDENCIES.md describes and fails on drift.
+# the last qualification cutoff change or targeted security refresh. Ordinary project
+# changes remain deferred to the next refresh. The Python job regenerates
+# changed snapshots. Web and Android jobs check their recorded qualification.
 
 on:
   push:
     branches: [main]
     paths:
-      - 'uv.toml'
       - 'dependency-manifest/**'
       - '.github/scripts/generate_dependency_map.py'
       - '.github/scripts/generate_dependency_manifest.py'
+      - '.github/scripts/check_dependency_snapshot.sh'
       - '.github/scripts/refresh_web_lock.sh'
       - '.github/workflows/dependency-manifest.yml'
   pull_request:
     paths:
-      - 'uv.toml'
       - 'dependency-manifest/**'
       - '.github/scripts/generate_dependency_map.py'
       - '.github/scripts/generate_dependency_manifest.py'
+      - '.github/scripts/check_dependency_snapshot.sh'
       - '.github/scripts/refresh_web_lock.sh'
       - '.github/workflows/dependency-manifest.yml'
 
@@ -40,19 +40,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
         with:
+          version: "0.12.3"
           enable-cache: true
-          # The check re-resolves from every pyproject.toml, so key the cache on
-          # those and the shared cutoff rather than the committed lock.
+          # Validate the historical snapshot independently of current project locks.
           cache-dependency-glob: |
             **/pyproject.toml
-            uv.toml
+            dependency-manifest/qualification.toml
 
       - name: Check manifest and Python lockfile
-        run: uv run --script .github/scripts/generate_dependency_manifest.py --check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/check_dependency_snapshot.sh "$BASE_SHA"
 
   android-locks:
     name: android lockfiles

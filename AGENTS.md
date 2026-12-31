@@ -78,7 +78,7 @@ The authoritative dependency graph and enforced package limits are in
 
 ## Process and sample layout
 
-Each sample's source `main.py` runs its app logic inline. Run `uv run python main.py`
+Each sample's source `main.py` runs its app logic inline. Run `uv run --locked python main.py`
 in the sample's `model-servers/` directory first. Once the models are ready,
 run the same command in the sample directory in a separate terminal.
 Each service executable prepares its own environment.
