@@ -94,3 +94,7 @@ models, press Ctrl+C in the model terminal.
 Refer to the [sample reference](https://nvidia.github.io/xr-ai/latest/reference/conversation-example.html)
 for architecture, configuration, readiness, voice gating, and Relay
 output.
+
+Speech benchmark inputs live in [`eval/speech/`](eval/speech/). See
+[Measure sample speech performance](https://nvidia.github.io/xr-ai/latest/guides/evaluating-sample-models.html)
+for the shared runner.
