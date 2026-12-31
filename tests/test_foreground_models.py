@@ -102,12 +102,13 @@ def test_model_stack_owns_only_its_foreground_services(tmp_path, trigger):
 
     env = os.environ | {
         "HF_HUB_OFFLINE": "1",
-        "HF_TOKEN": "offline-test-credential",
+        "HOME": str(tmp_path),
         "XR_AI_LOG_ROOT": str(tmp_path / "logs"),
         "XR_AI_TEST_SERVICE_ORDER": json.dumps(list(_SERVICES)),
         "XR_AI_TEST_SERVICE_STATE": str(tmp_path),
         "XR_AI_TEST_TRIGGER": trigger,
     }
+    env.pop("HF_TOKEN", None)
     failing_service = next(reversed(_SERVICES))
     output = tmp_path / "launcher.log"
     with output.open("w") as log, subprocess.Popen(

@@ -72,8 +72,7 @@ Container-pull and engine-download credentials belong in the deployment
 environment. The agent needs only credentials for inference, when the endpoint
 requires them. The example uses `NIM_ENDPOINT_API_KEY`; each role can name a
 different environment variable. Set the value in the agent's environment; never
-put tokens in profiles. The standalone smoke script reads exported variables
-and does not load the launcher's credential store.
+put tokens in profiles. The standalone smoke script reads exported variables.
 
 ## Configure a consumer profile
 

@@ -604,7 +604,6 @@ def test_sample_passes_only_nonempty_overrides(tmp_path, monkeypatch, explicit, 
     (tmp_path / "local.yaml").write_text(yaml.safe_dump(profile, sort_keys=False))
     monkeypatch.setattr(launcher, "_PROFILES", tmp_path)
     monkeypatch.setattr(launcher, "setup_logging", lambda *_a, **_k: None)
-    monkeypatch.setattr(launcher, "require_credentials", lambda *_a: None)
 
     def detect():
         if explicit:
@@ -645,7 +644,6 @@ def test_invalid_profile_is_rejected_before_startup(body, message, tmp_path, mon
     (tmp_path / "local.yaml").write_text(body)
     monkeypatch.setattr(launcher, "_PROFILES", tmp_path)
     monkeypatch.setattr(launcher, "setup_logging", lambda *_a, **_kw: pytest.fail("must not start logging"))
-    monkeypatch.setattr(launcher, "require_credentials", lambda *_a: pytest.fail("must not check credentials"))
     monkeypatch.setattr(launcher, "run_stack", lambda *_a: pytest.fail("must not touch services"))
     monkeypatch.setattr(sys, "argv", ["models", "--gpu-profile", "local"])
 

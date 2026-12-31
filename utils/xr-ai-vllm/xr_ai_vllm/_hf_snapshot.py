@@ -32,6 +32,19 @@ def resolve_local(repo_id: str, revision: str | None) -> Path | None:
         return None
 
 
+def _require_download(repo_id: str) -> None:
+    """Check only after the local lookup fails, before preparing a download."""
+    from huggingface_hub import constants, get_token
+
+    if constants.HF_HUB_OFFLINE:
+        raise RuntimeError(f"{repo_id} is not cached and HF_HUB_OFFLINE is set.")
+    if not get_token():
+        raise RuntimeError(
+            f"{repo_id} is not cached. Export HF_TOKEN before downloading it. "
+            "See docs/source/getting_started/credentials.md."
+        )
+
+
 def main(argv: list[str]) -> int:
     mode, repo_id, revision = argv
     revision = revision or None
@@ -43,6 +56,7 @@ def main(argv: list[str]) -> int:
             snapshot = resolve_local(repo_id, revision)
             if snapshot is None:
                 if not constants.HF_HUB_OFFLINE:
+                    _require_download(repo_id)
                     return CACHE_MISS
                 print(
                     f"error: {repo_id} (revision {revision or 'main'}) is not cached "

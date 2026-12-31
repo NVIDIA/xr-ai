@@ -136,7 +136,7 @@ def _cached_artifacts(language: str, voice: str) -> tuple[dict, Path, bool] | No
     to Pocket TTS's own downloads. Makes no network request. With
     ``HF_HUB_OFFLINE`` set, a missing artifact fails here and names it.
     """
-    from huggingface_hub import constants
+    from huggingface_hub import constants, get_token
     from pocket_tts.utils.config import CONFIGS_DIR
     from pocket_tts.utils.utils import get_predefined_voice
 
@@ -175,6 +175,8 @@ def _cached_artifacts(language: str, voice: str) -> tuple[dict, Path, bool] | No
             f"Missing: {', '.join(missing)}. Start once with network access "
             "to download it, or unset HF_HUB_OFFLINE."
         )
+    if not get_token():
+        raise RuntimeError(f"{missing[0]} is not cached. Export HF_TOKEN before downloading it.")
     return None
 
 

@@ -31,8 +31,7 @@ def response(port, path="/healthz", method="GET", headers=None):
 
 
 @pytest.fixture
-def port(monkeypatch):
-    monkeypatch.setattr(stack, "load_credentials", lambda: None)
+def port():
     return pick_free_port()
 
 

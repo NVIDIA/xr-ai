@@ -23,6 +23,16 @@ def use_hub_cache(
     return cache
 
 
+def no_hub_credentials(monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
+    """Isolate login sources without touching the developer's credentials."""
+    import huggingface_hub
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+    monkeypatch.setattr(huggingface_hub.constants, "HF_TOKEN_PATH", str(home / "isolated-token"))
+
+
 def cache_file(
     cache: Path,
     repo_id: str,

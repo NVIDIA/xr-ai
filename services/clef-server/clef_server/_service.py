@@ -26,7 +26,7 @@ from ._images import InputTooLongError, _ImageLimits, decode_images, validate_im
 
 def _resolve_model_directory(config: ServerConfig) -> Path:
     """Resolve the cached Clef release before trying the Hub."""
-    from huggingface_hub import constants, snapshot_download
+    from huggingface_hub import constants, get_token, snapshot_download
     from huggingface_hub.utils import LocalEntryNotFoundError
 
     config.model_cache.mkdir(parents=True, exist_ok=True)
@@ -44,6 +44,8 @@ def _resolve_model_directory(config: ServerConfig) -> Path:
                 f"under {config.model_cache}, and HF_HUB_OFFLINE is set. "
                 "Start once with network access to download it, or unset HF_HUB_OFFLINE."
             ) from None
+    if not get_token():
+        raise RuntimeError(f"{config.model_name} is not cached. Export HF_TOKEN before downloading it.")
     return Path(snapshot_download(**lookup))
 
 

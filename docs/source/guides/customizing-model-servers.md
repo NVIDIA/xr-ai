@@ -56,8 +56,8 @@ retain both servers and a real batch client. Refer to
 ## Start, develop, and stop
 
 Use the Conversation sample to run the model stack and agent in separate
-terminals. Configure `HF_TOKEN` first. Refer to
-{doc}`/getting_started/credentials`. Follow the host setup in the {doc}`quickstart </getting_started/quickstart>`.
+terminals. Follow the host setup in the {doc}`quickstart </getting_started/quickstart>`
+and configure {ref}`model-hf-token` in the first terminal for online model downloads.
 From the repository root, start the model stack in the first terminal.
 
 ```bash

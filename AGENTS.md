@@ -166,7 +166,7 @@ unless the user identifies the work as downstream-only.
   cancellation or replacement. Apply the
   [lifecycle rules](docs/source/guides/contributing-and-conventions.md#resource-lifecycle).
 - Never put API keys or tokens in source files. Use environment variables or
-  the project's credential store. XR AI's supported sources are documented in
+  the provider's login tools. XR AI's supported sources are documented in
   `docs/source/getting_started/credentials.md`.
 - When behavior is driven by an LLM prompt, changing a rule requires a
   corresponding eval case. Do not reuse worked-example specifics in the eval

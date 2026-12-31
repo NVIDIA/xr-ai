@@ -63,7 +63,7 @@ def _cached_nemo_checkpoint(model_name: str, revision: str | None) -> str | None
     """
     if "/" not in model_name:
         return None  # NGC catalog name, resolved by NeMo
-    from huggingface_hub import constants, try_to_load_from_cache
+    from huggingface_hub import constants, get_token, try_to_load_from_cache
     from huggingface_hub.utils import HFValidationError
 
     # NeMo's Hub loader uses the same file name. hf_hub_download is avoided
@@ -85,6 +85,8 @@ def _cached_nemo_checkpoint(model_name: str, revision: str | None) -> str | None
             "HF_HUB_OFFLINE is set. Start once with network access to "
             "download it, or unset HF_HUB_OFFLINE."
         )
+    if not get_token():
+        raise RuntimeError(f"{model_name} is not cached. Export HF_TOKEN before downloading it.")
     return None
 
 
