@@ -32,7 +32,7 @@ from livekit import rtc
 from _helpers_subprocess import pick_free_port, pick_free_udp_port
 from device_io_hub.ipc                       import ConnectorEndpoint
 from device_io_hub.transport.livekit         import _docker as _docker_mod
-from device_io_hub.transport.livekit         import _tls as _tls_mod
+import _xr_ai_dev_tls as _tls_mod
 from device_io_hub.transport.livekit._docker import LiveKitDocker
 from device_io_hub.transport.livekit._room_client import RoomClient
 from device_io_hub.transport.livekit._token import make_client_token
