@@ -129,7 +129,8 @@ xr-ai-models = { path = "../../agent-sdk/xr-ai-models", editable = true }
 xr-ai-tools = { path = "../../agent-sdk/xr-ai-tools", editable = true }
 ```
 
-Run `uv sync` from the consuming project after updating its metadata. The
+Run `uv lock` after updating the consuming project’s metadata, then run
+`uv sync --locked`. Commit the updated lock with the metadata. The
 checked-in `simple-vlm-example/pyproject.toml` contains the same source mapping.
 
 Selection and inference are separate contracts:
@@ -194,12 +195,8 @@ detection and later annotation must use exactly one frame. Release participant
 state on departure. Applications inject participant identity rather than
 exposing it as a model-selected argument.
 
-Generate printable markers from `agent-sdk/xr-ai-tools/`:
-
-```bash
-uv run xr_ai_tools/utilities/generate_marker.py qr "XR AI" --output qr.png
-uv run xr_ai_tools/utilities/generate_marker.py aruco 23 --output aruco.png
-```
+For printable examples and instructions to generate custom markers, refer to
+{ref}`lab-printable-markers`.
 
 (magenta-polygon-image-editing)=
 ## Derived-image editing

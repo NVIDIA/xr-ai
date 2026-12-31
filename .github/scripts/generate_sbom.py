@@ -57,17 +57,17 @@ def main() -> None:
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     inputs = ["pyproject.toml", "uv.lock", "web-xr-build/package.json", "web-xr-build/package-lock.json"]
     inputs += [str(p.relative_to(MANIFEST)) for p in sorted((MANIFEST / "android").glob("*.lockfile"))]
-    input_paths = [MANIFEST / name for name in inputs] + [ROOT / "uv.toml"]
+    input_paths = [MANIFEST / name for name in inputs] + [MANIFEST / "qualification.toml"]
     dirty = subprocess.check_output(
-        ["git", "status", "--porcelain", "--untracked-files=all", "--", "dependency-manifest", "uv.toml"],
+        ["git", "status", "--porcelain", "--untracked-files=all", "--", "dependency-manifest"],
         cwd=ROOT,
         text=True,
     )
     if dirty:
-        raise SystemExit("SBOM inputs differ from HEAD; commit or restore the dependency snapshots and uv.toml")
+        raise SystemExit("SBOM inputs differ from HEAD; commit or restore the dependency snapshots")
     expected = _expected_packages()
     input_hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in input_paths}
-    qualification = tomllib.loads((ROOT / "uv.toml").read_text())
+    qualification = tomllib.loads((MANIFEST / "qualification.toml").read_text())
     with tempfile.TemporaryDirectory(prefix="xr-ai-sbom-") as temporary:
         staged = Path(temporary)
         for name in inputs:

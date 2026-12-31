@@ -126,7 +126,7 @@ version increment for an authorized replacement. Use block-style YAML and
 quoted prose. Keep review notes outside the strict guide schema.
 
 For the human-review handoff, after approval run from `agent-samples/procedure-capture-guide/`
-with `uv run python main.py --mode guide "<slug>-guide/guide.yaml"`.
+with `uv run --locked python main.py --mode guide "<slug>-guide/guide.yaml"`.
 The guide path is relative to the sample directory. Use an absolute path for a guide saved elsewhere.
 
 Give each step its own initially false completion boolean. Use the same field
@@ -137,7 +137,7 @@ Preserve the linked step chain and user-controlled advancement.
 From the repository root, run the validator with the sample as its working directory and repair the YAML until it passes.
 
 ```bash
-uv run --directory agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
+uv run --locked --directory agent-samples/procedure-capture-guide python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
 ```
 
 Then compare each review-table row to the actual trigger and gate: no omitted

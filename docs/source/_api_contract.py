@@ -62,7 +62,6 @@ PUBLIC_API_EXCLUSIONS = (
     "xr_ai_runtime.agent",
     "xr_ai_runtime.events",
     "xr_ai_runtime.runtime",
-    "xr_ai_tools.utilities.generate_marker",
     "xr_ai_vad.detector",
     "xr_ai_voicegate.config",
     "xr_ai_voicegate.gate",

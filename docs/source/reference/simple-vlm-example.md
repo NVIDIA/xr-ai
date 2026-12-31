@@ -113,7 +113,7 @@ layout works without command-line configuration arguments.
 | `simple_vlm_example/prompts/system.txt` | Default VLM instruction |
 
 Edit the owning file, preserve the field's YAML type, and restart
-`uv run python main.py` from `agent-samples/simple-vlm-example/`; configuration is loaded only at process startup. For
+`uv run --locked python main.py` from `agent-samples/simple-vlm-example/`; configuration is loaded only at process startup. For
 example, lower `silero_threshold` in the app YAML if quieter speech is being
 missed, or change `conversation.start_phrase` and `conversation.stop_phrase`
 in the voice-gate YAML. Set `conversation.require_wake_phrase: true` to require
@@ -139,7 +139,7 @@ controls work with the sample's existing STT endpoint, including NIM. Refer to
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/simple-vlm-example/` to
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/simple-vlm-example/` to
 start `device_io_capture` immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under

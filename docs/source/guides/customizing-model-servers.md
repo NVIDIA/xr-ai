@@ -62,7 +62,7 @@ From the repository root, start the model stack in the first terminal.
 
 ```bash
 cd agent-samples/conversation-example/model-servers
-uv run python main.py
+uv run --locked python main.py
 ```
 
 `uv` prepares separate Python environments for the launcher
@@ -76,7 +76,7 @@ then start the agent in a second terminal.
 
 ```bash
 cd agent-samples/conversation-example
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Restart the agent as needed while the first terminal keeps the models loaded.

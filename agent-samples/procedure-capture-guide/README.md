@@ -46,14 +46,14 @@ Configure model credentials, then start the local models in
 `agent-samples/procedure-capture-guide/model-servers/`. Each service prepares its own environment with `uv`.
 
 ```bash
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Wait for readiness and leave the launcher running. In a second terminal,
 start the app in `agent-samples/procedure-capture-guide/`.
 
 ```bash
-uv run python main.py --mode capture
+uv run --locked python main.py --mode capture
 ```
 
 Capture is the default mode.
@@ -73,12 +73,12 @@ Other speech while idle does not trigger a reply.
 The capture YAML’s `artifacts_dir` sets the output root. By default, the app
 saves frames, captions, transcript and summary in `artifacts/sessions/<session-id>/`.
 To override the location for a run, launch with
-`uv run python main.py --mode capture --output-root PATH`.
+`uv run --locked python main.py --mode capture --output-root PATH`.
 
 From the sample directory, test guide mode with the included chamomile tea example.
 
 ```bash
-uv run python main.py --mode guide example-guides/tea-making/guide.yaml
+uv run --locked python main.py --mode guide example-guides/tea-making/guide.yaml
 ```
 
 Use tea labeled chamomile, boiling water, a five-minute steep, and a kettle
@@ -101,8 +101,8 @@ To also record the whole participant session in either mode, independently of
 spoken capture or guide commands, use:
 
 ```bash
-uv run python main.py --mode capture --session-recording
-uv run python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
+uv run --locked python main.py --mode capture --session-recording
+uv run --locked python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
 ```
 
 In capture mode, this flag can also be combined with `--output-root PATH`. Refer to the

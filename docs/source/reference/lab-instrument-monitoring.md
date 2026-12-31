@@ -113,7 +113,7 @@ is being spoken to with the `llm_update_combiner` passed to it in `app.py`.
 | `file_output.py` | JSONL persistence and recent-history access | Publish records to a customer backend |
 | `web_events.py` | Explicit runtime-topic projections for the browser viewer | Select or rename live presentation topics |
 | `yaml/device_map.yaml` | Sample identity data | Map real marker IDs to domain objects |
-| `sample-markers/` | Five QR and five ArUco examples | Print or replace with deployment markers |
+| `sample-markers/` | QR and ArUco examples and generator | Print or replace with deployment markers |
 
 Refer to the generated {doc}`configuration <configuration>` and
 {doc}`command-line <command-line>` references for configuration fields and
@@ -121,7 +121,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/lab-instrument-monitoring/`
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/lab-instrument-monitoring/`
 to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -165,7 +165,7 @@ or replace entries under `devices` in `device_map.yaml` with the identifiers
 attached to real instruments. Paths such as `device_map_yaml` and
 `artifacts_dir` are resolved relative to the app YAML.
 
-Restart `uv run python main.py` from `agent-samples/lab-instrument-monitoring/` after an edit; configuration is not
+Restart `uv run --locked python main.py` from `agent-samples/lab-instrument-monitoring/` after an edit; configuration is not
 hot-reloaded. The `--expose-web-events` option intentionally overrides
 `web_events_host` in memory, so use that option rather than editing
 the host to expose the unauthenticated viewer. Changing `models.json` changes
@@ -428,8 +428,8 @@ Start the sample's local model servers, then run these commands from
 `agent-samples/lab-instrument-monitoring/`:
 
 ```bash
-uv run python -m eval.eval
-uv run python -m eval.visual_eval
+uv run --locked python -m eval.eval
+uv run --locked python -m eval.visual_eval
 ```
 
 `eval/cases.yaml` checks the foreground model's complete first action, exact
@@ -439,6 +439,7 @@ knowledge requests. `eval/visual_cases.yaml` exercises generated images for
 monitor baselines and changes, adversarial visible instructions, multiple
 readable devices, competing markers, and exact joint label-to-reading output.
 
+(lab-printable-markers)=
 ### Printable sample markers
 
 The checked-in marker assets match `yaml/device_map.yaml`:
@@ -447,6 +448,18 @@ The checked-in marker assets match `yaml/device_map.yaml`:
 |---|---|---|---|
 | `sample-markers/qr/*.png` | QR | `device-1` through `device-5` | `Device1` through `Device5` |
 | `sample-markers/aruco/*.png` | ArUco `DICT_4X4_50` | `0` through `4` | `Device1` through `Device5` |
+
+To generate either marker for `Device1`, run the corresponding command from
+`agent-samples/lab-instrument-monitoring/`. The commands write PNGs in the
+current directory and leave the checked-in markers unchanged.
+
+```bash
+uv run --locked python sample-markers/generate_marker.py qr device-1 --output qr.png
+uv run --locked python sample-markers/generate_marker.py aruco 0 --output aruco.png
+```
+
+For custom markers, match the QR text or ArUco ID to an entry in
+`yaml/device_map.yaml`.
 
 Keep the white border, print without interpolation or cropping, and place a
 marker close enough to its instrument display for both to be clear in one

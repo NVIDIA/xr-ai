@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 *.gif filter=lfs diff=lfs merge=lfs -text
-dependency-manifest/uv.lock linguist-generated=true
+**/uv.lock linguist-generated=true
 dependency-manifest/android/*.lockfile linguist-generated=true
 dependency-manifest/web-xr-build/package-lock.json linguist-generated=true
+
+# Preserve the formatting of unmodified upstream license and attribution texts.
+third_party_licenses/** -whitespace

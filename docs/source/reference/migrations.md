@@ -17,6 +17,15 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Printable marker generation
+
+The marker generator moved from `agent-sdk/xr-ai-tools/xr_ai_tools/utilities/`
+to the lab instrument monitoring sample. If you used the script or the
+`xr_ai_tools.utilities.generate_marker` module, run
+`uv run --locked python sample-markers/generate_marker.py` with the same
+arguments from `agent-samples/lab-instrument-monitoring/`. Refer to
+{ref}`lab-printable-markers`. Marker detection remains in `xr-ai-tools`.
+
 ### Launcher credentials
 
 The launcher ignores `~/.config/xr-ai/credentials.json` and leaves it
@@ -67,14 +76,14 @@ Ctrl+C in the model terminal when finished. A supervisor can also send SIGTERM.
 ```bash
 # First terminal, from the repository root
 cd agent-samples/conversation-example/model-servers
-uv run python main.py
+uv run --locked python main.py
 
 # Second terminal, from the repository root
 cd agent-samples/conversation-example
-uv run python main.py
+uv run --locked python main.py
 ```
 
-`uv run` prepares each project automatically.
+`uv run --locked` prepares each project automatically.
 Use `import xr_ai_services` and call the matching function, such as
 `xr_ai_services.device_io_hub()`, for an executable in the checkout or
 installed bundle. Provide absolute paths for separately installed services.
@@ -138,19 +147,19 @@ In saved evaluator commands, replace `--project agent-samples/<sample>/worker`
 with `--project agent-samples/<sample>`. For example:
 
 ```bash
-uv --config-file uv.toml run --project agent-samples/conversation-example \
+uv run --locked --project agent-samples/conversation-example \
   python agent-samples/conversation-example/eval/run_decision_eval.py
 ```
 
 For Procedure Capture Guide, run the validator as
-`uv run python -m procedure_capture_guide._validate_guide` from the sample
+`uv run --locked python -m procedure_capture_guide._validate_guide` from the sample
 directory. Saved evaluator commands must also use module names so relative
 imports resolve. Keep your existing evaluator arguments after the module name.
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python -m evaluation.capture.evaluate_captions --help
-uv run python -m evaluation.guide.evaluate_recorded_packet --help
+uv run --locked python -m evaluation.capture.evaluate_captions --help
+uv run --locked python -m evaluation.guide.evaluate_recorded_packet --help
 ```
 
 See {doc}`procedure-capture-guide` for complete evaluation commands.

@@ -23,7 +23,7 @@ Install the application dependencies and services as described in the
 
 ```bash
 cd agent-samples/procedure-capture-guide/model-servers
-uv run python main.py
+uv run --locked python main.py
 ```
 
 Wait for model readiness. In a second terminal at the repository root, start
@@ -31,7 +31,7 @@ the capture application.
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python main.py --mode capture
+uv run --locked python main.py --mode capture
 ```
 
 The sample's `model-servers` launcher starts batch Parakeet STT on port 8103,
@@ -79,7 +79,7 @@ Choose an output root at launch without editing configuration:
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python main.py --mode capture --output-root /path/to/task-evidence
+uv run --locked python main.py --mode capture --output-root /path/to/task-evidence
 ```
 
 Packets are saved under `PATH/sessions/<session-id>/`. `--output-root` expands `~`
@@ -98,8 +98,8 @@ To record the whole participant connection in either mode, run:
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python main.py --mode capture --session-recording
-uv run python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
+uv run --locked python main.py --mode capture --session-recording
+uv run --locked python main.py --mode guide example-guides/tea-making/guide.yaml --session-recording
 ```
 
 The shared recorder starts immediately after DeviceIOHub and records participant
@@ -361,7 +361,7 @@ With the configured VLM running, run the synthetic visual controls from the
 sample directory. Choose a new output directory for each evaluation:
 
 ```bash
-uv run python -m evaluation.capture.evaluate_captions --output artifacts/caption-eval
+uv run --locked python -m evaluation.capture.evaluate_captions --output artifacts/caption-eval
 ```
 
 The cases exercise initial observations, chronological direction, unchanged
@@ -453,7 +453,7 @@ together when changing this workflow.
 Run the read-only validator from the sample directory.
 
 ```bash
-uv run python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
+uv run --locked python -m procedure_capture_guide._validate_guide "<slug>-guide/guide.yaml"
 ```
 
 It imports the runtime parser directly; there is no authoring-specific schema.
@@ -464,7 +464,7 @@ A schema-valid guide can still omit an action or accept an incorrect result.
 With this sample's configured model servers running, evaluate a fixed draft:
 
 ```bash
-uv run python -m evaluation.guide.evaluate_recorded_packet \
+uv run --locked python -m evaluation.guide.evaluate_recorded_packet \
   --packet /path/to/packet.json \
   --guide "<slug>-guide/guide.yaml" \
   --output "<slug>-guide/evaluation/run-001"
@@ -497,7 +497,7 @@ Retain unsupported requirements as review blockers rather than weakening them.
 Review the YAML and evidence notes before manually setting `task.status` to
 `approved`. Resolve every blocker, including any never-matching draft gate.
 Run an approved guide with
-`uv run python main.py --mode guide my-procedure-guide/guide.yaml` from `agent-samples/procedure-capture-guide/`, then say "start guide".
+`uv run --locked python main.py --mode guide my-procedure-guide/guide.yaml` from `agent-samples/procedure-capture-guide/`, then say "start guide".
 
 ### Check generation changes
 
@@ -511,7 +511,7 @@ The offline checks validate the fixture structure, all examples and shipped
 guides, and the complete packet-runner invocation:
 
 ```bash
-uv run --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
+uv run --locked --project tests python -m pytest tests/test_sop_guide_generation.py tests/test_sop_recorded_replay.py -q
 ```
 
 Deterministic model doubles test runtime integration, not runtime-model
@@ -533,8 +533,8 @@ Quote paths containing spaces. Choose one of the examples after changing directo
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python main.py --mode guide my-procedure-guide/guide.yaml
-uv run python main.py --mode guide example-guides/tea-making
+uv run --locked python main.py --mode guide my-procedure-guide/guide.yaml
+uv run --locked python main.py --mode guide example-guides/tea-making
 ```
 
 Start the shared models first, as for capture. Guide mode uses the LLM, VLM, STT,
@@ -599,7 +599,7 @@ Start the sample's shared models, then run:
 
 ```bash
 cd agent-samples/procedure-capture-guide
-uv run python main.py --mode guide example-guides/tea-making/guide.yaml
+uv run --locked python main.py --mode guide example-guides/tea-making/guide.yaml
 ```
 
 Connect and say **start guide**. Say **next** after each verified visual step
@@ -727,11 +727,11 @@ ones and explicitly test early advance, completion, stop, and restart as needed.
 From the sample directory, with its model servers already running:
 
 ```bash
-uv run python -m example-guides.tea-making.evaluation.run_scenario \
+uv run --locked python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-verification-eval
-uv run python -m example-guides.tea-making.evaluation.run_scenario \
+uv run --locked python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/routing.yaml --output artifacts/tea-routing-eval
-uv run python -m example-guides.tea-making.evaluation.run_scenario \
+uv run --locked python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/label_reading.yaml --output artifacts/tea-identification-eval
 ```
 
@@ -820,7 +820,7 @@ using the shipped guide's YES, NO, or UNKNOWN contract.
 From the sample directory, generate images for inspection without model calls:
 
 ```bash
-uv run python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
+uv run --locked python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --render-only --output artifacts/tea-preview
 ```
@@ -829,12 +829,12 @@ With the existing model servers running, evaluate the 25 visual cases three
 times each, then run the complete conversational scenario:
 
 ```bash
-uv run python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
+uv run --locked python -m example-guides.tea-making.evaluation.evaluate_visual_checks \
   --manifest example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml \
   --repeats 3 --output artifacts/tea-visual
-uv run python -m example-guides.tea-making.evaluation.run_scenario \
+uv run --locked python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/step_verification.yaml --output artifacts/tea-step-verification
-uv run python -m example-guides.tea-making.evaluation.run_scenario \
+uv run --locked python -m example-guides.tea-making.evaluation.run_scenario \
   --manifest example-guides/tea-making/evaluation/scenarios/full_run.yaml --output artifacts/tea-full-run
 ```
 
@@ -1022,7 +1022,7 @@ Refer to {doc}`configuration` and {doc}`command-line` for fields and CLI options
 From the repository root:
 
 ```bash
-uv --config-file uv.toml run --project tests pytest -q \
+uv run --locked --project tests pytest -q \
   tests/test_procedure_capture_guide.py tests/test_sop_guide.py -m "not gpu"
 ```
 
