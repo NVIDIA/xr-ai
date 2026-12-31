@@ -35,3 +35,6 @@ enable_token_server: true
 # networking; see the note in services/device-io-hub/device_io_hub.yaml).
 # token_server_port: 8000
 # An omitted token_server_url follows token_server_port; explicit URLs are preserved.
+
+# LiveKit is started by the sample before this room participant.
+lk_token_url: https://127.0.0.1:7883/token

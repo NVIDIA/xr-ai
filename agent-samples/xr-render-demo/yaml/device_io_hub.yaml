@@ -42,3 +42,6 @@ enable_token_server: true
 # Enable this and set recordings_dir in video_memory_service.yaml for history.
 video_recording:
   enabled: false
+
+# LiveKit is started by the sample before this room participant.
+lk_token_url: https://127.0.0.1:7883/token

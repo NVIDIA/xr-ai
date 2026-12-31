@@ -38,6 +38,7 @@ def test_deployment_config_owns_paths_without_merging_sample_yaml(tmp_path, monk
     monkeypatch.setattr(sys, "argv", ["device_io_hub", "--config", str(selected)])
     cfg = load_config()
     assert cfg.room_name == "xr-room"
+    assert cfg.lk_token_url == "https://127.0.0.1:7883/token"
     assert cfg.web_server_port == 8080
     assert cfg.web_client_dir == str(deployment / "assets")
     assert cfg.browser_dir == str(deployment / "legacy-assets")
@@ -298,8 +299,12 @@ def test_shipped_hub_config_runs_without_credential_setup(monkeypatch, config_pa
 
     config = load_config()
 
-    assert config.api_key
-    assert config.api_secret
+    if "lk_token_url" in data:
+        assert config.lk_token_url == data["lk_token_url"]
+        assert config.api_key == config.api_secret == ""
+    else:
+        assert config.api_key
+        assert config.api_secret
 
 
 @pytest.fixture

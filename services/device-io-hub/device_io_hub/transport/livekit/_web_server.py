@@ -22,6 +22,7 @@ import pathlib
 
 import httpx
 import uvicorn
+from _xr_ai_dev_tls import ensure_development_certificates, read_public_root_ca
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -29,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from . import _lk_proxy
-from ._tls import _read_public_root_ca, ensure_development_certificates
+from ._room_token import request_room_token
 from ._token import make_client_token
 from ._token_server import _proxy_client_lifespan, serve_safe, wait_until_bound
 from .config import LiveKitConnectorConfig
@@ -79,7 +80,11 @@ def _build_app(cfg: LiveKitConnectorConfig, cert_bytes: bytes | None) -> FastAPI
             lk_url = f"wss://{host}:{cfg.web_server_port}"
         else:
             lk_url = f"ws://{host}:{cfg.lk_port_ws}"
-        token = make_client_token(cfg, identity=identity, ttl=None)
+        token = (
+            await request_room_token(cfg, identity)
+            if cfg.lk_token_url
+            else make_client_token(cfg, identity=identity, ttl=None)
+        )
         return {"token": token, "room": cfg.room_name, "url": lk_url}
 
     _lk_proxy.mount_rtc_proxy(
@@ -140,7 +145,7 @@ class WebServer:
             # development root ever has to be replaced.
             if root_ca is not None:
                 try:
-                    cert_bytes = _read_public_root_ca(root_ca)
+                    cert_bytes = read_public_root_ca(root_ca)
                 except ValueError as exc:
                     logger.warning(
                         "TLS: cannot expose root CA at {} through /cert: {}", root_ca, exc
@@ -203,7 +208,7 @@ class WebServer:
             ensure_development_certificates, self._cfg.web_server_extra_sans
         )
         leaf_bytes = pathlib.Path(cert).read_bytes()
-        root_bytes = _read_public_root_ca(root_ca)
+        root_bytes = read_public_root_ca(root_ca)
         if leaf_bytes != self._served_development_leaf:
             ssl_context = self._server.config.ssl if self._server is not None else None
             if ssl_context is None:

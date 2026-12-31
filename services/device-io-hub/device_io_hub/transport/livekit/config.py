@@ -83,6 +83,7 @@ class LiveKitConnectorConfig:
     # ── Internal URL for the Python room client (direct WS, no proxy) ─────────
     # Omit to derive from lk_port_ws; an explicit URL is preserved unchanged.
     lk_internal_url: str | None = None
+    lk_token_url: str | None = None
 
     # ── Identity used when the connector joins the room ────────────────────────
     identity: str = "xr-hub-connector"
@@ -165,7 +166,7 @@ class LiveKitConnectorConfig:
             self.lk_internal_url = f"ws://127.0.0.1:{self.lk_port_ws}"
         if self.token_server_url is None:
             self.token_server_url = f"ws://localhost:{self.token_server_port}"
-        if (
+        if self.lk_token_url is None and (
             not isinstance(self.api_key, str)
             or not self.api_key.strip()
             or not isinstance(self.api_secret, str)

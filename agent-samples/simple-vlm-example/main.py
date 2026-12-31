@@ -68,6 +68,7 @@ async def run_sample(
 ) -> None:
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     processes = [
+        Process("livekit", command=xr_ai_services.livekit_server()),
         Process(
             "hub",
             command=xr_ai_services.device_io_hub(),

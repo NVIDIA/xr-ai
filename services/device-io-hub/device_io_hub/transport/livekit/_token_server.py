@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from . import _lk_proxy
+from ._room_token import request_room_token
 from ._token import make_client_token
 from .config import LiveKitConnectorConfig
 
@@ -108,7 +109,11 @@ def build_app(cfg: LiveKitConnectorConfig) -> FastAPI:
 
     @app.get("/token")
     async def get_token(identity: str = Query(default="browser-user")) -> dict:
-        token = make_client_token(cfg, identity=identity, ttl=None)
+        token = (
+            await request_room_token(cfg, identity)
+            if cfg.lk_token_url
+            else make_client_token(cfg, identity=identity, ttl=None)
+        )
         return {"token": token, "room": cfg.room_name, "url": cfg.token_server_url}
 
     _lk_proxy.mount_rtc_proxy(

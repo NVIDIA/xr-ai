@@ -89,7 +89,10 @@ async def run_sample(
 ) -> None:
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     processes = [
-        Process("hub", command=xr_ai_services.device_io_hub(), config=hub_config or _BASE / "yaml/device_io_hub.yaml"),
+        Process("livekit", command=xr_ai_services.livekit_server()),
+        Process(
+            "hub", command=xr_ai_services.device_io_hub(), config=hub_config or _BASE / "yaml/device_io_hub.yaml",
+        ),
     ]
     if args.session_recording:
         processes.append(

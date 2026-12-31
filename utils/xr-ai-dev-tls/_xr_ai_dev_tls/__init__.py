@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime
+import fcntl
 import ipaddress
 import pathlib
 import socket
@@ -22,6 +23,7 @@ _ROOT_CERT_FILE = _CERT_DIR / "root-ca.crt"
 _ROOT_KEY_FILE = _CERT_DIR / "root-ca.key"
 _CERT_FILE = _CERT_DIR / "web-server.crt"
 _KEY_FILE = _CERT_DIR / "web-server.key"
+_CACHE_LOCK_NAME = "development-tls.lock"
 
 _ROOT_COMMON_NAME = "XR AI Development Root CA"
 _INSTALL_PROFILE_MSG = (
@@ -137,6 +139,18 @@ def _local_ipv4_addrs() -> set[str]:
     return ips
 
 
+def normalize_extra_sans(value: object) -> list[str]:
+    """Normalize the hub YAML field before validating individual SAN entries."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return value
+    logger.warning("web_server_extra_sans must be a list of strings; ignoring {!r}", value)
+    return []
+
+
 def _wanted_san_entries(extra_sans: Sequence[str]) -> set[str]:
     """Return the normalized, encodable SAN entries the leaf must cover."""
     candidates = {"localhost", socket.gethostname(), "127.0.0.1"} | _local_ipv4_addrs()
@@ -190,7 +204,7 @@ def _write_cert(path: pathlib.Path, cert: x509.Certificate) -> None:
     path.chmod(0o644)
 
 
-def _read_public_root_ca(cert_path: str) -> bytes:
+def read_public_root_ca(cert_path: str) -> bytes:
     """Return one public root certificate, never other PEM material."""
     cert = _load_cert(pathlib.Path(cert_path))
     if (
@@ -294,6 +308,15 @@ def _generate_leaf(
     return cert, key
 
 
+def read_cached_development_root_ca() -> bytes | None:
+    """Read the public development root without provisioning TLS material."""
+    if not _ROOT_CERT_FILE.exists():
+        return None
+    with (_CERT_DIR / _CACHE_LOCK_NAME).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        return read_public_root_ca(str(_ROOT_CERT_FILE))
+
+
 def ensure_development_certificates(
     extra_sans: Sequence[str] = (),
 ) -> tuple[str, str, str]:
@@ -303,8 +326,16 @@ def ensure_development_certificates(
     therefore rotates only the server leaf, so clients do not need to reinstall
     the root.
     """
-    _CERT_DIR.mkdir(parents=True, exist_ok=True)
+    # mkdir starts at most 0700. chmod repairs existing or umask-narrowed modes.
+    _CERT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     _CERT_DIR.chmod(0o700)
+    with (_CERT_DIR / _CACHE_LOCK_NAME).open("a") as lock:
+        # Provisioning and renewal may run in different processes.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _ensure_cached_certificates(extra_sans)
+
+
+def _ensure_cached_certificates(extra_sans: Sequence[str]) -> tuple[str, str, str]:
     now = datetime.datetime.now(datetime.timezone.utc)
 
     root = _load_cert(_ROOT_CERT_FILE)

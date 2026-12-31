@@ -16,3 +16,6 @@ enable_web_server: true
 web_server_port: 8080
 web_client_dir: ../../../client-samples/web
 enable_token_server: true
+
+# LiveKit is started by the sample before this room participant.
+lk_token_url: https://127.0.0.1:7883/token

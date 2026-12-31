@@ -17,6 +17,8 @@
 # ── LiveKit server ────────────────────────────────────────────────────────────
 api_key:    ""
 api_secret: ""
+# Optional standalone issuer. Set alongside lk_internal_url to reuse LiveKit.
+# lk_token_url: https://127.0.0.1:7883/token
 room_name:  xr-room
 
 lk_port_ws:  7880   # WebSocket signaling

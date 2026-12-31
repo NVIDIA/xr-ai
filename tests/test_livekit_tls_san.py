@@ -12,13 +12,14 @@ import stat
 import subprocess
 from pathlib import Path
 
+import _xr_ai_dev_tls as _tls
 import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from device_io_hub.transport.livekit import _tls, _web_server
+from device_io_hub.transport.livekit import _web_server
 from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from loguru import logger
 
@@ -249,12 +250,60 @@ def test_generated_file_permissions_are_restrictive(cert_env: Path) -> None:
     assert _mode(root_path) == 0o644
 
 
+@pytest.mark.parametrize(("cached_root", "system_trust"), [
+    ("valid", False),
+    ("missing", False),
+    ("invalid", False),
+    ("invalid", True),
+])
+async def test_hub_fetches_room_token_over_verified_loopback_tls(
+    cert_env: Path, monkeypatch: pytest.MonkeyPatch, cached_root: str, system_trust: bool,
+) -> None:
+    from device_io_hub._config_loader import load_config
+    from device_io_hub._errors import StartupError
+    from device_io_hub.transport.livekit._room_token import request_room_token
+    from livekit_server._https import LiveKitEndpoint
+    from livekit_server.config import load_server_config, with_prepared_tls
+
+    from _helpers_subprocess import pick_free_port
+
+    monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
+    port = pick_free_port()
+    service_path = cert_env / "livekit.yaml"
+    service_path.write_text(f"https_port: {port}\nroom_name: lab\n")
+    service_config = with_prepared_tls(load_server_config(service_path))
+    hub_path = cert_env / "hub.yaml"
+    hub_path.write_text(f"lk_token_url: https://127.0.0.1:{port}/token\nroom_name: lab\n")
+    monkeypatch.setattr("sys.argv", ["device_io_hub", "--config", str(hub_path)])
+    hub_config = load_config()
+
+    endpoint = LiveKitEndpoint(service_config)
+    try:
+        await endpoint.start()
+        if system_trust:
+            monkeypatch.setenv("SSL_CERT_FILE", str(_tls._ROOT_CERT_FILE))
+        if cached_root == "invalid":
+            invalid_root = cert_env / "invalid-root.crt"
+            invalid_root.write_text("invalid root CA")
+            monkeypatch.setattr(_tls, "_ROOT_CERT_FILE", invalid_root)
+        elif cached_root == "missing":
+            monkeypatch.setattr(_tls, "_ROOT_CERT_FILE", cert_env / "missing-root.crt")
+
+        if system_trust or cached_root == "valid":
+            assert await request_room_token(hub_config, "hub")
+        else:
+            with pytest.raises(StartupError, match="Could not reach LiveKit token issuer"):
+                await request_room_token(hub_config, "hub")
+    finally:
+        await endpoint.stop()
+
+
 def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     _, _, root_path = _tls.ensure_development_certificates()
     root_pem = Path(root_path).read_bytes()
     root_key_pem = Path(_tls._ROOT_KEY_FILE).read_bytes()
     Path(root_path).write_bytes(root_pem + root_key_pem)
-    exposed = _tls._read_public_root_ca(root_path)
+    exposed = _tls.read_public_root_ca(root_path)
 
     assert exposed == root_pem
     assert b"PRIVATE KEY" not in exposed

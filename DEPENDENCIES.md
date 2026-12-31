@@ -244,6 +244,17 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 
 ### Utilities
 
+#### `xr-ai-dev-tls` — [`utils/xr-ai-dev-tls/`](utils/xr-ai-dev-tls/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `cryptography>=42.0`
+  - `loguru>=0.7`
+- Optional dependency groups: none
+- Commands: none
+
 #### `xr-ai-gpu` — [`utils/xr-ai-gpu/`](utils/xr-ai-gpu/)
 
 - Python: `>=3.11,<3.15`
@@ -379,7 +390,7 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `websockets>=12.0`
   - `numpy>=1.24`
   - `pyyaml>=6.0`
-  - `cryptography>=42.0`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
   - `PyNvVideoCodec>=2.2`
 - Optional dependency groups: none
 - Commands:
@@ -414,6 +425,28 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
 - Optional dependency groups: none
 - Commands:
   - `embedding_server` → `embedding_server.__main__:run`
+
+#### `xr-ai-livekit-server` — [`services/livekit-server/`](services/livekit-server/)
+
+- Python: `>=3.11,<3.15`
+- Build dependencies:
+  - `hatchling`
+- Runtime dependencies:
+  - `fastapi>=0.111`
+  - `httpx>=0.27`
+  - `loguru`
+  - `pyyaml>=6.0`
+  - `uvicorn[standard]>=0.29`
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `livekit-api>=1.0`
+  - `pyjwt>=2.15.1`
+  - `urllib3>=2.8.0`
+  - `websockets>=15`
+  - `xr-ai-logging` → [`xr-ai-logging`](utils/xr-ai-logging/) (local, editable)
+  - `xr-ai-service-config` → [`xr-ai-service-config`](utils/xr-ai-service-config/) (local, editable)
+- Optional dependency groups: none
+- Commands:
+  - `livekit_server` → `livekit_server.__main__:run`
 
 #### `magpie-tts-server` — [`services/magpie-tts/`](services/magpie-tts/)
 
@@ -949,6 +982,8 @@ refer to [Software bill of materials](docs/source/guides/sbom.md).
   - `xr-ai-voice` → [`xr-ai-voice`](agent-sdk/xr-ai-voice/) (local, editable)
   - `xr-ai-web-events` → [`xr-ai-web-events`](agent-sdk/xr-ai-web-events/) (local, editable)
   - `device-io-hub` → [`device-io-hub`](services/device-io-hub/) (local, editable)
+  - `xr-ai-dev-tls` → [`xr-ai-dev-tls`](utils/xr-ai-dev-tls/) (local, editable)
+  - `xr-ai-livekit-server` → [`xr-ai-livekit-server`](services/livekit-server/) (local, editable)
   - `xr-ai-launcher` → [`xr-ai-launcher`](utils/xr-ai-launcher/) (local, editable)
   - `xr-ai-sample-helpers[profiles]` → [`xr-ai-sample-helpers`](agent-samples/sample-helpers/) (local, editable)
   - `xr-ai-services` → [`xr-ai-services`](services/xr-ai-services/) (local, editable)
