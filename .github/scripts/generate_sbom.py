@@ -6,7 +6,7 @@
 # dependencies = []
 # ///
 
-"""Generate and check the qualified dependency snapshot SBOM; run from any directory."""
+"""Generate and check the committed project-lock and client-snapshot SBOM."""
 
 from __future__ import annotations
 
@@ -21,16 +21,46 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from check_project_locks import _owns_environment
+
 SYFT_VERSION = "1.55.0"
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "dependency-manifest"
 
 
-def _expected_packages() -> dict[str, set[tuple[str, str]]]:
-    lock = tomllib.loads((MANIFEST / "uv.lock").read_text())
+def _project_locks() -> list[Path]:
+    # Check status before enumerating the index so staged deletions cannot
+    # silently remove projects from the inventory.
+    patterns = [
+        ":(glob)**/uv.lock", ":(glob)**/pyproject.toml", ":(exclude)apps/",
+        ":(exclude)dependency-manifest/uv.lock", ":(exclude)dependency-manifest/pyproject.toml",
+    ]
+    dirty = subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=all", "--", *patterns,
+         "dependency-manifest/android", "dependency-manifest/web-xr-build", "dependency-manifest/qualification.toml"],
+        cwd=ROOT, text=True,
+    )
+    if dirty:
+        raise SystemExit("SBOM inputs differ from HEAD; commit or restore the project locks and client snapshots")
+    files = subprocess.check_output(["git", "ls-files", "-z", "--", *patterns], cwd=ROOT, text=True)
+    paths = {ROOT / name for name in files.split("\0") if name}
+    locks = {path for path in paths if path.name == "uv.lock"}
+    expected = {
+        path.with_name("uv.lock") for path in paths
+        if path.name == "pyproject.toml" and _owns_environment(path.parent.relative_to(ROOT))
+    }
+    if locks != expected:
+        raise SystemExit(f"Unpaired project metadata or lock: {sorted(locks ^ expected)}")
+    if not locks:
+        raise SystemExit("No committed project locks found")
+    return sorted(locks)
+
+
+def _expected_packages(project_locks: list[Path]) -> dict[str, set[tuple[str, str]]]:
     python = {
         (re.sub(r"[-_.]+", "-", p["name"]).lower(), p["version"])
-        for p in lock["package"]
+        for path in project_locks
+        for p in tomllib.loads(path.read_text())["package"]
         if not {"editable", "virtual"}.intersection(p["source"])
     }
     lock = json.loads((MANIFEST / "web-xr-build/package-lock.json").read_text())
@@ -55,17 +85,12 @@ def main() -> None:
 
     output = args.output_dir.resolve()
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    inputs = ["pyproject.toml", "uv.lock", "web-xr-build/package.json", "web-xr-build/package-lock.json"]
+    inputs = ["web-xr-build/package.json", "web-xr-build/package-lock.json"]
+    project_locks = _project_locks()
+    project_inputs = [item for lock in project_locks for item in (lock, lock.with_name("pyproject.toml"))]
     inputs += [str(p.relative_to(MANIFEST)) for p in sorted((MANIFEST / "android").glob("*.lockfile"))]
-    input_paths = [MANIFEST / name for name in inputs] + [MANIFEST / "qualification.toml"]
-    dirty = subprocess.check_output(
-        ["git", "status", "--porcelain", "--untracked-files=all", "--", "dependency-manifest"],
-        cwd=ROOT,
-        text=True,
-    )
-    if dirty:
-        raise SystemExit("SBOM inputs differ from HEAD; commit or restore the dependency snapshots")
-    expected = _expected_packages()
+    input_paths = [MANIFEST / name for name in inputs] + [MANIFEST / "qualification.toml", *project_inputs]
+    expected = _expected_packages(project_locks)
     input_hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in input_paths}
     qualification = tomllib.loads((MANIFEST / "qualification.toml").read_text())
     with tempfile.TemporaryDirectory(prefix="xr-ai-sbom-") as temporary:
@@ -79,6 +104,11 @@ def main() -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(MANIFEST / name, target)
 
+        for path in project_inputs:
+            target = staged / "python" / path.relative_to(ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+
         config = staged / "syft.yaml"
         config.write_text("javascript:\n  include-dev-dependencies: true\n")
         subprocess.run(
@@ -89,7 +119,7 @@ def main() -> None:
                 "--config",
                 str(config),
                 "--source-name",
-                "xr-ai-qualified-dependencies",
+                "xr-ai-locked-dependencies",
                 "--source-version",
                 revision,
                 "-o",
@@ -101,10 +131,10 @@ def main() -> None:
         document = json.loads((staged / "xr-ai.syft.json").read_text())
         # Syft assigns PyPI identities even to first-party editable and virtual
         # sources. Remove those while retaining third-party git dependencies.
-        lock = tomllib.loads((staged / "uv.lock").read_text())
         excluded = {
             (re.sub(r"[-_.]+", "-", p["name"]).lower(), p["version"])
-            for p in lock["package"]
+            for path in project_locks
+            for p in tomllib.loads(path.read_text())["package"]
             if {"editable", "virtual"}.intersection(p["source"])
         }
         removed_ids = {
@@ -163,7 +193,7 @@ def main() -> None:
             shutil.copyfile(staged / name, output / name)
 
     evidence = {
-        "scope": "Committed qualified dependency snapshots; not installed or redistributed contents",
+        "scope": "Committed Python project locks and client snapshots; not installed or redistributed contents",
         "revision": revision,
         "syft_version": SYFT_VERSION,
         "qualification": {
