@@ -544,7 +544,7 @@ terminals. Follow the host setup in the <a class="reference internal" href="../g
 and configure <a class="reference internal" href="../getting_started/credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> in the first terminal for online model downloads.
 From the repository root, start the model stack in the first terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">uv</span></code> prepares separate Python environments for the launcher
@@ -555,7 +555,7 @@ Refer to <a class="reference internal" href="../reference/command-line.html"><sp
 <p>Wait for the launcher to report that every process is ready. Keep it running,
 then start the agent in a second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Restart the agent as needed while the first terminal keeps the models loaded.

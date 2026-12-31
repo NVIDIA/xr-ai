@@ -484,7 +484,7 @@ Each entry shows the working directory and command.</p>
 <h3>conversation-example<a class="headerlink" href="#conversation-example" title="Link to this heading">#</a></h3>
 <p>Run the conversation example and its hub.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -501,7 +501,7 @@ Each entry shows the working directory and command.</p>
 <h3>conversation-example/model-servers<a class="headerlink" href="#conversation-example-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by conversation-example.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -514,7 +514,7 @@ Each entry shows the working directory and command.</p>
 <h3>lab-instrument-monitoring<a class="headerlink" href="#lab-instrument-monitoring" title="Link to this heading">#</a></h3>
 <p>Launch lab instrument monitoring with reused model dependencies.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--expose-web-events<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--expose-web-events<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -533,7 +533,7 @@ Each entry shows the working directory and command.</p>
 <h3>lab-instrument-monitoring/model-servers<a class="headerlink" href="#lab-instrument-monitoring-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by lab-instrument-monitoring.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -546,7 +546,7 @@ Each entry shows the working directory and command.</p>
 <h3>procedure-capture-guide<a class="headerlink" href="#procedure-capture-guide" title="Link to this heading">#</a></h3>
 <p>Capture a demonstrated procedure or guide a participant through approved steps.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/procedure-capture-guide/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--mode<span class="w"> </span><span class="o">{</span>capture,guide<span class="o">}]</span><span class="w"> </span><span class="o">[</span>GUIDE_PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--output-root<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--mode<span class="w"> </span><span class="o">{</span>capture,guide<span class="o">}]</span><span class="w"> </span><span class="o">[</span>GUIDE_PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--output-root<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Positional arguments</p>
@@ -572,7 +572,7 @@ Each entry shows the working directory and command.</p>
 <h3>procedure-capture-guide/model-servers<a class="headerlink" href="#procedure-capture-guide-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by procedure-capture-guide.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/procedure-capture-guide/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -585,7 +585,7 @@ Each entry shows the working directory and command.</p>
 <h3>simple-vlm-example<a class="headerlink" href="#simple-vlm-example" title="Link to this heading">#</a></h3>
 <p>simple-vlm-example orchestrator — vision Q&amp;A over voice or text.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -602,7 +602,7 @@ Each entry shows the working directory and command.</p>
 <h3>simple-vlm-example/model-servers<a class="headerlink" href="#simple-vlm-example-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by simple-vlm-example.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -615,7 +615,7 @@ Each entry shows the working directory and command.</p>
 <h3>tea-making-sample<a class="headerlink" href="#tea-making-sample" title="Link to this heading">#</a></h3>
 <p>Launch native tea guidance with reused model services.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--expose-web-events<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--expose-web-events<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -634,7 +634,7 @@ Each entry shows the working directory and command.</p>
 <h3>tea-making-sample/model-servers<a class="headerlink" href="#tea-making-sample-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by tea-making-sample.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -647,7 +647,7 @@ Each entry shows the working directory and command.</p>
 <h3>xr-render-demo<a class="headerlink" href="#xr-render-demo" title="Link to this heading">#</a></h3>
 <p>Run the XR Render application and its services.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--session-recording<span class="o">]</span><span class="w"> </span><span class="o">[</span>--hub-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--health-port<span class="w"> </span>PORT<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>
@@ -664,7 +664,7 @@ Each entry shows the working directory and command.</p>
 <h3>xr-render-demo/model-servers<a class="headerlink" href="#xr-render-demo-model-servers" title="Link to this heading">#</a></h3>
 <p>Launch the local model servers required by xr-render-demo.</p>
 <p>Run from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/model-servers/</span></code>.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="o">[</span>--gpu-profile<span class="w"> </span>NAME<span class="o">]</span>
 </pre></div>
 </div>
 <p class="rubric">Options</p>

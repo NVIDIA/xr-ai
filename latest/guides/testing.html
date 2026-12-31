@@ -500,18 +500,15 @@ camera device is needed for these tests.</p>
 </section>
 <section id="run-the-suite">
 <h2>Run the suite<a class="headerlink" href="#run-the-suite" title="Link to this heading">#</a></h2>
-<p>From the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>sync<span class="w"> </span>--project<span class="w"> </span>tests
-uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>-v<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
+<p>From the repository root, keep the environment at the repository root for nltk
+compatibility and select the test project’s pytest configuration explicitly:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/.venv"</span><span class="w"> </span>uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests
+<span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/.venv"</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>pytest<span class="w"> </span>-c<span class="w"> </span>tests/pyproject.toml<span class="w"> </span>tests<span class="w"> </span>-v<span class="w"> </span>--tb<span class="o">=</span>short<span class="w"> </span>--color<span class="o">=</span>yes<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
 </pre></div>
 </div>
-<p>CI runs the same selection on Python 3.11 through 3.14 from <code class="docutils literal notranslate"><span class="pre">tests/</span></code>, with the
-project environment at the repository root for nltk compatibility. The
-equivalent repository-root command is:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>pytest<span class="w"> </span>-v<span class="w"> </span>--tb<span class="o">=</span>short<span class="w"> </span>--color<span class="o">=</span>yes<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
-</pre></div>
-</div>
+<p>CI runs the same selection on Python 3.11 through 3.14 from <code class="docutils literal notranslate"><span class="pre">tests/</span></code>, using the
+same repository-root environment location.</p>
 <p>Tests marked <code class="docutils literal notranslate"><span class="pre">integration</span></code> may start real CPU subprocesses and still run in CI.
 Tests that require a real GPU, Docker, or NVENC use the <code class="docutils literal notranslate"><span class="pre">gpu</span></code> marker and run
 only on a suitably configured developer host:</p>
@@ -606,8 +603,8 @@ informational and does not gate the build. The measured packages are listed in
 the test project installs or puts on its <code class="docutils literal notranslate"><span class="pre">pythonpath</span></code>. A package missing from
 that list does not appear in the table. To reproduce the report, run from
 <code class="docutils literal notranslate"><span class="pre">tests/</span></code> with the project environment at the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span>../.venv<span class="w"> </span>uv<span class="w"> </span>--config-file<span class="w"> </span>../uv.toml<span class="w"> </span>run<span class="w"> </span>coverage<span class="w"> </span>run<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
-<span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span>../.venv<span class="w"> </span>uv<span class="w"> </span>--config-file<span class="w"> </span>../uv.toml<span class="w"> </span>run<span class="w"> </span>coverage<span class="w"> </span>json
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span>../.venv<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>coverage<span class="w"> </span>run<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
+<span class="nv">UV_PROJECT_ENVIRONMENT</span><span class="o">=</span>../.venv<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>coverage<span class="w"> </span>json
 python3<span class="w"> </span>../.github/scripts/coverage_summary.py<span class="w"> </span>coverage.json
 </pre></div>
 </div>

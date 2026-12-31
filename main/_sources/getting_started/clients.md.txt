@@ -421,7 +421,7 @@ from the repository root with that profile.
 
 ```bash
 cd agent-samples/xr-render-demo
-NV_DEVICE_PROFILE=auto-native uv run python main.py
+NV_DEVICE_PROFILE=auto-native uv run --locked python main.py
 ```
 
 The environment variable overrides the `auto-webrtc` YAML default without a

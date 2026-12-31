@@ -351,5 +351,5 @@ the `tests/_stub_openai.StubOpenAI` httpx mock transport. Run them from the
 repository root:
 
 ```bash
-uv run --project tests pytest -q tests/test_models_*.py
+uv run --locked --project tests pytest -q tests/test_models_*.py
 ```

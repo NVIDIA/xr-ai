@@ -180,12 +180,12 @@ remain model-specific, even though the worker interface is the same.
 
 ## Validate the endpoints
 
-From the repository root, run the smoke check in the model SDK environment.
-The speech extra and Python audio compatibility package are its only additions:
+From the repository root, run the smoke check in the conversation example's
+locked environment. It already includes the model SDK and its Riva speech extra.
 
 ```bash
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
-  --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
+uv run --locked --project agent-samples/conversation-example \
+  python deployment/nim/smoke_test.py \
   --models /tmp/models.nim.yaml
 ```
 
@@ -228,7 +228,7 @@ The following example modifies the checkout's configuration files. Start these
 commands from the repository root. `uv` prepares the application and its local dependencies.
 
 ```bash
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models python - <<'PYTHON'
+uv run --locked --project agent-samples/simple-vlm-example python - <<'PYTHON'
 import json
 import shutil
 from pathlib import Path
@@ -252,10 +252,10 @@ shutil.copyfile(gate_path, backup_dir / gate_path.name)
 target.write_text(json.dumps(active, indent=2) + '\n')
 gate_path.write_text(yaml.safe_dump(gate, sort_keys=False))
 PYTHON
-uv --config-file uv.toml run --project agent-sdk/xr-ai-models --extra riva \
-  --with 'audioop-lts; python_version >= "3.13"' python deployment/nim/smoke_test.py \
+uv run --locked --project agent-samples/simple-vlm-example \
+  python deployment/nim/smoke_test.py \
   --models agent-samples/simple-vlm-example/yaml/models.json
-(cd agent-samples/simple-vlm-example && uv run python main.py)
+(cd agent-samples/simple-vlm-example && uv run --locked python main.py)
 ```
 
 | Sample | Active profile | Required roles |
@@ -280,7 +280,7 @@ service. After stopping the stack, restart Clef separately from the repository
 root before starting the worker:
 
 ```bash
-uv --config-file uv.toml run --project services/clef-server clef_server
+uv run --locked --project services/clef-server clef_server
 ```
 
 Alternatively, configure the decision entry for an independently operated
@@ -319,7 +319,7 @@ cp /tmp/simple-vlm.local-backup/models.json agent-samples/simple-vlm-example/yam
 cp /tmp/simple-vlm.local-backup/voice_gate.yaml agent-samples/simple-vlm-example/yaml/voice_gate.yaml
 ```
 
-Run `uv run python main.py` from `agent-samples/simple-vlm-example/model-servers/`.
+Run `uv run --locked python main.py` from `agent-samples/simple-vlm-example/model-servers/`.
 Wait for readiness, then run the same command from `agent-samples/simple-vlm-example/`
 in another terminal.
 

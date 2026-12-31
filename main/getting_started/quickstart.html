@@ -523,7 +523,7 @@ DGX Spark. For first-time model downloads, follow <a class="reference internal" 
 to export and check <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> in the <strong>model-server terminal</strong>. Services
 that can load all required weights from cache skip token checks. See
 <a class="reference internal" href="../components/ai-services.html#starting-model-services-without-network-access"><span class="std std-ref">Starting without network access</span></a>.</p>
-<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in the sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in the sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory
 first, then run the same command from the sample directory in a second
 terminal. The examples below start each terminal at the repository root.
 Each local service prepares its own Python environment on first use. The
@@ -553,13 +553,13 @@ and note-taking. Refer to <a class="reference internal" href="../reference/conve
 behavior, configuration, and architecture.</p>
 <p>From the repository root, start the model launcher.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Wait for model readiness, then start the sample in a
 second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Open the authenticated web-client URL printed by DeviceIOHub and select
@@ -592,7 +592,7 @@ fixed <code class="docutils literal notranslate"><span class="pre">yaml/models.j
 port 8105; <code class="docutils literal notranslate"><span class="pre">yaml/voice_gate.yaml</span></code> configures speaker ASR on port 8102.
 From the repository root, start the model launcher first.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>If weights are missing, the services need a <a class="reference internal" href="credentials.html#model-hf-token"><span class="std std-ref">Hugging Face token (HF_TOKEN)</span></a> to
@@ -601,7 +601,7 @@ download them. The model services remain running across sample restarts.</p>
 <h3>Step 1 — Start the server<a class="headerlink" href="#step-1-start-the-server" title="Link to this heading">#</a></h3>
 <p>Wait for model readiness, then run the sample in a second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The sample starts DeviceIOHub and runs its agent inline. For the startup warmup, refer
@@ -671,13 +671,13 @@ configuration uses Cosmos for visual inference.</p>
 <p>From the repository root, start the model stack,
 which includes Pocket TTS:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/lab-instrument-monitoring/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Wait for model readiness, then start the sample in a
 second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/lab-instrument-monitoring
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Connect an existing glasses or platform client using the authenticated URL,
@@ -708,13 +708,13 @@ events without replacing those durable records.</p>
 <p>From the repository root, start the model services, including
 Pocket TTS:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/tea-making-sample/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Wait for model readiness, then launch the sample in a
 second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/tea-making-sample
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Open the DeviceIOHub connection page at <code class="docutils literal notranslate"><span class="pre">https://localhost:8080</span></code>, accept the
@@ -762,7 +762,7 @@ own model services.</p>
 <h3>Step 1 — Start model servers<a class="headerlink" href="#step-1-start-model-servers" title="Link to this heading">#</a></h3>
 <p>From the repository root, start the model launcher.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Keep the launcher in this terminal. When all model services are ready, start
@@ -781,7 +781,7 @@ on subsequent runs).</p></li>
 </ul>
 <p>Start XR Render:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>On Linux x86_64, the orchestrator downloads the pinned LÖVR build to
@@ -798,7 +798,7 @@ binary, so the auto-download is not available: build LOVR from source and export
 <p>To use a custom LOVR build:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">LOVR_BIN</span><span class="o">=</span>/path/to/your/lovr<span class="w">   </span><span class="c1"># or set lovr_bin: in scene/scene_service.yaml</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p><strong>GPU pinning</strong> for the XR side is controlled by <code class="docutils literal notranslate"><span class="pre">gpu_index</span></code> in
@@ -834,7 +834,7 @@ not select or own model deployment profiles.</p>
 <section id="hub-only-standalone">
 <h2>Hub only (standalone)<a class="headerlink" href="#hub-only-standalone" title="Link to this heading">#</a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>services/device-io-hub
-uv<span class="w"> </span>run<span class="w"> </span>device_io_hub<span class="w"> </span>--config<span class="w"> </span>device_io_hub.yaml
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>device_io_hub<span class="w"> </span>--config<span class="w"> </span>device_io_hub.yaml
 </pre></div>
 </div>
 <p>Useful for development or when running an agent in a separate terminal. The

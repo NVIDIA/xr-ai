@@ -664,7 +664,7 @@ command syntax.</p>
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>
 to start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code>
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -720,7 +720,7 @@ from the configuration files that declare them.</p>
 or replace entries under <code class="docutils literal notranslate"><span class="pre">devices</span></code> in <code class="docutils literal notranslate"><span class="pre">device_map.yaml</span></code> with the identifiers
 attached to real instruments. Paths such as <code class="docutils literal notranslate"><span class="pre">device_map_yaml</span></code> and
 <code class="docutils literal notranslate"><span class="pre">artifacts_dir</span></code> are resolved relative to the app YAML.</p>
-<p>Restart <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code> after an edit; configuration is not
+<p>Restart <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code> after an edit; configuration is not
 hot-reloaded. The <code class="docutils literal notranslate"><span class="pre">--expose-web-events</span></code> option intentionally overrides
 <code class="docutils literal notranslate"><span class="pre">web_events_host</span></code> in memory, so use that option rather than editing
 the host to expose the unauthenticated viewer. Changing <code class="docutils literal notranslate"><span class="pre">models.json</span></code> changes
@@ -972,8 +972,8 @@ notification as distinct stages.</p>
 <h3>Routing and visual evals<a class="headerlink" href="#routing-and-visual-evals" title="Link to this heading">#</a></h3>
 <p>Start the sample’s local model servers, then run these commands from
 <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.eval
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.visual_eval
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.eval
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.visual_eval
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">eval/cases.yaml</span></code> checks the foreground model’s complete first action, exact

@@ -19,7 +19,7 @@ mechanics shared with other samples, refer to
 
 ## Process stack
 
-The application (`uv run python main.py` from `agent-samples/xr-render-demo/`) declares and starts
+The application (`uv run --locked python main.py` from `agent-samples/xr-render-demo/`) declares and starts
 only its application processes, serially; each process touches its ready file
 before the next starts. The app connects to shared model endpoints configured
 in `yaml/models.json`. `run_stack` is fail-fast: any owned process exit terminates
@@ -75,7 +75,7 @@ and visionOS apps, set it to `auto-native` when launching from the repository ro
 
 ```bash
 cd agent-samples/xr-render-demo
-NV_DEVICE_PROFILE=auto-native uv run python main.py
+NV_DEVICE_PROFILE=auto-native uv run --locked python main.py
 ```
 
 The environment value takes precedence over YAML. The `cloudxr_env` value in
@@ -149,7 +149,7 @@ fields, checked-in values, and adjacent YAML comments.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/xr-render-demo/` to start
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/xr-render-demo/` to start
 `device_io_capture` immediately after DeviceIOHub. Capture subscribes to
 normalized media-hub IPC rather than LiveKit, so the recording contract stays
 the same if the device transport changes. It requests video pixels through the
@@ -468,20 +468,20 @@ so they do not mutate the LOVR scene.
 Run all commands from `agent-samples/xr-render-demo/eval/`:
 
 ```bash
-uv sync
+uv sync --locked
 
 # Full offline corpus, precision cases, and utterance battery
-uv run xr_render_demo_eval
+uv run --locked xr_render_demo_eval
 
 # Fast prompt-change gate
-uv run xr_render_demo_eval utterances
+uv run --locked xr_render_demo_eval utterances
 
 # Filter by case name; unknown names fail
-uv run xr_render_demo_eval move_left_one_meter between_two_spheres
+uv run --locked xr_render_demo_eval move_left_one_meter between_two_spheres
 
 # Routing and component tiers; the component command accepts an agent or case
-uv run xr_render_demo_eval_supervisor
-uv run xr_render_demo_eval_subagents placement
+uv run --locked xr_render_demo_eval_supervisor
+uv run --locked xr_render_demo_eval_subagents placement
 ```
 
 The offline tiers require only the agent LLM, which defaults to
@@ -494,12 +494,12 @@ Start the demo stack and set `allow_sim_pose: true` in
 `../yaml/openxr_service.yaml` before running live evaluations:
 
 ```bash
-uv run xr_render_demo_live_smoke
-uv run xr_render_demo_live_pose_matrix
-uv run xr_render_demo_live_manip
-uv run xr_render_demo_live_garble
-uv run xr_render_demo_live_explore
-uv run xr_render_demo_live_perception
+uv run --locked xr_render_demo_live_smoke
+uv run --locked xr_render_demo_live_pose_matrix
+uv run --locked xr_render_demo_live_manip
+uv run --locked xr_render_demo_live_garble
+uv run --locked xr_render_demo_live_explore
+uv run --locked xr_render_demo_live_perception
 ```
 
 Live drivers join as synthetic participants, inject typed text, set simulated
@@ -560,7 +560,7 @@ name the parameter for the text the model can copy. The `anchor_words`
 parameter is the precedent: the model copies descriptors verbatim, and
 `spatial_ops` resolves shapes, damaged nouns, and colors against scene state.
 
-Run `uv run xr_render_demo_eval utterances` after every prompt or operations
+Run `uv run --locked xr_render_demo_eval utterances` after every prompt or operations
 change. Its cases take about three minutes. Run the longer scenario and
 precision tiers before completing a tuning round.
 

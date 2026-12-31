@@ -895,7 +895,7 @@ activation sound can play while capture restarts; this is expected.</p>
 <p>Native Apple clients require the CloudXR native device profile. Start the demo
 from the repository root with that profile.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo
-<span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+<span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The environment variable overrides the <code class="docutils literal notranslate"><span class="pre">auto-webrtc</span></code> YAML default without a

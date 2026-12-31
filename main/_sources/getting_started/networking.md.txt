@@ -43,7 +43,7 @@ the repository root:
 ```bash
 export ORT_DISABLE_TELEMETRY=1
 cd agent-samples/simple-vlm-example
-uv run python main.py
+uv run --locked python main.py
 ```
 
 The sample launcher passes the exported setting to its child processes. For
@@ -130,7 +130,7 @@ the repository root, after starting the sample’s required model services:
 
 ```bash
 cd agent-samples/simple-vlm-example
-uv run python main.py --hub-config /srv/xr-ai/hub.yaml
+uv run --locked python main.py --hub-config /srv/xr-ai/hub.yaml
 ```
 
 The sample passes this file through `Process(config=...)` to DeviceIOHub's

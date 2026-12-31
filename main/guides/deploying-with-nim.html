@@ -646,10 +646,10 @@ remain model-specific, even though the worker interface is the same.</p>
 </section>
 <section id="validate-the-endpoints">
 <h2>Validate the endpoints<a class="headerlink" href="#validate-the-endpoints" title="Link to this heading">#</a></h2>
-<p>From the repository root, run the smoke check in the model SDK environment.
-The speech extra and Python audio compatibility package are its only additions:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-sdk/xr-ai-models<span class="w"> </span>--extra<span class="w"> </span>riva<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--with<span class="w"> </span><span class="s1">'audioop-lts; python_version &gt;= "3.13"'</span><span class="w"> </span>python<span class="w"> </span>deployment/nim/smoke_test.py<span class="w"> </span><span class="se">\</span>
+<p>From the repository root, run the smoke check in the conversation example’s
+locked environment. It already includes the model SDK and its Riva speech extra.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>deployment/nim/smoke_test.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--models<span class="w"> </span>/tmp/models.nim.yaml
 </pre></div>
 </div>
@@ -687,7 +687,7 @@ voice-and-vision applications, start from
 consumer profile while retaining its decision-service role as described below.
 The following example modifies the checkout’s configuration files. Start these
 commands from the repository root. <code class="docutils literal notranslate"><span class="pre">uv</span></code> prepares the application and its local dependencies.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-sdk/xr-ai-models<span class="w"> </span>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PYTHON'</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PYTHON'</span>
 <span class="s">import json</span>
 <span class="s">import shutil</span>
 <span class="s">from pathlib import Path</span>
@@ -711,10 +711,10 @@ commands from the repository root. <code class="docutils literal notranslate"><s
 <span class="s">target.write_text(json.dumps(active, indent=2) + '\n')</span>
 <span class="s">gate_path.write_text(yaml.safe_dump(gate, sort_keys=False))</span>
 <span class="s">PYTHON</span>
-uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-sdk/xr-ai-models<span class="w"> </span>--extra<span class="w"> </span>riva<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--with<span class="w"> </span><span class="s1">'audioop-lts; python_version &gt;= "3.13"'</span><span class="w"> </span>python<span class="w"> </span>deployment/nim/smoke_test.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>deployment/nim/smoke_test.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--models<span class="w"> </span>agent-samples/simple-vlm-example/yaml/models.json
-<span class="o">(</span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="o">)</span>
+<span class="o">(</span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="o">)</span>
 </pre></div>
 </div>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -762,7 +762,7 @@ entry for Tea making. The NIM reference profile has no decision-service
 replacement. Stopping either sample’s model stack also stops its local Clef
 service. After stopping the stack, restart Clef separately from the repository
 root before starting the worker:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>services/clef-server<span class="w"> </span>clef_server
 </pre></div>
 </div>
 <p>Alternatively, configure the decision entry for an independently operated
@@ -795,7 +795,7 @@ launcher’s list and remove unused command sections from its GPU profile.</p>
 cp<span class="w"> </span>/tmp/simple-vlm.local-backup/voice_gate.yaml<span class="w"> </span>agent-samples/simple-vlm-example/yaml/voice_gate.yaml
 </pre></div>
 </div>
-<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/model-servers/</span></code>.
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/model-servers/</span></code>.
 Wait for readiness, then run the same command from <code class="docutils literal notranslate"><span class="pre">agent-samples/simple-vlm-example/</span></code>
 in another terminal.</p>
 <p>Restoring the voice-gate YAML reselects required local speaker ASR. Restoring a

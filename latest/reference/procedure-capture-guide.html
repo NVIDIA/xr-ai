@@ -486,13 +486,13 @@ example of procedural guidance, refer to the separate <a class="reference intern
 <p>Install the application dependencies and services as described in the
 <a class="reference internal" href="../getting_started/quickstart.html"><span class="doc">quickstart</span></a>. From the repository root, start the model launcher.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Wait for model readiness. In a second terminal at the repository root, start
 the capture application.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture
 </pre></div>
 </div>
 <p>The sample’s <code class="docutils literal notranslate"><span class="pre">model-servers</span></code> launcher starts batch Parakeet STT on port 8103,
@@ -533,7 +533,7 @@ The sample saves procedures under <code class="docutils literal notranslate"><sp
 transcript, and summary).</p>
 <p>Choose an output root at launch without editing configuration:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture<span class="w"> </span>--output-root<span class="w"> </span>/path/to/task-evidence
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture<span class="w"> </span>--output-root<span class="w"> </span>/path/to/task-evidence
 </pre></div>
 </div>
 <p>Packets are saved under <code class="docutils literal notranslate"><span class="pre">PATH/sessions/&lt;session-id&gt;/</span></code>. <code class="docutils literal notranslate"><span class="pre">--output-root</span></code> expands <code class="docutils literal notranslate"><span class="pre">~</span></code>
@@ -549,8 +549,8 @@ feature described below.</p>
 <h2>Session recording<a class="headerlink" href="#session-recording" title="Link to this heading">#</a></h2>
 <p>To record the whole participant connection in either mode, run:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture<span class="w"> </span>--session-recording
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making/guide.yaml<span class="w"> </span>--session-recording
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>capture<span class="w"> </span>--session-recording
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making/guide.yaml<span class="w"> </span>--session-recording
 </pre></div>
 </div>
 <p>The shared recorder starts immediately after DeviceIOHub and records participant
@@ -819,7 +819,7 @@ Procedure packets are retained until manually removed, so monitor disk usage.</p
 <h2>Caption evaluation<a class="headerlink" href="#caption-evaluation" title="Link to this heading">#</a></h2>
 <p>With the configured VLM running, run the synthetic visual controls from the
 sample directory. Choose a new output directory for each evaluation:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.capture.evaluate_captions<span class="w"> </span>--output<span class="w"> </span>artifacts/caption-eval
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.capture.evaluate_captions<span class="w"> </span>--output<span class="w"> </span>artifacts/caption-eval
 </pre></div>
 </div>
 <p>The cases exercise initial observations, chronological direction, unchanged
@@ -902,7 +902,7 @@ together when changing this workflow.</p>
 <section id="validate-and-refine">
 <h3>Validate and refine<a class="headerlink" href="#validate-and-refine" title="Link to this heading">#</a></h3>
 <p>Run the read-only validator from the sample directory.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>procedure_capture_guide._validate_guide<span class="w"> </span><span class="s2">"&lt;slug&gt;-guide/guide.yaml"</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>procedure_capture_guide._validate_guide<span class="w"> </span><span class="s2">"&lt;slug&gt;-guide/guide.yaml"</span>
 </pre></div>
 </div>
 <p>It imports the runtime parser directly; there is no authoring-specific schema.
@@ -910,7 +910,7 @@ It checks state and completion rules, step links, trigger arguments, permitted
 tools, strings and duplicate keys. It neither rewrites nor approves a guide.
 A schema-valid guide can still omit an action or accept an incorrect result.</p>
 <p>With this sample’s configured model servers running, evaluate a fixed draft:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.guide.evaluate_recorded_packet<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.guide.evaluate_recorded_packet<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--packet<span class="w"> </span>/path/to/packet.json<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--guide<span class="w"> </span><span class="s2">"&lt;slug&gt;-guide/guide.yaml"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span><span class="s2">"&lt;slug&gt;-guide/evaluation/run-001"</span>
@@ -940,7 +940,7 @@ Retain unsupported requirements as review blockers rather than weakening them.</
 <p>Review the YAML and evidence notes before manually setting <code class="docutils literal notranslate"><span class="pre">task.status</span></code> to
 <code class="docutils literal notranslate"><span class="pre">approved</span></code>. Resolve every blocker, including any never-matching draft gate.
 Run an approved guide with
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--mode</span> <span class="pre">guide</span> <span class="pre">my-procedure-guide/guide.yaml</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/procedure-capture-guide/</span></code>, then say “start guide”.</p>
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--mode</span> <span class="pre">guide</span> <span class="pre">my-procedure-guide/guide.yaml</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/procedure-capture-guide/</span></code>, then say “start guide”.</p>
 </section>
 <section id="check-generation-changes">
 <h3>Check generation changes<a class="headerlink" href="#check-generation-changes" title="Link to this heading">#</a></h3>
@@ -952,7 +952,7 @@ Tea execution scenarios cannot test this capture-to-guide authoring behavior.
 Refer to the evaluation skill for the authoring comparison procedure.
 The offline checks validate the fixture structure, all examples and shipped
 guides, and the complete packet-runner invocation:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_sop_guide_generation.py<span class="w"> </span>tests/test_sop_recorded_replay.py<span class="w"> </span>-q
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_sop_guide_generation.py<span class="w"> </span>tests/test_sop_recorded_replay.py<span class="w"> </span>-q
 </pre></div>
 </div>
 <p>Deterministic model doubles test runtime integration, not runtime-model
@@ -973,8 +973,8 @@ missing, draft, or invalid guides. It does not search by <code class="docutils l
 Relative guide paths resolve against the sample directory.
 Quote paths containing spaces. Choose one of the examples after changing directories.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>my-procedure-guide/guide.yaml
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>my-procedure-guide/guide.yaml
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making
 </pre></div>
 </div>
 <p>Start the shared models first, as for capture. Guide mode uses the LLM, VLM, STT,
@@ -1059,7 +1059,7 @@ chamomile tea: read the packet, verify the water temperature, put the tea in
 water, and start the steeping timer. It is not generated from a user recording.</p>
 <p>Start the sample’s shared models, then run:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making/guide.yaml
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--mode<span class="w"> </span>guide<span class="w"> </span>example-guides/tea-making/guide.yaml
 </pre></div>
 </div>
 <p>Connect and say <strong>start guide</strong>. Say <strong>next</strong> after each verified visual step
@@ -1176,11 +1176,11 @@ nonnegative. Timeouts and silence durations must be finite and positive.</p>
 Timers use real elapsed time. Include negative observations before positive
 ones and explicitly test early advance, completion, stop, and restart as needed.</p>
 <p>From the sample directory, with its model servers already running:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/step_verification.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-verification-eval
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/routing.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-routing-eval
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/label_reading.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-identification-eval
 </pre></div>
 </div>
@@ -1298,19 +1298,19 @@ using the shipped guide’s YES, NO, or UNKNOWN contract.</p>
 </table>
 </div>
 <p>From the sample directory, generate images for inspection without model calls:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.evaluate_visual_checks<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.evaluate_visual_checks<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--render-only<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-preview
 </pre></div>
 </div>
 <p>With the existing model servers running, evaluate the 25 visual cases three
 times each, then run the complete conversational scenario:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.evaluate_visual_checks<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.evaluate_visual_checks<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/fixtures/visual_expectations.yaml<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--repeats<span class="w"> </span><span class="m">3</span><span class="w"> </span>--output<span class="w"> </span>artifacts/tea-visual
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/step_verification.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-step-verification
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>example-guides.tea-making.evaluation.run_scenario<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>example-guides/tea-making/evaluation/scenarios/full_run.yaml<span class="w"> </span>--output<span class="w"> </span>artifacts/tea-full-run
 </pre></div>
 </div>
@@ -1511,7 +1511,7 @@ Refer to <a class="reference internal" href="configuration.html"><span class="do
 <section id="guide-regression-tests">
 <h2>Guide regression tests<a class="headerlink" href="#guide-regression-tests" title="Link to this heading">#</a></h2>
 <p>From the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_procedure_capture_guide.py<span class="w"> </span>tests/test_sop_guide.py<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not gpu"</span>
 </pre></div>
 </div>

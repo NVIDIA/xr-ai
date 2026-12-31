@@ -526,14 +526,14 @@ for model readiness before starting the agent. Stop the agent and then press
 Ctrl+C in the model terminal when finished. A supervisor can also send SIGTERM.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># First terminal, from the repository root</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 
 <span class="c1"># Second terminal, from the repository root</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> prepares each project automatically.
+<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span></code> prepares each project automatically.
 Use <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">xr_ai_services</span></code> and call the matching function, such as
 <code class="docutils literal notranslate"><span class="pre">xr_ai_services.device_io_hub()</span></code>, for an executable in the checkout or
 installed bundle. Provide absolute paths for separately installed services.
@@ -589,17 +589,17 @@ the sample that reference the previous configuration files. Check
 <code class="docutils literal notranslate"><span class="pre">app.log</span></code> for application output.</p>
 <p>In saved evaluator commands, replace <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">agent-samples/&lt;sample&gt;/worker</span></code>
 with <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">agent-samples/&lt;sample&gt;</span></code>. For example:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>agent-samples/conversation-example<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>python<span class="w"> </span>agent-samples/conversation-example/eval/run_decision_eval.py
 </pre></div>
 </div>
 <p>For Procedure Capture Guide, run the validator as
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">procedure_capture_guide._validate_guide</span></code> from the sample
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">procedure_capture_guide._validate_guide</span></code> from the sample
 directory. Saved evaluator commands must also use module names so relative
 imports resolve. Keep your existing evaluator arguments after the module name.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/procedure-capture-guide
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.capture.evaluate_captions<span class="w"> </span>--help
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.guide.evaluate_recorded_packet<span class="w"> </span>--help
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.capture.evaluate_captions<span class="w"> </span>--help
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evaluation.guide.evaluate_recorded_packet<span class="w"> </span>--help
 </pre></div>
 </div>
 <p>See <a class="reference internal" href="procedure-capture-guide.html"><span class="doc">Procedure capture and guidance</span></a> for complete evaluation commands.</p>

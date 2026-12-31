@@ -498,8 +498,8 @@ without installing their packages or resolving newer versions. It includes web
 development dependencies and both Android application and buildscript locks.
 The generator checks every in-scope locked package name and version against
 the native inventory and fails if a package is missing or unexpected.
-The snapshots and <code class="docutils literal notranslate"><span class="pre">uv.toml</span></code> must match <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>; generation rejects uncommitted
-input changes. Provenance hashes include <code class="docutils literal notranslate"><span class="pre">uv.toml</span></code> and record both the global
+The snapshots and <code class="docutils literal notranslate"><span class="pre">dependency-manifest/qualification.toml</span></code> must match <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>; generation rejects uncommitted
+input changes. Provenance hashes include <code class="docutils literal notranslate"><span class="pre">dependency-manifest/qualification.toml</span></code> and record both the global
 cutoff and package-specific cutoff overrides.
 CI also validates the SPDX document with <code class="docutils literal notranslate"><span class="pre">spdx-tools</span></code>. npm’s local SDK download
 reference is preserved as source information and represented as <code class="docutils literal notranslate"><span class="pre">NOASSERTION</span></code>

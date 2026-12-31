@@ -506,13 +506,13 @@ ownership, and event composition are reusable.</p>
 <a class="reference internal" href="../getting_started/quickstart.html"><span class="doc">quickstart</span></a>. From the repository root, start the model stack. It includes Pocket
 TTS and Clef.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/tea-making-sample/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Wait for model readiness. Keep the model launcher running and start the sample
 in a second terminal.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/tea-making-sample
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>Open the authenticated web-client URL printed by DeviceIOHub, accept the
@@ -738,7 +738,7 @@ command syntax.</p>
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code>
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code>
 to start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code>
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -798,7 +798,7 @@ app file, retrieval behavior in <code class="docutils literal notranslate"><span
 in <code class="docutils literal notranslate"><span class="pre">workflow.yaml</span></code>. Relative paths declared in each configuration file resolve
 from that file’s directory. Workflow state and step references are validated at
 startup, so an invalid contract fails before a participant session begins.</p>
-<p>Restart <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code> after an edit; configuration is not hot-reloaded.
+<p>Restart <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code> after an edit; configuration is not hot-reloaded.
 The <code class="docutils literal notranslate"><span class="pre">--expose-web-events</span></code> option intentionally overrides <code class="docutils literal notranslate"><span class="pre">web_events_host</span></code> in memory. Changing <code class="docutils literal notranslate"><span class="pre">models.local.json</span></code> changes the endpoints used by
 the app and RAG service. The model launcher runs separately. Refer to
 <a class="reference internal" href="../guides/customizing-model-servers.html"><span class="doc">Customizing model servers</span></a> for a server-side model, GPU, port, or
@@ -1112,9 +1112,9 @@ and changes to workflow state. Other observation cases execute a single
 expected valid commit and check the effects declared for the case.</p>
 <p>The suite must maintain an 80 percent pass rate so occasional language-model
 variation remains visible without making the evaluation unusable.
-Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/model-servers/</span></code> so the configured Omni and Clef endpoints on ports 8108
+Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/model-servers/</span></code> so the configured Omni and Clef endpoints on ports 8108
 and 8120 are healthy, then run from <code class="docutils literal notranslate"><span class="pre">agent-samples/tea-making-sample/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.eval
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.eval
 </pre></div>
 </div>
 <p>The command prints <code class="docutils literal notranslate"><span class="pre">PASS</span></code> or <code class="docutils literal notranslate"><span class="pre">MISS</span></code> for each case. It exits nonzero when the

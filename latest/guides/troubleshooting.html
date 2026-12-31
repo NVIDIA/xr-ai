@@ -501,13 +501,13 @@ start the model launcher.</p>
 <p><strong>Fix:</strong> complete the Docker group setup, refresh the login session, and verify
 that <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">ps</span></code> succeeds. Refer to <a class="reference internal" href="../getting_started/requirements.html#docker-host-setup"><span class="std std-ref">Docker access and NVIDIA runtime</span></a>.</p>
 </section>
-<section id="dgx-spark-uv-sync-fails-to-build-a-wheel">
-<h3>DGX Spark — <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> fails to build a wheel<a class="headerlink" href="#dgx-spark-uv-sync-fails-to-build-a-wheel" title="Link to this heading">#</a></h3>
-<p><strong>Symptom:</strong> <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> fails on a DGX Spark system while building NeMo or
+<section id="dgx-spark-uv-sync-locked-fails-to-build-a-wheel">
+<h3>DGX Spark — <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code> fails to build a wheel<a class="headerlink" href="#dgx-spark-uv-sync-locked-fails-to-build-a-wheel" title="Link to this heading">#</a></h3>
+<p><strong>Symptom:</strong> <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code> fails on a DGX Spark system while building NeMo or
 vLLM wheels with errors mentioning missing <code class="docutils literal notranslate"><span class="pre">Python.h</span></code> or development
 headers.</p>
 <p><strong>Cause:</strong> the system is missing CPython development headers.</p>
-<p><strong>Fix:</strong> install before running <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>:</p>
+<p><strong>Fix:</strong> install before running <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>python3-dev
 </pre></div>
 </div>
@@ -669,7 +669,7 @@ venv-bundled cuDNN is used. If you hit this running a service <strong>directly</
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Inspect what's on the path</span>
 <span class="nb">echo</span><span class="w"> </span><span class="s2">"</span><span class="nv">$LD_LIBRARY_PATH</span><span class="s2">"</span>
 <span class="c1"># Run the service without the host cuDNN shadowing the venv copy</span>
-env<span class="w"> </span>-u<span class="w"> </span>LD_LIBRARY_PATH<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>&lt;command&gt;
+env<span class="w"> </span>-u<span class="w"> </span>LD_LIBRARY_PATH<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>&lt;command&gt;
 </pre></div>
 </div>
 </section>
@@ -961,7 +961,7 @@ pre-staging the missing model or restarting online. See
 <section id="first-run-downloads-models-silently">
 <h3>First run downloads models silently<a class="headerlink" href="#first-run-downloads-models-silently" title="Link to this heading">#</a></h3>
 <p><strong>Symptom:</strong> The sample model launcher appears to hang the first time
-you run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from your sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory.</p>
+you run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from your sample’s <code class="docutils literal notranslate"><span class="pre">model-servers/</span></code> directory.</p>
 <p><strong>Cause:</strong> model weights are downloading from Hugging Face into the configured
 <code class="docutils literal notranslate"><span class="pre">model_cache</span></code> (default <code class="docutils literal notranslate"><span class="pre">~/.cache/xr-ai/models</span></code>; the Cosmos3 checkpoint alone is
 tens of GB). To reuse an existing checkout cache, refer to
@@ -1027,7 +1027,7 @@ behind your <a class="reference internal" href="../getting_started/credentials.h
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#investigating-a-failed-run">Investigating a failed run</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#setup-time-issues">Setup-time issues</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#docker-socket-permission-denied">Docker socket permission denied</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#dgx-spark-uv-sync-fails-to-build-a-wheel">DGX Spark — <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> fails to build a wheel</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#dgx-spark-uv-sync-locked-fails-to-build-a-wheel">DGX Spark — <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code> fails to build a wheel</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#dgx-spark-cuda-allocation-fails-during-a-vllm-cold-start">DGX Spark — CUDA allocation fails during a vLLM cold start</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pinned-vllm-kv-cache-capacity-and-dgx-spark-cold-starts">Pinned vLLM KV-cache capacity and DGX Spark cold starts</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#dgx-spark-lovr-auto-download-is-not-supported">DGX Spark — LOVR auto-download is not supported</a></li>

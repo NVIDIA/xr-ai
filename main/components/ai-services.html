@@ -692,7 +692,7 @@ Rebuild after source changes and rerun after configuration changes. Docker
 rejects an occupied name or port rather than replacing an existing service.
 Closing an SDK client stops neither the local service nor an externally deployed NIM.</p>
 <p>To test transcription against a running endpoint, run from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">XR_AI_OCR_TEST_URL</span><span class="o">=</span>http://localhost:8112<span class="w"> </span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">XR_AI_OCR_TEST_URL</span><span class="o">=</span>http://localhost:8112<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>pytest<span class="w"> </span>tests/test_ocr_server.py::test_live_ocr_equipment_text
 </pre></div>
 </div>
@@ -935,7 +935,7 @@ and Docker images are already installed. To forbid downloads, set
 <code class="docutils literal notranslate"><span class="pre">HF_HUB_OFFLINE=1</span></code>. The host services inherit it, and the vLLM wrapper forwards
 it into its containers. For example, from the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example/model-servers
-<span class="nv">HF_HUB_OFFLINE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+<span class="nv">HF_HUB_OFFLINE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>In this mode, a service whose model is not cached fails at startup with a
@@ -981,7 +981,7 @@ installed wheels. Use your configured destination instead if you override
 to use the same filesystem. Omit <code class="docutils literal notranslate"><span class="pre">-l</span></code> when copying across filesystems and
 verify free space first. Keep the old directories until the relocated services
 start successfully without network access. Recreate project environments with
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>; do not copy <code class="docutils literal notranslate"><span class="pre">.venv</span></code> directories across the move.</p>
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>; do not copy <code class="docutils literal notranslate"><span class="pre">.venv</span></code> directories across the move.</p>
 </section>
 <section id="connecting-a-sample-to-shared-model-services">
 <span id="adding-a-server-to-a-sample"></span><h2>Connecting a sample to shared model services<a class="headerlink" href="#connecting-a-sample-to-shared-model-services" title="Link to this heading">#</a></h2>

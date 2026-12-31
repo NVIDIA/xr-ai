@@ -988,7 +988,7 @@ delay input completion or later frames. No display-dropping policy is introduced
 speaker ASR instance before starting a sample model stack that uses the same
 port. For example, from the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The Conversation sample passes the <code class="docutils literal notranslate"><span class="pre">speaker_stt</span></code> section from

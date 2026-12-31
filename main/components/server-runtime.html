@@ -482,7 +482,7 @@ separate.</p>
 <section id="run-deviceiohub">
 <h2>Run DeviceIOHub<a class="headerlink" href="#run-deviceiohub" title="Link to this heading">#</a></h2>
 <p>From the repository root, run it as one process:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_hub</span> \
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">locked</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_hub</span> \
   <span class="o">--</span><span class="n">config</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span><span class="o">/</span><span class="n">device_io_hub</span><span class="o">.</span><span class="n">yaml</span>
 </pre></div>
 </div>
@@ -697,7 +697,7 @@ identities. The capture process uses a normal <code class="docutils literal notr
 stream and a private read-only subscription to the hub’s routed return topics
 for agent audio and data. It does not expose return traffic to agent APIs.</p>
 <p>Run the hub first, then start capture from the repository root:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_capture</span> \
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">locked</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_capture</span> \
   <span class="o">--</span><span class="n">config</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span><span class="o">/</span><span class="n">media_capture</span><span class="o">.</span><span class="n">yaml</span>
 </pre></div>
 </div>
@@ -723,7 +723,7 @@ artifacts and the transcript/event timeline, performs a separate NVDEC/NVENC
 pass for its burned-in panels, and records the derived result under
 <code class="docutils literal notranslate"><span class="pre">renderings.captioned_mp4</span></code> in the manifest. It never replaces the raw media.</p>
 <p>Render or re-render any completed bundle independently of the capture process:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_capture_render</span> \
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">uv</span> <span class="n">run</span> <span class="o">--</span><span class="n">locked</span> <span class="o">--</span><span class="n">project</span> <span class="n">services</span><span class="o">/</span><span class="n">device</span><span class="o">-</span><span class="n">io</span><span class="o">-</span><span class="n">hub</span> <span class="n">device_io_capture_render</span> \
   <span class="o">~/.</span><span class="n">local</span><span class="o">/</span><span class="n">share</span><span class="o">/</span><span class="n">xr</span><span class="o">-</span><span class="n">ai</span><span class="o">/</span><span class="n">captures</span><span class="o">/&lt;</span><span class="n">session</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span>
 </pre></div>
 </div>

@@ -647,12 +647,12 @@ runtime, refer to <a class="reference internal" href="../guides/troubleshooting.
 </section>
 <section id="gpu-profile-prerequisites">
 <h2>GPU-profile prerequisites<a class="headerlink" href="#gpu-profile-prerequisites" title="Link to this heading">#</a></h2>
-<p>On DGX Spark, run <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">python3-dev</span></code> before <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>.</p>
+<p>On DGX Spark, run <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">python3-dev</span></code> before <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>.</p>
 <p>All bundled GPU profiles inherit the vLLM services’ Docker default. The
 container includes nvcc and FlashInfer. If you set <code class="docutils literal notranslate"><span class="pre">vllm_backend:</span> <span class="pre">pip</span></code> for a
 service, refer to <a class="reference internal" href="../guides/troubleshooting.html"><span class="doc">Troubleshooting</span></a> for the host CUDA toolchain
 prerequisite.</p>
-<p>If <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> or the VLM fails on first run, refer to the troubleshooting guide.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code> or the VLM fails on first run, refer to the troubleshooting guide.</p>
 </section>
 <section id="windows-wsl2">
 <h2>Windows (WSL2)<a class="headerlink" href="#windows-wsl2" title="Link to this heading">#</a></h2>
@@ -738,7 +738,7 @@ lower-memory GPUs, running fewer models concurrently may also be necessary.</p><
 <p>Then select the reviewed profile explicitly. For example, from
 the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--gpu-profile<span class="w"> </span>&lt;profile-name&gt;
 </pre></div>
 </div>

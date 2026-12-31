@@ -493,8 +493,8 @@ mistakes. Refer to
 <a class="reference external" href="https://github.com/NVIDIA/xr-ai/blob/main/DEPENDENCIES.md"><code class="docutils literal notranslate"><span class="pre">DEPENDENCIES.md</span></code></a>
 for the package dependency map.</p>
 <p>For a Python change:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>sync<span class="w"> </span>--project<span class="w"> </span>&lt;affected-project&gt;
-uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>&lt;affected-test-files&gt;
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>&lt;affected-environment&gt;
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>&lt;affected-test-files&gt;
 uv<span class="w"> </span>tool<span class="w"> </span>run<span class="w"> </span>ruff<span class="w"> </span>check<span class="w"> </span>&lt;changed-python-files&gt;
 </pre></div>
 </div>
@@ -533,7 +533,7 @@ duplicate that content in a README. A README is a concise repository entry
 point: state what the directory contains, link to the canonical documentation,
 and keep only the minimum local information needed before following that link.
 A top-level sample README under <code class="docutils literal notranslate"><span class="pre">agent-samples/</span></code> additionally keeps the exact
-commands needed to start that sample. Show how to run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code>
+commands needed to start that sample. Show how to run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code>
 from the model launcher and application directories. Identify the source
 directory for local edits. In a compact configuration section, name the
 sample-owned YAML
@@ -567,37 +567,49 @@ run
 <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--script</span> <span class="pre">.github/scripts/generate_dependency_map.py</span></code>. The pre-commit hook
 normally regenerates the Python inventory in <code class="docutils literal notranslate"><span class="pre">DEPENDENCIES.md</span></code> automatically,
 and CI rejects drift. Do not edit that generated section by hand. Regenerate the
-affected project’s gitignored <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> locally. New source files outside
+affected environment’s committed <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> and include it in the change. New source files outside
 <code class="docutils literal notranslate"><span class="pre">apps/</span></code> require an SPDX header; refer to <a class="reference internal" href="spdx-headers.html"><span class="doc">SPDX headers</span></a>.</p>
 </section>
 <section id="dependency-qualification">
 <span id="id2"></span><h2>Dependency qualification<a class="headerlink" href="#dependency-qualification" title="Link to this heading">#</a></h2>
-<p>The root <code class="docutils literal notranslate"><span class="pre">uv.toml</span></code> records the repository’s dependency qualification cutoff.
-Repository CI passes it explicitly to uv, so fresh resolutions ignore
-package-index artifacts uploaded after that timestamp while normal
-compatibility ranges stay in package metadata. Standalone nested projects do
-not always inherit the root file: uv stops upward config discovery at a nearer
-<code class="docutils literal notranslate"><span class="pre">[tool.uv]</span></code> table, and most projects define <code class="docutils literal notranslate"><span class="pre">[tool.uv.sources]</span></code>. Run uv from the
-repository root with <code class="docutils literal notranslate"><span class="pre">--config-file</span> <span class="pre">uv.toml</span></code> as shown above. To qualify newer
-dependencies, advance the cutoff in a dedicated change, resolve every project
-with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">--config-file</span> <span class="pre">uv.toml</span> <span class="pre">lock</span> <span class="pre">--upgrade</span> <span class="pre">--project</span> <span class="pre">&lt;directory&gt;</span></code>, and run
-the full test suite. The generated per-project lockfiles are validation
-artifacts and remain gitignored. The same change regenerates the committed
-locks under <code class="docutils literal notranslate"><span class="pre">dependency-manifest/</span></code>; the pre-commit hook does the Python one when
-<code class="docutils literal notranslate"><span class="pre">uv.toml</span></code> is staged. Ordinary dependency or project changes remain deferred to
-the next qualification or targeted security refresh, even when a new project
-is missing from the manifest: it records qualified dependencies, not each PR’s
-current resolution. The generator explicitly excludes Speaker STT because its
-NeMo Speech sources conflict with the other ASR services; validate its local
-lock separately.</p>
-<p>For a targeted security refresh, add an <code class="docutils literal notranslate"><span class="pre">exclude-newer-package</span></code> timestamp in
-<code class="docutils literal notranslate"><span class="pre">uv.toml</span></code> for each fixed package and add its minimum safe version to the
-projects whose locks actually resolve it. This qualifies the fix without
-advancing the global cutoff. Resolve each affected project with the root config
-explicitly supplied, validate the affected behavior, and regenerate the
-dependency manifest with
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--script</span> <span class="pre">.github/scripts/generate_dependency_manifest.py</span></code>.
-Commit the generated manifest changes alongside the dependency declarations.</p>
+<p>Commit an independent <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> for each sample application, model launcher,
+standalone service, evaluation environment and the test suite. SDK and utility
+libraries, sample helpers, the service path package and the render scene use
+their consumers’ locks. For example, the render demo starts the scene from
+its own environment. CI also resolves each library with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--dry-run</span> <span class="pre">--upgrade</span></code> without writing a library lock.</p>
+<p>Run samples and tests with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span></code> and install with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>.
+Checkout service executables prepare their own project environments with
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span> <span class="pre">--inexact</span></code>, preserving extra packages. The launcher runs
+the executable directly. Locked commands leave the lockfiles unchanged.
+They reject missing or stale locks. Pre-commit and CI check freshness across
+all independently run environments before publication:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--script<span class="w"> </span>.github/scripts/check_project_locks.py
+</pre></div>
+</div>
+<p>Use uv 0.12.3 to generate and check project locks; CI pins that version. For
+example, <code class="docutils literal notranslate"><span class="pre">uvx</span> <span class="pre">uv==0.12.3</span> <span class="pre">lock</span> <span class="pre">--project</span> <span class="pre">&lt;directory&gt;</span></code> selects the recorded tool
+without changing your global installation.</p>
+<p>After changing dependencies, refresh each affected environment lock and commit it
+with the declaration changes:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>lock<span class="w"> </span>--project<span class="w"> </span>&lt;directory&gt;
+uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>&lt;directory&gt;
+</pre></div>
+</div>
+<p>uv preserves compatible locked versions by default. Use <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--project</span> <span class="pre">&lt;directory&gt;</span> <span class="pre">--upgrade-package</span> <span class="pre">&lt;package&gt;</span></code> for a targeted update, or <code class="docutils literal notranslate"><span class="pre">--upgrade</span></code>
+for an intentional refresh of the entire environment. Review the resolved
+changes and validate the affected behavior. When changing a shared library’s
+dependencies, refresh the locks of its consuming projects as reported by the
+freshness check. Do not narrow Python or platform declarations merely to produce
+a lock: uv locks cover the project’s full supported range.</p>
+<p>The historical inventory’s cutoff and exceptions live in
+<code class="docutils literal notranslate"><span class="pre">dependency-manifest/qualification.toml</span></code>, outside uv’s automatic configuration
+discovery. Normal lock generation and launches do not inherit a cutoff. The
+inventory generator passes that file explicitly when refreshing the historical
+qualification snapshot. It is independent of the committed project environments.</p>
+<p>Regenerate the aggregate manifest only for a repository qualification refresh or
+a targeted security refresh, as described in <code class="docutils literal notranslate"><span class="pre">DEPENDENCIES.md</span></code>. Ordinary project
+lock updates do not regenerate that snapshot. Application projects under <code class="docutils literal notranslate"><span class="pre">apps/</span></code>
+manage and commit their own locks in their application repositories.</p>
 </section>
 <section id="dependency-api-compatibility">
 <span id="id3"></span><h2>Dependency API compatibility<a class="headerlink" href="#dependency-api-compatibility" title="Link to this heading">#</a></h2>

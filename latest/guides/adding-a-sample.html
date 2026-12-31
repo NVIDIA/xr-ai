@@ -534,6 +534,8 @@ Derive all other names from it mechanically:</p>
 <section id="directory-layout">
 <h2>Directory layout<a class="headerlink" href="#directory-layout" title="Link to this heading">#</a></h2>
 <p>Keep the inline application in a named Python package beside <code class="docutils literal notranslate"><span class="pre">main.py</span></code>.
+Generate and commit each project’s <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code> from the application
+and model launcher directories after editing their dependencies.
 Run the entry point directly from source with the sample’s uv environment.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>agent-samples/&lt;name&gt;/
 ├── pyproject.toml                  ← application dependencies
@@ -603,7 +605,7 @@ import it. Name the coroutine for the work it does, such as
 <p>Give the sample README enough information for a first successful local edit:</p>
 <ul class="simple">
 <li><p>describe what the sample does and which processes or shared models it uses;</p></li>
-<li><p>show how to run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in the model and app directories;</p></li>
+<li><p>show how to run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> in the model and app directories;</p></li>
 <li><p>add a compact <strong>Configure</strong> section that maps the sample-owned YAML and JSON
 files to their common settings and shows one representative YAML change;</p></li>
 <li><p>link to the sample’s canonical guide and generated configuration reference.</p></li>

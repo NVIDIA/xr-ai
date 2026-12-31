@@ -532,7 +532,7 @@ in the launch environment <strong>before starting the process</strong>. For exam
 the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">ORT_DISABLE_TELEMETRY</span><span class="o">=</span><span class="m">1</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The sample launcher passes the exported setting to its child processes. For
@@ -606,7 +606,7 @@ convenience default.</p>
 <p>Each shipped agent sample accepts <code class="docutils literal notranslate"><span class="pre">--hub-config</span> <span class="pre">PATH</span></code>. For example, from
 the repository root, after starting the sample’s required model services:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/simple-vlm-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--hub-config<span class="w"> </span>/srv/xr-ai/hub.yaml
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--hub-config<span class="w"> </span>/srv/xr-ai/hub.yaml
 </pre></div>
 </div>
 <p>The sample passes this file through <code class="docutils literal notranslate"><span class="pre">Process(config=...)</span></code> to DeviceIOHub’s

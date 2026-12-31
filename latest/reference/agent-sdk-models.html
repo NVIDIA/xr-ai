@@ -908,7 +908,7 @@ audio.</p>
 <p>The CPU-only <code class="docutils literal notranslate"><span class="pre">tests/test_models_*.py</span></code> modules exercise model wire formats with
 the <code class="docutils literal notranslate"><span class="pre">tests/_stub_openai.StubOpenAI</span></code> httpx mock transport. Run them from the
 repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_models_*.py
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>tests/test_models_*.py
 </pre></div>
 </div>
 </section>

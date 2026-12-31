@@ -585,7 +585,8 @@ example uses a sample project under
 <span class="n">xr-ai-tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"../../agent-sdk/xr-ai-tools"</span><span class="p">,</span><span class="w"> </span><span class="n">editable</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
 </pre></div>
 </div>
-<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> from the consuming project after updating its metadata. The
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code> after updating the consuming project’s metadata, then run
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>. Commit the updated lock with the metadata. The
 checked-in <code class="docutils literal notranslate"><span class="pre">simple-vlm-example/pyproject.toml</span></code> contains the same source mapping.</p>
 <p>Selection and inference are separate contracts:</p>
 <ul class="simple">
@@ -643,9 +644,11 @@ then deduplicate into source-frame coordinates.</p>
 detection and later annotation must use exactly one frame. Release participant
 state on departure. Applications inject participant identity rather than
 exposing it as a model-selected argument.</p>
-<p>Generate printable markers from <code class="docutils literal notranslate"><span class="pre">agent-sdk/xr-ai-tools/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>xr_ai_tools/utilities/generate_marker.py<span class="w"> </span>qr<span class="w"> </span><span class="s2">"XR AI"</span><span class="w"> </span>--output<span class="w"> </span>qr.png
-uv<span class="w"> </span>run<span class="w"> </span>xr_ai_tools/utilities/generate_marker.py<span class="w"> </span>aruco<span class="w"> </span><span class="m">23</span><span class="w"> </span>--output<span class="w"> </span>aruco.png
+<p>The lab instrument monitoring sample includes the <code class="docutils literal notranslate"><span class="pre">marker-tracking</span></code> extra in
+its locked environment. From <code class="docutils literal notranslate"><span class="pre">agent-samples/lab-instrument-monitoring/</span></code>, run
+these commands to generate printable markers for <code class="docutils literal notranslate"><span class="pre">Device1</span></code> in <code class="docutils literal notranslate"><span class="pre">yaml/device_map.yaml</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>-m<span class="w"> </span>xr_ai_tools.utilities.generate_marker<span class="w"> </span>qr<span class="w"> </span>device-1<span class="w"> </span>--output<span class="w"> </span>qr.png
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>-m<span class="w"> </span>xr_ai_tools.utilities.generate_marker<span class="w"> </span>aruco<span class="w"> </span><span class="m">0</span><span class="w"> </span>--output<span class="w"> </span>aruco.png
 </pre></div>
 </div>
 </section>

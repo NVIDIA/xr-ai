@@ -39,15 +39,15 @@ start the model launcher.
 **Fix:** complete the Docker group setup, refresh the login session, and verify
 that `docker ps` succeeds. Refer to {ref}`docker-host-setup`.
 
-### DGX Spark — `uv sync` fails to build a wheel
+### DGX Spark — `uv sync --locked` fails to build a wheel
 
-**Symptom:** `uv sync` fails on a DGX Spark system while building NeMo or
+**Symptom:** `uv sync --locked` fails on a DGX Spark system while building NeMo or
 vLLM wheels with errors mentioning missing `Python.h` or development
 headers.
 
 **Cause:** the system is missing CPython development headers.
 
-**Fix:** install before running `uv sync`:
+**Fix:** install before running `uv sync --locked`:
 
 ```bash
 sudo apt install python3-dev
@@ -238,7 +238,7 @@ venv-bundled cuDNN is used. If you hit this running a service **directly**
 # Inspect what's on the path
 echo "$LD_LIBRARY_PATH"
 # Run the service without the host cuDNN shadowing the venv copy
-env -u LD_LIBRARY_PATH uv run <command>
+env -u LD_LIBRARY_PATH uv run --locked <command>
 ```
 
 ### `vllm_backend: docker` — image pull fails with "unauthorized" or "denied"
@@ -572,7 +572,7 @@ pre-staging the missing model or restarting online. See
 ### First run downloads models silently
 
 **Symptom:** The sample model launcher appears to hang the first time
-you run `uv run python main.py` from your sample’s `model-servers/` directory.
+you run `uv run --locked python main.py` from your sample’s `model-servers/` directory.
 
 **Cause:** model weights are downloading from Hugging Face into the configured
 `model_cache` (default `~/.cache/xr-ai/models`; the Cosmos3 checkpoint alone is

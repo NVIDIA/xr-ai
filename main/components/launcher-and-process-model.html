@@ -492,11 +492,11 @@ commands. The launcher does not install those runtimes into the application.</p>
 first.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># First terminal, from the repository root</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example/model-servers
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 
 <span class="c1"># Second terminal, from the repository root</span>
 <span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--health-port<span class="w"> </span><span class="m">8093</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py<span class="w"> </span>--health-port<span class="w"> </span><span class="m">8093</span>
 </pre></div>
 </div>
 <p>Both entry points call <code class="docutils literal notranslate"><span class="pre">xr_ai_services</span></code> functions to locate built-in executables.</p>

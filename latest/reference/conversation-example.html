@@ -727,7 +727,7 @@ services and runs the application from
 <h2>Behavior validation<a class="headerlink" href="#behavior-validation" title="Link to this heading">#</a></h2>
 <p>The sample’s deterministic tests divide the contract by layer. Run them from the
 repository root with the <code class="docutils literal notranslate"><span class="pre">tests</span></code> project environment:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_xr_ai_conversation.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_xr_ai_routing.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/test_conversation_example_app.py<span class="w"> </span><span class="se">\</span>
@@ -779,7 +779,7 @@ focus. A turn passes when every check it specifies passes; the run exits
 nonzero when fewer than 80% of turns pass. Run it from the sample directory
 when the configured Clef router is available.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/conversation-example
-uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_decision_eval<span class="w"> </span><span class="se">\</span>
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_decision_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/conversation-example-decision-eval.jsonl
 </pre></div>
 </div>
@@ -790,13 +790,13 @@ frame.</p>
 <p>The alert compiler has a separate replay tool that calls the configured Omni
 endpoint without creating watches or acquiring camera frames. Run it from the
 sample directory with the model endpoint available and other inference idle.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/alert-compile-eval.jsonl
 </pre></div>
 </div>
 <p>To compare reasoning budgets with the prompt, input, seed, and total-output
 allowance held fixed, run paired trials:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>eval.run_alert_compile_eval<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--case<span class="w"> </span>banana_presence_after_raise_refusal<span class="w"> </span>--repeat<span class="w"> </span><span class="m">10</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--thinking-budgets<span class="w"> </span><span class="m">256</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span>--max-tokens<span class="w"> </span><span class="m">1280</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>/tmp/alert-compile-budget-eval.jsonl
@@ -814,7 +814,7 @@ original recorded conversation used in earlier measurements. CPU tests validate
 request handling and replay records; they do not establish model accuracy.</p>
 <p>To inspect acknowledgment wording against the configured conversation LLM, run
 from the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>--config-file<span class="w"> </span>uv.toml<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>python<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--project<span class="w"> </span>tests<span class="w"> </span>python<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>tests/eval_routing_acknowledgments.py<span class="w"> </span>--output<span class="w"> </span>/tmp/acknowledgments.jsonl
 </pre></div>
 </div>
@@ -874,7 +874,7 @@ layout works without command-line configuration arguments.</p>
 </table>
 </div>
 <p>Edit the owning file, preserve the field’s YAML type, and restart
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>; configuration is loaded only at process startup. For
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code>; configuration is loaded only at process startup. For
 example, lower <code class="docutils literal notranslate"><span class="pre">silero_threshold</span></code> in the app YAML if quieter speech is being
 missed, or change <code class="docutils literal notranslate"><span class="pre">conversation.start_phrase</span></code> and <code class="docutils literal notranslate"><span class="pre">conversation.stop_phrase</span></code>
 in the voice-gate YAML. Set <code class="docutils literal notranslate"><span class="pre">conversation.require_wake_phrase:</span> <span class="pre">true</span></code> to require
@@ -918,7 +918,7 @@ described in <a class="reference internal" href="../guides/deploying-with-nim.ht
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code> to
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/conversation-example/</span></code> to
 start <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code> immediately after DeviceIOHub and record normalized
 hub media without joining the LiveKit room. Each participant connection then
 creates a bundle under

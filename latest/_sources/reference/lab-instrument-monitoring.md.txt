@@ -121,7 +121,7 @@ command syntax.
 
 ## Opt-in session capture
 
-Capture is disabled by default. Run `uv run python main.py --session-recording` from `agent-samples/lab-instrument-monitoring/`
+Capture is disabled by default. Run `uv run --locked python main.py --session-recording` from `agent-samples/lab-instrument-monitoring/`
 to start `device_io_capture`
 immediately after DeviceIOHub. It records participant video, device and agent
 audio, and inbound and outbound data in a separate process. The option can be
@@ -165,7 +165,7 @@ or replace entries under `devices` in `device_map.yaml` with the identifiers
 attached to real instruments. Paths such as `device_map_yaml` and
 `artifacts_dir` are resolved relative to the app YAML.
 
-Restart `uv run python main.py` from `agent-samples/lab-instrument-monitoring/` after an edit; configuration is not
+Restart `uv run --locked python main.py` from `agent-samples/lab-instrument-monitoring/` after an edit; configuration is not
 hot-reloaded. The `--expose-web-events` option intentionally overrides
 `web_events_host` in memory, so use that option rather than editing
 the host to expose the unauthenticated viewer. Changing `models.json` changes
@@ -428,8 +428,8 @@ Start the sample's local model servers, then run these commands from
 `agent-samples/lab-instrument-monitoring/`:
 
 ```bash
-uv run python -m eval.eval
-uv run python -m eval.visual_eval
+uv run --locked python -m eval.eval
+uv run --locked python -m eval.visual_eval
 ```
 
 `eval/cases.yaml` checks the foreground model's complete first action, exact

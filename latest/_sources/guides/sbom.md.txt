@@ -34,8 +34,8 @@ without installing their packages or resolving newer versions. It includes web
 development dependencies and both Android application and buildscript locks.
 The generator checks every in-scope locked package name and version against
 the native inventory and fails if a package is missing or unexpected.
-The snapshots and `uv.toml` must match `HEAD`; generation rejects uncommitted
-input changes. Provenance hashes include `uv.toml` and record both the global
+The snapshots and `dependency-manifest/qualification.toml` must match `HEAD`; generation rejects uncommitted
+input changes. Provenance hashes include `dependency-manifest/qualification.toml` and record both the global
 cutoff and package-specific cutoff overrides.
 CI also validates the SPDX document with `spdx-tools`. npm's local SDK download
 reference is preserved as source information and represented as `NOASSERTION`

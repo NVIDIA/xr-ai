@@ -485,7 +485,7 @@ mechanics shared with other samples, refer to
 </section>
 <section id="process-stack">
 <h2>Process stack<a class="headerlink" href="#process-stack" title="Link to this heading">#</a></h2>
-<p>The application (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>) declares and starts
+<p>The application (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code>) declares and starts
 only its application processes, serially; each process touches its ready file
 before the next starts. The app connects to shared model endpoints configured
 in <code class="docutils literal notranslate"><span class="pre">yaml/models.json</span></code>. <code class="docutils literal notranslate"><span class="pre">run_stack</span></code> is fail-fast: any owned process exit terminates
@@ -597,7 +597,7 @@ specific vocabulary into the fixture.</p>
 <p><code class="docutils literal notranslate"><span class="pre">NV_DEVICE_PROFILE</span></code> selects which XR clients can connect. For the native iOS
 and visionOS apps, set it to <code class="docutils literal notranslate"><span class="pre">auto-native</span></code> when launching from the repository root.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>agent-samples/xr-render-demo
-<span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>main.py
+<span class="nv">NV_DEVICE_PROFILE</span><span class="o">=</span>auto-native<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>main.py
 </pre></div>
 </div>
 <p>The environment value takes precedence over YAML. The <code class="docutils literal notranslate"><span class="pre">cloudxr_env</span></code> value in
@@ -688,7 +688,7 @@ fields, checked-in values, and adjacent YAML comments.</p>
 </section>
 <section id="opt-in-session-capture">
 <h2>Opt-in session capture<a class="headerlink" href="#opt-in-session-capture" title="Link to this heading">#</a></h2>
-<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code> to start
+<p>Capture is disabled by default. Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">python</span> <span class="pre">main.py</span> <span class="pre">--session-recording</span></code> from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/</span></code> to start
 <code class="docutils literal notranslate"><span class="pre">device_io_capture</span></code> immediately after DeviceIOHub. Capture subscribes to
 normalized media-hub IPC rather than LiveKit, so the recording contract stays
 the same if the device transport changes. It requests video pixels through the
@@ -1030,20 +1030,20 @@ so they do not mutate the LOVR scene.</p>
 </table>
 </div>
 <p>Run all commands from <code class="docutils literal notranslate"><span class="pre">agent-samples/xr-render-demo/eval/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w"> </span>--locked
 
 <span class="c1"># Full offline corpus, precision cases, and utterance battery</span>
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_eval
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_eval
 
 <span class="c1"># Fast prompt-change gate</span>
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_eval<span class="w"> </span>utterances
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_eval<span class="w"> </span>utterances
 
 <span class="c1"># Filter by case name; unknown names fail</span>
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_eval<span class="w"> </span>move_left_one_meter<span class="w"> </span>between_two_spheres
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_eval<span class="w"> </span>move_left_one_meter<span class="w"> </span>between_two_spheres
 
 <span class="c1"># Routing and component tiers; the component command accepts an agent or case</span>
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_eval_supervisor
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_eval_subagents<span class="w"> </span>placement
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_eval_supervisor
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_eval_subagents<span class="w"> </span>placement
 </pre></div>
 </div>
 <p>The offline tiers require only the agent LLM, which defaults to
@@ -1053,12 +1053,12 @@ services, or LOVR.</p>
 <h3>Live drivers<a class="headerlink" href="#live-drivers" title="Link to this heading">#</a></h3>
 <p>Start the demo stack and set <code class="docutils literal notranslate"><span class="pre">allow_sim_pose:</span> <span class="pre">true</span></code> in
 <code class="docutils literal notranslate"><span class="pre">../yaml/openxr_service.yaml</span></code> before running live evaluations:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_smoke
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_pose_matrix
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_manip
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_garble
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_explore
-uv<span class="w"> </span>run<span class="w"> </span>xr_render_demo_live_perception
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_smoke
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_pose_matrix
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_manip
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_garble
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_explore
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>xr_render_demo_live_perception
 </pre></div>
 </div>
 <p>Live drivers join as synthetic participants, inject typed text, set simulated
@@ -1116,7 +1116,7 @@ produce reliable schema arguments, move deterministic resolution into code and
 name the parameter for the text the model can copy. The <code class="docutils literal notranslate"><span class="pre">anchor_words</span></code>
 parameter is the precedent: the model copies descriptors verbatim, and
 <code class="docutils literal notranslate"><span class="pre">spatial_ops</span></code> resolves shapes, damaged nouns, and colors against scene state.</p>
-<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">xr_render_demo_eval</span> <span class="pre">utterances</span></code> after every prompt or operations
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--locked</span> <span class="pre">xr_render_demo_eval</span> <span class="pre">utterances</span></code> after every prompt or operations
 change. Its cases take about three minutes. Run the longer scenario and
 precision tiers before completing a tuning round.</p>
 </section>
