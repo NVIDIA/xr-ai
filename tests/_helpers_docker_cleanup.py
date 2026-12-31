@@ -13,12 +13,15 @@ session's id are removed; anything else is left strictly alone.
 from __future__ import annotations
 
 import subprocess
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
-from xr_ai_vllm._docker import TEST_SESSION_LABEL
+from xr_ai_vllm._docker import _CONTAINER_ID_RE, _DAEMON_RECHECK_INTERVAL_S, TEST_SESSION_LABEL
 
+_INVENTORY_TIMEOUT_S = 10
+_REMOVAL_TIMEOUT_S = 20
 _MODEL_SERVER_NAME_FILTERS = ("name=^xr-ai-vllm-", "name=^xr-ai-nim-")
 
 
@@ -33,9 +36,10 @@ def _docker(*args: str, timeout: float) -> str:
             check=True,
         )
     except (OSError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-        raise _DockerInventoryError(
-            "Docker ownership inventory/cleanup unavailable; not running GPU tests"
-        ) from exc
+        detail = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            detail += f" ({exc.stderr.strip()})"
+        raise _DockerInventoryError(f"Docker ownership inventory/cleanup unavailable: {detail}") from exc
     return proc.stdout
 
 
@@ -43,14 +47,26 @@ def purge_session_containers(session_id: str) -> None:
     """Force-remove only immutable IDs labelled with this nonempty session."""
     if not session_id:
         raise ValueError("container cleanup requires a nonempty session ID")
-    out = _docker(
-        "ps", "-aq", "--no-trunc", "--filter", f"label={TEST_SESSION_LABEL}={session_id}",
-        timeout=10,
-    )
-    ids = out.split()
+    query = ("ps", "-aq", "--no-trunc", "--filter", f"label={TEST_SESSION_LABEL}={session_id}")
+    deadline = time.monotonic() + _INVENTORY_TIMEOUT_S + _REMOVAL_TIMEOUT_S
+    ids = _docker(*query, timeout=_INVENTORY_TIMEOUT_S).split()
     if not ids:
         return
-    _docker("rm", "-f", *ids, timeout=20)
+    if any(not _CONTAINER_ID_RE.fullmatch(cid) for cid in ids):
+        raise _DockerInventoryError("Invalid container ID in Docker session inventory")
+    try:
+        _docker("rm", "-f", *ids, timeout=_REMOVAL_TIMEOUT_S)
+    except _DockerInventoryError:
+        # A service may already be removing the same container. Verify the
+        # whole session disappeared without repeating the removal request.
+        deadline = min(deadline, time.monotonic() + _INVENTORY_TIMEOUT_S)
+        while (remaining := deadline - time.monotonic()) > 0:
+            if not _docker(*query, timeout=remaining).strip():
+                return
+            if deadline - time.monotonic() <= _DAEMON_RECHECK_INTERVAL_S:
+                break
+            time.sleep(_DAEMON_RECHECK_INTERVAL_S)
+        raise
 
 
 def foreign_model_servers(session_id: str) -> list[str]:
@@ -58,7 +74,7 @@ def foreign_model_servers(session_id: str) -> list[str]:
     fmt = '{{.Names}}\t{{.Label "' + TEST_SESSION_LABEL + '"}}'
     names: list[str] = []
     for name_filter in _MODEL_SERVER_NAME_FILTERS:
-        out = _docker("ps", "-a", "--filter", name_filter, "--format", fmt, timeout=10)
+        out = _docker("ps", "-a", "--filter", name_filter, "--format", fmt, timeout=_INVENTORY_TIMEOUT_S)
         for line in out.splitlines():
             name, _, label = line.partition("\t")
             if name and label.strip() != session_id and name not in names:

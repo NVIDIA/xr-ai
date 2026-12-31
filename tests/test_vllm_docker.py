@@ -491,6 +491,7 @@ class _FakeDocker:
         self.containers: dict[str, dict] = {}
         self.create_hook = lambda: None
         self.start_hook = lambda: None
+        self.remove_hook = lambda: None
         self.start_count = 0
         self.fail_removal = False
         self.fail_verification = False
@@ -554,6 +555,7 @@ class _FakeDocker:
             elif cmd[0] == "stop":
                 state["running"] = False
             elif cmd[0] == "rm":
+                self.remove_hook()
                 if self.fail_removal:
                     return subprocess.CompletedProcess(argv, 1, "", "removal denied")
                 del self.containers[container_id]
@@ -626,6 +628,60 @@ def test_owned_container_is_removed_on_signal(monkeypatch, tmp_path, unused_tcp_
     assert docker.stopped() and docker.removed()
     assert docker.container_id not in docker.containers
     assert (docker.other_id in docker.containers) == (stage == "ready")
+
+
+@pytest.mark.parametrize("outcome", ["removed", "delayed", "retained", "unverifiable"])
+def test_shutdown_after_removal_timeout(monkeypatch, tmp_path, unused_tcp_port, outcome):
+    docker = _FakeDocker(monkeypatch, tmp_path)
+    kwargs = _run_kwargs(tmp_path, unused_tcp_port)
+    clock = MagicMock()
+    clock.monotonic.return_value = 0.0
+
+    def advance(seconds):
+        clock.monotonic.return_value += seconds
+        assert clock.monotonic.return_value <= 2
+        if outcome == "delayed":
+            del docker.containers[docker.container_id]
+
+    def timeout_removal():
+        if outcome == "removed":
+            del docker.containers[docker.container_id]
+        docker.fail_verification = outcome == "unverifiable"
+        raise subprocess.TimeoutExpired(["docker", "rm"], 3)
+
+    def command(argv, **options):
+        if argv[1:3] == ["container", "ls"]:
+            assert argv[-1] == f"id={docker.container_id}"
+            assert 0 < options["timeout"] <= 2 - clock.monotonic.return_value
+        return docker.command(argv, **options)
+
+    def health_ok(_url, **_kwargs):
+        if kwargs["ready_file"].exists():
+            docker.containers[docker.container_id]["name"] = "renamed-original"
+            docker.add_foreign(kwargs["container_name"])
+            signal.raise_signal(signal.SIGTERM)
+        return True
+
+    docker.remove_hook = timeout_removal
+    clock.sleep.side_effect = advance
+    monkeypatch.setattr(_docker, "time", clock)
+    monkeypatch.setattr(_docker.subprocess, "run", command)
+    monkeypatch.setattr(_docker._lifecycle, "health_ok", health_ok)
+
+    if outcome in ("removed", "delayed"):
+        with pytest.raises(SystemExit) as exc:
+            run(**kwargs)
+        assert exc.value.code == 128 + signal.SIGTERM
+        assert docker.container_id not in docker.containers
+    else:
+        message = "daemon unavailable" if outcome == "unverifiable" else "could not remove"
+        with pytest.raises(RuntimeError, match=message):
+            run(**kwargs)
+        assert docker.container_id in docker.containers
+
+    assert not kwargs["ready_file"].exists()
+    assert docker.stopped() and docker.containers[docker.other_id]["running"]
+    assert docker.calls.count(["rm", "--force", docker.container_id]) == 1
 
 
 def test_busy_port_fails_without_contacting_docker(monkeypatch, tmp_path):
