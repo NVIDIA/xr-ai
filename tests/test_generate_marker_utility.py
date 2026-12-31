@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for the standalone marker PNG generator."""
+"""Tests for the lab instrument sample’s marker PNG generator."""
 
 from __future__ import annotations
 
@@ -11,15 +11,13 @@ from pathlib import Path
 
 import cv2
 
-_SCRIPT = (
-    Path(__file__).parents[1]
-    / "agent-sdk/xr-ai-tools/xr_ai_tools/utilities/generate_marker.py"
-)
+_SAMPLE = Path(__file__).parents[1] / "agent-samples/lab-instrument-monitoring"
 
 
 def _run(*arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(_SCRIPT), *arguments],
+        [sys.executable, "sample-markers/generate_marker.py", *arguments],
+        cwd=_SAMPLE,
         check=False,
         capture_output=True,
         text=True,

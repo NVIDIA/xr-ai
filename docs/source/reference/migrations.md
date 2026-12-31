@@ -17,6 +17,15 @@ If upgrading from an older release, first apply
 {doc}`migration-history/v0.3.0-beta-to-v0.4.0-beta`. Refer to
 {doc}`migration-history` for earlier guides and apply them in release order.
 
+### Printable marker generation
+
+The marker generator moved from `agent-sdk/xr-ai-tools/xr_ai_tools/utilities/`
+to the lab instrument monitoring sample. If you used the script or the
+`xr_ai_tools.utilities.generate_marker` module, run
+`uv run --locked python sample-markers/generate_marker.py` with the same
+arguments from `agent-samples/lab-instrument-monitoring/`. Refer to
+{ref}`lab-printable-markers`. Marker detection remains in `xr-ai-tools`.
+
 ### Launcher credentials
 
 The launcher ignores `~/.config/xr-ai/credentials.json` and leaves it

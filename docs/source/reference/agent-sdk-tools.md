@@ -195,14 +195,8 @@ detection and later annotation must use exactly one frame. Release participant
 state on departure. Applications inject participant identity rather than
 exposing it as a model-selected argument.
 
-The lab instrument monitoring sample includes the `marker-tracking` extra in
-its locked environment. From `agent-samples/lab-instrument-monitoring/`, run
-these commands to generate printable markers for `Device1` in `yaml/device_map.yaml`.
-
-```bash
-uv run --locked -m xr_ai_tools.utilities.generate_marker qr device-1 --output qr.png
-uv run --locked -m xr_ai_tools.utilities.generate_marker aruco 0 --output aruco.png
-```
+For printable examples and instructions to generate custom markers, refer to
+{ref}`lab-printable-markers`.
 
 (magenta-polygon-image-editing)=
 ## Derived-image editing

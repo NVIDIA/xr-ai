@@ -1,13 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# /// script
-# requires-python = ">=3.11,<3.15"
-# dependencies = [
-#     "opencv-contrib-python-headless>=4.8,<5",
-# ]
-# ///
-
 """Generate QR codes and ArUco markers as PNG images."""
 
 from __future__ import annotations
