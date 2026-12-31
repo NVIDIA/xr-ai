@@ -28,7 +28,9 @@ shared model services.
 
 | Role | Ownership | Directory | Command | Port |
 |---|---|---|---|---|
-| hub | sample | `services/device-io-hub/` | `device_io_hub` | 8080 (HTTPS and `/rtc` WSS proxy); 7880 (plaintext LiveKit direct-debug path; firewall-restricted) |
+| livekit | sample | `services/livekit-server/` | `livekit_server` | 7883 (token HTTPS and WSS) |
+| hub | sample | `services/device-io-hub/` | `device_io_hub` | Local IPC |
+| frontend | sample, WebRTC profiles | `services/web-frontend/` | `web_frontend` | 8080 (HTTPS) |
 | capture | sample, opt-in | `services/device-io-hub/` | `device_io_capture` | — |
 | cloudxr | sample | `services/cloudxr-runtime/` | `cloudxr_runtime` | 48322 (WSS proxy for WebRTC profiles; unused by `auto-native`) |
 | speaker-stt | reused | `services/speaker-stt/` | `speaker_stt` | 8102 |
@@ -81,9 +83,8 @@ NV_DEVICE_PROFILE=auto-native uv run --locked python main.py
 The environment value takes precedence over YAML. The `cloudxr_env` value in
 `yaml/cloudxr_runtime.yaml` supplies the default only when the variable is
 unset; `auto-webrtc` serves WebRTC and web XR clients. Native profiles omit the
-static web page and its npm build but keep `/token`, `/cert`, and `/rtc` on the
-hub, so the Apple Vision Pro app's default
-`https://<host>:8080/token` request continues to work.
+static web page and its npm build. The Apple Vision Pro app fetches tokens
+and connects to LiveKit on port 7883.
 
 ## GPU pinning for the XR side
 
@@ -120,7 +121,9 @@ Edit the owning configuration file and restart the sample to apply the change. T
 | `yaml/xr_render_demo.yaml` | Native capability endpoints, text-memory directory, VAD, idle timeout, and voice-gate selection |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
-| `yaml/device_io_hub.yaml` | LiveKit, web and token servers, networking, and video recording |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs, Hub IPC, and video recording |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 | `yaml/media_capture.yaml` | Opt-in media-hub capture, NVENC output, caption layout, and retention |
 | `yaml/video_memory_service.yaml` | Recorded-query endpoint, output directory, and GPU |
 | `yaml/openxr_service.yaml` | OpenXR endpoint, CloudXR environment, and eval-only simulated pose |

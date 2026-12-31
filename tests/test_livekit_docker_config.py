@@ -15,21 +15,21 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 import yaml
-from device_io_hub._errors import StartupError
-from device_io_hub.transport.livekit import _docker as _docker_mod
-from device_io_hub.transport.livekit._docker import (
+from livekit_server import _docker as _docker_mod
+from livekit_server._docker import (
     LiveKitDocker,
+    StartupError,
     _render_livekit_config,
     _write_livekit_config,
 )
-from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit_server.config import LiveKitServerConfig
 
 import _helpers_subprocess
 
 _OWNED_ID = "a3" * 32
 
 
-def _render_config(cfg: LiveKitConnectorConfig) -> dict:
+def _render_config(cfg: LiveKitServerConfig) -> dict:
     return yaml.safe_load(_render_livekit_config(cfg))
 
 
@@ -68,13 +68,13 @@ def test_udp_port_selection_uses_udp_and_all_ipv4_interfaces(monkeypatch):
         selected = _helpers_subprocess.pick_free_udp_port()
         assert selected != occupied_port
         assert selected_addresses == [("0.0.0.0", selected)]
-        cfg = LiveKitConnectorConfig(api_key="test", api_secret="test", lk_port_udp=selected)
+        cfg = LiveKitServerConfig(api_key="test", api_secret="test", lk_port_udp=selected)
         assert _render_config(cfg)["rtc"]["udp_port"] == selected
     assert bindings == [("0.0.0.0", 0)]
 
 
 def test_livekit_nat_options_are_disabled_by_default() -> None:
-    cfg = LiveKitConnectorConfig(api_key="test-key", api_secret="test-secret")
+    cfg = LiveKitServerConfig(api_key="test-key", api_secret="test-secret")
     rtc = _render_config(cfg)["rtc"]
 
     assert rtc["use_external_ip"] is False
@@ -82,7 +82,7 @@ def test_livekit_nat_options_are_disabled_by_default() -> None:
 
 
 def test_livekit_nat_options_can_be_enabled() -> None:
-    cfg = LiveKitConnectorConfig(
+    cfg = LiveKitServerConfig(
         api_key="test-key",
         api_secret="test-secret",
         lk_use_external_ip=True,
@@ -97,7 +97,7 @@ def test_livekit_nat_options_can_be_enabled() -> None:
 def test_livekit_config_file_is_owner_only(tmp_path: Path) -> None:
     cfg_path = tmp_path / "livekit.yaml"
 
-    cfg = LiveKitConnectorConfig(api_key="test-key", api_secret="test-secret")
+    cfg = LiveKitServerConfig(api_key="test-key", api_secret="test-secret")
     _write_livekit_config(cfg_path, cfg)
 
     assert stat.S_IMODE(cfg_path.stat().st_mode) == 0o600
@@ -119,7 +119,7 @@ def test_docker_run_uses_pinned_image(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", fake_exec)
     monkeypatch.setattr(_docker_mod.subprocess, "run", lambda *a, **k: None)
 
-    cfg = LiveKitConnectorConfig(api_key="test-key", api_secret="test-secret")
+    cfg = LiveKitServerConfig(api_key="test-key", api_secret="test-secret")
     with pytest.raises(StartupError):
         asyncio.run(LiveKitDocker(cfg).start())
 
@@ -144,7 +144,7 @@ async def test_cancelled_container_spawn_retains_process_until_cleanup(monkeypat
     docker_command = Mock()
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
-    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    docker = LiveKitDocker(LiveKitServerConfig(api_key="key", api_secret="secret"))
     owner = asyncio.create_task(docker.start())
     try:
         await asyncio.wait_for(spawning.wait(), timeout=1)
@@ -182,7 +182,7 @@ async def test_conflicting_container_name_reports_error_without_touching_that_co
     docker_command = Mock(return_value=SimpleNamespace(stdout=""))
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
-    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    docker = LiveKitDocker(LiveKitServerConfig(api_key="key", api_secret="secret"))
     try:
         with pytest.raises(StartupError, match=conflict):
             await docker.start()
@@ -214,7 +214,7 @@ async def test_livekit_cleanup_only_targets_the_id_recorded_by_docker(monkeypatc
     commands = []
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(_docker_mod.subprocess, "run", docker_command)
-    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    docker = LiveKitDocker(LiveKitServerConfig(api_key="key", api_secret="secret"))
     monkeypatch.setattr(docker, "_wait_ready", AsyncMock())
     await docker.start()
     try:
@@ -246,7 +246,7 @@ async def test_livekit_cleanup_retries_failed_removal_without_forgetting_owned_i
 
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(_docker_mod.subprocess, "run", remove)
-    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    docker = LiveKitDocker(LiveKitServerConfig(api_key="key", api_secret="secret"))
     monkeypatch.setattr(docker, "_wait_ready", AsyncMock())
     await docker.start()
     try:
@@ -289,7 +289,7 @@ async def test_cancel_before_cid_recovers_only_this_launch_by_label(monkeypatch)
 
     monkeypatch.setattr(_docker_mod.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(_docker_mod.subprocess, "run", command)
-    docker = LiveKitDocker(LiveKitConnectorConfig(api_key="key", api_secret="secret"))
+    docker = LiveKitDocker(LiveKitServerConfig(api_key="key", api_secret="secret"))
     monkeypatch.setattr(docker, "_wait_ready", pending)
     owner = asyncio.create_task(docker.start())
     try:

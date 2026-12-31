@@ -130,6 +130,20 @@ export async function enumerateCameras(model, render) {
 // Base model factory
 // ─────────────────────────────────────────────────────────────────────────────
 
+function sampleEndpoint(name, schemes, location) {
+  const setting = globalThis.document?.querySelector(`meta[name="xr-ai-${name}"]`)?.content?.trim();
+  if (!setting) return null;
+  try {
+    const endpoint = new URL(setting.replaceAll('{host}', location.hostname), location.origin);
+    if (schemes.includes(endpoint.protocol) && !endpoint.username && !endpoint.password && !endpoint.hash) {
+      return endpoint;
+    }
+  } catch {
+    // An invalid sample default leaves the connection fields editable.
+  }
+  return null;
+}
+
 /**
  * Returns the base model fields shared by all clients.
  * Callers spread this and add their own extensions.
@@ -137,19 +151,19 @@ export async function enumerateCameras(model, render) {
  * @returns {object}
  */
 export function createBaseModel() {
-  // Hub serves the page and the wss:// /rtc proxy on the same origin. Default
-  // port + scheme to the page's own so the demo Just Works for both the local
-  // https://localhost:8080 dev flow and a remote https://host:8080 deployment.
-  const isPageSecure = typeof window !== 'undefined'
-    && window.location.protocol === 'https:';
-  const defaultPort = isPageSecure
-    ? (Number(window.location.port) || 443)
-    : 8080;
+  const { location } = window;
+  const signaling = sampleEndpoint('livekit-url', ['ws:', 'wss:'], location);
+  const useSignalingDefault = signaling?.pathname === '/' && !signaling.search;
+  const secure = useSignalingDefault ? signaling.protocol === 'wss:' : location.protocol === 'https:';
+  const defaultPort = useSignalingDefault
+    ? Number(signaling.port) || (secure ? 443 : 80)
+    : (secure ? Number(location.port) || 443 : 8080);
+  const tokenEndpoint = sampleEndpoint('token-url', ['http:', 'https:'], location);
   return {
-    host:            window.location.hostname || 'localhost',
+    host:            (useSignalingDefault ? signaling.hostname : location.hostname) || 'localhost',
     port:            defaultPort,
-    secure:          isPageSecure,
-    tokenServerURL:  '',
+    secure,
+    tokenServerURL:  tokenEndpoint?.href ?? '',
     token:           '',
     identity:        'web-client',
     audioMode:       MicrophoneMode.VOICE_PROCESSING,
@@ -843,6 +857,7 @@ export function wireBaseEvents(model, actions) {
   $('host-input').value     = model.host;
   $('port-input').value     = model.port;
   $('identity-input').value = model.identity;
+  $('token-url-input').value = model.tokenServerURL;
 
   const audioModeOptions = [
     { value: MicrophoneMode.SOFTWARE_PROCESSING, label: 'Software (AEC on)' },

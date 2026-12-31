@@ -31,14 +31,13 @@ import re
 import subprocess
 import tempfile
 from collections import deque
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
 from loguru import logger
 
-from device_io_hub._errors import StartupError
-
-from .config import LiveKitConnectorConfig
+from .config import LiveKitServerConfig
 
 _LIVEKIT_YAML = """\
 port: {lk_port_ws}
@@ -65,7 +64,7 @@ _CONTAINER_NAME = "xr-ai-livekit-server"
 _LIVEKIT_IMAGE = "livekit/livekit-server:v1.13.5"
 
 
-def _render_livekit_config(cfg: LiveKitConnectorConfig) -> str:
+def _render_livekit_config(cfg: LiveKitServerConfig) -> str:
     return _LIVEKIT_YAML.format(
         lk_port_ws=cfg.lk_port_ws,
         lk_port_tcp=cfg.lk_port_tcp,
@@ -79,14 +78,18 @@ def _render_livekit_config(cfg: LiveKitConnectorConfig) -> str:
     )
 
 
-def _write_livekit_config(path: Path, cfg: LiveKitConnectorConfig) -> None:
+def _write_livekit_config(path: Path, cfg: LiveKitServerConfig) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as cfg_file:
         cfg_file.write(_render_livekit_config(cfg))
 
 
+class StartupError(RuntimeError):
+    """User-facing Docker startup or runtime error."""
+
+
 class LiveKitDocker:
-    def __init__(self, cfg: LiveKitConnectorConfig) -> None:
+    def __init__(self, cfg: LiveKitServerConfig) -> None:
         self._cfg    = cfg
         self._owner_label: str | None = None
         self._tmpdir: tempfile.TemporaryDirectory | None = None
@@ -254,7 +257,7 @@ class LiveKitDocker:
                 logger.debug("[livekit] {}", line.decode(errors="replace").rstrip())
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except (OSError, ValueError):
             logger.exception(
                 "LiveKit log drainer crashed — captured output may be truncated",
             )
@@ -292,12 +295,8 @@ class LiveKitDocker:
             return
         if not task.done():
             task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await task
-        # We just cancelled; CancelledError is the success path and any other
-        # drainer error is moot now that the container is gone.
-        except (asyncio.CancelledError, Exception):
-            pass
 
     def _cleanup_tmpdir(self) -> None:
         if self._tmpdir:

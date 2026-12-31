@@ -34,7 +34,9 @@ files before starting the sample:
 | `yaml/simple_vlm_example.yaml` | Frame freshness, VAD sensitivity, idle timeout, or prompt override |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, listening chime, and follow-up window |
 | `yaml/models.json` | Reused model adapters and endpoint addresses |
-| `yaml/device_io_hub.yaml` | Room, ports, web client, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 | `yaml/media_capture.yaml` | Opt-in session recording output, NVENC, audio, captions, and retention |
 
 For example, set `mode: hybrid` in `yaml/voice_gate.yaml` to accept

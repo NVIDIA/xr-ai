@@ -38,7 +38,7 @@ import subprocess
 import sys
 import sysconfig
 from collections.abc import Callable, Sequence
-from contextlib import AbstractAsyncContextManager, ExitStack, suppress
+from contextlib import AbstractAsyncContextManager, suppress
 from pathlib import Path
 
 import xr_ai_services
@@ -99,53 +99,49 @@ async def run_sample(
     log_file: Path,
     app_ready: Callable[[], AbstractAsyncContextManager[Path | None]],
 ) -> None:
-    with ExitStack() as stack:
-        hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
-        await _ensure_lovr_bin()
-        if hub_config is None:
-            if is_native_profile(read_device_profile(_CLOUDXR_CONFIG)):
-                # Keep signaling active and resolve assets relative to the original Hub YAML.
-                key = "DEVICE_IO_HUB_NO_WEB_CLIENT"
-                if key in os.environ:
-                    stack.callback(os.environ.__setitem__, key, os.environ[key])
-                else:
-                    stack.callback(os.environ.pop, key, None)
-                os.environ[key] = "1"
-            else:
-                clients = _BASE.parents[1] / "client-samples"
-                await _ensure_web_vendor(clients / "web-xr-build/build.sh", clients / "web-xr/vendor")
-        processes = [
-            Process("hub", command=xr_ai_services.device_io_hub(), config=hub_config or _HUB_CONFIG),
-        ]
-        if args.session_recording:
-            processes.append(
-                Process("capture", command=xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml")
-            )
-        processes.extend([
-            Process("cloudxr", command=xr_ai_services.cloudxr_runtime(), config=_CLOUDXR_CONFIG),
-            Process(
-                "video-memory",
-                command=xr_ai_services.video_memory_service(),
-                config=_BASE / "yaml/video_memory_service.yaml",
-            ),
-            Process(
-                "scene",
-                command=Path(sysconfig.get_path("scripts")) / "xr_render_scene",
-                config=_BASE / "scene/scene_service.yaml",
-            ),
-            Process(
-                "openxr-service",
-                command=xr_ai_services.openxr_service(),
-                config=_BASE / "yaml/openxr_service.yaml",
-                quiet_native_output=True,
-            ),
-        ])
-        async with run_stack(processes), app_ready() as ready_file:
-            from xr_render_demo.app import run_xr_demo
-            from xr_render_demo.config import load_config
+    hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
+    await _ensure_lovr_bin()
+    native = is_native_profile(read_device_profile(_CLOUDXR_CONFIG))
+    if not native:
+        clients = _BASE.parents[1] / "client-samples"
+        await _ensure_web_vendor(clients / "web-xr-build/build.sh", clients / "web-xr/vendor")
+    processes = [
+        Process("livekit", command=xr_ai_services.livekit_server(), config=_BASE / "yaml/livekit_server.yaml"),
+        Process("hub", command=xr_ai_services.device_io_hub(), config=hub_config or _HUB_CONFIG),
+    ]
+    if args.session_recording:
+        processes.append(
+            Process("capture", command=xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml")
+        )
+    if not native:
+        processes.append(
+            Process("frontend", command=xr_ai_services.web_frontend(), config=_BASE / "yaml/web_frontend.yaml")
+        )
+    processes.extend([
+        Process("cloudxr", command=xr_ai_services.cloudxr_runtime(), config=_CLOUDXR_CONFIG),
+        Process(
+            "video-memory",
+            command=xr_ai_services.video_memory_service(),
+            config=_BASE / "yaml/video_memory_service.yaml",
+        ),
+        Process(
+            "scene",
+            command=Path(sysconfig.get_path("scripts")) / "xr_render_scene",
+            config=_BASE / "scene/scene_service.yaml",
+        ),
+        Process(
+            "openxr-service",
+            command=xr_ai_services.openxr_service(),
+            config=_BASE / "yaml/openxr_service.yaml",
+            quiet_native_output=True,
+        ),
+    ])
+    async with run_stack(processes), app_ready() as ready_file:
+        from xr_render_demo.app import run_xr_demo
+        from xr_render_demo.config import load_config
 
-            config = load_config(_APP_CONFIG)
-            await run_xr_demo(config, ready_file=ready_file, _log_file=log_file)
+        config = load_config(_APP_CONFIG)
+        await run_xr_demo(config, ready_file=ready_file, _log_file=log_file)
 
 
 async def main(argv: Sequence[str] | None = None) -> None:

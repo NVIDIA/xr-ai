@@ -73,7 +73,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ── Connection settings ────────────────────────────────────────────────────
 
     var host by mutableStateOf("192.168.1.100")
-    var port by mutableStateOf("8080")
+    var port by mutableStateOf("7883")
     /** Pre-signed JWT token (alternative to tokenServerURL). */
     var tokenInput by mutableStateOf("")
     /** Token server URL. Defaults to https://<host>:<port>/token when blank. */
@@ -166,7 +166,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             receivedMessages.clear()
 
             try {
-                val portNumber = port.toIntOrNull() ?: 8080
+                val portNumber = port.toIntOrNull() ?: 7883
                 val trimmedToken = tokenInput.trim()
                 val resolvedTokenURL = tokenServerURL.trim().ifEmpty {
                     "https://$host:$portNumber/token"

@@ -4,25 +4,19 @@
 """Tests for the development root CA and signed server leaf."""
 from __future__ import annotations
 
-import asyncio
 import datetime
 import shutil
-import ssl
 import stat
 import subprocess
 from pathlib import Path
 
-import httpx
+import _xr_ai_dev_tls as _tls
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from device_io_hub.transport.livekit import _tls, _web_server
-from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
 from loguru import logger
-
-from _helpers_subprocess import pick_free_port
 
 
 @pytest.fixture()
@@ -249,134 +243,63 @@ def test_generated_file_permissions_are_restrictive(cert_env: Path) -> None:
     assert _mode(root_path) == 0o644
 
 
+@pytest.mark.parametrize(("cached_root", "system_trust"), [
+    ("valid", False),
+    ("missing", False),
+    ("invalid", False),
+    ("invalid", True),
+])
+async def test_hub_fetches_room_token_over_verified_loopback_tls(
+    cert_env: Path, monkeypatch: pytest.MonkeyPatch, cached_root: str, system_trust: bool,
+) -> None:
+    from device_io_hub._config_loader import load_config
+    from device_io_hub._errors import StartupError
+    from device_io_hub.transport.livekit._room_token import request_room_token
+    from livekit_server._https import LiveKitEndpoint
+    from livekit_server.config import load_server_config, with_prepared_tls
+
+    from _helpers_subprocess import pick_free_port
+
+    monkeypatch.delenv("_XR_AI_PREPARED_DEV_TLS", raising=False)
+    port = pick_free_port()
+    service_path = cert_env / "livekit.yaml"
+    service_path.write_text(f"https_port: {port}\nroom_name: lab\n")
+    service_config = with_prepared_tls(load_server_config(service_path))
+    hub_path = cert_env / "hub.yaml"
+    hub_path.write_text(f"lk_token_url: https://127.0.0.1:{port}/token\nroom_name: lab\n")
+    monkeypatch.setattr("sys.argv", ["device_io_hub", "--config", str(hub_path)])
+    hub_config = load_config()
+
+    endpoint = LiveKitEndpoint(service_config)
+    try:
+        await endpoint.start()
+        if system_trust:
+            monkeypatch.setenv("SSL_CERT_FILE", str(_tls._ROOT_CERT_FILE))
+        if cached_root == "invalid":
+            invalid_root = cert_env / "invalid-root.crt"
+            invalid_root.write_text("invalid root CA")
+            monkeypatch.setattr(_tls, "_ROOT_CERT_FILE", invalid_root)
+        elif cached_root == "missing":
+            monkeypatch.setattr(_tls, "_ROOT_CERT_FILE", cert_env / "missing-root.crt")
+
+        if system_trust or cached_root == "valid":
+            assert await request_room_token(hub_config, "hub")
+        else:
+            with pytest.raises(StartupError, match="Could not reach LiveKit token issuer"):
+                await request_room_token(hub_config, "hub")
+    finally:
+        await endpoint.stop()
+
+
 def test_public_root_reader_never_returns_private_key(cert_env: Path) -> None:
     _, _, root_path = _tls.ensure_development_certificates()
     root_pem = Path(root_path).read_bytes()
     root_key_pem = Path(_tls._ROOT_KEY_FILE).read_bytes()
     Path(root_path).write_bytes(root_pem + root_key_pem)
-    exposed = _tls._read_public_root_ca(root_path)
+    exposed = _tls.read_public_root_ca(root_path)
 
     assert exposed == root_pem
     assert b"PRIVATE KEY" not in exposed
-
-
-async def test_external_certificates_terminate_https_without_exposing_leaf(
-    cert_env: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    leaf_path, leaf_key_path, root_path = _tls.ensure_development_certificates()
-    external_cert = cert_env / "external-server.crt"
-    external_key = cert_env / "external-server.key"
-    shutil.copyfile(leaf_path, external_cert)
-    shutil.copyfile(leaf_key_path, external_key)
-    monkeypatch.setattr(
-        _web_server,
-        "ensure_development_certificates",
-        lambda *_: pytest.fail("external TLS must not auto-generate certificates"),
-    )
-    port = pick_free_port(8080)
-    cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
-        web_server_host="127.0.0.1",
-        web_server_port=port,
-        cert_file=str(external_cert),
-        key_file=str(external_key),
-    )
-    server = _web_server.WebServer(cfg)
-    await server.start()
-    try:
-        context = ssl.create_default_context(cafile=root_path)
-        async with httpx.AsyncClient(verify=context) as client:
-            token_response = await client.get(f"https://localhost:{port}/token")
-            cert_response = await client.get(f"https://localhost:{port}/cert")
-    finally:
-        await server.stop()
-
-    assert token_response.status_code == 200
-    assert cert_response.status_code == 404
-
-
-async def test_running_server_reloads_renewed_development_leaf(
-    cert_env: Path,
-) -> None:
-    port = pick_free_port(8080)
-    cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
-        web_server_host="127.0.0.1",
-        web_server_port=port,
-    )
-    server = _web_server.WebServer(cfg)
-    await server.start()
-    root_path = str(_tls._ROOT_CERT_FILE)
-
-    async def served_leaf() -> x509.Certificate:
-        context = ssl.create_default_context(cafile=root_path)
-        _, writer = await asyncio.open_connection(
-            "127.0.0.1", port, ssl=context, server_hostname="localhost"
-        )
-        try:
-            ssl_object = writer.get_extra_info("ssl_object")
-            return x509.load_der_x509_certificate(ssl_object.getpeercert(binary_form=True))
-        finally:
-            writer.close()
-            await writer.wait_closed()
-
-    try:
-        first_leaf = await served_leaf()
-        first_root = Path(root_path).read_bytes()
-        root = _cert(root_path)
-        root_key = _tls._load_private_key(_tls._ROOT_KEY_FILE)
-        assert root_key is not None
-        expiring_leaf, expiring_key = _tls._generate_leaf(
-            root,
-            root_key,
-            _tls._cert_san_entries(first_leaf),
-            datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=380),
-        )
-        _tls._write_cert(_tls._CERT_FILE, expiring_leaf)
-        _tls._write_private_key(_tls._KEY_FILE, expiring_key)
-
-        await server._refresh_development_certificates()
-        second_leaf = await served_leaf()
-        context = ssl.create_default_context(cafile=root_path)
-        async with httpx.AsyncClient(verify=context) as client:
-            cert_response = await client.get(f"https://localhost:{port}/cert")
-    finally:
-        await server.stop()
-
-    assert second_leaf.serial_number != first_leaf.serial_number
-    assert second_leaf.serial_number != expiring_leaf.serial_number
-    assert cert_response.content == first_root
-
-
-async def test_running_server_exposes_replaced_development_root(
-    cert_env: Path,
-) -> None:
-    port = pick_free_port(8080)
-    cfg = LiveKitConnectorConfig(
-        api_key="devkey",
-        api_secret="test-secret-at-least-32-bytes-long",
-        web_server_host="127.0.0.1",
-        web_server_port=port,
-    )
-    server = _web_server.WebServer(cfg)
-    await server.start()
-    root_path = str(_tls._ROOT_CERT_FILE)
-    old_root = Path(root_path).read_bytes()
-    Path(_tls._ROOT_KEY_FILE).write_text("corrupt")
-
-    try:
-        await server._refresh_development_certificates()
-        new_root = Path(root_path).read_bytes()
-        context = ssl.create_default_context(cafile=root_path)
-        async with httpx.AsyncClient(verify=context) as client:
-            cert_response = await client.get(f"https://localhost:{port}/cert")
-    finally:
-        await server.stop()
-
-    assert new_root != old_root
-    assert cert_response.content == new_root
 
 
 def test_invalid_extras_are_skipped_not_fatal(cert_env: Path) -> None:
@@ -397,24 +320,3 @@ def test_unencodable_entries_do_not_regen_loop(cert_env: Path) -> None:
     leaf_path, _, _ = _tls.ensure_development_certificates(["hüb.example.com"])
 
     assert _cert(leaf_path).serial_number == serial
-
-
-@pytest.mark.parametrize(
-    ("yaml_value", "expected"),
-    [
-        ("web_server_extra_sans: hub.example.com", ["hub.example.com"]),
-        ("web_server_extra_sans:", []),
-        ("web_server_extra_sans: true", []),
-        ("web_server_extra_sans:\n  - 203.0.113.7", ["203.0.113.7"]),
-    ],
-)
-def test_loader_coerces_extra_sans(
-    yaml_value: str, expected: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from device_io_hub._config_loader import load_config
-
-    cfg_file = tmp_path / "device_io_hub.yaml"
-    cfg_file.write_text("api_key: devkey\napi_secret: secret\n" + yaml_value + "\n")
-    monkeypatch.setattr("sys.argv", ["prog", "--config", str(cfg_file)])
-
-    assert load_config().web_server_extra_sans == expected

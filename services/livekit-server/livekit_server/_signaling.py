@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Same-origin reverse proxy from the hub's web/token server to LiveKit."""
+"""Forward secure signaling from the LiveKit ingress to its local container."""
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from wsgiref.util import is_hop_by_hop
 
 import httpx
@@ -12,6 +13,7 @@ import websockets
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from loguru import logger
+from websockets.exceptions import WebSocketException
 
 # Headers set by the proxy/server itself in the upstream handshake.
 # wsgiref.util.is_hop_by_hop covers RFC 7230 Connection/Upgrade/Keep-Alive/etc.
@@ -87,7 +89,7 @@ async def pump_rtc_ws(
                             await lk_ws.send(msg["bytes"])
                         elif msg.get("text"):
                             await lk_ws.send(msg["text"])
-                except Exception as exc:
+                except (WebSocketException, OSError, RuntimeError) as exc:
                     logger.debug("WS proxy /rtc c2l ended: {}", exc)
                 finally:
                     await lk_ws.close()
@@ -99,17 +101,21 @@ async def pump_rtc_ws(
                             await client_ws.send_bytes(frame)
                         else:
                             await client_ws.send_text(frame)
-                except Exception as exc:
+                except (WebSocketException, OSError, RuntimeError) as exc:
                     logger.debug("WS proxy /rtc l2c ended: {}", exc)
 
-            await asyncio.gather(c2l(), l2c(), return_exceptions=True)
-    except Exception as exc:
+            relays = (asyncio.create_task(c2l()), asyncio.create_task(l2c()))
+            try:
+                await asyncio.wait(relays, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for relay in relays:
+                    relay.cancel()
+                await asyncio.gather(*relays, return_exceptions=True)
+    except (WebSocketException, OSError, RuntimeError) as exc:
         logger.debug("WS proxy /rtc error: {}", exc)
     finally:
-        try:
+        with suppress(OSError, RuntimeError):
             await client_ws.close()
-        except Exception:
-            pass  # already closed
 
 
 def mount_rtc_proxy(

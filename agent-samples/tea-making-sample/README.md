@@ -30,7 +30,9 @@ automatically:
 | `yaml/rag_service.yaml` | Documents, embedding role, cache, chunking, and retrieval threshold |
 | `yaml/models.local.json` | Reused model adapters and endpoint addresses |
 | `yaml/media_capture.yaml` | Opt-in session recording output, NVENC, audio, captions, and retention |
-| `yaml/device_io_hub.yaml` | Room, ports, web client, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 
 For example, accept wake-addressed one-off questions as well as natural
 conversations by changing this line in `yaml/voice_gate.yaml`:

@@ -11,7 +11,7 @@ the marker entirely.
 
 The suite exercises :class:`LiveKitDocker` end-to-end, verifies that
 ``RoomClient.connect()`` reaches the ``CONN_CONNECTED`` state, and runs a
-fresh LiveKit Python process through DeviceIOHub's generated TLS chain and WSS
+fresh LiveKit Python process through the shared development TLS chain and LiveKit WSS
 proxy. That final path executes LiveKit's native Rust TLS verifier.
 """
 from __future__ import annotations
@@ -30,14 +30,15 @@ import pytest
 from livekit import rtc
 
 from _helpers_subprocess import pick_free_port, pick_free_udp_port
-from device_io_hub.ipc                       import ConnectorEndpoint
-from device_io_hub.transport.livekit         import _docker as _docker_mod
-from device_io_hub.transport.livekit         import _tls as _tls_mod
-from device_io_hub.transport.livekit._docker import LiveKitDocker
+import _xr_ai_dev_tls as _tls_mod
+from device_io_hub.ipc import ConnectorEndpoint
 from device_io_hub.transport.livekit._room_client import RoomClient
-from device_io_hub.transport.livekit._token import make_client_token
-from device_io_hub.transport.livekit._web_server import WebServer
-from device_io_hub.transport.livekit.config       import LiveKitConnectorConfig
+from device_io_hub.transport.livekit.config import LiveKitConnectorConfig
+from livekit_server import _docker as _docker_mod
+from livekit_server._docker import LiveKitDocker
+from livekit_server._https import LiveKitEndpoint
+from livekit_server._token import make_room_token
+from livekit_server.config import LiveKitServerConfig, with_prepared_tls
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.gpu]
 
@@ -89,18 +90,17 @@ def _container_running(name: str) -> bool:
     return name in out.decode().split()
 
 
-def _build_cfg() -> LiveKitConnectorConfig:
+def _build_cfg() -> LiveKitServerConfig:
     """Build a config bound to free ports and a unique room name."""
     lk_ws  = pick_free_port(7880)
     lk_tcp = pick_free_port(7881)
     lk_udp = pick_free_udp_port()
-    return LiveKitConnectorConfig(
+    return LiveKitServerConfig(
         api_key="devkey",
         api_secret="devsecret-xr-livekit-prototype-2026",
         lk_port_ws=lk_ws,
         lk_port_tcp=lk_tcp,
         lk_port_udp=lk_udp,
-        lk_internal_url=f"ws://127.0.0.1:{lk_ws}",
         room_name=f"xr-test-{uuid.uuid4().hex[:8]}",
     )
 
@@ -174,7 +174,7 @@ async def test_livekit_docker_lifecycle(monkeypatch):
 
 
 @pytest.fixture(scope="module")
-async def live_docker() -> AsyncIterator[LiveKitConnectorConfig]:
+async def live_docker() -> AsyncIterator[LiveKitServerConfig]:
     """Module-scoped LiveKit container shared across room-client tests.
 
     monkeypatch is function-scoped, so swap the module constant directly.
@@ -193,20 +193,30 @@ async def live_docker() -> AsyncIterator[LiveKitConnectorConfig]:
 
 
 async def test_room_client_connect(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: LiveKitServerConfig,
     make_connector,
 ):
-    cfg = replace(live_docker, identity=f"test-{uuid.uuid4().hex[:6]}")
+    upstream = replace(live_docker, https_port=pick_free_port())
+    endpoint = LiveKitEndpoint(upstream)
+    endpoint.prepare()
+    await endpoint.start()
+    cfg = LiveKitConnectorConfig(
+        room_name=upstream.room_name,
+        lk_internal_url=f"ws://127.0.0.1:{upstream.lk_port_ws}",
+        lk_token_url=f"http://127.0.0.1:{upstream.https_port}/token",
+        identity=f"test-{uuid.uuid4().hex[:6]}",
+    )
     ep: ConnectorEndpoint = make_connector()
     client = RoomClient(cfg, ep)
 
-    await client.connect()
     try:
+        await client.connect()
         assert client._room.connection_state == rtc.ConnectionState.CONN_CONNECTED, (
             f"room not connected: state={client._room.connection_state}"
         )
     finally:
         await client.disconnect()
+        await endpoint.stop()
 
     assert client._room.connection_state != rtc.ConnectionState.CONN_CONNECTED, (
         "room still reports CONN_CONNECTED after disconnect()"
@@ -214,7 +224,7 @@ async def test_room_client_connect(
 
 
 async def test_livekit_rust_tls_accepts_generated_leaf(
-    live_docker: LiveKitConnectorConfig,
+    live_docker: LiveKitServerConfig,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ):
@@ -226,14 +236,10 @@ async def test_livekit_rust_tls_accepts_generated_leaf(
     monkeypatch.setattr(_tls_mod, "_KEY_FILE", tmp_path / "web-server.key")
     monkeypatch.setattr(_tls_mod, "_local_ipv4_addrs", lambda: {"127.0.0.1"})
     port = pick_free_port(8080)
-    cfg = replace(
-        live_docker,
-        web_server_host="127.0.0.1",
-        web_server_port=port,
-        web_server_tls=True,
-    )
-    token = make_client_token(cfg, identity=f"rust-tls-{uuid.uuid4().hex[:6]}", ttl=None)
-    web_server = WebServer(cfg)
+    cfg = with_prepared_tls(replace(live_docker, https_port=port, development_tls=True))
+    token = make_room_token(cfg.api_key, cfg.api_secret, cfg.room_name, f"rust-tls-{uuid.uuid4().hex[:6]}")
+    web_server = LiveKitEndpoint(cfg)
+    web_server.prepare()
     await web_server.start()
     try:
         # A subprocess ensures SSL_CERT_FILE is set before the LiveKit FFI

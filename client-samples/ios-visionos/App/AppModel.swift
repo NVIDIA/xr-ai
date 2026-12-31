@@ -65,7 +65,7 @@ final class AppModel {
     var host: String = AppModel.defaults.string(forKey: Keys.host) ?? "192.168.1.100" {
         didSet { AppModel.defaults.set(host, forKey: Keys.host) }
     }
-    var port: String = AppModel.defaults.string(forKey: Keys.port) ?? "8080" {
+    var port: String = AppModel.defaults.string(forKey: Keys.port) ?? "7883" {
         didSet { AppModel.defaults.set(port, forKey: Keys.port) }
     }
     /// Bearer token bypass — intentionally not persisted.
@@ -235,7 +235,7 @@ final class AppModel {
         }
         receivedMessages.removeAll()
 
-        let portNumber = Int(port) ?? 8080
+        let portNumber = Int(port) ?? 7883
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTokenURL = tokenServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTokenURL = trimmedTokenURL.isEmpty

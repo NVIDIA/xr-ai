@@ -11,7 +11,9 @@ dependency paths, operational ownership, and standalone commands predictable.
 
 | Service | Responsibility | Default port or endpoint |
 |---|---|---|
-| `device-io-hub/` | DeviceIOHub and its internal LiveKit transport | 8080 (HTTPS and WSS proxy) |
+| `device-io-hub/` | DeviceIOHub, a LiveKit room participant and agent IPC hub | Local IPC |
+| `livekit-server/` | LiveKit container lifecycle, development token issuance, and secure signaling | 7883 (HTTPS and WSS) |
+| `web-frontend/` | Static browser assets and connection defaults | 8080 (HTTPS) |
 | `cloudxr-runtime/` | CloudXR OpenXR runtime and WebRTC signaling proxy | 49100 (native), 48322 (WSS) |
 | `vlm-server/` | Cosmos vision-language inference | 8100 |
 | `speaker-stt/` | Speaker-conditioned streaming speech recognition | 8102 |

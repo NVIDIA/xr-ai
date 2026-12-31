@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The standalone listener defaults to loopback. Set https_host to a reachable
+# interface and add its DNS name or IP to extra_sans for a LAN sample.
+https_host: 127.0.0.1
+development_tls: true
+room_name: xr-room
+https_port: 7883
+lk_port_ws: 7880
+lk_port_tcp: 7881
+lk_port_udp: 7882
+lk_use_external_ip: false
+lk_skip_external_ip_validation: false
+extra_sans: []
+# To supply your own TLS certificate, disable development_tls and set both paths.
+cert_file: ""
+key_file: ""
+# Null generates ephemeral credentials. Set this to a private YAML file for a fixed pair.
+credentials_file: null

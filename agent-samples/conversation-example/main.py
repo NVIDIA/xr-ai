@@ -59,6 +59,7 @@ async def run_sample(
 ) -> None:
     hub_config = args.hub_config.expanduser().resolve() if args.hub_config is not None else None
     processes = [
+        Process("livekit", command=xr_ai_services.livekit_server(), config=_BASE / "yaml/livekit_server.yaml"),
         Process(
             "hub",
             command=xr_ai_services.device_io_hub(),
@@ -69,6 +70,9 @@ async def run_sample(
         processes.append(
             Process("capture", command=xr_ai_services.device_io_capture(), config=_BASE / "yaml/media_capture.yaml")
         )
+    processes.append(
+        Process("frontend", command=xr_ai_services.web_frontend(), config=_BASE / "yaml/web_frontend.yaml")
+    )
     async with run_stack(processes), app_ready() as ready_file:
         from conversation_example.app import run_conversation
         from conversation_example.config import load_config

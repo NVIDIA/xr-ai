@@ -28,6 +28,7 @@ __all__ = [
     "device_io_capture",
     "device_io_hub",
     "embedding_server",
+    "livekit_server",
     "magpie_tts_server",
     "nemotron3_nano_llm_server",
     "nemotron_omni_llm_server",
@@ -38,6 +39,7 @@ __all__ = [
     "stt_server",
     "video_memory_service",
     "vlm_server",
+    "web_frontend",
 ]
 
 
@@ -82,6 +84,11 @@ def device_io_hub() -> Path:
 def embedding_server() -> Path:
     """Return the absolute path to the embedding server executable."""
     return _executable("embedding-server/bin/embedding_server")
+
+
+def livekit_server() -> Path:
+    """Return the absolute path to the LiveKit server executable."""
+    return _executable("livekit-server/bin/livekit_server")
 
 
 def magpie_tts_server() -> Path:
@@ -132,3 +139,8 @@ def video_memory_service() -> Path:
 def vlm_server() -> Path:
     """Return the absolute path to the vision-language model server executable."""
     return _executable("vlm-server/bin/vlm_server")
+
+
+def web_frontend() -> Path:
+    """Return the absolute path to the web frontend executable."""
+    return _executable("web-frontend/bin/web_frontend")

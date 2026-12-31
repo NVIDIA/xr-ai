@@ -1,108 +1,12 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# DeviceIOHub — reference configuration
-#
-# All available options are listed here. Blank LiveKit credentials generate
-# a fresh pair for this hub run. Optional overrides: LIVEKIT_API_KEY and
-# LIVEKIT_API_SECRET in the environment.
-# Refer to docs/source/getting_started/credentials.md for setup.
-# Copy this file (or a subset of it) to your agent sample directory and
-# edit as needed.  Relative paths are resolved from this file's directory.
-#
-# Run from services/device-io-hub/:
-#   uv run device_io_hub            # auto-discovers this file
-#   uv run device_io_hub --config device_io_hub.yaml
+# DeviceIOHub joins a running LiveKit room.
+room_name: xr-room
+lk_internal_url: ws://127.0.0.1:7880
+lk_token_url: https://127.0.0.1:7883/token
 
-# ── LiveKit server ────────────────────────────────────────────────────────────
-api_key:    ""
-api_secret: ""
-room_name:  xr-room
-
-lk_port_ws:  7880   # WebSocket signaling
-lk_port_tcp: 7881   # WebRTC TCP fallback
-lk_port_udp: 7882   # WebRTC UDP media
-
-# Omit to derive the Python room client's loopback URL from lk_port_ws.
-# Set an explicit URL only when the room client needs a different endpoint.
-# lk_internal_url: "ws://127.0.0.1:7880"
-
-# Cloud VMs commonly have a private interface behind a public NAT. Enable
-# STUN-based public-IP discovery so LiveKit advertises a reachable ICE address.
-lk_use_external_ip: false
-# Enable only when the cloud NAT does not support LiveKit's public-IP self-ping
-# validation. Requires lk_use_external_ip: true.
-lk_skip_external_ip_validation: false
-
-# ── Return audio pacing ───────────────────────────────────────────────────────
-# Maximum queued TTS audio per participant. Built-in voice output is paced
-# before IPC and requires at least 0.12 seconds for its jitter reserve. If a
-# custom or faulty producer bursts past this hard duration bound, the oldest
-# queued frames are dropped.
-return_audio_max_buffer_s: 3.0
-
-# ── Client-to-agent files ────────────────────────────────────────────────────
-# Largest declared or observed payload, in bytes.
-incoming_file_max_bytes: 16777216
-# Global concurrent assembly limit.
-incoming_file_max_concurrent: 8
-# Independent per-participant concurrent assembly limit.
-incoming_file_max_concurrent_per_participant: 2
-incoming_file_idle_timeout_s: 10.0
-incoming_file_total_timeout_s: 60.0
-# Complete messages queued at each file IPC socket.
-incoming_file_ipc_hwm: 2
-
-# ── Web client server ─────────────────────────────────────────────────────────
-enable_web_server: true
-web_server_host:   "0.0.0.0"
-web_server_port:   8080
-# Path is relative to this file's directory.
-web_client_dir:    ../../client-samples/web
-# HTTPS is on by default. A stable development root CA and a signed server
-# leaf are auto-generated on first run under ~/.local/share/xr-ai/. Browsers
-# reach LiveKit via the same-origin wss://<host>:web_server_port/rtc proxy.
-# Set web_server_tls: false only when the hub should *not* terminate TLS
-# itself — either a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
-# Tunnel) sits in front and speaks plain http://+ws:// to the hub on the
-# loopback, or you're doing localhost-only dev where browsers grant
-# camera/mic on http://localhost. Supply your own server cert/key with
-# cert_file / key_file. /cert is disabled when DeviceIOHub does not own the
-# root CA:
-# cert_file: /path/to/server.crt
-# key_file:  /path/to/server.key
-# The auto-generated leaf's SAN covers localhost, the hostname, and every
-# local interface IP. List here any address clients dial that is not on a
-# local interface (a NAT'd cloud VM's public IP, a forwarding proxy's
-# address, or a DNS name):
-# web_server_extra_sans:
-#   - 203.0.113.7
-#   - hub.example.com
-
-# ── Optional: token server (legacy plain-HTTP entry point) ────────────────────
-enable_token_server: true
-# Bind port for the token server (default 8000). Change it if another service
-# already holds 8000. Under WSL2 mirrored networking, Windows' IP Helper
-# service (iphlpsvc) occupies 8000 and the hub aborts with "[Errno 98] address
-# already in use"; either set a free port here, or add `ignoredPorts=8000`
-# under `[experimental]` in %UserProfile%\.wslconfig and run `wsl --shutdown`.
-# token_server_port: 8000
-# URL advertised by this server's /token response. When omitted, its port
-# follows token_server_port. An explicit URL is used unchanged.
-# token_server_url: "ws://localhost:8000"
-
-# ── Video recording (NVENC, optional) ─────────────────────────────────────────
-# Requires pynvvideocodec.  Frames are encoded via NVENC and written as
-# H.264 Annex B chunks.  Each chunk starts with an IDR frame and is
-# independently decodable.  Chunks can be concatenated with `cat`.
-#
-# Storage defaults to a tmpfs path (/dev/shm/xr-ai/recordings) so writes
-# go to RAM, not disk.  Eviction is FIFO once total chunk size across
-# all participants exceeds max_total_bytes (default 500 MB).
-#
-# Leave commented out (or set enabled: false) to disable.
-#
-# video_recording:
+video_recording:
 #   enabled:         true
 #   out_dir:         /dev/shm/xr-ai/recordings   # tmpfs by default — set to a disk path to persist
 #   chunk_frames:    30                          # frames per chunk (1 s at 30 fps)

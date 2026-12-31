@@ -156,29 +156,18 @@ uv run --locked python main.py
 The sample starts DeviceIOHub and runs its agent inline. For the startup warmup, refer
 to {doc}`/reference/simple-vlm-example`. For readiness and required deployment
 order, refer to {ref}`consumer-model-readiness`.
-The hub prints:
-
-```
-[hub]   LiveKit URL : wss://localhost:8080
-[hub]   Room        : xr-room
-[hub]   Token       : eyJ…
-[hub]   Web client  : https://localhost:8080
-```
-
-Clients can connect once the hub reports these connection details. The agent
-answers queries after the application completes its own startup.
+The sample starts the LiveKit service, DeviceIOHub, and the static frontend.
+The frontend serves the page on HTTPS port 8080. LiveKit handles token requests
+and WSS on port 7883. The agent answers queries after application startup.
 
 ### Step 2 — Connect a client
 
-Open `https://localhost:8080` in a browser. The samples ship with HTTPS on by
-default (a development root CA and signed server leaf are generated on first
-run under `~/.local/share/xr-ai/`), so you'll see a "Your connection is not
-private" warning the first time — click **Advanced → Proceed** (Chrome or Edge) or
-**Accept the Risk and Continue** (Firefox). Refer to the networking guide for
-trusting the certificate permanently or running over plain HTTP instead.
+Install the development root CA from
+`~/.local/share/xr-ai/root-ca.crt` so the browser trusts both the frontend and
+LiveKit. Refer to {ref}`tls-for-the-web-client` for the certificate details.
 
-Leave **Token URL** blank — the web client fetches a token from the server
-automatically. Click **Connect**, then set **Camera Mode** to **Live video**
+Open `https://localhost:8080` in a browser. Use the supplied connection
+defaults and click **Connect**, then set **Camera Mode** to **Live video**
 and allow camera access. For a spoken interaction, click **Start Microphone** and allow
 microphone access.
 
@@ -286,9 +275,8 @@ cd agent-samples/tea-making-sample
 uv run --locked python main.py
 ```
 
-Open the DeviceIOHub connection page at `https://localhost:8080`, accept the
-development certificate on first use, allow camera and microphone access, and
-connect. Say “Start talking to me” to open the conversation, then
+Install the development CA, open the frontend at `https://localhost:8080`,
+allow camera and microphone access, and connect using the supplied defaults. Say “Start talking to me” to open the conversation, then
 speak naturally; say “Stop talking to me” to close it.
 The Tea sample uses this `conversation` workflow. Set `mode: hybrid` with a wake
 phrase to also ask addressed one-off questions while closed, or `always_on`
@@ -391,9 +379,8 @@ the scene process and LOVR inherit from that file. Refer to the
 
 ### Step 3 — Connect and meet the agent
 
-Open the authenticated web-client URL printed by DeviceIOHub. Accept the
-port-8080 development certificate on first use, leave **Token URL** blank, and
-click **Connect**. Wait for the agent status to report ready, then click **Start
+Install the development CA, open the frontend at `https://<host>:8080`, and
+click **Connect** using the page defaults. Wait for the agent status to report ready, then click **Start
 Microphone**. In the **XR Stream** section, follow the **accept the CloudXR
 cert** link to accept the second development certificate, return to the client,
 and click **Launch XR**.

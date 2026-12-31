@@ -37,7 +37,7 @@ from device_io_hub.ipc import (
 )
 
 from ._byte_stream import ByteStreamReadLimits, read_byte_stream
-from ._token import make_client_token
+from ._room_token import request_room_token
 from .config import (
     _DEFAULT_RETURN_AUDIO_MAX_BUFFER_S,
     LiveKitConnectorConfig,
@@ -417,9 +417,10 @@ class RoomClient:
 
     async def connect(self) -> None:
         self._accepting_files = False
+        token = await request_room_token(self._cfg, self._cfg.identity)
         await self._room.connect(
             self._cfg.lk_internal_url,
-            make_client_token(self._cfg, identity=self._cfg.identity),
+            token,
             options=rtc.RoomOptions(
                 auto_subscribe=True,
                 connect_timeout=15.0,

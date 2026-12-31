@@ -271,9 +271,9 @@ async def test_native_riva_endpoint_uses_real_grpc_serialization(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import aclosing
 
+    import _xr_ai_dev_tls as _tls
     import grpc
     from cryptography.hazmat.primitives import serialization
-    from device_io_hub.transport.livekit import _tls
     from riva.client.proto import riva_asr_pb2 as asr
     from riva.client.proto import riva_asr_pb2_grpc as asr_grpc
     from riva.client.proto import riva_tts_pb2 as tts

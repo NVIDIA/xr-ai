@@ -64,46 +64,10 @@ def _positive_float(name: str, value: object) -> float:
 
 @dataclass
 class LiveKitConnectorConfig:
-    # ── LiveKit server credentials ────────────────────────────────────────────
-    api_key:    str
-    api_secret: str
-    room_name:  str = "xr-room"
-
-    # ── LiveKit server ports (used by docker and room client) ─────────────────
-    lk_port_ws:  int = 7880   # signaling WebSocket
-    lk_port_tcp: int = 7881   # WebRTC TCP
-    lk_port_udp: int = 7882   # WebRTC UDP
-
-    # Discover and advertise the host's public IP for clients outside a NAT.
-    lk_use_external_ip: bool = False
-    # Some cloud NATs do not support the self-ping LiveKit uses to validate the
-    # discovered IP. This setting has an effect only with external IP enabled.
-    lk_skip_external_ip_validation: bool = False
-
-    # ── Internal URL for the Python room client (direct WS, no proxy) ─────────
-    # Omit to derive from lk_port_ws; an explicit URL is preserved unchanged.
-    lk_internal_url: str | None = None
-
-    # ── Identity used when the connector joins the room ────────────────────────
+    room_name: str = "xr-room"
+    lk_internal_url: str = "ws://127.0.0.1:7880"
+    lk_token_url: str = "https://127.0.0.1:7883/token"
     identity: str = "xr-hub-connector"
-
-    # ── Token server (browser-facing HTTPS proxy) ─────────────────────────────
-    token_server_host: str = "0.0.0.0"
-    token_server_port: int = 8000
-    # URL returned in token responses so the browser knows where to connect.
-    # Omit to derive from token_server_port; an explicit URL is preserved.
-    token_server_url: str | None = None
-    # Leave empty for plain HTTP (camera blocked on remote without HTTPS).
-    cert_file: str = ""
-    key_file:  str = ""
-    # Browser static files; relative paths resolve against the hub YAML.
-    # Empty = no static serving.
-    browser_dir: str = ""
-
-    # ── Token server (opt-in, only needed for HTTPS browser clients) ──────────
-    # On a local/HTTP network clients connect directly to ws://<host>:lk_port_ws
-    # using a pre-generated token — no proxy needed.
-    enable_token_server: bool = False
 
     # ── IPC hub ZMQ addresses ─────────────────────────────────────────────────
     hub_push_addr: str = "ipc:///tmp/xr_hub_in"
@@ -120,29 +84,6 @@ class LiveKitConnectorConfig:
     incoming_file_idle_timeout_s: float = _DEFAULT_INCOMING_FILE_IDLE_TIMEOUT_S
     incoming_file_total_timeout_s: float = _DEFAULT_INCOMING_FILE_TOTAL_TIMEOUT_S
     incoming_file_ipc_hwm: int = _DEFAULT_INCOMING_FILE_IPC_HWM
-
-    # ── Web server (serves a static web client + /token endpoint) ────────────
-    enable_web_server: bool = False
-    web_server_host:   str  = "0.0.0.0"
-    web_server_port:   int  = 8080
-    # Absolute path to the web client directory. Set via device_io_hub.yaml.
-    web_client_dir:    str  = ""
-    # HTTPS is on by default — required for camera access from any device that
-    # isn't localhost, and required so the same-origin /rtc proxy can carry
-    # LiveKit signaling as wss:// without browser mixed-content blocks.
-    # A development root CA and signed server leaf are auto-generated in
-    # ~/.local/share/xr-ai/ on first run. Supply cert_file/key_file to use your
-    # own; /cert is disabled when DeviceIOHub does not own the root CA.
-    # Set to False for the two cases where the hub should *not* terminate TLS
-    # itself: (a) a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare
-    # Tunnel) sits in front and speaks plain http:// + ws:// to the hub on the
-    # loopback; (b) localhost-only dev where browsers grant camera/mic on
-    # http://localhost and the cert dance adds friction with no benefit.
-    web_server_tls:    bool = True
-    # Extra hostnames/IPs added to the auto-generated cert's SAN: addresses
-    # clients dial that are on no local interface (a NAT'd cloud VM's public
-    # IP, a forwarding proxy's address, or a DNS name).
-    web_server_extra_sans: list[str] = field(default_factory=list)
 
     # ── Shared-memory ring buffer ──────────────────────────────────────────────
     shm_num_slots:       int = 10
@@ -161,21 +102,10 @@ class LiveKitConnectorConfig:
     video_recording: Any = field(default=None)
 
     def __post_init__(self) -> None:
-        if self.lk_internal_url is None:
-            self.lk_internal_url = f"ws://127.0.0.1:{self.lk_port_ws}"
-        if self.token_server_url is None:
-            self.token_server_url = f"ws://localhost:{self.token_server_port}"
-        if (
-            not isinstance(self.api_key, str)
-            or not self.api_key.strip()
-            or not isinstance(self.api_secret, str)
-            or not self.api_secret.strip()
-        ):
-            raise ValueError(
-                "LiveKit credentials are required; set non-empty api_key and "
-                "api_secret values in device_io_hub.yaml, or set "
-                "LIVEKIT_API_KEY and LIVEKIT_API_SECRET"
-            )
+        for name in ("lk_internal_url", "lk_token_url"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty URL")
         self.return_audio_max_buffer_s = _validate_return_audio_max_buffer_s(
             self.return_audio_max_buffer_s
         )

@@ -422,7 +422,7 @@ private fun ConnectionSection(vm: AppViewModel) {
             enabled = isDisconnected,
             alpha = fieldAlpha,
             keyboardType = KeyboardType.Number,
-            placeholder = "8080",
+            placeholder = "7883",
         )
         FieldRow(
             label = "Token",

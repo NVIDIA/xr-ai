@@ -35,7 +35,9 @@ passes each file to the process that owns it:
 | `yaml/xr_render_demo.yaml` | Capability endpoints, text memory, VAD, and idle timeout |
 | `yaml/voice_gate.yaml` | Interaction mode, conversation controls and optional wake phrases |
 | `yaml/models.json` | Reused model adapters and endpoint addresses |
-| `yaml/device_io_hub.yaml` | Room, ports, web client, networking, and video recording |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 | `yaml/media_capture.yaml` | Opt-in session recording output, NVENC, audio, captions, and retention |
 | `yaml/video_memory_service.yaml` | Recorded-query output and GPU |
 | `yaml/openxr_service.yaml` | OpenXR endpoint and eval-only simulated pose |

@@ -71,7 +71,10 @@ async def test_config_and_cli(monkeypatch, tmp_path, session_recording, explicit
     assert error.value.code == 2
     from procedure_capture_guide import app
 
-    expected = ["hub", "capture"] if session_recording else ["hub"]
+    expected = ["livekit", "hub"]
+    if session_recording:
+        expected.append("capture")
+    expected.append("frontend")
     launches = []
 
     @asynccontextmanager

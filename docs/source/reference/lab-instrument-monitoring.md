@@ -157,7 +157,9 @@ from the configuration files that declare them.
 | `yaml/device_map.yaml` | QR payloads and ArUco IDs mapped to instrument names |
 | `yaml/voice_gate.yaml` | Conversation controls, optional wake phrases, and follow-up window |
 | `yaml/models.json` | Model adapters and shared endpoints |
-| `yaml/device_io_hub.yaml` | LiveKit room and ports, web and token servers, and network behavior |
+| `yaml/device_io_hub.yaml` | LiveKit room and endpoint URLs |
+| `yaml/livekit_server.yaml` | LiveKit ingress and container settings |
+| `yaml/web_frontend.yaml` | Browser assets and connection defaults |
 
 For example, shorten both visual polling periods by setting
 `monitor_interval_s` and `instrument_monitor_interval_s` in the app YAML,
